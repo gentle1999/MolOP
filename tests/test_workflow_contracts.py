@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -174,3 +175,49 @@ def test_docs_banner_check_detects_a_stale_development_alias(tmp_path: Path) -> 
     result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode != 0
     assert "dev/en/index.html" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("extra_package", "extra_version", "extra_advisory", "audit_error"),
+    [
+        (None, None, None, False),
+        ("pillow", "12.3.0", "NEW-ADVISORY", False),
+        ("pillow", "13.0.0", "PYSEC-2026-4327", False),
+        ("another-package", "12.3.0", "PYSEC-2026-4327", False),
+        (None, None, None, True),
+    ],
+    ids=["known-only", "new-advisory", "different-version", "different-package", "audit-error"],
+)
+def test_runtime_audit_only_accepts_known_legacy_pillow_findings(
+    tmp_path: Path,
+    extra_package,
+    extra_version,
+    extra_advisory,
+    audit_error: bool,
+) -> None:
+    deps = [{"name": "pillow", "version": "12.3.0", "vulns": [{"id": "PYSEC-2026-4327"}]}]
+    if extra_package:
+        deps.append(
+            {"name": extra_package, "version": extra_version, "vulns": [{"id": extra_advisory}]}
+        )
+    report = json.dumps({"dependencies": deps, "fixes": []})
+    output = tmp_path / "report.json"
+    output.write_text(report, encoding="utf-8")
+    # An error before pip-audit emits JSON must not reuse a previous successful report.
+    fake_audit = "" if audit_error else f"print({report!r})\n"
+    (tmp_path / "pip_audit.py").write_text(fake_audit + "raise SystemExit(1)\n", encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT.with_name("audit_runtime_dependencies.py")),
+            "requirements.txt",
+            str(output),
+        ],
+        env={**os.environ, "PYTHONPATH": str(tmp_path)},
+        capture_output=True,
+        text=True,
+    )
+    accepted = sys.version_info[:2] == (3, 10) and not extra_package and not audit_error
+    assert result.returncode == (0 if accepted else 1), result.stderr
+    if not audit_error:
+        assert json.loads(output.read_text(encoding="utf-8"))["dependencies"] == deps
