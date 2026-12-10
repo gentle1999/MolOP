@@ -41,6 +41,8 @@ jobs:
       update_latest: ${{ steps.docs-version.outputs.update_latest }}
       pages_artifact_id: ${{ steps.pages-artifact.outputs.artifact_id }}
       pages_build_version: ${{ steps.pages-build.outputs.version }}
+      banner_checksums: ${{ steps.banners.outputs.checksums }}
+      example_checksums: ${{ steps.example-checksums.outputs.files }}
     env:
       MOLOP_DOCS_REF: ${{ inputs.source_ref || github.ref_name }}
       REQUEST_LATEST: ${{ inputs.update_latest || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
@@ -84,9 +86,18 @@ jobs:
         id: docs-version
         env:
           SOURCE_REF: ${{ inputs.source_ref || github.ref_name }}
-        run: >-
-          uv run --frozen --group docs python scripts/resolve_docs_version.py
-          "$SOURCE_REF" "$REQUEST_LATEST" >> "$GITHUB_OUTPUT"
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          # Manual backfills may check out an old tag. Apply the dispatching workflow's promotion rules.
+          git show "$WORKFLOW_SHA:scripts/resolve_docs_version.py" > "$RUNNER_TEMP/resolve_docs_version.py"
+          index="$RUNNER_TEMP/versions.json"
+          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+            git show origin/gh-pages:versions.json > "$index"
+          else
+            echo '[]' > "$index"
+          fi
+          uv run --frozen --group docs python "$RUNNER_TEMP/resolve_docs_version.py" \
+            "$SOURCE_REF" "$REQUEST_LATEST" --versions "$index" >> "$GITHUB_OUTPUT"
 
       - name: Execute documentation notebooks
         run: |
@@ -112,22 +123,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Deploy development snapshot
-        if: steps.docs-version.outputs.snapshot_kind == 'development'
-        env:
-          NO_MKDOCS_2_WARNING: "1"
-        run: >-
-          uv run --frozen --group docs --with mike==2.2.0 mike deploy
-          --push
-          --update-aliases
-          --alias-type copy
-          --title "main (development)"
-          main dev
-
       - name: Deploy release snapshot
         if: steps.docs-version.outputs.snapshot_kind == 'tag'
         env:
           NO_MKDOCS_2_WARNING: "1"
+          MOLOP_DOCS_SOURCE_VERSION: ${{ steps.docs-version.outputs.source_version }}
+          MOLOP_DOCS_CHANNEL: release
           DOCS_VERSION: ${{ steps.docs-version.outputs.version }}
           UPDATE_LATEST: ${{ steps.docs-version.outputs.update_latest }}
         run: |
@@ -146,6 +147,40 @@ jobs:
               --title "MolOP ${DOCS_VERSION}" \
               "${DOCS_VERSION}"
           fi
+
+      - name: Deploy development snapshot
+        id: development
+        if: steps.docs-version.outputs.snapshot_kind == 'development' || steps.docs-version.outputs.update_latest == 'true'
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+          MOLOP_DOCS_REF: main
+          MOLOP_DOCS_CHANNEL: development
+          MOLOP_DOCS_RELEASE_VERSION: ${{ steps.docs-version.outputs.published_latest }}
+          PROMOTED: ${{ steps.docs-version.outputs.update_latest }}
+          DOCS_VERSION: ${{ steps.docs-version.outputs.version }}
+        run: |
+          if [[ "$PROMOTED" == "true" ]]; then
+            export MOLOP_DOCS_RELEASE_VERSION="$DOCS_VERSION"
+            git fetch origin refs/heads/main:refs/remotes/origin/main
+            main_commit="$(git rev-parse refs/remotes/origin/main)"
+            if [[ "$main_commit" != "$MOLOP_DOCS_COMMIT" ]]; then
+              git worktree add --detach "$RUNNER_TEMP/docs-main" "$main_commit"
+              cd "$RUNNER_TEMP/docs-main"
+              uv sync --frozen --group docs
+              uv run --frozen --group docs jupyter nbconvert --to notebook --execute --inplace \
+                --ExecutePreprocessor.timeout=120 --ExecutePreprocessor.kernel_name=python3 \
+                docs/zh/examples/*.ipynb docs/en/examples/*.ipynb
+            fi
+            export MOLOP_DOCS_COMMIT="$main_commit"
+          fi
+          # Notebook execution modifies the checkout. Use the release tag for an exact source match.
+          stable_commit="$(git rev-parse -q --verify "refs/tags/v${MOLOP_DOCS_RELEASE_VERSION}^{commit}" || true)"
+          if [[ "$stable_commit" == "$MOLOP_DOCS_COMMIT" ]]; then
+            export MOLOP_DOCS_SOURCE_VERSION="$MOLOP_DOCS_RELEASE_VERSION"
+          fi
+          uv run --frozen --group docs --with mike==2.2.0 mike deploy \
+            --push --update-aliases --alias-type copy --title "main (development)" main dev
+          echo "commit=${MOLOP_DOCS_COMMIT:0:12}" >> "$GITHUB_OUTPUT"
 
       - name: Record Pages build version
         id: pages-build
@@ -169,6 +204,42 @@ jobs:
           # previous deployment instead.
           git archive gh-pages | tar -x -C pages-site
           git show origin/main:.github/pages-root-404.html > pages-site/404.html
+
+      - name: Verify the development banners against the published alias
+        id: banners
+        if: steps.development.outcome == 'success'
+        env:
+          EXPECTED_COMMIT: ${{ steps.development.outputs.commit }}
+          PROMOTED: ${{ steps.docs-version.outputs.update_latest }}
+          RELEASE_COMMIT: ${{ steps.docs-source.outputs.commit }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          git show "$WORKFLOW_SHA:scripts/check_docs_banners.py" > "$RUNNER_TEMP/check_docs_banners.py"
+          args=(pages-site "$EXPECTED_COMMIT")
+          if [[ "$PROMOTED" == "true" ]]; then args+=(--release-commit "$RELEASE_COMMIT"); fi
+          python "$RUNNER_TEMP/check_docs_banners.py" "${args[@]}" > "$RUNNER_TEMP/banner-checksums"
+          {
+            echo 'checksums<<SHA256'
+            cat "$RUNNER_TEMP/banner-checksums"
+            echo 'SHA256'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check the README examples in the stable snapshot
+        id: example-checksums
+        working-directory: pages-site/latest/assets/examples
+        run: |
+          "$GITHUB_WORKSPACE/.venv/bin/python" - <<'PY'
+          from molop import AutoParser
+
+          for name, codec in [("water_mp2.out", "orcaout"), ("mn_complex_sp.log", "g16log")]:
+              parsed = AutoParser(name, n_jobs=1)[0]
+              assert parsed.detected_format_id == codec and parsed[-1].energies.total_energy is not None
+          PY
+          {
+            echo 'files<<CHECKSUMS'
+            sha256sum water_mp2.out mn_complex_sp.log
+            echo 'CHECKSUMS'
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload Pages artifact
         id: pages-artifact
@@ -305,3 +376,32 @@ jobs:
           done
           echo "::error::Published documentation does not contain ${EXPECTED_DOCS_VERSION}."
           exit 1
+
+      - name: Verify the deployed version banners
+        if: needs.build.outputs.banner_checksums != ''
+        env:
+          BANNER_CHECKSUMS: ${{ needs.build.outputs.banner_checksums }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          for attempt in {1..12}; do
+            while read -r digest page; do
+              mkdir -p "$(dirname "$page")"
+              curl --fail --location --silent --show-error --max-time 15 \
+                "https://gentle1999.github.io/MolOP/$page?deployment=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$attempt" \
+                -o "$page" || break
+            done <<< "$BANNER_CHECKSUMS"
+            if sha256sum --check <<< "$BANNER_CHECKSUMS"; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Verify the README downloads match the parsed examples
+        env:
+          EXAMPLE_CHECKSUMS: ${{ needs.build.outputs.example_checksums }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          for filename in water_mp2.out mn_complex_sp.log; do
+            curl --fail --location --silent --show-error --retry 4 --max-time 30 \
+              "https://gentle1999.github.io/MolOP/latest/assets/examples/$filename?deployment=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -o "$filename"
+          done
+          sha256sum --check <<< "$EXAMPLE_CHECKSUMS"

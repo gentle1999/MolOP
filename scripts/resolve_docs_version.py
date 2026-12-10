@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
+
+from packaging.version import Version
 
 
 _RELEASE_TAG = re.compile(
@@ -32,7 +36,9 @@ class DocsVersion:
         return "\n".join(f"{key}={value}" for key, value in values.items())
 
 
-def resolve_docs_version(source_ref: str, *, update_latest: bool = False) -> DocsVersion:
+def resolve_docs_version(
+    source_ref: str, *, update_latest: bool = False, published_latest: str = ""
+) -> DocsVersion:
     if source_ref == "main":
         return DocsVersion(
             snapshot_kind="development",
@@ -50,12 +56,18 @@ def resolve_docs_version(source_ref: str, *, update_latest: bool = False) -> Doc
         )
 
     version = match.group("version")
+    candidate = Version(version)
+    promote = (
+        update_latest
+        and not candidate.is_prerelease
+        and (not published_latest or candidate >= Version(published_latest))
+    )
     return DocsVersion(
         snapshot_kind="tag",
         version=version,
         source_version=version,
         channel="release",
-        update_latest=update_latest,
+        update_latest=promote,
     )
 
 
@@ -63,13 +75,23 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("source_ref")
     parser.add_argument("update_latest", choices=("true", "false"))
+    parser.add_argument("--versions", type=Path, help="Existing mike versions.json")
     args = parser.parse_args()
+    published_latest = ""
+    if args.versions:
+        entries = json.loads(args.versions.read_text(encoding="utf-8"))
+        published_latest = next(
+            (entry["version"] for entry in entries if "latest" in entry["aliases"]), ""
+        )
     print(
         resolve_docs_version(
             args.source_ref,
             update_latest=args.update_latest == "true",
+            published_latest=published_latest,
         ).github_output()
     )
+    if args.versions:
+        print(f"published_latest={published_latest}")
 
 
 if __name__ == "__main__":

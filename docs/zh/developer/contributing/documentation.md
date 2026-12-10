@@ -33,7 +33,7 @@
 
 文档工作流的 checkout 必须使用 `fetch-depth: 0`，否则无法可靠解析最近发布 tag。不要在 Markdown、`mkdocs.yml` 或模板中手写版本号。
 
-发布部署使用 `mike`：稳定 tag 发布为 `/<版本>/` 并更新 `latest`，`main` 发布为 `main` 并更新 `dev`；根地址默认指向 `latest`。Pages artifact 还会安装根级 `404.html`，把旧的无版本深链接转到 `latest`。不要手动复制版本目录或修改 `versions.json`。
+发布部署使用 `mike`：稳定 tag 发布为 `/<版本>/` 并更新 `latest`，`main` 发布为 `main` 并更新 `dev`；稳定版本提升后会从当前主线提交重建开发版，并核对 Pages 上中英文横幅的版本和提交。根地址默认指向 `latest`。Pages artifact 还会安装根级 `404.html`，把旧的无版本深链接转到 `latest`。不要手动复制版本目录或修改 `versions.json`。
 
 无 Git 元数据的源码归档可以使用 `MOLOP_DOCS_SOURCE_VERSION`、`MOLOP_DOCS_RELEASE_VERSION`、`MOLOP_DOCS_COMMIT`、`MOLOP_DOCS_REF` 和 `MOLOP_DOCS_CHANNEL` 显式注入构建信息；`MOLOP_DOCS_CHANNEL` 只接受 `development` 或 `release`。
 

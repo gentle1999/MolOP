@@ -6,12 +6,12 @@ This site is built from the current MolOP source tree and keeps snapshots for st
 
 | State | Meaning |
 | --- | --- |
-| Development documentation | The source is an unreleased commit on `main` or a locally modified checkout. It may describe APIs that the latest PyPI release does not provide. |
+| Development documentation | The source is a snapshot of `main` or a local checkout. Its commit can also carry a release tag. It may describe APIs that the latest PyPI release does not provide. |
 | Release documentation | The source exactly matches a stable release tag and contains no additional working-tree changes. |
 
 Stable snapshots use `/<version>/` paths, `latest` points to the newest stable release, and `main`/`dev` point to the current development build. The site root defaults to `latest`, so old unversioned root links resolve to the newest stable documentation while versioned links remain stable.
 
-Snapshots are built from stable release tags, which update `latest`. Pre-release tags are outside this versioning system. Tags created before this versioning workflow was enabled do not have snapshots automatically; use the documentation deployment workflow's `workflow_dispatch` to backfill a selected stable tag.
+Release tags get numbered snapshots. Promoting a stable release also rebuilds `main` and `dev` from the main branch, so their banners show the current stable version even when the tag was created after the main build. Pre-release tags and older stable tags keep their own snapshots and leave `latest` in place. Tags created before this versioning workflow was enabled do not have snapshots automatically; use the documentation deployment workflow's `workflow_dispatch` to backfill a selected stable tag.
 
 For a backfill, set `source_ref` to the target stable tag, such as `v0.2.2`. Set `update_latest` to `true` only when that tag is the newest stable release; leave it `false` for older tags so they cannot move `latest` backwards.
 
