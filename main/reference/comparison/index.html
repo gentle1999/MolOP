@@ -109,9 +109,9 @@
     <div class="molop-docs-version">
       
         <strong>开发版文档</strong>
-        <span>源码 <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>最近发布 <code>0.2.20</code></span>
+        <span>源码 <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>最近发布 <code>0.2.21</code></span>
         <span>部分 API 可能尚未进入 PyPI 发布版。</span>
       
       <a href="../../developer/release/versioning/">版本说明</a>
@@ -4000,10 +4000,8 @@
 <h2 id="molop_1">MolOP 为什么更适合做默认入口<a class="headerlink" href="#molop_1" title="Permanent link">&para;</a></h2>
 <h3 id="_1">一条路径完成从文件到结果<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h3>
 <p>MolOP 把完整路径固定为：</p>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>路径 / glob / 内存数据
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>    -&gt; AutoParser：格式候选 + 内容识别
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a>    -&gt; batch -&gt; file -&gt; frame
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4"></a><a href="#__codelineno-0-4"><span class="linenos" data-linenos="4 "></span></a>    -&gt; 状态检查 -&gt; 筛选 -&gt; 汇总 -&gt; 绘图/转换 -&gt; 写出
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>路径或 glob → AutoParser → batch → file → frame
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>文本或字节 → AutoMemoryParser → file → frame
 </span></code></pre></div>
 <p>这条路径直接解决实际工作中的连续需求：</p>
 <ul>

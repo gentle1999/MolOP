@@ -111,9 +111,9 @@
     <div class="molop-docs-version">
       
         <strong>Development documentation</strong>
-        <span>Source <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>Latest release <code>0.2.20</code></span>
+        <span>Source <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>Latest release <code>0.2.21</code></span>
         <span>Some APIs may not be available in the PyPI release.</span>
       
       <a href="../../developer/release/versioning/">Version details</a>
@@ -2048,7 +2048,7 @@
   <span class="md-ellipsis">
     
   
-    Gaussian 格式化检查点
+    Gaussian Formatted Checkpoint
   
 
     
@@ -2132,7 +2132,7 @@
   <span class="md-ellipsis">
     
   
-    xTB 输出
+    xTB Output
   
 
     
@@ -3271,7 +3271,7 @@
   <span class="md-ellipsis">
     
   
-    QM 公共数据模型
+    Common QM Data Model
   
 
     
@@ -3299,7 +3299,7 @@
   <span class="md-ellipsis">
     
   
-    ORCA 输入文件模型
+    ORCA Input File Model
   
 
     
@@ -3748,7 +3748,7 @@ a batch.</p>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;water_mp2.out&quot;</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4"></a><a href="#__codelineno-0-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">normal</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;normal&quot;</span><span class="p">)</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5"></a><a href="#__codelineno-0-5"><span class="linenos" data-linenos="5 "></span></a><span class="n">optimized</span> <span class="o">=</span> <span class="n">normal</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;opt&quot;</span><span class="p">)</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6"></a><a href="#__codelineno-0-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">transition_states</span> <span class="o">=</span> <span class="n">normal</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;ts&quot;</span><span class="p">)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6"></a><a href="#__codelineno-0-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">transition_states</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;ts&quot;</span><span class="p">)</span>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7"></a><a href="#__codelineno-0-7"><span class="linenos" data-linenos="7 "></span></a>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8"></a><a href="#__codelineno-0-8"><span class="linenos" data-linenos="8 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">batch</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">normal</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">optimized</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">transition_states</span><span class="p">))</span>
 </span></code></pre></div>
@@ -3777,7 +3777,7 @@ with your own glob for a real batch; filtering returns a new batch and does not 
 </tr>
 <tr>
 <td><code>opt</code></td>
-<td>Optimization status exists and the closest optimized frame is converged</td>
+<td>Every frame is normal and the closest optimized frame satisfies <code>is_optimized</code>; it can be a TS or lack frequencies</td>
 </tr>
 <tr>
 <td><code>ts</code></td>
@@ -3857,15 +3857,15 @@ imaginary-mode displacement and the reaction endpoints before using it as a conf
 state.</p>
 <h2 id="cli_equivalents">CLI equivalents<a class="headerlink" href="#cli_equivalents" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;results/*.log&quot;</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>normal<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>ts<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4"></a><a href="#__codelineno-12-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--full<span class="w"> </span>--out<span class="w"> </span>transition_states.csv
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>ts<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--frame<span class="w"> </span>all<span class="w"> </span>--full<span class="w"> </span>--flatten-columns<span class="w"> </span>--out<span class="w"> </span>candidate_files_frames.csv
 </span></code></pre></div>
 <details class="example">
 <summary>Created file</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>transition_states.csv
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>candidate_files_frames.csv
 </span></code></pre></div>
 </details>
+<p>This CSV contains every frame of the candidate files. Select the <code>Status.IsTS</code> rows as shown in the <a href="../../tutorials/select-results/">frame export tutorial</a>.</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1"></a><a href="#__codelineno-14-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;results/*&quot;</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2"></a><a href="#__codelineno-14-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-by-codec<span class="w"> </span>--codec-id<span class="w"> </span>orcaout<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3"></a><a href="#__codelineno-14-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>filter-value<span class="w"> </span>--target<span class="w"> </span>charge<span class="w"> </span>--value<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>

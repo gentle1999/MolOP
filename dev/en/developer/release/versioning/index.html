@@ -111,9 +111,9 @@
     <div class="molop-docs-version">
       
         <strong>Development documentation</strong>
-        <span>Source <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>Latest release <code>0.2.20</code></span>
+        <span>Source <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>Latest release <code>0.2.21</code></span>
         <span>Some APIs may not be available in the PyPI release.</span>
       
       <a href="./">Version details</a>
@@ -1910,7 +1910,7 @@
   <span class="md-ellipsis">
     
   
-    Gaussian 格式化检查点
+    Gaussian Formatted Checkpoint
   
 
     
@@ -1994,7 +1994,7 @@
   <span class="md-ellipsis">
     
   
-    xTB 输出
+    xTB Output
   
 
     
@@ -3145,7 +3145,7 @@
   <span class="md-ellipsis">
     
   
-    QM 公共数据模型
+    Common QM Data Model
   
 
     
@@ -3173,7 +3173,7 @@
   <span class="md-ellipsis">
     
   
-    ORCA 输入文件模型
+    ORCA Input File Model
   
 
     
@@ -3657,7 +3657,7 @@
 <tbody>
 <tr>
 <td>Development documentation</td>
-<td>The source is an unreleased commit on <code>main</code> or a locally modified checkout. It may describe APIs that the latest PyPI release does not provide.</td>
+<td>The source is a snapshot of <code>main</code> or a local checkout. Its commit can also carry a release tag. It may describe APIs that the latest PyPI release does not provide.</td>
 </tr>
 <tr>
 <td>Release documentation</td>
@@ -3666,7 +3666,7 @@
 </tbody>
 </table>
 <p>Stable snapshots use <code>/&lt;version&gt;/</code> paths, <code>latest</code> points to the newest stable release, and <code>main</code>/<code>dev</code> point to the current development build. The site root defaults to <code>latest</code>, so old unversioned root links resolve to the newest stable documentation while versioned links remain stable.</p>
-<p>Snapshots are built from stable release tags, which update <code>latest</code>. Pre-release tags are outside this versioning system. Tags created before this versioning workflow was enabled do not have snapshots automatically; use the documentation deployment workflow&rsquo;s <code>workflow_dispatch</code> to backfill a selected stable tag.</p>
+<p>Release tags get numbered snapshots. Promoting a stable release also rebuilds <code>main</code> and <code>dev</code> from the main branch, so their banners show the current stable version even when the tag was created after the main build. Pre-release tags and older stable tags keep their own snapshots and leave <code>latest</code> in place. Tags created before this versioning workflow was enabled do not have snapshots automatically; use the documentation deployment workflow&rsquo;s <code>workflow_dispatch</code> to backfill a selected stable tag.</p>
 <p>For a backfill, set <code>source_ref</code> to the target stable tag, such as <code>v0.2.2</code>. Set <code>update_latest</code> to <code>true</code> only when that tag is the newest stable release; leave it <code>false</code> for older tags so they cannot move <code>latest</code> backwards.</p>
 <h2 id="check_an_installed_version">Check an installed version<a class="headerlink" href="#check_an_installed_version" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import molop; print(molop.__version__)&quot;</span>

@@ -111,9 +111,9 @@
     <div class="molop-docs-version">
       
         <strong>Development documentation</strong>
-        <span>Source <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>Latest release <code>0.2.20</code></span>
+        <span>Source <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>Latest release <code>0.2.21</code></span>
         <span>Some APIs may not be available in the PyPI release.</span>
       
       <a href="../../developer/release/versioning/">Version details</a>
@@ -2051,7 +2051,7 @@
   <span class="md-ellipsis">
     
   
-    Gaussian 格式化检查点
+    Gaussian Formatted Checkpoint
   
 
     
@@ -2135,7 +2135,7 @@
   <span class="md-ellipsis">
     
   
-    xTB 输出
+    xTB Output
   
 
     
@@ -3280,7 +3280,7 @@
   <span class="md-ellipsis">
     
   
-    QM 公共数据模型
+    Common QM Data Model
   
 
     
@@ -3308,7 +3308,7 @@
   <span class="md-ellipsis">
     
   
-    ORCA 输入文件模型
+    ORCA Input File Model
   
 
     
@@ -3884,9 +3884,14 @@ needed.</p>
 <td>Override dative-bond reconstruction for this parse</td>
 </tr>
 <tr>
+<td><code>--make-stereochemistry / --no-make-stereochemistry</code></td>
+<td>configured value</td>
+<td>Override stereochemistry assignment during topology reconstruction</td>
+</tr>
+<tr>
 <td><code>--report</code></td>
 <td>off</td>
-<td>Return one parse outcome per supplied input instead of a batch</td>
+<td>Report one outcome per distinct expanded path</td>
 </tr>
 </tbody>
 </table>
@@ -3924,7 +3929,8 @@ parse mode and cannot be combined with operation commands.</p>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>parse-report.json
 </span></code></pre></div>
 </details>
-<p>The JSON object contains <code>summary</code> counts and an ordered <code>outcomes</code> array. Each outcome includes the
+<p>The report expands globs, deduplicates absolute paths, and sorts them. An unmatched glob contributes zero rows.
+A missing literal path contributes one <code>missing</code> row. The <code>summary</code> counts and <code>input_index</code> refer to this normalized list. Each outcome includes the
 input index, absolute path, status, detected format, parser warnings, and a serializable failure when
 applicable. The default text output is a tab-separated diagnostic table.</p>
 <h2 id="chainable_operations">Chainable operations<a class="headerlink" href="#chainable_operations" title="Permanent link">&para;</a></h2>
@@ -4029,14 +4035,16 @@ applicable. The default text output is a tab-separated diagnostic table.</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;water_mp2.out&quot;</span><span class="w"> </span>--parser-detection<span class="w"> </span>orcaout<span class="w"> </span>--n-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2"></a><a href="#__codelineno-7-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--full<span class="w"> </span>--format<span class="w"> </span>json<span class="w"> </span>--out<span class="w"> </span>summary.json
 </span></code></pre></div>
-<p>The output object includes the following fields (the full JSON also contains other parsed fields):</p>
+<p>The file contains an array with one object per summary row. Three fields of the first record are shown below.</p>
 <details class="example">
 <summary>JSON output</summary>
-<div class="language-json highlight"><span class="filename">JSON</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="p">{</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span><span class="nt">&quot;Calc Parameter.Software&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ORCA&quot;</span><span class="p">,</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span><span class="nt">&quot;Status.IsNormal&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4"></a><a href="#__codelineno-8-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">  </span><span class="nt">&quot;Energy.total_energy.hartree&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-74.9993745981</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="p">}</span>
+<div class="language-json highlight"><span class="filename">JSON</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="p">[</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span><span class="p">{</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">    </span><span class="nt">&quot;Calc Parameter.Software&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ORCA&quot;</span><span class="p">,</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4"></a><a href="#__codelineno-8-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">    </span><span class="nt">&quot;Status.IsNormal&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="w">    </span><span class="nt">&quot;Energy.total_energy.hartree&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-74.9993745981</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6"></a><a href="#__codelineno-8-6"><span class="linenos" data-linenos="6 "></span></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7"></a><a href="#__codelineno-8-7"><span class="linenos" data-linenos="7 "></span></a><span class="p">]</span>
 </span></code></pre></div>
 <p>Created file: <code>summary.json</code>.</p>
 </details>

@@ -109,9 +109,9 @@
     <div class="molop-docs-version">
       
         <strong>开发版文档</strong>
-        <span>源码 <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>最近发布 <code>0.2.20</code></span>
+        <span>源码 <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>最近发布 <code>0.2.21</code></span>
         <span>部分 API 可能尚未进入 PyPI 发布版。</span>
       
       <a href="../../release/versioning/">版本说明</a>
@@ -3737,7 +3737,7 @@
 <li><code>development</code> 或 <code>release</code> 文档状态。</li>
 </ul>
 <p>文档工作流的 checkout 必须使用 <code>fetch-depth: 0</code>，否则无法可靠解析最近发布 tag。不要在 Markdown、<code>mkdocs.yml</code> 或模板中手写版本号。</p>
-<p>发布部署使用 <code>mike</code>：稳定 tag 发布为 <code>/&lt;版本&gt;/</code> 并更新 <code>latest</code>，<code>main</code> 发布为 <code>main</code> 并更新 <code>dev</code>；根地址默认指向 <code>latest</code>。Pages artifact 还会安装根级 <code>404.html</code>，把旧的无版本深链接转到 <code>latest</code>。不要手动复制版本目录或修改 <code>versions.json</code>。</p>
+<p>发布部署使用 <code>mike</code>：稳定 tag 发布为 <code>/&lt;版本&gt;/</code> 并更新 <code>latest</code>，<code>main</code> 发布为 <code>main</code> 并更新 <code>dev</code>；稳定版本提升后会从当前主线提交重建开发版，并核对 Pages 上中英文横幅的版本和提交。根地址默认指向 <code>latest</code>。Pages artifact 还会安装根级 <code>404.html</code>，把旧的无版本深链接转到 <code>latest</code>。不要手动复制版本目录或修改 <code>versions.json</code>。</p>
 <p>无 Git 元数据的源码归档可以使用 <code>MOLOP_DOCS_SOURCE_VERSION</code>、<code>MOLOP_DOCS_RELEASE_VERSION</code>、<code>MOLOP_DOCS_COMMIT</code>、<code>MOLOP_DOCS_REF</code> 和 <code>MOLOP_DOCS_CHANNEL</code> 显式注入构建信息；<code>MOLOP_DOCS_CHANNEL</code> 只接受 <code>development</code> 或 <code>release</code>。</p>
 <h2 id="_5">输出渲染<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <p>Markdown 示例中的输出必须作为独立的可折叠内容呈现。文档站点使用
@@ -3832,7 +3832,7 @@ Notebook 并渲染 HTML；不要手动修改 Notebook 的 <code>outputs</code>�
 <h2 id="_7">校验<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>rumdl<span class="w"> </span>check<span class="w"> </span>README.md<span class="w"> </span>README.zh.md<span class="w"> </span><span class="k">$(</span>rg<span class="w"> </span>--files<span class="w"> </span>docs<span class="w"> </span>-g<span class="w"> </span><span class="s1">&#39;*.md&#39;</span><span class="k">)</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_documentation_examples.py<span class="w"> </span>tests/test_bilingual_documentation.py<span class="w"> </span>--no-cov
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>docs<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
 </span></code></pre></div>
 
 

@@ -109,9 +109,9 @@
     <div class="molop-docs-version">
       
         <strong>开发版文档</strong>
-        <span>源码 <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>最近发布 <code>0.2.20</code></span>
+        <span>源码 <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>最近发布 <code>0.2.21</code></span>
         <span>部分 API 可能尚未进入 PyPI 发布版。</span>
       
       <a href="../../developer/release/versioning/">版本说明</a>
@@ -3721,7 +3721,7 @@
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3"></a><a href="#__codelineno-1-3"><span class="linenos" data-linenos="3 "></span></a>-74.999374598107
 </span></code></pre></div>
 </details>
-<p><code>AutoParser</code> 总是返回一个 batch。这里的访问顺序是：</p>
+<p>默认调用 <code>AutoParser</code> 返回一个 batch。这里的访问顺序是：</p>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>batch -&gt; 第一个输入文件 -&gt; 最后一帧
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>          batch[0]          [-1]
 </span></code></pre></div>

@@ -109,9 +109,9 @@
     <div class="molop-docs-version">
       
         <strong>开发版文档</strong>
-        <span>源码 <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>最近发布 <code>0.2.20</code></span>
+        <span>源码 <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>最近发布 <code>0.2.21</code></span>
         <span>部分 API 可能尚未进入 PyPI 发布版。</span>
       
       <a href="../../developer/release/versioning/">版本说明</a>
@@ -1284,21 +1284,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#frame" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        筛选候选 frame
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        检查虚频
+        筛选候选帧
       
     </span>
   </a>
@@ -1309,7 +1298,7 @@
   <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
-        沿虚频生成结构
+        检查虚频
       
     </span>
   </a>
@@ -1320,7 +1309,7 @@
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
-        绘制动图
+        沿虚频生成结构
       
     </span>
   </a>
@@ -1331,7 +1320,7 @@
   <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        推断前后体候选与键变化
+        绘制动图
       
     </span>
   </a>
@@ -1340,6 +1329,17 @@
       
         <li class="md-nav__item">
   <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        推断前后体候选与键变化
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         相关操作
@@ -3595,21 +3595,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#frame" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        筛选候选 frame
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        检查虚频
+        筛选候选帧
       
     </span>
   </a>
@@ -3620,7 +3609,7 @@
   <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
-        沿虚频生成结构
+        检查虚频
       
     </span>
   </a>
@@ -3631,7 +3620,7 @@
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
-        绘制动图
+        沿虚频生成结构
       
     </span>
   </a>
@@ -3642,7 +3631,7 @@
   <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        推断前后体候选与键变化
+        绘制动图
       
     </span>
   </a>
@@ -3651,6 +3640,17 @@
       
         <li class="md-nav__item">
   <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        推断前后体候选与键变化
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         相关操作
@@ -3696,26 +3696,21 @@
 <h1 id="_1">过渡态分析<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
 <p>本流程适用于包含频率结果的过渡态候选输出。MolOP 可以筛选候选 frame、检查虚频，并按几何生成
 前后体候选；它不会优化这些结构，也不会证明反应路径成立。</p>
-<h2 id="frame">筛选候选 frame<a class="headerlink" href="#frame" title="Permanent link">&para;</a></h2>
+<h2 id="_2">筛选候选帧<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>下载样例 <a href="../../assets/examples/ts_endpoint_additional_sampling.log">ts_endpoint_additional_sampling.log</a>，在同一目录运行：</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;results/*.log&quot;</span><span class="p">)</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4"></a><a href="#__codelineno-0-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">normal</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;normal&quot;</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5"></a><a href="#__codelineno-0-5"><span class="linenos" data-linenos="5 "></span></a><span class="n">ts_batch</span> <span class="o">=</span> <span class="n">normal</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;ts&quot;</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6"></a><a href="#__codelineno-0-6"><span class="linenos" data-linenos="6 "></span></a>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7"></a><a href="#__codelineno-0-7"><span class="linenos" data-linenos="7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;解析文件：&quot;</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">batch</span><span class="p">))</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8"></a><a href="#__codelineno-0-8"><span class="linenos" data-linenos="8 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;正常结束：&quot;</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">normal</span><span class="p">))</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9"></a><a href="#__codelineno-0-9"><span class="linenos" data-linenos="9 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;过渡态文件：&quot;</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">ts_batch</span><span class="p">))</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;ts_endpoint_additional_sampling.log&quot;</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4"></a><a href="#__codelineno-0-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">ts_batch</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;ts&quot;</span><span class="p">)</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5"></a><a href="#__codelineno-0-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">batch</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">ts_batch</span><span class="p">))</span>
 </span></code></pre></div>
 <details class="example">
-<summary>筛选结果（由输入决定）</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>解析文件：&lt;数量&gt;
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2"></a><a href="#__codelineno-1-2"><span class="linenos" data-linenos="2 "></span></a>正常结束：&lt;数量&gt;
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3"></a><a href="#__codelineno-1-3"><span class="linenos" data-linenos="3 "></span></a>过渡态文件：&lt;数量&gt;
+<summary>输出</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>1 1
 </span></code></pre></div>
 </details>
-<p>计数取决于输入目录。一个文件可能包含多个 frame，因此不要假设 <code>parsed_file[-1]</code> 一定是
-<code>filter_state("ts")</code> 选中的 frame，应显式定位：</p>
+<p>样例的第 12 号帧是候选，另有一帧的终止状态未知。<code>filter_state("normal")</code> 要求所有帧的状态均正常，
+只在工作流确实要求全文件正常时才先加此条件。按文件找到候选后，再逐帧检查：</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="k">for</span> <span class="n">parsed_file</span> <span class="ow">in</span> <span class="n">ts_batch</span><span class="p">:</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>    <span class="k">for</span> <span class="n">frame</span> <span class="ow">in</span> <span class="n">parsed_file</span><span class="p">:</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a>        <span class="k">if</span> <span class="n">frame</span><span class="o">.</span><span class="n">is_TS</span><span class="p">:</span>
@@ -3723,13 +3718,12 @@
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a><a href="#__codelineno-2-5"><span class="linenos" data-linenos="5 "></span></a>            <span class="nb">print</span><span class="p">(</span><span class="n">parsed_file</span><span class="o">.</span><span class="n">filename</span><span class="p">,</span> <span class="n">frame</span><span class="o">.</span><span class="n">frame_id</span><span class="p">,</span> <span class="n">imaginary</span><span class="p">)</span>
 </span></code></pre></div>
 <details class="example">
-<summary>候选 frame 输出形状（由输入决定）</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>&lt;源文件名&gt; &lt;frame_id&gt; &lt;虚频数或 None&gt;
+<summary>候选帧</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>ts_endpoint_additional_sampling.log 12 1
 </span></code></pre></div>
 </details>
 <p><code>is_TS</code> 是程序化候选判断。<code>None</code> 表示源文件证据不足，与 <code>False</code> 不同。</p>
-<p>输出中的文件数、frame ID 和虚频数取决于输入数据。</p>
-<h2 id="_2">检查虚频<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h2 id="_3">检查虚频<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="n">ts_frame</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos=" 2 "></span></a>    <span class="p">(</span><span class="n">frame</span> <span class="k">for</span> <span class="n">parsed_file</span> <span class="ow">in</span> <span class="n">ts_batch</span> <span class="k">for</span> <span class="n">frame</span> <span class="ow">in</span> <span class="n">parsed_file</span> <span class="k">if</span> <span class="n">frame</span><span class="o">.</span><span class="n">is_TS</span><span class="p">),</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos=" 3 "></span></a>    <span class="kc">None</span><span class="p">,</span>
@@ -3742,16 +3736,17 @@
 </span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10"></a><a href="#__codelineno-4-10"><span class="linenos" data-linenos="10 "></span></a>    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;过渡态候选没有结构化频率结果&quot;</span><span class="p">)</span>
 </span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11"></a><a href="#__codelineno-4-11"><span class="linenos" data-linenos="11 "></span></a>
 </span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12"></a><a href="#__codelineno-4-12"><span class="linenos" data-linenos="12 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;虚频数：&quot;</span><span class="p">,</span> <span class="n">vibrations</span><span class="o">.</span><span class="n">num_imaginary</span><span class="p">)</span>
-</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13"></a><a href="#__codelineno-4-13"><span class="linenos" data-linenos="13 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;频率（cm^-1）：&quot;</span><span class="p">,</span> <span class="n">vibrations</span><span class="o">.</span><span class="n">frequencies</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;cm^-1&quot;</span><span class="p">))</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13"></a><a href="#__codelineno-4-13"><span class="linenos" data-linenos="13 "></span></a><span class="n">frequencies</span> <span class="o">=</span> <span class="n">vibrations</span><span class="o">.</span><span class="n">frequencies</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;cm^-1&quot;</span><span class="p">)</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14"></a><a href="#__codelineno-4-14"><span class="linenos" data-linenos="14 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;虚频（cm^-1）：&quot;</span><span class="p">,</span> <span class="n">frequencies</span><span class="p">[</span><span class="n">frequencies</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">])</span>
 </span></code></pre></div>
 <details class="example">
-<summary>虚频检查输出（由输入决定）</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>虚频数：&lt;数量&gt;
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a>频率（cm^-1）：&lt;频率数组&gt;
+<summary>虚频检查输出</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>虚频数： 1
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a>虚频（cm^-1）： [-246.2736]
 </span></code></pre></div>
 </details>
 <p>需要结合频率正负、位移方向和化学含义复核。虚频数量本身不能证明反应路径正确。</p>
-<h2 id="_3">沿虚频生成结构<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h2 id="_4">沿虚频生成结构<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
 <p><code>ts_vibration</code> 沿唯一虚频模式位移坐标，并返回候选 <code>Molecule</code>。它要求 <code>frame.is_TS</code> 为真，且可能
 因基本拥挤检查而跳过部分几何：</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><a href="#__codelineno-6-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">candidates</span> <span class="o">=</span> <span class="n">ts_frame</span><span class="o">.</span><span class="n">ts_vibration</span><span class="p">(</span><span class="n">ratio</span><span class="o">=</span><span class="mf">1.75</span><span class="p">,</span> <span class="n">steps</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
@@ -3763,7 +3758,7 @@
 <p>图像由一个具有单个虚频的真实解析 frame 生成。每个面板对应 <code>ts_vibration(...)</code>
 返回候选中成功恢复出分子图的一项；二维布局用于比较连接关系，不代表优化后的反应路径。</p>
 </details>
-<h2 id="_4">绘制动图<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<h2 id="_5">绘制动图<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <p>对任一解析文件调用 <code>draw_animation(...)</code>，即可将可绘制 frame 输出为 GIF 或动画 SVG，适用于优化、IRC
 和扫描轨迹。无法重建 RDKit 分子图的 frame 会被跳过；只有所有 frame 都不可绘制时才报错。默认 legend
 保留原始 frame ID；过渡态 frame 会标记 <code>TS</code>，有总能量时还会加入能量。</p>
@@ -3781,7 +3776,7 @@
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">ts_frame</span><span class="o">.</span><span class="n">draw_vibration_animation</span><span class="p">(</span><span class="n">vibration_id</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">file_path</span><span class="o">=</span><span class="s2">&quot;mode-0.gif&quot;</span><span class="p">,</span> <span class="n">steps</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">ts_frame</span><span class="o">.</span><span class="n">draw_ts_vibration_animation</span><span class="p">(</span><span class="n">file_path</span><span class="o">=</span><span class="s2">&quot;ts-imaginary-mode.gif&quot;</span><span class="p">,</span> <span class="n">steps</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
 </span></code></pre></div>
-<h2 id="_5">推断前后体候选与键变化<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<h2 id="_6">推断前后体候选与键变化<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1"></a><a href="#__codelineno-9-1"><span class="linenos" data-linenos="1 "></span></a><span class="k">try</span><span class="p">:</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2"></a><a href="#__codelineno-9-2"><span class="linenos" data-linenos="2 "></span></a>    <span class="n">mapped_rxn</span> <span class="o">=</span> <span class="n">ts_frame</span><span class="o">.</span><span class="n">to_mapped_rxn_smiles</span><span class="p">()</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3"></a><a href="#__codelineno-9-3"><span class="linenos" data-linenos="3 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">mapped_rxn</span><span class="p">)</span>
@@ -3860,7 +3855,7 @@ frame 则回退为 <code>ts_frame_&lt;id&gt;</code>。</p>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2"></a><a href="#__codelineno-14-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">batch_endpoints</span> <span class="o">=</span> <span class="n">ts_batch</span><span class="o">.</span><span class="n">save_pre_post_ts</span><span class="p">(</span><span class="s2">&quot;ts-endpoints-batch&quot;</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">&quot;sdf&quot;</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
 </span></code></pre></div>
 <p>两种返回值均以原始 frame ID 为键；批处理返回值额外以源文件路径作为最外层键。</p>
-<h2 id="_6">相关操作<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<h2 id="_7">相关操作<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <ul>
 <li>优化轨迹使用 <code>filter_state("opt")</code> 和 <code>parsed_file.closest_optimized_frame</code>。</li>
 <li>需要指定振动模式时使用 <code>frame.vibrate(...)</code>，不要固定使用第一模式。</li>

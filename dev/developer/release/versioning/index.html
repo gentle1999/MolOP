@@ -109,9 +109,9 @@
     <div class="molop-docs-version">
       
         <strong>开发版文档</strong>
-        <span>源码 <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>最近发布 <code>0.2.20</code></span>
+        <span>源码 <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>最近发布 <code>0.2.21</code></span>
         <span>部分 API 可能尚未进入 PyPI 发布版。</span>
       
       <a href="./">版本说明</a>
@@ -3655,7 +3655,7 @@
 <tbody>
 <tr>
 <td>开发版文档</td>
-<td>源码位于 <code>main</code> 的未发布提交或本地修改，可能包含 PyPI 最新版本尚未提供的 API。</td>
+<td>源码来自 <code>main</code> 的快照或本地工作区，快照与发布标签可以指向同一提交，可能包含 PyPI 最新版本尚未提供的 API。</td>
 </tr>
 <tr>
 <td>发布版文档</td>
@@ -3664,7 +3664,7 @@
 </tbody>
 </table>
 <p>稳定版本快照使用 <code>/&lt;版本&gt;/</code> 路径，<code>latest</code> 指向最新稳定发布版，<code>main</code> 和 <code>dev</code> 指向当前主线。根地址默认进入 <code>latest</code>；因此旧的无版本根路径仍会落到最新稳定文档，版本化链接则保持不变。</p>
-<p>版本快照从稳定版本 tag 触发构建，并更新 <code>latest</code>。预发布 tag 不进入此版本系统。历史稳定 tag 在版本系统启用前没有自动生成快照；需要通过文档部署 workflow 的 <code>workflow_dispatch</code> 选择对应 tag 回填。</p>
+<p>发布标签会生成独立的版本快照。提升稳定版时，流水线也会从主线源码重新构建 <code>main</code> 和 <code>dev</code>，使横幅显示新的稳定版本，即使标签是在主线构建后才创建的。预发布和较旧的稳定标签保留各自的快照，<code>latest</code> 继续指向当前稳定版。历史稳定 tag 在版本系统启用前没有自动生成快照；需要通过文档部署 workflow 的 <code>workflow_dispatch</code> 选择对应 tag 回填。</p>
 <p>回填时将 <code>source_ref</code> 设置为目标稳定 tag，例如 <code>v0.2.2</code>；只有目标确实是最新稳定发布版时才把 <code>update_latest</code> 设为 <code>true</code>，否则保持 <code>false</code>，避免历史版本覆盖 <code>latest</code>。</p>
 <h2 id="_2">核对本地版本<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import molop; print(molop.__version__)&quot;</span>

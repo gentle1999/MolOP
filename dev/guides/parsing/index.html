@@ -109,9 +109,9 @@
     <div class="molop-docs-version">
       
         <strong>开发版文档</strong>
-        <span>源码 <code>0.2.21.dev3+gac61263fd.d20261019</code></span>
-        <span><code>main@ac61263fd586</code></span>
-        <span>最近发布 <code>0.2.20</code></span>
+        <span>源码 <code>0.2.22.dev3+g7aab0acd3.d20261210</code></span>
+        <span><code>main@7aab0acd3f2b</code></span>
+        <span>最近发布 <code>0.2.21</code></span>
         <span>部分 API 可能尚未进入 PyPI 发布版。</span>
       
       <a href="../../developer/release/versioning/">版本说明</a>
@@ -3741,8 +3741,10 @@
 <p>如果调用方已经持有源内容，可以直接使用内存入口，不需要创建临时文件：</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoBytesParser</span><span class="p">,</span> <span class="n">AutoTextParser</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">parsed_text</span> <span class="o">=</span> <span class="n">AutoTextParser</span><span class="p">(</span><span class="s2">&quot;1</span><span class="se">\n</span><span class="s2">water</span><span class="se">\n</span><span class="s2">H 0.0 0.0 0.0</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;xyz&quot;</span><span class="p">)</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4"></a><a href="#__codelineno-3-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">parsed_bytes</span> <span class="o">=</span> <span class="n">AutoBytesParser</span><span class="p">(</span><span class="n">raw_bytes</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;xyz&quot;</span><span class="p">)</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">xyz</span> <span class="o">=</span> <span class="s2">&quot;3</span><span class="se">\n</span><span class="s2">water</span><span class="se">\n</span><span class="s2">O 0 0 0</span><span class="se">\n</span><span class="s2">H 0.96 0 0</span><span class="se">\n</span><span class="s2">H -0.24 0.93 0</span><span class="se">\n</span><span class="s2">&quot;</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4"></a><a href="#__codelineno-3-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">parsed_text</span> <span class="o">=</span> <span class="n">AutoTextParser</span><span class="p">(</span><span class="n">xyz</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;xyz&quot;</span><span class="p">)</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5"></a><a href="#__codelineno-3-5"><span class="linenos" data-linenos="5 "></span></a><span class="n">raw_bytes</span> <span class="o">=</span> <span class="n">xyz</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">&quot;utf-8&quot;</span><span class="p">)</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6"></a><a href="#__codelineno-3-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">parsed_bytes</span> <span class="o">=</span> <span class="n">AutoBytesParser</span><span class="p">(</span><span class="n">raw_bytes</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;xyz&quot;</span><span class="p">)</span>
 </span></code></pre></div>
 <p><code>AutoMemoryParser</code> 同时接受文本和 bytes。传入其中的字符串始终按文本处理，不会当作路径；路径请使用
 <code>AutoFileParser</code>。</p>
