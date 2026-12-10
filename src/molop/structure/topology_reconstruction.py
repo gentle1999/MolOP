@@ -102,6 +102,7 @@ def reconstruct_single_topology(
             backend=backend,
             make_dative_bonds=make_dative_bonds,
             make_stereochemistry=make_stereochemistry,
+            kekulize=False,
             config=config,
         )
     if reconstructed is None:
@@ -208,6 +209,7 @@ def iter_reconstruct_topology_tasks(
                 ordered=ordered,
                 make_dative_bonds=make_dative_bonds,
                 make_stereochemistry=make_stereochemistry,
+                kekulize=False,
                 config=config,
                 raise_on_error=raise_on_error,
             ):

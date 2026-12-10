@@ -678,6 +678,7 @@ def upgrade_coords_to_graph(
             backend=molopconfig.graph_reconstruction_backend,
             make_dative_bonds=molopconfig.make_dative_bonds,
             make_stereochemistry=molopconfig.make_stereochemistry,
+            kekulize=False,
             config=MOLGR_CONFIG,
         )
     if graph_value is None:

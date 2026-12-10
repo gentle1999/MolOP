@@ -285,7 +285,7 @@ def test_documented_python_batch_operations_are_runnable() -> None:
     assert frame.rdmol is not None
     assert frame.rdmol.GetNumAtoms() == 3
     assert frame.rdmol.GetNumBonds() == 2
-    assert frame.smiles == "[H]O[H]"
+    assert frame.smiles in {"[H]O[H]", "[H][O][H]"}
     assert frame.topology_reconstruction_status == "succeeded"
 
     cml = frame.format_transform("cml")

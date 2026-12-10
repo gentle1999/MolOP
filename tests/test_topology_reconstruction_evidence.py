@@ -192,12 +192,14 @@ def test_molecule_reads_global_topology_config_at_reconstruction_time(
         backend: str,
         make_dative_bonds: bool,
         make_stereochemistry: bool,
+        kekulize: bool,
         config: Any,
     ) -> Chem.Mol:
         captured.update(
             backend=backend,
             make_dative_bonds=make_dative_bonds,
             make_stereochemistry=make_stereochemistry,
+            kekulize=kekulize,
             config=config,
         )
         rdmol = Chem.MolFromXYZBlock(xyz_block)
@@ -220,6 +222,7 @@ def test_molecule_reads_global_topology_config_at_reconstruction_time(
         "backend": "python",
         "make_dative_bonds": False,
         "make_stereochemistry": False,
+        "kekulize": False,
         "config": MOLGR_CONFIG,
     }
     assert molecule.topology_reconstruction_backend == "python"
@@ -241,12 +244,14 @@ def test_parser_options_freeze_lazy_topology_settings(
         backend: str,
         make_dative_bonds: bool,
         make_stereochemistry: bool,
+        kekulize: bool,
         config: Any,
     ) -> Chem.Mol:
         captured.update(
             backend=backend,
             make_dative_bonds=make_dative_bonds,
             make_stereochemistry=make_stereochemistry,
+            kekulize=kekulize,
             config=config,
         )
         rdmol = Chem.MolFromXYZBlock(xyz_block)
@@ -272,6 +277,7 @@ def test_parser_options_freeze_lazy_topology_settings(
         "backend": "python",
         "make_dative_bonds": False,
         "make_stereochemistry": False,
+        "kekulize": False,
         "config": MOLGR_CONFIG,
     }
     assert frame.topology_reconstruction_failure_policy == "return_suspicious"
@@ -305,6 +311,7 @@ def test_batch_reconstruction_uses_native_iterator_and_restores_input_order(
     assert len(calls) == 2
     assert [call["backend"] for call in calls] == ["cpp", "python"]
     assert all(call["max_workers"] == 1 for call in calls if call["backend"] == "python")
+    assert all(call["kekulize"] is False for call in calls)
     assert all(call["make_stereochemistry"] is True for call in calls)
     assert all(molecule.topology_reconstruction_status == "succeeded" for molecule in molecules)
     assert all(molecule.rdmol is not None for molecule in molecules)

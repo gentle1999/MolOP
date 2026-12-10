@@ -356,9 +356,13 @@ def test_experimental_three_anchor_replacement_freezes_parent_coordinates() -> N
 
 
 def test_experimental_four_anchor_replacement_freezes_parent_coordinates() -> None:
-    source = Chem.AddHs(Chem.MolFromSmiles("C1(C)C(C)C(C)C1(C)"))
-    assert source is not None
-    assert AllChem.EmbedMolecule(source, randomSeed=23) == 0
+    fixture_dir = Path(__file__).parent / "test_files" / "substitution"
+    source = Chem.MolFromMolFile(str(fixture_dir / "four_anchor_parent.mol"), removeHs=False)
+    replacement = Chem.MolFromMolFile(
+        str(fixture_dir / "four_anchor_replacement.mol"), removeHs=False
+    )
+    assert source is not None and replacement is not None
+    assert source.GetConformer().Is3D() and replacement.GetConformer().Is3D()
     for atom in source.GetAtoms():
         atom.SetIntProp("_test_parent_atom_idx", atom.GetIdx())
     source_positions = np.asarray(source.GetConformer().GetPositions())
@@ -370,8 +374,8 @@ def test_experimental_four_anchor_replacement_freezes_parent_coordinates() -> No
     replaced = replace_multisite_substituent(
         source,
         query="C1CCC1",
-        replacement="[*]C1C([*])C([*])C1([*])CCCC",
-        attempt_num=2,
+        replacement=replacement,
+        attempt_num=1,
     )
 
     retained = [

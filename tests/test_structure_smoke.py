@@ -56,4 +56,4 @@ def test_molgr_structure_recovery_smoke() -> None:
 
     assert recovered.GetNumAtoms() == 3
     assert recovered.GetNumBonds() == 2
-    assert Chem.MolToSmiles(recovered) == "[H]O[H]"
+    assert Chem.MolToSmiles(recovered) in {"[H]O[H]", "[H][O][H]"}

@@ -552,12 +552,12 @@ def test_ts_animation_and_endpoint_export(ts_frame: BaseCalcFrame, tmp_path: Pat
 def test_file_and_batch_endpoint_export(
     ts_file: BaseCalcFile[BaseCalcFrame], tmp_path: Path
 ) -> None:
-    expected_frame_ids = {frame.frame_id for frame in ts_file if frame.is_TS}
+    atom_counts = {frame.frame_id: len(frame.atoms) for frame in ts_file if frame.is_TS}
     file_exports = ts_file.save_pre_post_ts(tmp_path / "single-file", format="sdf")
-    assert set(file_exports) == expected_frame_ids
-    for paths in file_exports.values():
+    assert file_exports.keys() == atom_counts.keys()
+    for frame_id, paths in file_exports.items():
         for path in paths:
-            _assert_sdf_endpoint(path, ts_file[0].rdmol.GetNumAtoms())  # type: ignore[union-attr]
+            _assert_sdf_endpoint(path, atom_counts[frame_id])
 
     first_copy = tmp_path / "first" / "source.ts.log"
     second_copy = tmp_path / "second" / "source.ts.log"
@@ -574,16 +574,16 @@ def test_file_and_batch_endpoint_export(
     }
     assert len(output_directories) == 2
     for source_path, exports in batch_exports.items():
-        assert set(exports) == expected_frame_ids
+        assert exports.keys() == atom_counts.keys()
         source_directories = {paths[0].parent for paths in exports.values()}
         assert len(source_directories) == 1
         source_directory = source_directories.pop()
         assert source_directory.parent == tmp_path / "batch"
         assert source_directory.name.startswith(f"{Path(source_path).stem}-")
-        for paths in exports.values():
+        for frame_id, paths in exports.items():
             for path in paths:
                 assert path.parent == source_directory
-                _assert_sdf_endpoint(path, ts_file[0].rdmol.GetNumAtoms())  # type: ignore[union-attr]
+                _assert_sdf_endpoint(path, atom_counts[frame_id])
 
 
 def test_batch_endpoint_export_reconstructs_dynamic_candidates_in_task(
