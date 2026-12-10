@@ -681,13 +681,7 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                 scope="Single point, SCF stability, optimization, frequency, excited-state, MRCI, and Solvator input examples.",
                 limitations="Manual snippets without complete explicit geometry are intentionally excluded from fixture coverage.",
                 tests=(
-                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_single_point_inputs_include_orca6_manual_fixtures",
-                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_scf_stability_inputs_include_orca6_manual_fixtures",
-                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_optimization_inputs_include_orca6_manual_fixtures",
-                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_frequency_inputs_include_orca6_manual_fixtures",
-                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_excited_state_inputs_include_orca6_manual_fixtures",
-                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_mrci_inputs_include_orca6_manual_fixtures",
-                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_solvator_inputs_include_orca6_manual_fixtures",
+                    "tests/test_orcainp_fixtures_roundtrip.py::test_orcainp_manual_fixture_inventory",
                 ),
             ),
             FeatureSupport(
@@ -985,7 +979,6 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                 tests=(
                     "tests/test_structure_format_features.py::test_openbabel_unknown_extension_fallback_keeps_first_molecule_coordinates",
                     "tests/test_io_convert_registry_smoke.py::test_unknown_extension_fallback_smoke",
-                    "tests/test_filebatchmodeldisk_codec_filter.py::test_filter_by_codec_id_uses_detected_format_id",
                 ),
             ),
         ),

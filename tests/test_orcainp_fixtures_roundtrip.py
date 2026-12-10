@@ -18,15 +18,15 @@ ORCA_FREQUENCY_INPUT_DIR = ORCA_FIXTURE_DIR / "frequency_inputs"
 ORCA_EXCITED_STATE_INPUT_DIR = ORCA_FIXTURE_DIR / "excited_state_inputs"
 ORCA_MRCI_INPUT_DIR = ORCA_FIXTURE_DIR / "mrci_inputs"
 ORCA_SOLVATOR_INPUT_DIR = ORCA_FIXTURE_DIR / "solvator_inputs"
-ORCA_INPUT_FIXTURE_DIRS = (
-    ORCA_SINGLE_POINT_INPUT_DIR,
-    ORCA_SCF_STABILITY_INPUT_DIR,
-    ORCA_OPTIMIZATION_INPUT_DIR,
-    ORCA_FREQUENCY_INPUT_DIR,
-    ORCA_EXCITED_STATE_INPUT_DIR,
-    ORCA_MRCI_INPUT_DIR,
-    ORCA_SOLVATOR_INPUT_DIR,
-)
+MANUAL_INPUT_INVENTORY = {
+    ORCA_SINGLE_POINT_INPUT_DIR: ("orca6_energygradients_*.inp", 66),
+    ORCA_SCF_STABILITY_INPUT_DIR: ("orca6_scfstability_*.inp", 1),
+    ORCA_OPTIMIZATION_INPUT_DIR: ("orca6_optimizations_*.inp", 24),
+    ORCA_FREQUENCY_INPUT_DIR: ("orca6_frequencies_*.inp", 2),
+    ORCA_EXCITED_STATE_INPUT_DIR: ("*.inp", 13),
+    ORCA_MRCI_INPUT_DIR: ("*.inp", 7),
+    ORCA_SOLVATOR_INPUT_DIR: ("*.inp", 1),
+}
 
 
 def test_orca_closed_comments_keep_following_code_and_quoted_hashes():
@@ -71,7 +71,7 @@ H 0 0 1
 
 @pytest.mark.parametrize(
     "fixture_path",
-    [path for fixture_dir in ORCA_INPUT_FIXTURE_DIRS for path in sorted(fixture_dir.glob("*.inp"))],
+    [path for fixture_dir in MANUAL_INPUT_INVENTORY for path in sorted(fixture_dir.glob("*.inp"))],
 )
 def test_orcainp_fixture_parse_structured_frame(fixture_path: Path) -> None:
     batch = AutoParser(str(fixture_path))
@@ -109,39 +109,9 @@ def test_orcainp_fixture_parse_structured_frame(fixture_path: Path) -> None:
         assert frame.geometry.external_path
 
 
-def test_orcainp_single_point_inputs_include_orca6_manual_fixtures() -> None:
-    manual_fixtures = sorted(ORCA_SINGLE_POINT_INPUT_DIR.glob("orca6_energygradients_*.inp"))
-    assert len(manual_fixtures) == 66
-
-
-def test_orcainp_scf_stability_inputs_include_orca6_manual_fixtures() -> None:
-    manual_fixtures = sorted(ORCA_SCF_STABILITY_INPUT_DIR.glob("orca6_scfstability_*.inp"))
-    assert len(manual_fixtures) == 1
-
-
-def test_orcainp_optimization_inputs_include_orca6_manual_fixtures() -> None:
-    manual_fixtures = sorted(ORCA_OPTIMIZATION_INPUT_DIR.glob("orca6_optimizations_*.inp"))
-    assert len(manual_fixtures) == 24
-
-
-def test_orcainp_frequency_inputs_include_orca6_manual_fixtures() -> None:
-    manual_fixtures = sorted(ORCA_FREQUENCY_INPUT_DIR.glob("orca6_frequencies_*.inp"))
-    assert len(manual_fixtures) == 2
-
-
-def test_orcainp_excited_state_inputs_include_orca6_manual_fixtures() -> None:
-    manual_fixtures = sorted(ORCA_EXCITED_STATE_INPUT_DIR.glob("*.inp"))
-    assert len(manual_fixtures) == 13
-
-
-def test_orcainp_mrci_inputs_include_orca6_manual_fixtures() -> None:
-    manual_fixtures = sorted(ORCA_MRCI_INPUT_DIR.glob("*.inp"))
-    assert len(manual_fixtures) == 7
-
-
-def test_orcainp_solvator_inputs_include_orca6_manual_fixtures() -> None:
-    manual_fixtures = sorted(ORCA_SOLVATOR_INPUT_DIR.glob("*.inp"))
-    assert len(manual_fixtures) == 1
+def test_orcainp_manual_fixture_inventory() -> None:
+    for directory, (pattern, count) in MANUAL_INPUT_INVENTORY.items():
+        assert len(list(directory.glob(pattern))) == count, directory.name
 
 
 @pytest.mark.parametrize(

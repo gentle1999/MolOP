@@ -17,27 +17,6 @@ def test_config_defaults(monkeypatch):
     assert config.suppress_openbabel_logs is True
 
 
-def test_logging_control():
-    config = MolOPConfig()
-
-    # Test quiet/verbose
-    config.quiet()
-    assert config.show_progress_bar is False
-    # Verifying handler removal is tricky without mocking, but we can check state
-
-    config.verbose()
-    assert config.show_progress_bar is True
-
-
-def test_file_logging():
-    config = MolOPConfig()
-    config.enable_file_logging()
-    assert config.log_to_file is True
-
-    config.disable_file_logging()
-    assert config.log_to_file is False
-
-
 def test_log_level():
     config = MolOPConfig()
     config.set_log_level("DEBUG")

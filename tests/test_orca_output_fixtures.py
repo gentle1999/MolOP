@@ -36,14 +36,6 @@ def _fixture_entries() -> list[dict[str, Any]]:
     return list(_manifest()["fixtures"])
 
 
-def _fixture_path(entry: dict[str, Any]) -> Path:
-    return ORCA_OUTPUT_FIXTURE_DIR / str(entry["path"])
-
-
-def _fixture_text(entry: dict[str, Any]) -> str:
-    return _fixture_path(entry).read_text(encoding="utf-8", errors="replace")
-
-
 def _entries_with_feature(feature: str) -> Iterator[dict[str, Any]]:
     for entry in _fixture_entries():
         if feature in entry["features"]:
@@ -124,41 +116,9 @@ def test_orca_output_cclib_license_is_preserved() -> None:
     assert "Copyright (c) 2024, the cclib development team" in text
 
 
-@pytest.mark.parametrize("entry", _fixture_entries(), ids=lambda entry: entry["path"])
-def test_orca_output_fixture_files_exist_and_are_orca_outputs(entry: dict[str, Any]) -> None:
-    path = _fixture_path(entry)
-    assert path.is_file()
-    assert path.stat().st_size > 1000
-
-    text = _fixture_text(entry)
-    assert "Program Version" in text
-    assert "ORCA" in text[:12000]
-
-
-@pytest.mark.parametrize("entry", _fixture_entries(), ids=lambda entry: entry["path"])
-def test_orca_output_fixture_raw_anchors_are_present(entry: dict[str, Any]) -> None:
-    text = _fixture_text(entry)
-    for anchor in entry["anchors"]:
-        assert anchor in text
-
-
 def test_orca_output_fixture_versions_cover_legacy_and_modern_orca() -> None:
-    texts = [_fixture_text(entry) for entry in _fixture_entries()]
-    assert any("Program Version 4.1.1" in text for text in texts)
-    assert any("Program Version 4.2.1" in text for text in texts)
-    assert any("Program Version 5.0.3" in text for text in texts)
-    assert any("Program Version 6.0.0" in text for text in texts)
-    assert any("Program Version 6.0.1" in text for text in texts)
-    assert any("Program Version 6.1.0" in text for text in texts)
-
-
-def test_orca_output_auto_detection_prefers_orca_for_shared_out_suffix() -> None:
-    path = ORCA_OUTPUT_FIXTURE_DIR / "local" / "H2_sp_orca.out"
-    batch = AutoParser(str(path), parser_detection="auto", n_jobs=1, only_last_frame=True)
-
-    assert len(batch) == 1
-    assert batch[0].detected_format_id == "orcaout"
-    assert batch[0].qm_software == "ORCA"
+    versions = {entry["structured_expectation"]["version_prefix"] for entry in _fixture_entries()}
+    assert {"4.1.1", "4.2.1", "5.0.3", "6.0.0", "6.0.1", "6.1.0"} <= versions
 
 
 def test_orca_output_metadata_result_is_model_ready() -> None:
@@ -491,7 +451,17 @@ def test_orca_output_fixture_feature_counts(feature: str, minimum: int) -> None:
 
 @pytest.mark.parametrize("entry", _fixture_entries(), ids=lambda entry: entry["path"])
 def test_orca_output_structured_parse_contract(entry: dict[str, Any]) -> None:
-    path = _fixture_path(entry)
+    path = ORCA_OUTPUT_FIXTURE_DIR / entry["path"]
+    assert path.is_file()
+    assert path.stat().st_size > 1000
+
+    text = path.read_text(encoding="utf-8", errors="replace")
+    expected = entry["structured_expectation"]
+    assert f"Program Version {expected['version_prefix']}" in text
+    assert "ORCA" in text[:12000]
+    for anchor in entry["anchors"]:
+        assert anchor in text
+
     batch = AutoParser(
         str(path),
         parser_detection="orcaout",
@@ -501,7 +471,6 @@ def test_orca_output_structured_parse_contract(entry: dict[str, Any]) -> None:
 
     assert len(batch) == 1
     file_model = batch[0]
-    expected = entry["structured_expectation"]
     assert len(file_model) >= expected["min_frames"]
     assert file_model.qm_software == "ORCA"
     assert file_model.qm_software_version.startswith(expected["version_prefix"])

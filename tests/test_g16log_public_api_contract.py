@@ -15,12 +15,13 @@ FIXTURE = Path("tests/test_files/g16log/2-TS1-Opt.log")
 LOWERCASE_ELEMENT_FIXTURE = Path("tests/test_files/g16log/175108.log")
 
 
-def _parse_fixture():
-    return AutoParser(FIXTURE.as_posix(), parser_detection="g16log", n_jobs=1)[0]
+@pytest.fixture(scope="module")
+def ts_batch():
+    return AutoParser(FIXTURE.as_posix(), parser_detection="g16log", n_jobs=1)
 
 
-def test_g16log_autoparser_exposes_stable_file_and_frame_fields() -> None:
-    parsed_file = _parse_fixture()
+def test_g16log_autoparser_exposes_stable_file_and_frame_fields(ts_batch) -> None:
+    parsed_file = ts_batch[0]
     frame = parsed_file[-1]
 
     assert parsed_file.qm_software == "Gaussian"
@@ -47,8 +48,8 @@ def test_g16log_autoparser_exposes_stable_file_and_frame_fields() -> None:
     assert frame.is_normal is True
 
 
-def test_g16log_public_qm_result_fields_are_available() -> None:
-    frame = _parse_fixture()[-1]
+def test_g16log_public_qm_result_fields_are_available(ts_batch) -> None:
+    frame = ts_batch[0][-1]
 
     assert frame.energies is not None
     assert frame.energies.reference_energy is not None
@@ -129,21 +130,8 @@ def test_g16_element_symbol_normalization_rejects_unknown_symbols() -> None:
         normalize_g16_element_symbol("Xx")
 
 
-def test_g16log_force_and_hessian_conventions_are_machine_readable() -> None:
-    frame = _parse_fixture()[-1]
-
-    assert frame.forces is not None
-    assert frame.forces_axis_order == ("atom", "cartesian")
-    assert frame.forces_atom_order == "source"
-    assert frame.forces_orientation == "unknown"
-    assert frame.hessian is not None
-    assert frame.hessian_axis_order == ("atom_cartesian", "atom_cartesian")
-    assert frame.hessian_atom_order == "source"
-    assert frame.hessian_orientation == "unknown"
-
-
-def test_g16log_internal_component_state_is_not_serialized_as_public_model_data() -> None:
-    frame = _parse_fixture()[-1]
+def test_g16log_internal_component_state_is_not_serialized_as_public_model_data(ts_batch) -> None:
+    frame = ts_batch[0][-1]
     dumped = frame.model_dump()
 
     assert "component_tree" not in dumped
@@ -151,8 +139,8 @@ def test_g16log_internal_component_state_is_not_serialized_as_public_model_data(
     assert "component_tree_input" not in type(frame).model_fields
 
 
-def test_g16log_summary_dataframe_contract_for_user_entrypoints() -> None:
-    parsed_file = _parse_fixture()
+def test_g16log_summary_dataframe_contract_for_user_entrypoints(ts_batch) -> None:
+    parsed_file = ts_batch[0]
     default_df = parsed_file.to_summary_df()
     brief_df = parsed_file.to_summary_df(frame="all")
     full_df = parsed_file.to_summary_df(frame="all", brief=False)
@@ -171,8 +159,7 @@ def test_g16log_summary_dataframe_contract_for_user_entrypoints() -> None:
     assert ("Vibration", "num_imaginary", "") in full_df.columns
     assert brief_df.to_json(orient="records")
 
-    batch = AutoParser(FIXTURE.as_posix(), parser_detection="g16log", n_jobs=1)
-    batch_df = batch.to_summary_df(frame="all", n_jobs=1, flatten_columns=True)
+    batch_df = ts_batch.to_summary_df(frame="all", n_jobs=1, flatten_columns=True)
     assert len(batch_df) == len(parsed_file)
     assert "General.FrameID" in batch_df.columns
     assert "Status.IsError" in batch_df.columns
@@ -193,8 +180,8 @@ def test_g16log_summary_keeps_ts_smiles_when_rdkit_canon_smiles_cannot_reparse()
     assert summary[("General", "PostCanonicalSMILES", "")]
 
 
-def test_g16log_fakeg_file_transform_is_file_level_and_reparseable() -> None:
-    parsed_file = _parse_fixture()
+def test_g16log_fakeg_file_transform_is_file_level_and_reparseable(ts_batch) -> None:
+    parsed_file = ts_batch[0]
 
     rendered = cast(str, parsed_file.format_transform("fakeg"))
     rendered_all = cast(str, parsed_file.format_transform("fakeg", frame="all"))

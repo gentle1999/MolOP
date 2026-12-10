@@ -285,10 +285,12 @@ def test_quiet_verbose_handler_toggling_without_duplicates(monkeypatch):
 
     config.verbose()
     config.verbose()
+    assert config.show_progress_bar is True
     assert _count_handler(logger, config_module.stream_handler) == 1
 
     config.quiet()
     config.quiet()
+    assert config.show_progress_bar is False
     assert _count_handler(logger, config_module.stream_handler) == 0
 
     _remove_all(logger, config_module.stream_handler)
@@ -314,10 +316,12 @@ def test_file_logging_toggling_without_duplicates(monkeypatch):
 
     config.enable_file_logging()
     config.enable_file_logging()
+    assert config.log_to_file is True
     assert _count_handler(logger, config_module.file_handler) == 1
 
     config.disable_file_logging()
     config.disable_file_logging()
+    assert config.log_to_file is False
     assert _count_handler(logger, config_module.file_handler) == 0
 
     _remove_all(logger, config_module.stream_handler)

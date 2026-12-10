@@ -1,37 +1,31 @@
 import subprocess
 import sys
 
+import pytest
 
-def _run_python(code: str) -> str:
-    proc = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
+
+@pytest.mark.parametrize("module", ["molop.io.codec_registry", "molop.io.codecs"])
+def test_import_defers_codec_loading_and_plugin_discovery(module: str) -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import importlib
+import sys
+from unittest.mock import patch
+
+with patch("importlib.metadata.entry_points") as discover:
+    importlib.import_module(sys.argv[1])
+    discover.assert_not_called()
+
+for name in ("catalog", "cml_codec", "openbabel_reader", "builtin_readers", "builtin_writers"):
+    assert f"molop.io.codecs.{name}" not in sys.modules, name
+""",
+            module,
+        ],
         check=True,
     )
-    return proc.stdout.strip()
-
-
-def test_lazy_import_boundary_codec_registry_import_only() -> None:
-    out = _run_python(
-        "import sys; import molop.io.codec_registry as cr; "
-        "assert 'molop.io.codecs.builtin_readers' not in sys.modules; "
-        "assert 'molop.io.codecs.builtin_writers' not in sys.modules; "
-        "assert 'molop.io.codecs.openbabel_reader' not in sys.modules; "
-        "print('ok')"
-    )
-    assert out == "ok"
-
-
-def test_lazy_import_boundary_codecs_package_import_only() -> None:
-    out = _run_python(
-        "import sys; import molop.io.codecs; "
-        "assert 'molop.io.codecs.builtin_readers' not in sys.modules; "
-        "assert 'molop.io.codecs.builtin_writers' not in sys.modules; "
-        "assert 'molop.io.codecs.openbabel_reader' not in sys.modules; "
-        "print('ok')"
-    )
-    assert out == "ok"
 
 
 def test_registry_deterministic_order_same_priority() -> None:
@@ -101,55 +95,22 @@ def test_select_reader_dedup_hint_and_extension() -> None:
     assert codecs[0].format_id == "foo"
 
 
-def test_default_activation_idempotent() -> None:
-    from molop.io.codec_registry import default_registry
+def test_default_activation_discovers_plugins_only_once() -> None:
+    from unittest.mock import patch
 
-    default_registry.ensure_default_codecs_registered()
-    before = sum(len(v) for v in default_registry._readers_by_format.values())
-    default_registry.ensure_default_codecs_registered()
-    after = sum(len(v) for v in default_registry._readers_by_format.values())
-    assert before == after
+    from molop.io.codec_registry import Registry
 
+    registry = Registry()
+    with patch("importlib.metadata.entry_points") as discover:
+        discover.return_value.select.return_value = []
+        registry.ensure_default_codecs_registered()
+        before = sum(len(readers) for readers in registry._readers_by_format.values())
+        assert before > 0
+        registry.ensure_default_codecs_registered()
 
-def test_lazy_import_boundary_entry_points_not_called_on_import() -> None:
-    out = _run_python(
-        "import importlib.metadata as md; "
-        "md.entry_points = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('called')); "
-        "import molop.io.codecs; print('ok')"
-    )
-    assert out == "ok"
-
-
-def test_default_activation_calls_entry_points() -> None:
-    out = _run_python(
-        """
-import importlib.metadata as md
-
-
-class _Eps:
-    def select(self, **kw):
-        print("select", kw.get("group"))
-        return []
-
-
-def _entry_points(*a, **k):
-    print("entry_points")
-    return _Eps()
-
-
-md.entry_points = _entry_points
-
-import molop.io.codec_registry as cr
-
-cr.default_registry.ensure_default_codecs_registered()
-print("ok")
-"""
-    )
-    # This is intentionally a substring check because activation may emit
-    # additional output in the future.
-    assert "entry_points" in out
-    assert "select molop.codecs" in out
-    assert out.endswith("ok")
+    discover.assert_called_once_with()
+    discover.return_value.select.assert_called_once_with(group="molop.codecs")
+    assert sum(len(readers) for readers in registry._readers_by_format.values()) == before
 
 
 def test_catalog_builtin_scan_orders_and_dedups(monkeypatch) -> None:

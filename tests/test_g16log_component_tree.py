@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from molop.io.logic.gaussian.log.frame_models.G16Components import (
     G16ComponentTreeBuilder,
     G16JobCPUComponent,
@@ -22,12 +24,18 @@ def _parsed_frames():
     return G16LogFileParserMemory().parse(FIXTURE.read_text(encoding="utf-8")).frames
 
 
-def _last_frame():
-    return _parsed_frames()[-1]
+@pytest.fixture(scope="module")
+def parsed_frames():
+    return _parsed_frames()
 
 
-def test_g16log_component_tree_builds_major_nodes_from_frame_data():
-    tree = _last_frame().component_tree
+@pytest.fixture(scope="module")
+def last_frame(parsed_frames):
+    return parsed_frames[-1]
+
+
+def test_g16log_component_tree_builds_major_nodes_from_frame_data(last_frame):
+    tree = last_frame.component_tree
     component_names = tree.component_names()
 
     for expected_name in (
@@ -78,8 +86,8 @@ def test_g16log_component_registry_exposes_declared_component_classes():
     )
 
 
-def test_g16log_first_frame_includes_link1_header_component_from_frame_data():
-    tree = _parsed_frames()[0].component_tree
+def test_g16log_first_frame_includes_link1_header_component_from_frame_data(parsed_frames):
+    tree = parsed_frames[0].component_tree
 
     component_names = tree.component_names()
     expanded_names = tree.component_names(include_synthetic=True)
@@ -91,10 +99,10 @@ def test_g16log_first_frame_includes_link1_header_component_from_frame_data():
     assert "l101.charge_multiplicity" in expanded_names
 
 
-def test_g16log_components_own_child_expansion_contracts():
+def test_g16log_components_own_child_expansion_contracts(last_frame):
     payload_by_name = {
         component.component_name: component
-        for component in _last_frame().component_tree.iter_components(include_synthetic=True)
+        for component in last_frame.component_tree.iter_components(include_synthetic=True)
     }
 
     freq_children = payload_by_name["l716.freq"].build_synthetic_children()
@@ -116,14 +124,14 @@ def test_g16log_components_own_child_expansion_contracts():
     )
 
 
-def test_g16log_cycle_component_renders_scf_summary_from_frame_data():
-    rendered = _last_frame().component_tree.render_node("l502.cycle")
+def test_g16log_cycle_component_renders_scf_summary_from_frame_data(last_frame):
+    rendered = last_frame.component_tree.render_node("l502.cycle")
 
     assert "SCF Done:" in rendered
 
 
-def test_g16log_component_tree_expands_l716_child_nodes():
-    tree = _last_frame().component_tree
+def test_g16log_component_tree_expands_l716_child_nodes(last_frame):
+    tree = last_frame.component_tree
     node_names = [node.node_name for node in tree.iter_nodes()]
 
     for expected_name in (
@@ -159,8 +167,8 @@ def test_g16log_component_tree_expands_l716_child_nodes():
     )
 
 
-def test_g16log_component_queries_can_include_synthetic_children():
-    tree = _last_frame().component_tree
+def test_g16log_component_queries_can_include_synthetic_children(last_frame):
+    tree = last_frame.component_tree
 
     default_names = tree.component_names()
     expanded_names = tree.component_names(include_synthetic=True)
@@ -170,12 +178,12 @@ def test_g16log_component_queries_can_include_synthetic_children():
     assert any(name == "l716.vibration.mode" for name in expanded_names)
 
 
-def test_g16log_component_tree_contracts_validate_cleanly():
-    assert _last_frame().component_tree.validate_contracts() == []
+def test_g16log_component_tree_contracts_validate_cleanly(last_frame):
+    assert last_frame.component_tree.validate_contracts() == []
 
 
-def test_g16log_component_tree_builder_from_frame_data_rebuilds_component_tree():
-    tree = G16ComponentTreeBuilder.from_frame_data(_last_frame())
+def test_g16log_component_tree_builder_from_frame_data_rebuilds_component_tree(last_frame):
+    tree = G16ComponentTreeBuilder.from_frame_data(last_frame)
 
     component_names = tree.component_names(include_synthetic=True)
     assert "l202.orient" in component_names
@@ -188,7 +196,7 @@ def test_g16log_component_tree_builder_from_frame_data_rebuilds_component_tree()
 
 
 def test_g16log_component_tree_builder_requires_declared_frame_fields():
-    frame = _last_frame()
+    frame = _parsed_frames()[-1]
     frame.vibrations = None
     frame.thermal_informations = None
 
@@ -201,7 +209,7 @@ def test_g16log_component_tree_builder_requires_declared_frame_fields():
 
 
 def test_g16log_component_tree_builder_allows_optional_frame_fields():
-    frame = _last_frame()
+    frame = _parsed_frames()[-1]
     frame.pressure = None
 
     tree = G16ComponentTreeBuilder.from_frame_data(frame)
@@ -224,7 +232,7 @@ def test_g16log_components_expose_child_constraint_contracts():
 
 
 def test_g16log_component_tree_reports_contract_violations():
-    tree = _last_frame().component_tree
+    tree = _parsed_frames()[-1].component_tree
     freq_node = tree.find_nodes("l716.freq")[0]
     freq_node.children.append(freq_node.children[0])
 

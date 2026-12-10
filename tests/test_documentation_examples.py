@@ -494,7 +494,7 @@ def test_documentation_example_provenance_and_license_are_present() -> None:
 
 @pytest.mark.parametrize("locale", ("zh", "en"))
 @pytest.mark.parametrize("notebook_name", NOTEBOOK_NAMES)
-def test_notebook_metadata_supports_mkdocs_rendering(locale: str, notebook_name: str) -> None:
+def test_notebook_is_ready_to_render(locale: str, notebook_name: str) -> None:
     notebook = json.loads(
         (Path("docs") / locale / "examples" / notebook_name).read_text(encoding="utf-8")
     )
@@ -506,13 +506,6 @@ def test_notebook_metadata_supports_mkdocs_rendering(locale: str, notebook_name:
     }
     assert notebook["metadata"]["language_info"]["name"] == "python"
 
-
-@pytest.mark.parametrize("locale", ("zh", "en"))
-@pytest.mark.parametrize("notebook_name", NOTEBOOK_NAMES)
-def test_notebook_code_cells_are_preexecuted_with_outputs(locale: str, notebook_name: str) -> None:
-    notebook = json.loads(
-        (Path("docs") / locale / "examples" / notebook_name).read_text(encoding="utf-8")
-    )
     code_cells = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
 
     assert code_cells
@@ -522,17 +515,15 @@ def test_notebook_code_cells_are_preexecuted_with_outputs(locale: str, notebook_
         assert not any(output["output_type"] == "error" for output in cell["outputs"])
 
 
-@pytest.mark.parametrize("relative_path", PAIRED_USER_PAGES)
-def test_core_user_documentation_is_bilingual(relative_path: str) -> None:
-    assert (Path("docs/zh") / relative_path).is_file()
-    assert (Path("docs/en") / relative_path).is_file()
-
-
 def test_all_markdown_pages_have_bilingual_counterparts() -> None:
-    english = {path.relative_to(Path("docs/en")) for path in Path("docs/en").rglob("*.md")}
-    chinese = {path.relative_to(Path("docs/zh")) for path in Path("docs/zh").rglob("*.md")}
+    def markdown_files(root: Path) -> set[Path]:
+        return {path.relative_to(root) for path in root.rglob("*.md") if path.is_file()}
+
+    english = markdown_files(Path("docs/en"))
+    chinese = markdown_files(Path("docs/zh"))
 
     assert english == chinese
+    assert set(map(Path, PAIRED_USER_PAGES)) <= english
 
 
 def test_bilingual_markdown_pages_keep_the_same_structural_depth() -> None:

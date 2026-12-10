@@ -11,9 +11,18 @@ from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParse
 FIXTURE = Path(__file__).resolve().parent / "test_files" / "g16log" / "3-m-Py_anion_Opt.log"
 
 
-def test_g16log_fakeg_render_contains_expected_gaussian_sections():
-    file_content = FIXTURE.read_text(encoding="utf-8")
-    frame = G16LogFileParserMemory().parse(file_content)[-1]
+@pytest.fixture(scope="module")
+def parsed_file():
+    return G16LogFileParserMemory().parse(FIXTURE.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def rendered_file(parsed_file):
+    return cast(str, parsed_file.render_fakeg())
+
+
+def test_g16log_fakeg_render_contains_expected_gaussian_sections(parsed_file):
+    frame = parsed_file[-1]
     rendered = frame.render_fakeg()
 
     assert "orientation" in rendered.lower()
@@ -26,9 +35,8 @@ def test_g16log_fakeg_render_contains_expected_gaussian_sections():
     assert "                      A                      A                      A" in rendered
 
 
-def test_g16log_fakeg_can_render_specific_l716_child_nodes():
-    file_content = FIXTURE.read_text(encoding="utf-8")
-    frame = G16LogFileParserMemory().parse(file_content)[-1]
+def test_g16log_fakeg_can_render_specific_l716_child_nodes(parsed_file):
+    frame = parsed_file[-1]
     tree = frame.component_tree
 
     assert tree is not None
@@ -43,10 +51,8 @@ def test_g16log_fakeg_can_render_specific_l716_child_nodes():
     assert "temperature" in temp_render.lower()
 
 
-def test_g16log_file_model_can_render_fakeg_for_all_frames():
-    rendered = cast(
-        str, G16LogFileParserMemory().parse(FIXTURE.read_text(encoding="utf-8")).render_fakeg()
-    )
+def test_g16log_file_model_can_render_fakeg_for_all_frames(rendered_file):
+    rendered = rendered_file
 
     assert "gaussian 16:" in rendered.lower()
     assert "symbolic z-matrix:" in rendered.lower()
@@ -80,23 +86,18 @@ def test_g16log_fakeg_header_uses_shared_link0_cpu_projection() -> None:
     assert "Will use up to    4 processors via shared memory." in rendered
 
 
-def test_g16log_file_format_transform_registers_fakeg_file_renderer_only():
-    parsed = G16LogFileParserMemory().parse(FIXTURE.read_text(encoding="utf-8"))
-
-    rendered = cast(str, parsed.format_transform("fakeg"))
+def test_g16log_file_format_transform_registers_fakeg_file_renderer_only(parsed_file):
+    rendered = cast(str, parsed_file.format_transform("fakeg"))
 
     assert "symbolic z-matrix:" in rendered.lower()
     assert "frequencies --" in rendered.lower()
 
     with pytest.raises(UnsupportedFormatError, match="No frame writer codecs registered for fakeg"):
-        parsed[-1].format_transform("fakeg")
+        parsed_file[-1].format_transform("fakeg")
 
 
-def test_g16log_rendered_fakeg_can_be_reparsed_with_frequency_and_thermochemistry():
-    rendered = cast(
-        str, G16LogFileParserMemory().parse(FIXTURE.read_text(encoding="utf-8")).render_fakeg()
-    )
-    reparsed = G16LogFileParserMemory().parse(rendered)
+def test_g16log_rendered_fakeg_can_be_reparsed_with_frequency_and_thermochemistry(rendered_file):
+    reparsed = G16LogFileParserMemory().parse(rendered_file)
 
     assert len(reparsed.frames) == 5
     assert reparsed.charge == -1

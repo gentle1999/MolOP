@@ -17,7 +17,7 @@ else
 	OPEN_CMD := xdg-open
 endif
 
-.PHONY: help init install-uv install sync update tree format format-check lint lint-check type-check pyright check-types check check-fast check-science check-orca check-native check-docs check-release test test-science test-orca test-native test-cov clean distclean build release docker-build docker-up docker-down gen-typing-stubs check-typing-stubs gen-format-transform-stubs check-format-transform-stubs docs-serve docs-build docs-build-strict docs-check
+.PHONY: help init install-uv install sync update tree format format-check lint lint-check type-check pyright check-types check check-fast check-science check-orca check-native check-docs check-release test test-science test-orca test-native test-cov clean distclean build release docker-build docker-up docker-down gen-typing-stubs check-typing-stubs gen-format-transform-stubs check-format-transform-stubs docs-serve docs-build docs-build-strict docs-lint docs-check
 
 # =============================================================================
 # 📝 帮助文档
@@ -191,7 +191,7 @@ test-science:
 
 test-orca:
 	@echo "🧪 Running the complete ORCA output corpus..."
-	uv run pytest --no-cov -o addopts='' -q -m orca_output_corpus tests/test_orca_output_fixtures.py tests/test_orca_property_extractors.py
+	uv run pytest --no-cov -o addopts='' -q -m orca_output_corpus
 
 test-native:
 	@echo "⚙️ Running isolated native stress tests..."
@@ -276,12 +276,11 @@ docs-build-strict:
 	@echo "✅ Building documentation (strict mode)..."
 	NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs build --strict
 
-docs-check:
-	@echo "✅ Running documentation gates..."
+docs-lint:
 	uv run rumdl check --no-cache README.md README.zh.md $$(rg --files docs -g '*.md')
-	uv run pytest --no-cov -q tests/test_documentation_examples.py tests/test_bilingual_documentation.py
-	uv run pytest --no-cov -q tests/format_feature_coverage
-	NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs build --strict
+
+docs-check: docs-lint docs-build-strict
+	uv run pytest --no-cov -q tests/test_documentation_examples.py tests/test_bilingual_documentation.py tests/format_feature_coverage
 
 check-science: test-science
 
@@ -291,7 +290,7 @@ check-native: test-native
 
 check-docs: docs-check
 
-check-release: check-fast check-science check-orca check-native check-docs
+check-release: check-fast check-orca check-native docs-lint docs-build-strict
 	uv lock --check
 	uv run pytest -q --cov-fail-under=85 --cov-report=xml
 	uv build

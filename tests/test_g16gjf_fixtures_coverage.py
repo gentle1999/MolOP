@@ -10,10 +10,6 @@ _G16GJF_FIXTURES = sorted(_G16GJF_FIXTURE_DIR.glob("*.gjf"))
 _VALID_G16GJF_FIXTURES = [fixture for fixture in _G16GJF_FIXTURES if "_invalid" not in fixture.stem]
 
 
-def test_g16gjf_fixture_inventory_is_not_empty() -> None:
-    assert _G16GJF_FIXTURES
-
-
 def test_g16gjf_valid_fixture_inventory_is_not_empty() -> None:
     assert _VALID_G16GJF_FIXTURES
 
