@@ -24,7 +24,7 @@ Do not hand-maintain a second supported/unsupported matrix in prose.
 
 ## Version metadata
 
-The documentation site must identify its source revision and must not present mainline documentation as if it described the current PyPI release. During the build, `scripts/mkdocs_hooks.py` derives these values from Hatch VCS and the complete Git tag history, then exposes them under **Documentation version** at the bottom of each page:
+The documentation site must identify its source revision and must not present mainline documentation as if it described the current PyPI release. During the build, `scripts/mkdocs_hooks.py` derives these values from Hatch VCS and the complete Git tag history, then exposes them on the documentation versions page:
 
 - source version;
 - Git ref and commit;

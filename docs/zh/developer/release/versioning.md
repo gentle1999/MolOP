@@ -1,6 +1,10 @@
+---
+template: docs-version.html
+---
+
 # 文档与 MolOP 版本
 
-本网站从 MolOP 当前源码构建，并保留稳定发布 tag 的文档快照。使用页面顶部版本选择器可以在最新稳定版、此前发布版和 `main` 开发版之间切换。展开页底的“文档版本”，即可查看当前快照对应的源码版本、Git ref、commit 和最近发布版本；报告问题或核对 API 时，应同时提供这些信息。
+本网站从 MolOP 当前源码构建，并保留稳定发布 tag 的文档快照。使用页面顶部版本选择器可以在最新稳定版、此前发布版和 `main` 开发版之间切换。本页列出当前快照对应的源码版本、Git ref、commit 和最近发布版本；报告问题或核对 API 时，应同时提供这些信息。
 
 ## 两种文档状态
 
@@ -21,16 +25,16 @@
 python -c "import molop; print(molop.__version__)"
 ```
 
-如果输出与页底的源码版本不同，先查看页底列出的最近发布版本：
+如果输出与本页的源码版本不同，先查看本页列出的最近发布版本：
 
 - 使用 PyPI 发布版时，以对应发布 tag 的 API 为准。
-- 需要验证主线新增 API 时，安装页底显示的 commit，而不是假定最新 PyPI 包已经包含该功能。
+- 需要验证主线新增 API 时，安装本页显示的 commit，而不是假定最新 PyPI 包已经包含该功能。
 
 ```bash
 uv add "molop @ git+https://github.com/gentle1999/MolOP.git@COMMIT"
 ```
 
-将 `COMMIT` 替换为页底显示的 commit。生产环境和可复现实验应固定发布版本或完整 commit，不要依赖浮动的 `main`。
+将 `COMMIT` 替换为本页显示的 commit。生产环境和可复现实验应固定发布版本或完整 commit，不要依赖浮动的 `main`。
 
 ## 插件兼容性
 

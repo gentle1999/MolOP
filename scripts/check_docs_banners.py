@@ -17,7 +17,7 @@ def checked_pages(site: Path, main_commit: str, release_commit: str | None) -> d
         snapshots.extend([latest, "latest"])
     for snapshot in snapshots:
         for locale, label in [("", "最近发布"), ("en/", "Latest release")]:
-            path = f"{snapshot}/{locale}index.html"
+            path = f"{snapshot}/{locale}developer/release/versioning/index.html"
             content = (site / path).read_bytes()
             page = content.decode("utf-8")
             if snapshot in {"main", "dev"}:
@@ -39,6 +39,16 @@ def checked_pages(site: Path, main_commit: str, release_commit: str | None) -> d
                     raise ValueError(
                         f"{path}: expected source version {latest} for the tagged commit"
                     )
+            checksums[path] = hashlib.sha256(content).hexdigest()
+    for snapshot in ("dev", "latest"):
+        for locale in ("", "en/"):
+            path = f"{snapshot}/{locale}guides/parsing/index.html"
+            content = (site / path).read_bytes()
+            if any(
+                marker in content
+                for marker in (b'class="molop-docs-version"', b'class="molop-snapshot-info"')
+            ):
+                raise ValueError(f"{path}: unexpected site-wide version information")
             checksums[path] = hashlib.sha256(content).hexdigest()
     return checksums
 

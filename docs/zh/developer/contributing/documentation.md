@@ -24,7 +24,7 @@
 
 ## 版本元数据
 
-文档站必须明确标识其对应的源码，不得让主线文档看起来像当前 PyPI 发布版。`scripts/mkdocs_hooks.py` 在构建时从 Hatch VCS 和完整 Git tag 历史生成以下信息，并在每页底部的“文档版本”中展示：
+文档站必须明确标识其对应的源码，不得让主线文档看起来像当前 PyPI 发布版。`scripts/mkdocs_hooks.py` 在构建时从 Hatch VCS 和完整 Git tag 历史生成以下信息，并在“文档版本”页展示：
 
 - 源码版本；
 - Git ref 和 commit；

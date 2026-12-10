@@ -149,8 +149,11 @@ def test_docs_banner_check_detects_a_stale_development_alias(tmp_path: Path) -> 
     )
     for name in ("main", "dev", "latest", "0.2.21"):
         for locale, label in [("", "最近发布"), ("en", "Latest release")]:
-            page = tmp_path / name / locale / "index.html"
+            page = tmp_path / name / locale / "developer/release/versioning/index.html"
             page.parent.mkdir(parents=True, exist_ok=True)
+            guide = tmp_path / name / locale / "guides/parsing/index.html"
+            guide.parent.mkdir(parents=True)
+            guide.write_text("<article>Parsing</article>", encoding="utf-8")
             development = name in {"main", "dev"}
             ref = "main@abcdef123456" if development else "v0.2.21@123456abcdef"
             version_label = label if development else "MolOP"
@@ -167,14 +170,14 @@ def test_docs_banner_check_detects_a_stale_development_alias(tmp_path: Path) -> 
         "123456abcdef",
     ]
     result = subprocess.run(command, check=True, capture_output=True, text=True)
-    assert len(result.stdout.splitlines()) == 8
-    stale = tmp_path / "dev/en/index.html"
+    assert len(result.stdout.splitlines()) == 12
+    stale = tmp_path / "dev/en/developer/release/versioning/index.html"
     stale.write_text(
         stale.read_text(encoding="utf-8").replace("0.2.21", "0.2.20"), encoding="utf-8"
     )
     result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode != 0
-    assert "dev/en/index.html" in result.stderr
+    assert "dev/en/developer/release/versioning/index.html" in result.stderr
 
 
 @pytest.mark.parametrize(

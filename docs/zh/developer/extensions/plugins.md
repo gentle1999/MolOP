@@ -41,7 +41,7 @@ dependencies = ["molop"]
 myfmt = "molop_myfmt.plugin:register"
 ```
 
-示例中的无约束依赖只用于展示最小包结构。发布插件前，必须把它替换成实际测试过的 MolOP 版本范围。开发版文档可能领先于 PyPI；若插件依赖仅在开发版文档中描述的接口，开发阶段应固定页底“文档版本”中的 commit，等接口进入正式版本后再发布插件并设置依赖下限。详见[文档版本](../release/versioning.md)。
+示例中的无约束依赖只用于展示最小包结构。发布插件前，必须把它替换成实际测试过的 MolOP 版本范围。开发版文档可能领先于 PyPI；若插件依赖仅在开发版文档中描述的接口，开发阶段应固定“文档版本”页中的 commit，等接口进入正式版本后再发布插件并设置依赖下限。详见[文档版本](../release/versioning.md)。
 
 entry point 的目标必须是可调用的 `register(registry)`，也可以是带有同名方法的模块对象。加载发生在 registry 首次激活时，不应在模块导入阶段解析文件、加载大型模型或修改全局 registry。
 

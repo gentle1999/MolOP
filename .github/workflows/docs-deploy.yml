@@ -196,6 +196,8 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Prepare versioned Pages artifact
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           git fetch origin main --depth=1
           mkdir pages-site
@@ -204,8 +206,10 @@ jobs:
           # previous deployment instead.
           git archive gh-pages | tar -x -C pages-site
           git show origin/main:.github/pages-root-404.html > pages-site/404.html
+          git show "$WORKFLOW_SHA:scripts/remove_legacy_docs_banners.py" > "$RUNNER_TEMP/remove_legacy_docs_banners.py"
+          python "$RUNNER_TEMP/remove_legacy_docs_banners.py" pages-site
 
-      - name: Verify the development banners against the published alias
+      - name: Verify the version details against the published alias
         id: banners
         if: steps.development.outcome == 'success'
         env:
@@ -377,7 +381,7 @@ jobs:
           echo "::error::Published documentation does not contain ${EXPECTED_DOCS_VERSION}."
           exit 1
 
-      - name: Verify the deployed version banners
+      - name: Verify the deployed version details
         if: needs.build.outputs.banner_checksums != ''
         env:
           BANNER_CHECKSUMS: ${{ needs.build.outputs.banner_checksums }}

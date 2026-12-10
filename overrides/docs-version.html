@@ -1,0 +1,18 @@
+{% extends "main.html" %}
+
+{% block content %}
+  {{ super() }}
+  {% set info = config.extra.docs_version %}
+  {% set en = page.url.startswith("en/") %}
+  <p class="molop-snapshot-info">
+    {% if info.channel == "development" %}
+      <strong>{{ "Development documentation" if en else "开发版文档" }}</strong>
+      <span>{{ "Source" if en else "源码" }} <code>{{ info.source_version }}</code></span>
+      <span>{{ "Latest release" if en else "最近发布" }} <code>{{ info.release_version }}</code></span>
+    {% else %}
+      <strong>{{ "Release documentation" if en else "发布版文档" }}</strong>
+      <span>MolOP <code>{{ info.source_version }}</code></span>
+    {% endif %}
+    <code>{{ info.ref }}@{{ info.commit }}</code>
+  </p>
+{% endblock %}

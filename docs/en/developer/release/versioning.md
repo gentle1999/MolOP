@@ -1,6 +1,10 @@
+---
+template: docs-version.html
+---
+
 # Documentation and MolOP versions
 
-This site is built from the current MolOP source tree and keeps snapshots for stable release tags. Use the version selector to switch among the latest stable release, previous releases, and the `main` development build. Expand **Documentation version** at the bottom of any page to see the source version, Git ref, commit, and latest release represented by the current snapshot. Include those values when reporting a documentation or API mismatch.
+This site is built from the current MolOP source tree and keeps snapshots for stable release tags. Use the version selector to switch among the latest stable release, previous releases, and the `main` development build. This page lists the source version, Git ref, commit, and latest release represented by the current snapshot. Include those values when reporting a documentation or API mismatch.
 
 ## Documentation states
 

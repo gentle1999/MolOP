@@ -1,27 +1,3 @@
-.molop-docs-version {
-  margin: 0 auto;
-  padding: 0.4rem 0.8rem;
-  font-size: 0.68rem;
-  color: var(--md-default-fg-color--light);
-  text-align: center;
-}
-
-.molop-docs-version summary {
-  cursor: pointer;
-}
-
-.molop-docs-version > div {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.8rem;
-  margin-top: 0.35rem;
-}
-
-.molop-docs-version a {
-  color: var(--md-typeset-a-color);
-}
-
 .molop-notebook-output {
   width: 100%;
   margin: 0.8rem 0;

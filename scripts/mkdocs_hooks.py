@@ -217,11 +217,6 @@ def on_post_build(config):
         )
 
     for locale_prefix in locale_prefixes:
-        index_page = Path(config.site_dir) / locale_prefix / "index.html"
-        index_output = index_page.read_text(encoding="utf-8")
-        if 'class="molop-docs-version"' not in index_output:
-            raise RuntimeError(f"Documentation version details are missing: {index_page}")
-
         version_page = (
             Path(config.site_dir)
             / locale_prefix
@@ -230,8 +225,8 @@ def on_post_build(config):
             / "versioning"
             / "index.html"
         )
-        if not version_page.is_file():
-            raise RuntimeError(f"Documentation version page was not built: {version_page}")
+        if 'class="molop-snapshot-info"' not in version_page.read_text(encoding="utf-8"):
+            raise RuntimeError(f"Documentation version details are missing: {version_page}")
 
         examples_dir = Path(config.site_dir) / locale_prefix / "examples"
         for notebook_name in NOTEBOOK_NAMES:

@@ -41,7 +41,7 @@ dependencies = ["molop"]
 myfmt = "molop_myfmt.plugin:register"
 ```
 
-The unconstrained dependency in this skeleton only illustrates the minimum package structure. Before publishing, replace it with the MolOP version range actually covered by plugin tests. Development documentation may be ahead of PyPI. If the plugin depends on an interface documented only in the development version, pin the commit shown under **Documentation version** at the bottom of the page while developing, then publish the plugin with an updated lower bound after that interface enters a release. See [Documentation versions](../release/versioning.md).
+The unconstrained dependency in this skeleton only illustrates the minimum package structure. Before publishing, replace it with the MolOP version range actually covered by plugin tests. Development documentation may be ahead of PyPI. If the plugin depends on an interface documented only in the development version, pin the commit shown on the documentation versions page while developing, then publish the plugin with an updated lower bound after that interface enters a release. See [Documentation versions](../release/versioning.md).
 
 The entry-point target must be a callable `register(registry)`. It may also resolve to a module object with a callable method of that name. Loading occurs when the registry is first activated; module import must not parse files, load large models, or mutate the global registry.
 
