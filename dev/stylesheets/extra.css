@@ -1,25 +1,25 @@
 .molop-docs-version {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem 0.8rem;
-  padding: 0.1rem 0;
-  flex-wrap: wrap;
+  margin: 0 auto;
+  padding: 0.4rem 0.8rem;
   font-size: 0.68rem;
+  color: var(--md-default-fg-color--light);
+  text-align: center;
 }
 
-.molop-docs-version code {
-  padding: 0.05rem 0.2rem;
-  border-radius: 0.1rem;
-  background: rgb(0 0 0 / 12%);
-  color: inherit;
+.molop-docs-version summary {
+  cursor: pointer;
+}
+
+.molop-docs-version > div {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  margin-top: 0.35rem;
 }
 
 .molop-docs-version a {
-  color: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 0.12rem;
+  color: var(--md-typeset-a-color);
 }
 
 .molop-notebook-output {

@@ -95,37 +95,6 @@
     </div>
     <div data-md-component="announce">
       
-        <aside class="md-banner">
-          <div class="md-banner__inner md-grid md-typeset">
-            
-              <button class="md-banner__button md-icon" aria-label="Don't show this again">
-                
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-              </button>
-            
-            
-  
-  
-  
-    
-    <div class="molop-docs-version">
-      
-        <strong>Development documentation</strong>
-        <span>Source <code>0.2.22.dev7+g83fbf645b.d20261210</code></span>
-        <span><code>main@83fbf645bafa</code></span>
-        <span>Latest release <code>0.2.21</code></span>
-        <span>Some APIs may not be available in the PyPI release.</span>
-      
-      <a href="../../release/versioning/">Version details</a>
-    </div>
-  
-
-          </div>
-          
-            <script>var el=document.querySelector("[data-md-component=announce]");if(el){var content=el.querySelector(".md-typeset");__md_hash(content.innerHTML)===__md_get("__announce")&&(el.hidden=!0)}</script>
-          
-        </aside>
-      
     </div>
     
       <div data-md-color-scheme="default" data-md-component="outdated" hidden>
@@ -3813,7 +3782,7 @@
 </span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6"></a><a href="#__codelineno-1-6"><span class="linenos" data-linenos="6 "></span></a><span class="k">[project.entry-points.</span><span class="s2">&quot;molop.codecs&quot;</span><span class="k">]</span>
 </span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7"></a><a href="#__codelineno-1-7"><span class="linenos" data-linenos="7 "></span></a><span class="n">myfmt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;molop_myfmt.plugin:register&quot;</span>
 </span></code></pre></div>
-<p>The unconstrained dependency in this skeleton only illustrates the minimum package structure. Before publishing, replace it with the MolOP version range actually covered by plugin tests. Development documentation may be ahead of PyPI. If the plugin depends on an interface marked as unreleased in the banner, pin the displayed commit while developing, then publish the plugin with an updated lower bound after that interface enters a release. See <a href="../../release/versioning/">Documentation versions</a>.</p>
+<p>The unconstrained dependency in this skeleton only illustrates the minimum package structure. Before publishing, replace it with the MolOP version range actually covered by plugin tests. Development documentation may be ahead of PyPI. If the plugin depends on an interface documented only in the development version, pin the commit shown under <strong>Documentation version</strong> at the bottom of the page while developing, then publish the plugin with an updated lower bound after that interface enters a release. See <a href="../../release/versioning/">Documentation versions</a>.</p>
 <p>The entry-point target must be a callable <code>register(registry)</code>. It may also resolve to a module object with a callable method of that name. Loading occurs when the registry is first activated; module import must not parse files, load large models, or mutate the global registry.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos=" 2 "></span></a>
@@ -3974,6 +3943,21 @@
         
       </main>
       
+  
+  
+  <details class="molop-docs-version">
+    <summary>Documentation version</summary>
+    <div>
+      
+        <strong>Development documentation</strong>
+        <span>Source <code>0.2.22.dev8+g509c87e0a.d20261210</code></span>
+        <span>Latest release <code>0.2.21</code></span>
+      
+      <code>main@509c87e0a0ee</code>
+      <a href="../../release/versioning/">Version details</a>
+    </div>
+  </details>
+  
         <footer class="md-footer">
   
     
@@ -4060,6 +4044,7 @@
   </div>
 </footer>
       
+
     </div>
     <div class="md-dialog" data-md-component="dialog">
       <div class="md-dialog__inner md-typeset"></div>
@@ -4069,7 +4054,7 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": ["navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.footer", "toc.follow", "header.autohide", "announce.dismiss", "search.suggest", "search.highlight", "search.share", "content.action.edit", "content.action.view", "content.tabs.link", "content.footnote.tooltips", "content.code.copy", "content.code.select", "content.code.annotate"], "search": "../../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": ["navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.footer", "toc.follow", "header.autohide", "search.suggest", "search.highlight", "search.share", "content.action.edit", "content.action.view", "content.tabs.link", "content.footnote.tooltips", "content.code.copy", "content.code.select", "content.code.annotate"], "search": "../../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
     
     
       <script src="../../../../assets/javascripts/bundle.79ae519e.min.js"></script>
