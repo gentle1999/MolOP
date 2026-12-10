@@ -111,8 +111,8 @@
     <div class="molop-docs-version">
       
         <strong>Development documentation</strong>
-        <span>Source <code>0.2.22.dev6+g4f34c7ba6.d20261210</code></span>
-        <span><code>main@4f34c7ba6261</code></span>
+        <span>Source <code>0.2.22.dev7+g83fbf645b.d20261210</code></span>
+        <span><code>main@83fbf645bafa</code></span>
         <span>Latest release <code>0.2.21</code></span>
         <span>Some APIs may not be available in the PyPI release.</span>
       
@@ -3691,6 +3691,13 @@ preserved across systems.</p>
 </details>
 <p>Keep file and frame payloads separate. The file payload carries provenance and file-level metadata;
 the frame payload carries coordinates, topology, scientific results, and frame-level source locators.</p>
+<p>The <code>topology_v3000_molblock</code> field uses V3000 bond type 4 for aromatic bonds and type 9 for
+directed dative bonds. Tetrahedral and double-bond stereo use standard CTAB conventions.
+For square-planar, trigonal-bipyramidal, and octahedral centers, the atom’s
+<code>MolOP_COORDINATION_STEREO</code> DAT group contains the SP, TB, or OH permutation followed by
+one-based ligand indices in reference order. For example, <code>SP3 1 3 4 5</code> records permutation
+3 relative to those four ligands. Readers can retrieve the value even if they do not display
+coordination stereo.</p>
 <h2 id="values_and_units">Values and units<a class="headerlink" href="#values_and_units" title="Permanent link">&para;</a></h2>
 <p>The frame payload keeps unit-bearing keys inside their containers, including <code>coords (angstrom)</code> for coordinates.
 A flattened summary joins the container, field and unit into a column name. Read the same energy both ways:</p>

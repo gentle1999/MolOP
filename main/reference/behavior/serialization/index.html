@@ -109,8 +109,8 @@
     <div class="molop-docs-version">
       
         <strong>开发版文档</strong>
-        <span>源码 <code>0.2.22.dev6+g4f34c7ba6.d20261210</code></span>
-        <span><code>main@4f34c7ba6261</code></span>
+        <span>源码 <code>0.2.22.dev7+g83fbf645b.d20261210</code></span>
+        <span><code>main@83fbf645bafa</code></span>
         <span>最近发布 <code>0.2.21</code></span>
         <span>部分 API 可能尚未进入 PyPI 发布版。</span>
       
@@ -3688,6 +3688,11 @@
 </details>
 <p>文件 payload 和 frame payload 分开保存。文件 payload 负责来源与文件级 metadata；frame payload
 负责坐标、拓扑、科学结果和 frame 级 source locator。</p>
+<p><code>topology_v3000_molblock</code> 用 V3000 键型 4 表示芳香键，键型 9 表示有方向的配位键。
+四面体和双键立体化学采用标准 CTAB 表示。方平面、三角双锥和八面体中心的构型另存于该原子的
+<code>MolOP_COORDINATION_STEREO</code> DAT 数据组。字段先给出 SP、TB 或 OH 排列编号，再按参考顺序列出从 1
+开始的配体原子编号。例如，<code>SP3 1 3 4 5</code> 表示相对于这四个配体的第 3 种方平面排列。
+读取端可以从数据组取出该值。</p>
 <h2 id="_1">数值与单位<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <p>frame payload 在容器内部保留带单位的键，例如坐标 <code>coords (angstrom)</code>。汇总表将容器、字段和单位
 拼成列名。用同一个 frame 读取两种表示中的能量：</p>
