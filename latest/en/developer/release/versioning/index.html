@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.21/en/developer/release/versioning/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/developer/release/versioning/">
       
       
         <link rel="prev" href="../../contributing/quality/">
@@ -94,35 +94,6 @@
       
     </div>
     <div data-md-component="announce">
-      
-        <aside class="md-banner">
-          <div class="md-banner__inner md-grid md-typeset">
-            
-              <button class="md-banner__button md-icon" aria-label="Don't show this again">
-                
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-              </button>
-            
-            
-  
-  
-  
-    
-    <div class="molop-docs-version">
-      
-        <strong>Release documentation</strong>
-        <span>MolOP <code>0.2.21</code></span>
-        <span><code>v0.2.21@ac61263fd586</code></span>
-      
-      <a href="./">Version details</a>
-    </div>
-  
-
-          </div>
-          
-            <script>var el=document.querySelector("[data-md-component=announce]");if(el){var content=el.querySelector(".md-typeset");__md_hash(content.innerHTML)===__md_get("__announce")&&(el.hidden=!0)}</script>
-          
-        </aside>
       
     </div>
     
@@ -1908,7 +1879,7 @@
   <span class="md-ellipsis">
     
   
-    Gaussian 格式化检查点
+    Gaussian Formatted Checkpoint
   
 
     
@@ -1992,7 +1963,7 @@
   <span class="md-ellipsis">
     
   
-    xTB 输出
+    xTB Output
   
 
     
@@ -3143,7 +3114,7 @@
   <span class="md-ellipsis">
     
   
-    QM 公共数据模型
+    Common QM Data Model
   
 
     
@@ -3171,7 +3142,7 @@
   <span class="md-ellipsis">
     
   
-    ORCA 输入文件模型
+    ORCA Input File Model
   
 
     
@@ -3622,6 +3593,7 @@
               
               <article class="md-content__inner md-typeset">
                 
+  
                   
 
 
@@ -3643,7 +3615,7 @@
 
 
 <h1 id="documentation_and_molop_versions">Documentation and MolOP versions<a class="headerlink" href="#documentation_and_molop_versions" title="Permanent link">&para;</a></h1>
-<p>This site is built from the current MolOP source tree and keeps snapshots for stable release tags. Use the version selector to switch among the latest stable release, previous releases, and the <code>main</code> development build. The banner at the top of every page identifies the source version, Git ref, commit, and latest release represented by the current snapshot. Include those values when reporting a documentation or API mismatch.</p>
+<p>This site is built from the current MolOP source tree and keeps snapshots for stable release tags. Use the version selector to switch among the latest stable release, previous releases, and the <code>main</code> development build. This page lists the source version, Git ref, commit, and latest release represented by the current snapshot. Include those values when reporting a documentation or API mismatch.</p>
 <h2 id="documentation_states">Documentation states<a class="headerlink" href="#documentation_states" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3655,7 +3627,7 @@
 <tbody>
 <tr>
 <td>Development documentation</td>
-<td>The source is an unreleased commit on <code>main</code> or a locally modified checkout. It may describe APIs that the latest PyPI release does not provide.</td>
+<td>The source is a snapshot of <code>main</code> or a local checkout. Its commit can also carry a release tag. It may describe APIs that the latest PyPI release does not provide.</td>
 </tr>
 <tr>
 <td>Release documentation</td>
@@ -3664,19 +3636,19 @@
 </tbody>
 </table>
 <p>Stable snapshots use <code>/&lt;version&gt;/</code> paths, <code>latest</code> points to the newest stable release, and <code>main</code>/<code>dev</code> point to the current development build. The site root defaults to <code>latest</code>, so old unversioned root links resolve to the newest stable documentation while versioned links remain stable.</p>
-<p>Snapshots are built from stable release tags, which update <code>latest</code>. Pre-release tags are outside this versioning system. Tags created before this versioning workflow was enabled do not have snapshots automatically; use the documentation deployment workflow&rsquo;s <code>workflow_dispatch</code> to backfill a selected stable tag.</p>
+<p>Release tags get numbered snapshots. Promoting a stable release also rebuilds <code>main</code> and <code>dev</code> from the main branch, so their version details show the current stable version even when the tag was created after the main build. Pre-release tags and older stable tags keep their own snapshots and leave <code>latest</code> in place. Tags created before this versioning workflow was enabled do not have snapshots automatically; use the documentation deployment workflow&rsquo;s <code>workflow_dispatch</code> to backfill a selected stable tag.</p>
 <p>For a backfill, set <code>source_ref</code> to the target stable tag, such as <code>v0.2.2</code>. Set <code>update_latest</code> to <code>true</code> only when that tag is the newest stable release; leave it <code>false</code> for older tags so they cannot move <code>latest</code> backwards.</p>
 <h2 id="check_an_installed_version">Check an installed version<a class="headerlink" href="#check_an_installed_version" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import molop; print(molop.__version__)&quot;</span>
 </span></code></pre></div>
-<p>If that output differs from the source version in the banner, check the latest release shown there:</p>
+<p>If that output differs from the source version in the version details, check the latest release shown there:</p>
 <ul>
 <li>For a PyPI installation, use the API contract from the corresponding release tag.</li>
-<li>To verify a new mainline API, install the commit shown in the banner instead of assuming the latest PyPI package already contains it.</li>
+<li>To verify a new mainline API, install the commit shown in the version details instead of assuming the latest PyPI package already contains it.</li>
 </ul>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;molop @ git+https://github.com/gentle1999/MolOP.git@COMMIT&quot;</span>
 </span></code></pre></div>
-<p>Replace <code>COMMIT</code> with the commit from the banner. Pin a release version or full commit for production and reproducible research; do not depend on a moving <code>main</code> branch.</p>
+<p>Replace <code>COMMIT</code> with the commit from the version details. Pin a release version or full commit for production and reproducible research; do not depend on a moving <code>main</code> branch.</p>
 <h2 id="plugin_compatibility">Plugin compatibility<a class="headerlink" href="#plugin_compatibility" title="Permanent link">&para;</a></h2>
 <p>Third-party reader/writer plugins should declare the tested MolOP version range in <code>pyproject.toml</code>. If a plugin depends on a new interface described only by development documentation, pin the mainline commit while developing. Before publishing the plugin, wait for that interface to enter a MolOP release and update the dependency lower bound.</p>
 <p>See <a href="../../extensions/plugins/">Reader/writer plugin development</a> for the registration contract.</p>
@@ -3687,12 +3659,25 @@
 
 
 
+  
+  
+
 
 
 
 
 
                 
+  
+  
+  <p class="molop-snapshot-info">
+    
+      <strong>Release documentation</strong>
+      <span>MolOP <code>0.2.22</code></span>
+    
+    <code>v0.2.22@d1bfe1a27c00</code>
+  </p>
+
               </article>
             </div>
           
@@ -3805,7 +3790,7 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": ["navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.footer", "toc.follow", "header.autohide", "announce.dismiss", "search.suggest", "search.highlight", "search.share", "content.action.edit", "content.action.view", "content.tabs.link", "content.footnote.tooltips", "content.code.copy", "content.code.select", "content.code.annotate"], "search": "../../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": ["navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.footer", "toc.follow", "header.autohide", "search.suggest", "search.highlight", "search.share", "content.action.edit", "content.action.view", "content.tabs.link", "content.footnote.tooltips", "content.code.copy", "content.code.select", "content.code.annotate"], "search": "../../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
     
     
       <script src="../../../../assets/javascripts/bundle.79ae519e.min.js"></script>

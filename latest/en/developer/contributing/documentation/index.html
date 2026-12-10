@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.21/en/developer/contributing/documentation/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/developer/contributing/documentation/">
       
       
         <link rel="prev" href="../">
@@ -94,35 +94,6 @@
       
     </div>
     <div data-md-component="announce">
-      
-        <aside class="md-banner">
-          <div class="md-banner__inner md-grid md-typeset">
-            
-              <button class="md-banner__button md-icon" aria-label="Don't show this again">
-                
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-              </button>
-            
-            
-  
-  
-  
-    
-    <div class="molop-docs-version">
-      
-        <strong>Release documentation</strong>
-        <span>MolOP <code>0.2.21</code></span>
-        <span><code>v0.2.21@ac61263fd586</code></span>
-      
-      <a href="../../release/versioning/">Version details</a>
-    </div>
-  
-
-          </div>
-          
-            <script>var el=document.querySelector("[data-md-component=announce]");if(el){var content=el.querySelector(".md-typeset");__md_hash(content.innerHTML)===__md_get("__announce")&&(el.hidden=!0)}</script>
-          
-        </aside>
       
     </div>
     
@@ -1908,7 +1879,7 @@
   <span class="md-ellipsis">
     
   
-    Gaussian 格式化检查点
+    Gaussian Formatted Checkpoint
   
 
     
@@ -1992,7 +1963,7 @@
   <span class="md-ellipsis">
     
   
-    xTB 输出
+    xTB Output
   
 
     
@@ -3143,7 +3114,7 @@
   <span class="md-ellipsis">
     
   
-    QM 公共数据模型
+    Common QM Data Model
   
 
     
@@ -3171,7 +3142,7 @@
   <span class="md-ellipsis">
     
   
-    ORCA 输入文件模型
+    ORCA Input File Model
   
 
     
@@ -3729,7 +3700,7 @@ start must not depend on <code>tests/test_files/</code>, a source root, or test 
 </ul>
 <p>Do not hand-maintain a second supported/unsupported matrix in prose.</p>
 <h2 id="version_metadata">Version metadata<a class="headerlink" href="#version_metadata" title="Permanent link">&para;</a></h2>
-<p>The documentation site must identify its source revision and must not present mainline documentation as if it described the current PyPI release. During the build, <code>scripts/mkdocs_hooks.py</code> derives these values from Hatch VCS and the complete Git tag history, then exposes them in the site-wide banner:</p>
+<p>The documentation site must identify its source revision and must not present mainline documentation as if it described the current PyPI release. During the build, <code>scripts/mkdocs_hooks.py</code> derives these values from Hatch VCS and the complete Git tag history, then exposes them on the documentation versions page:</p>
 <ul>
 <li>source version;</li>
 <li>Git ref and commit;</li>
@@ -3737,7 +3708,7 @@ start must not depend on <code>tests/test_files/</code>, a source root, or test 
 <li><code>development</code> or <code>release</code> documentation state.</li>
 </ul>
 <p>Documentation workflows must check out with <code>fetch-depth: 0</code>; otherwise the latest release tag cannot be resolved reliably. Do not hard-code version numbers in Markdown, <code>mkdocs.yml</code>, or the template.</p>
-<p>Release deployment uses <code>mike</code>: a stable tag is deployed to <code>/&lt;version&gt;/</code> and updates <code>latest</code>, while <code>main</code> is deployed as <code>main</code> and updates <code>dev</code>. The site root defaults to <code>latest</code>. The Pages artifact also installs a root <code>404.html</code> that redirects legacy unversioned deep links to <code>latest</code>. Do not copy version directories manually or edit <code>versions.json</code>.</p>
+<p>Release deployment uses <code>mike</code>: a stable tag is deployed to <code>/&lt;version&gt;/</code> and updates <code>latest</code>, while <code>main</code> is deployed as <code>main</code> and updates <code>dev</code>. On a promotion, the workflow also rebuilds the development aliases from the current main commit and verifies the version details in both languages on Pages. The site root defaults to <code>latest</code>. The Pages artifact also installs a root <code>404.html</code> that redirects legacy unversioned deep links to <code>latest</code>. Do not copy version directories manually or edit <code>versions.json</code>.</p>
 <p>Source archives without Git metadata may inject build information with <code>MOLOP_DOCS_SOURCE_VERSION</code>, <code>MOLOP_DOCS_RELEASE_VERSION</code>, <code>MOLOP_DOCS_COMMIT</code>, <code>MOLOP_DOCS_REF</code>, and <code>MOLOP_DOCS_CHANNEL</code>. The channel accepts only <code>development</code> or <code>release</code>.</p>
 <h2 id="output_rendering">Output rendering<a class="headerlink" href="#output_rendering" title="Permanent link">&para;</a></h2>
 <p>Treat output as a separate, collapsible part of every Markdown example. In the
@@ -3838,7 +3809,7 @@ calculations. Messages may be translated; prose meaning still requires editorial
 <h2 id="validate">Validate<a class="headerlink" href="#validate" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>rumdl<span class="w"> </span>check<span class="w"> </span>README.md<span class="w"> </span>README.zh.md<span class="w"> </span><span class="k">$(</span>rg<span class="w"> </span>--files<span class="w"> </span>docs<span class="w"> </span>-g<span class="w"> </span><span class="s1">&#39;*.md&#39;</span><span class="k">)</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_documentation_examples.py<span class="w"> </span>tests/test_bilingual_documentation.py<span class="w"> </span>--no-cov
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>docs<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
 </span></code></pre></div>
 
 
@@ -3965,7 +3936,7 @@ calculations. Messages may be translated; prose meaning still requires editorial
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": ["navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.footer", "toc.follow", "header.autohide", "announce.dismiss", "search.suggest", "search.highlight", "search.share", "content.action.edit", "content.action.view", "content.tabs.link", "content.footnote.tooltips", "content.code.copy", "content.code.select", "content.code.annotate"], "search": "../../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": ["navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.footer", "toc.follow", "header.autohide", "search.suggest", "search.highlight", "search.share", "content.action.edit", "content.action.view", "content.tabs.link", "content.footnote.tooltips", "content.code.copy", "content.code.select", "content.code.annotate"], "search": "../../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
     
     
       <script src="../../../../assets/javascripts/bundle.79ae519e.min.js"></script>
