@@ -78,7 +78,7 @@ jobs:
 
       - name: Execute documentation notebooks
         run: |
-          uv run jupyter nbconvert \
+          uv run --frozen --group docs jupyter nbconvert \
             --to notebook \
             --execute \
             --inplace \

@@ -26,24 +26,46 @@ invalidate derived topology and SMILES caches.
 
 ## Unit-aware values
 
+Download the [ORCA water single-point calculation](../../assets/examples/water_mp2.out) into the working directory.
+
 ```python
+from molop import AutoParser
+
+frame = AutoParser("water_mp2.out", n_jobs=1)[0][-1]
 energy = frame.energies.total_energy
 print(energy.m_as("hartree"))
 
-frequencies = frame.vibrations.frequencies.m_as("cm^-1")
+if frame.vibrations is None:
+    print("No frequency data")
+else:
+    print(frame.vibrations.frequencies.m_as("cm^-1"))
 coords = frame.coords.m_as("angstrom")
 ```
 
 ??? example "Output"
 
-    For the bundled ORCA water sample, the first line is:
+    For the bundled ORCA water single-point calculation:
 
     ```text
     -74.999374598107
+    No frequency data
     ```
 
 `.m_as(...)` returns a value or NumPy array in the requested unit. Keep the quantity object when
 unit metadata must remain attached.
+
+To see frequencies, download the [TS sample](../../assets/examples/ts_endpoint_additional_sampling.log) and run:
+
+```python
+ts = AutoParser("ts_endpoint_additional_sampling.log", n_jobs=1)[0][-1]
+print(ts.vibrations.num_imaginary, ts.vibrations.frequencies.m_as("cm^-1")[0])
+```
+
+??? example "Output"
+
+    ```text
+    1 -246.2736
+    ```
 
 ## Populations are an open set
 

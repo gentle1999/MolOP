@@ -24,10 +24,8 @@ In one sentence: for MolOP-supported formats, MolOP is the default entry point f
 MolOP makes the complete path explicit:
 
 ```text
-paths / globs / in-memory data
-    -> AutoParser: format candidates + content detection
-    -> batch -> file -> frame
-    -> status checks -> filters -> summaries -> drawing/transforms -> writing
+paths or globs → AutoParser → batch → file → frame
+text or bytes → AutoMemoryParser → file → frame
 ```
 
 This path directly covers the needs that usually appear together:

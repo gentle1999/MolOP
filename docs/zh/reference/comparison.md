@@ -24,10 +24,8 @@
 MolOP 把完整路径固定为：
 
 ```text
-路径 / glob / 内存数据
-    -> AutoParser：格式候选 + 内容识别
-    -> batch -> file -> frame
-    -> 状态检查 -> 筛选 -> 汇总 -> 绘图/转换 -> 写出
+路径或 glob → AutoParser → batch → file → frame
+文本或字节 → AutoMemoryParser → file → frame
 ```
 
 这条路径直接解决实际工作中的连续需求：

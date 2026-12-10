@@ -74,8 +74,8 @@ CCSD(T) 时直接读取对应字段：
 ```python
 energies = frame.energies
 if energies:
-    print("reference:", energies.reference_energy.m_as("hartree"))
-    print("MP2:", energies.mp2_energy.m_as("hartree"))
+    for label, value in (("reference", energies.reference_energy), ("MP2", energies.mp2_energy)):
+        print(label + ":", value.m_as("hartree") if value is not None else None)
     print("CCSD(T):", energies.ccsd_t_energy)
 ```
 

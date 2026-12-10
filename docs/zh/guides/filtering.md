@@ -10,7 +10,7 @@ from molop import AutoParser
 batch = AutoParser("water_mp2.out", n_jobs=1)
 normal = batch.filter_state("normal")
 optimized = normal.filter_state("opt")
-transition_states = normal.filter_state("ts")
+transition_states = batch.filter_state("ts")
 
 print(len(batch), len(normal), len(optimized), len(transition_states))
 ```
@@ -30,7 +30,7 @@ print(len(batch), len(normal), len(optimized), len(transition_states))
 | --- | --- |
 | `normal` | 文件中的 frame 均未显示错误，且格式提供正常状态证据 |
 | `error` | 至少一个 frame 显示错误 |
-| `opt` | 存在优化状态，且最接近优化完成的 frame 已收敛 |
+| `opt` | 各帧均为正常状态，且最接近优化完成的帧满足 `is_optimized`；可包含 TS 或缺少频率的帧 |
 | `ts` | 至少一个 frame 的 `is_TS` 为真 |
 | `thermal` | 至少一个 frame 有热化学结果 |
 | `no-img` | 有频率结果，且所有相关 frame 都没有虚频 |
@@ -123,16 +123,17 @@ for parsed_file in ts_batch:
 
 ```bash
 molop -q parse "results/*.log" \
-  filter-state --state normal \
   filter-state --state ts \
-  to-summary-df --full --out transition_states.csv
+  to-summary-df --frame all --full --flatten-columns --out candidate_files_frames.csv
 ```
 
 ??? example "生成文件"
 
     ```text
-    transition_states.csv
+    candidate_files_frames.csv
     ```
+
+该 CSV 包含候选文件的所有帧。按 [逐帧导出教程](../tutorials/select-results.md) 中的 `Status.IsTS` 条件保留 TS 行。
 
 ```bash
 molop -q parse "results/*" \

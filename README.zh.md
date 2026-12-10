@@ -50,8 +50,8 @@ Usage: molop [OPTIONS] COMMAND [ARGS]...
 
 ## 统一读取不同量化软件文件
 
-以下流程使用 [Gaussian 16 样例](https://gentle1999.github.io/MolOP/assets/examples/mn_complex_sp.log)
-和 [ORCA 6 样例](https://gentle1999.github.io/MolOP/assets/examples/water_mp2.out)作为两种代表性
+以下流程使用 [Gaussian 16 样例](https://gentle1999.github.io/MolOP/latest/assets/examples/mn_complex_sp.log)
+和 [ORCA 6 样例](https://gentle1999.github.io/MolOP/latest/assets/examples/water_mp2.out)作为两种代表性
 输入。将文件保存到当前目录后运行：
 
 ```python

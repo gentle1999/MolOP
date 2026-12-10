@@ -19,13 +19,14 @@ print(len(batch), batch[0].detected_format_id)
 扩展名如 `.out` 存在歧义时使用 `parser_detection="orcaout"`。路径规范化、frame 选择和失败文件
 处理见[解析文件](../../guides/parsing.md)。
 
-需要为每个输入路径保留明确结果时，使用 `return_report=True`：
+使用 `return_report=True` 获取 batch 和逐路径报告。路径展开后按绝对路径去重并排序，
+`input_index` 是排序后的序号。未匹配的 glob 产生零条记录；显式缺失路径产生一条 `missing`。
 
 ```python
 from molop import AutoParser, ParseOptions
 
 report = AutoParser(
-    ["water_mp2.out", "missing.out"],
+    ["water_mp2.out", "missing.out", "water_mp2.out"],
     parse_options=ParseOptions(only_last_frame=True),
     return_report=True,
 )
@@ -50,7 +51,7 @@ reader warning 与可序列化失败信息保留在各 outcome 中；`report.bat
 ```python
 from molop import iter_parse_outcomes
 
-for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out"], n_jobs=2):
+for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out", "water_mp2.out"], n_jobs=2):
     print(outcome.input_index, outcome.file_path, outcome.status)
 ```
 
@@ -59,9 +60,10 @@ for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out"], n_jobs=2):
     ```text
     0 /absolute/path/water_mp2.out ok
     1 /absolute/path/missing.out missing
+    2 /absolute/path/water_mp2.out ok
     ```
 
-迭代结果按完成顺序产生，并保留 `input_index`；重复输入路径会产生重复结果。消费者提前关闭
+上述顺序只是一次可能的输出。迭代器按完成顺序返回，`input_index` 指向按传入顺序展开、保留重复的路径列表；重复输入路径会产生重复结果。消费者提前关闭
 迭代器会回收 worker 和结果流。设置 `fail_fast=True` 会在首个非 `ok` 结果处抛出
 `BatchParseError`，并取消剩余工作。
 

@@ -547,7 +547,7 @@ def completion_install(shell: Literal["auto", "bash", "zsh", "fish"] = "auto") -
 @click.option(
     "--report",
     is_flag=True,
-    help="Print one structured parse outcome per input; cannot be chained with operations.",
+    help="Print one structured parse outcome per distinct expanded path; cannot be chained with operations.",
 )
 def _parse_callback(
     pattern: str,

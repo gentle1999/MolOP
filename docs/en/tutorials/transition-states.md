@@ -6,28 +6,25 @@ not optimize those structures or certify a reaction path.
 
 ## Select candidate frames
 
+Download [ts_endpoint_additional_sampling.log](../../assets/examples/ts_endpoint_additional_sampling.log) and run from the same directory:
+
 ```python
 from molop import AutoParser
 
-batch = AutoParser("results/*.log")
-normal = batch.filter_state("normal", n_jobs=-1)
-ts_batch = normal.filter_state("ts", n_jobs=-1)
-
-print("parsed:", len(batch))
-print("normal:", len(normal))
-print("transition-state files:", len(ts_batch))
+batch = AutoParser("ts_endpoint_additional_sampling.log", n_jobs=1)
+ts_batch = batch.filter_state("ts")
+print(len(batch), len(ts_batch))
 ```
 
-??? example "Selection result (input-dependent)"
+??? example "Output"
 
     ```text
-    parsed: <count>
-    normal: <count>
-    transition-state files: <count>
+    1 1
     ```
 
-The counts depend on the input directory. A file can contain several frames, so select the actual TS
-frame rather than assuming that `parsed_file[-1]` is the one selected by `filter_state("ts")`:
+Frame 12 is the candidate. Another frame in the same file has unknown termination status.
+Apply `filter_state("normal")` first only if every frame in the file must have a known normal status.
+Locate the candidate within each selected file:
 
 ```python
 for parsed_file in ts_batch:
@@ -37,10 +34,10 @@ for parsed_file in ts_batch:
             print(parsed_file.filename, frame.frame_id, imaginary)
 ```
 
-??? example "Candidate-frame output shape (input-dependent)"
+??? example "Candidate frame"
 
     ```text
-    <source filename> <frame_id> <imaginary-mode count or None>
+    ts_endpoint_additional_sampling.log 12 1
     ```
 
 `is_TS` is a programmatic candidate decision. `None` means that the source did not provide enough
@@ -61,14 +58,15 @@ if vibrations is None:
     raise ValueError("The TS candidate has no structured frequency data")
 
 print("imaginary modes:", vibrations.num_imaginary)
-print("frequencies (cm^-1):", vibrations.frequencies.m_as("cm^-1"))
+frequencies = vibrations.frequencies.m_as("cm^-1")
+print("imaginary frequencies (cm^-1):", frequencies[frequencies < 0])
 ```
 
-??? example "Imaginary-mode output (input-dependent)"
+??? example "Imaginary mode"
 
     ```text
-    imaginary modes: <count>
-    frequencies (cm^-1): <frequency array>
+    imaginary modes: 1
+    imaginary frequencies (cm^-1): [-246.2736]
     ```
 
 Review the frequency sign, displacement direction, and chemical interpretation. The number of

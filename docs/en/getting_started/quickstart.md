@@ -35,7 +35,7 @@ print(frame.energies.total_energy.m_as("hartree"))
     -74.999374598107
     ```
 
-`AutoParser` always returns a batch. The access sequence here is:
+By default, `AutoParser` returns a batch. The access sequence here is:
 
 ```text
 batch -> first input file -> final frame

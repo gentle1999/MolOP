@@ -43,7 +43,8 @@ molop [全局选项] parse PATTERN [解析选项] 操作 [操作参数] ...
 | `--graph-reconstruction-backend` | 配置值 | 本次解析使用 `cpp` 或 `python` 图重建后端 |
 | `--reconstruction-failure-policy` | 配置值 | 选择 `raise`，或用 `return_suspicious` 保留可疑回退分子图 |
 | `--make-dative-bonds / --no-make-dative-bonds` | 配置值 | 覆盖本次解析的配位键重建策略 |
-| `--report` | 关闭 | 不返回 batch，改为保留每个输入的解析结果 |
+| `--make-stereochemistry / --no-make-stereochemistry` | 配置值 | 覆盖本次拓扑重建的立体化学指派策略 |
+| `--report` | 关闭 | 输出展开、去重后每条路径的解析结果 |
 
 `--n-jobs -1` 是默认的自动设置。MolOP 会使用当前进程可用 CPU 和可选的
 `molopconfig.max_jobs` 上限；排查 parser 或原生库问题时传入 `--n-jobs 1`。parse 和每个操作
@@ -90,7 +91,8 @@ molop -q parse "results/*.log" \
     parse-report.json
     ```
 
-JSON 对象包含 `summary` 计数和保持输入顺序的 `outcomes` 数组。每条结果包含输入序号、绝对
+报告先展开 glob，再按绝对路径去重、排序。未匹配的 glob 产生零条记录，显式指定的缺失文件产生一条 `missing`。
+`summary` 统计这些路径，`input_index` 对应它们在 `outcomes` 中的顺序。每条结果包含输入序号、绝对
 路径、状态、检测格式、parser warning，以及可序列化的失败信息。默认文本输出是制表符分隔的
 诊断表。
 
@@ -151,16 +153,18 @@ molop -q parse "water_mp2.out" --parser-detection orcaout --n-jobs 1 \
   to-summary-df --full --format json --out summary.json
 ```
 
-输出对象包含以下字段（完整 JSON 还会包含其他已解析字段）：
+文件顶层是记录数组，每一行汇总对应一个对象。下面只列出第一条记录的三个字段。
 
 ??? example "JSON 输出"
 
     ```json
-    {
-      "Calc Parameter.Software": "ORCA",
-      "Status.IsNormal": true,
-      "Energy.total_energy.hartree": -74.9993745981
-    }
+    [
+      {
+        "Calc Parameter.Software": "ORCA",
+        "Status.IsNormal": true,
+        "Energy.total_energy.hartree": -74.9993745981
+      }
+    ]
     ```
 
     生成文件：`summary.json`。

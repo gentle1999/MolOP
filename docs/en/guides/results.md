@@ -76,8 +76,8 @@ method-specific fields when reference, MP2, or CCSD(T) energies must remain dist
 ```python
 energies = frame.energies
 if energies:
-    print("reference:", energies.reference_energy.m_as("hartree"))
-    print("MP2:", energies.mp2_energy.m_as("hartree"))
+    for label, value in (("reference", energies.reference_energy), ("MP2", energies.mp2_energy)):
+        print(label + ":", value.m_as("hartree") if value is not None else None)
     print("CCSD(T):", energies.ccsd_t_energy)
 ```
 

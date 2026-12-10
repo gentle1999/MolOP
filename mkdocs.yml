@@ -110,7 +110,7 @@ plugins:
             筛选优化结果与过渡态: Select Optimized Results and Transition States
             过渡态分析: Transition-state Analysis
             导出结构和下一步输入: Export Structures and Next-Step Inputs
-            01-Gaussian 解析与检查: 01-Gaussian Parse and Inspect
+            01-解析并检查一次计算: 01-Parse and Inspect a Calculation
             02-批量汇总、过滤与选择: 02-Batch Summary, Filter and Select
             03-转换与导出: 03-Transform and Export
             04-过渡态前后体表示: 04-Transition-state Endpoint Representations
@@ -142,6 +142,10 @@ plugins:
             molop.unit: molop.unit
             molop.utils: molop.utils
             molop.utils.progressbar: molop.utils.progressbar
+            Gaussian 格式化检查点: Gaussian Formatted Checkpoint
+            xTB 输出: xTB Output
+            QM 公共数据模型: Common QM Data Model
+            ORCA 输入文件模型: ORCA Input File Model
             Gaussian 输入: Gaussian Input
             Gaussian 输出: Gaussian Output
             ORCA 输入: ORCA Input
@@ -193,7 +197,7 @@ nav:
     - 过渡态分析: tutorials/transition-states.md
     - 导出结构和下一步输入: tutorials/export-inputs.md
   - 示例:
-    - 01-Gaussian 解析与检查: examples/01-gaussian-parse-and-inspect.ipynb
+    - 01-解析并检查一次计算: examples/01-gaussian-parse-and-inspect.ipynb
     - 02-批量汇总、过滤与选择: examples/02-batch-summary-filter-select.ipynb
     - 03-转换与导出: examples/03-transform-and-export.ipynb
     - 04-过渡态前后体表示: examples/04-transition-state-endpoints.ipynb

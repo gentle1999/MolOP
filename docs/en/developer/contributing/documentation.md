@@ -88,5 +88,5 @@ calculations. Messages may be translated; prose meaning still requires editorial
 ```bash
 uv run rumdl check README.md README.zh.md $(rg --files docs -g '*.md')
 uv run pytest -q tests/test_documentation_examples.py tests/test_bilingual_documentation.py --no-cov
-NO_MKDOCS_2_WARNING=1 uv run mkdocs build --strict
+NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs build --strict
 ```

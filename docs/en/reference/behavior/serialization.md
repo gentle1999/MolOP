@@ -9,12 +9,13 @@ preserved across systems.
 ```python
 from molop import AutoParser
 
-chem_file = AutoParser(
+batch = AutoParser(
     "water_mp2.out",
     capture_source_evidence=True,
     release_file_content=True,
     n_jobs=1,
-)[0]
+)
+chem_file = batch[0]
 file_payload = chem_file.to_unitless_dump_with_unit_keys(exclude_none=True)
 frame_payloads = [
     frame.to_unitless_dump_with_unit_keys(exclude_none=True)
@@ -37,9 +38,22 @@ the frame payload carries coordinates, topology, scientific results, and frame-l
 
 ## Values and units
 
-`to_unitless_dump_with_unit_keys()` converts Pint quantities to magnitudes and puts canonical units in
-keys such as `Energy.total_energy.hartree` or `coords (angstrom)`. Arrays become lists by default;
-pass `array_mode="ndarray"` when a database stores numeric sidecars.
+The frame payload keeps unit-bearing keys inside their containers, including `coords (angstrom)` for coordinates.
+A flattened summary joins the container, field and unit into a column name. Read the same energy both ways:
+
+```python
+energy = frame_payloads[-1]["energies"]["total_energy (hartree)"]
+summary = batch.to_summary_df(frame=-1, brief=False, flatten_columns=True)
+print(energy, summary.loc[0, "Energy.total_energy.hartree"])
+```
+
+??? example "Output"
+
+    ```text
+    -74.999374598107 -74.999374598107
+    ```
+
+Arrays are lists by default. Pass `array_mode="ndarray"` for NumPy arrays.
 
 | Payload | Purpose | Stable fields |
 | --- | --- | --- |

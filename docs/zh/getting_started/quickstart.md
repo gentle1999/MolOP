@@ -33,7 +33,7 @@ print(frame.energies.total_energy.m_as("hartree"))
     -74.999374598107
     ```
 
-`AutoParser` 总是返回一个 batch。这里的访问顺序是：
+默认调用 `AutoParser` 返回一个 batch。这里的访问顺序是：
 
 ```text
 batch -> 第一个输入文件 -> 最后一帧

@@ -20,13 +20,15 @@ print(len(batch), batch[0].detected_format_id)
 Use `parser_detection="orcaout"` when an extension such as `.out` is ambiguous. See
 [Parse files](../../guides/parsing.md) for path normalization, frame selection, and failure handling.
 
-Set `return_report=True` when every supplied path needs an explicit outcome:
+Set `return_report=True` for a batch and a per-path report. Expanded paths are deduplicated and sorted
+by absolute path. The report indexes this sorted list. An unmatched glob contributes zero outcomes,
+while a missing literal path contributes one `missing` outcome.
 
 ```python
 from molop import AutoParser, ParseOptions
 
 report = AutoParser(
-    ["water_mp2.out", "missing.out"],
+    ["water_mp2.out", "missing.out", "water_mp2.out"],
     parse_options=ParseOptions(only_last_frame=True),
     return_report=True,
 )
@@ -51,7 +53,7 @@ Use the top-level iterator when a successful-file batch should not be retained:
 ```python
 from molop import iter_parse_outcomes
 
-for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out"], n_jobs=2):
+for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out", "water_mp2.out"], n_jobs=2):
     print(outcome.input_index, outcome.file_path, outcome.status)
 ```
 
@@ -60,9 +62,11 @@ for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out"], n_jobs=2):
     ```text
     0 /absolute/path/water_mp2.out ok
     1 /absolute/path/missing.out missing
+    2 /absolute/path/water_mp2.out ok
     ```
 
-Iterator results arrive in completion order and retain `input_index`; repeated input paths produce
+This is one possible output order. Results arrive in completion order. Here `input_index` indexes paths
+expanded in caller order, including duplicates; repeated input paths produce
 repeated outcomes. Closing the iterator early releases workers and the result stream. Set
 `fail_fast=True` to raise `BatchParseError` at the first non-`ok` result and cancel remaining work.
 

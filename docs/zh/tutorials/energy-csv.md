@@ -1,64 +1,29 @@
 # 导出能量和热化学 CSV
 
-从每个文件的最终 frame 提取能量、零点能、焓和吉布斯自由能。
-
-## Python
+将频率计算 [ts_endpoint_additional_sampling.log](../../assets/examples/ts_endpoint_additional_sampling.log) 和单点计算 [water_mp2.out](../../assets/examples/water_mp2.out) 下载到同一目录。
 
 ```python
 from molop import AutoParser
 
-batch = AutoParser("water_mp2.out", n_jobs=1)
-full = batch.to_summary_df(
-    frame=-1,
-    brief=False,
-    flatten_columns=True,
-)
-
-wanted = [
-    "DiskStorage.FilePath",
-    "Calc Parameter.Method",
-    "Energy.total_energy.hartree",
-    "Thermal.ZPVE.kilocalorie / mole",
-    "Thermal.H_T.kilocalorie / mole",
+batch = AutoParser(["ts_endpoint_additional_sampling.log", "water_mp2.out"], n_jobs=1)
+summary = batch.to_summary_df(frame=-1, brief=False, flatten_columns=True)
+columns = [
+    "DiskStorage.FilePath", "Calc Parameter.Method", "Energy.total_energy.hartree",
+    "Thermal.ZPVE.kilocalorie / mole", "Thermal.H_T.kilocalorie / mole",
     "Thermal.G_T.kilocalorie / mole",
 ]
-energy_table = full.reindex(columns=wanted)
-energy_table.to_csv("energies.csv", index=False)
-print(energy_table.drop(columns="DiskStorage.FilePath").head().to_string(index=False))
-```
-
-## 输出
-
-??? example "CSV 预览"
-
-    ```text
-    Calc Parameter.Method  Energy.total_energy.hartree  Thermal.ZPVE.kilocalorie / mole  Thermal.H_T.kilocalorie / mole  Thermal.G_T.kilocalorie / mole
-                      MP2                  -74.999375                              NaN                             NaN                             NaN
-    ```
-
-文件表头包含请求的六列。以上数值来自随文档提供的 `water_mp2.out` 样例；该单点任务没有频率或
-热化学区段，因此 `energies.csv` 中的 `Thermal.*` 单元格为空，而不是零。
-
-## 只保留有热化学的文件
-
-```python
-thermal_batch = batch.filter_state("thermal")
-thermal_table = thermal_batch.to_summary_df(
-    brief=False,
-    flatten_columns=True,
-).reindex(columns=wanted)
-print(len(batch), len(thermal_batch))
+table = summary.reindex(columns=columns)
+table.to_csv("energies.csv", index=False)
+print(table.iloc[:, 1:].to_csv(index=False, na_rep="NA").strip())
 ```
 
 ??? example "输出"
 
     ```text
-    1 0
+    Calc Parameter.Method,Energy.total_energy.hartree,Thermal.ZPVE.kilocalorie / mole,Thermal.H_T.kilocalorie / mole,Thermal.G_T.kilocalorie / mole
+    DFT,-1614.78325047,238.3858291207662,-1013036.3018435497,-1013090.1459214812
+    MP2,-74.999374598107,NA,NA,NA
     ```
 
-两个计数分别是成功解析文件数，以及至少一个 frame 包含热化学结果的文件数。将
-`water_mp2.out` 替换为 `results/*.log`，即可处理一个结果目录。
-
-## 注意
-
-字段单位直接写在扁平列名中。温度、压力、标准态和理论水平仍需结合原始计算设置解释。
+每行对应一个文件的末帧。`energies.csv` 还包含源文件路径，单点任务缺少的热化学值写为空单元格。
+预览用 `NA` 标记这些位置。比较焓或自由能时，应同时核对温度、压力、标准态和计算方法。

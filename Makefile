@@ -266,22 +266,22 @@ docker-down:
 # =============================================================================
 docs-serve:
 	@echo "🌐 Serving documentation..."
-	NO_MKDOCS_2_WARNING=1 uv run mkdocs serve -f mkdocs.dev.yml -a 127.0.0.1:8000
+	NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs serve -f mkdocs.dev.yml -a 127.0.0.1:8000
 
 docs-build:
 	@echo "🏗️ Building documentation..."
-	NO_MKDOCS_2_WARNING=1 uv run mkdocs build
+	NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs build
 
 docs-build-strict:
 	@echo "✅ Building documentation (strict mode)..."
-	NO_MKDOCS_2_WARNING=1 uv run mkdocs build --strict
+	NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs build --strict
 
 docs-check:
 	@echo "✅ Running documentation gates..."
 	uv run rumdl check --no-cache README.md README.zh.md $$(rg --files docs -g '*.md')
 	uv run pytest --no-cov -q tests/test_documentation_examples.py tests/test_bilingual_documentation.py
 	uv run pytest --no-cov -q tests/format_feature_coverage
-	NO_MKDOCS_2_WARNING=1 uv run mkdocs build --strict
+	NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs build --strict
 
 check-science: test-science
 

@@ -3,30 +3,26 @@
 本流程适用于包含频率结果的过渡态候选输出。MolOP 可以筛选候选 frame、检查虚频，并按几何生成
 前后体候选；它不会优化这些结构，也不会证明反应路径成立。
 
-## 筛选候选 frame
+## 筛选候选帧
+
+下载样例 [ts_endpoint_additional_sampling.log](../../assets/examples/ts_endpoint_additional_sampling.log)，在同一目录运行：
 
 ```python
 from molop import AutoParser
 
-batch = AutoParser("results/*.log")
-normal = batch.filter_state("normal", n_jobs=-1)
-ts_batch = normal.filter_state("ts", n_jobs=-1)
-
-print("解析文件：", len(batch))
-print("正常结束：", len(normal))
-print("过渡态文件：", len(ts_batch))
+batch = AutoParser("ts_endpoint_additional_sampling.log", n_jobs=1)
+ts_batch = batch.filter_state("ts")
+print(len(batch), len(ts_batch))
 ```
 
-??? example "筛选结果（由输入决定）"
+??? example "输出"
 
     ```text
-    解析文件：<数量>
-    正常结束：<数量>
-    过渡态文件：<数量>
+    1 1
     ```
 
-计数取决于输入目录。一个文件可能包含多个 frame，因此不要假设 `parsed_file[-1]` 一定是
-`filter_state("ts")` 选中的 frame，应显式定位：
+样例的第 12 号帧是候选，另有一帧的终止状态未知。`filter_state("normal")` 要求所有帧的状态均正常，
+只在工作流确实要求全文件正常时才先加此条件。按文件找到候选后，再逐帧检查：
 
 ```python
 for parsed_file in ts_batch:
@@ -36,15 +32,13 @@ for parsed_file in ts_batch:
             print(parsed_file.filename, frame.frame_id, imaginary)
 ```
 
-??? example "候选 frame 输出形状（由输入决定）"
+??? example "候选帧"
 
     ```text
-    <源文件名> <frame_id> <虚频数或 None>
+    ts_endpoint_additional_sampling.log 12 1
     ```
 
 `is_TS` 是程序化候选判断。`None` 表示源文件证据不足，与 `False` 不同。
-
-输出中的文件数、frame ID 和虚频数取决于输入数据。
 
 ## 检查虚频
 
@@ -61,14 +55,15 @@ if vibrations is None:
     raise ValueError("过渡态候选没有结构化频率结果")
 
 print("虚频数：", vibrations.num_imaginary)
-print("频率（cm^-1）：", vibrations.frequencies.m_as("cm^-1"))
+frequencies = vibrations.frequencies.m_as("cm^-1")
+print("虚频（cm^-1）：", frequencies[frequencies < 0])
 ```
 
-??? example "虚频检查输出（由输入决定）"
+??? example "虚频检查输出"
 
     ```text
-    虚频数：<数量>
-    频率（cm^-1）：<频率数组>
+    虚频数： 1
+    虚频（cm^-1）： [-246.2736]
     ```
 
 需要结合频率正负、位移方向和化学含义复核。虚频数量本身不能证明反应路径正确。

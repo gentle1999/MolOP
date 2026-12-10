@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
+import shutil
 from pathlib import Path
 
+import click
+import pandas as pd
 import pytest
 from click.testing import CliRunner
 from rdkit import Chem
@@ -264,6 +268,11 @@ def test_readme_links_are_portable_to_pypi() -> None:
     for readme in (Path("README.md"), Path("README.zh.md")):
         text = readme.read_text(encoding="utf-8")
         assert PYPI_RELATIVE_LINK_RE.search(text) is None, readme
+        downloads = re.findall(r"\]\(([^)]+/assets/examples/[^)]+)\)", text)
+        assert set(downloads) == {
+            f"https://gentle1999.github.io/MolOP/latest/assets/examples/{sample.name}"
+            for sample in (ORCA_EXAMPLE, METAL_COMPLEX_EXAMPLE)
+        }
 
 
 def test_documented_python_batch_operations_are_runnable() -> None:
@@ -791,3 +800,109 @@ def test_core_examples_include_output_demonstrations(relative_path: str) -> None
         assert "```" in text
         searchable_text = text if locale == "zh" else text.lower()
         assert any(marker in searchable_text for marker in output_markers)
+
+
+def _doc_blocks(page: str, language: str) -> list[str]:
+    source = (Path("docs/en") / page).read_text(encoding="utf-8")
+    return re.findall(rf"^```{language}\n(.*?)^```$", source, re.MULTILINE | re.DOTALL)
+
+
+def _run_doc_cli(command: str) -> None:
+    executable, *args = shlex.split(command.replace("\\\n", " "))
+    assert executable == "molop"
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, (result.output, result.exception)
+
+
+@pytest.mark.parametrize("use_cli", [False, True], ids=["python", "cli"])
+def test_tutorial_exports_frequency_verified_minimum_and_nonfinal_ts(
+    use_cli: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = "tutorials/select-results.md"
+    parse, read_csv, select = _doc_blocks(page, "python")
+    (command,) = _doc_blocks(page, "bash")
+    ts_name = "ts_endpoint_additional_sampling.log"
+    water_name = "water_opt_freq.log"
+    shutil.copy(EXAMPLE_DIR / water_name, tmp_path)
+    # The additional single-point job makes the TS the penultimate frame.
+    (tmp_path / ts_name).write_bytes(
+        (EXAMPLE_DIR / ts_name).read_bytes() + b"\n" + METAL_COMPLEX_EXAMPLE.read_bytes()
+    )
+    monkeypatch.chdir(tmp_path)
+    context = {}
+    if use_cli:
+        _run_doc_cli(command)
+        exec(read_csv, context)
+    else:
+        exec(parse, context)
+    exec(select, context)
+
+    frames = context["frames"]
+    ts_file = frames["DiskStorage.FilePath"].map(lambda path: Path(path).name == ts_name)
+    assert frames.loc[ts_file, "General.FrameID"].max() > 12
+    for name, source, frame_id in [
+        ("optimized.csv", water_name, 4),
+        ("transition_states.csv", ts_name, 12),
+    ]:
+        rows = pd.read_csv(name)
+        assert rows["DiskStorage.FilePath"].map(lambda path: Path(path).name).tolist() == [source]
+        assert rows["General.FrameID"].tolist() == [frame_id]
+
+
+def test_documented_payload_energy_and_summary_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload_blocks = _doc_blocks("reference/behavior/serialization.md", "python")
+    command = next(
+        block for block in _doc_blocks("reference/cli.md", "bash") if "--out summary.json" in block
+    )
+    reference = Path("docs/en/reference/cli.md").read_text(encoding="utf-8")
+    example = re.search(r"JSON output\"\s+```json\n(.*?)\n\s+```", reference, re.DOTALL)
+    assert example
+    expected = json.loads(example[1])
+    shutil.copy(ORCA_EXAMPLE, tmp_path)
+    monkeypatch.chdir(tmp_path)
+    context = {}
+    for block in payload_blocks:
+        exec(block, context)
+    _run_doc_cli(command)
+    records = json.loads(Path("summary.json").read_text())
+    assert len(records) == len(expected) == 1
+    assert {key: records[0][key] for key in expected[0]} == expected[0]
+    assert context["energy"] == pytest.approx(records[0]["Energy.total_energy.hartree"])
+    assert context["summary"].loc[0, "Energy.total_energy.hartree"] == context["energy"]
+
+
+def test_cli_reference_lists_all_parse_flags_and_defaults() -> None:
+    text = Path("docs/en/reference/cli.md").read_text(encoding="utf-8")
+    table = text.split("## `parse` options", 1)[1].strip().split("\n\n", 1)[0]
+    documented = {}
+    for row in table.splitlines():
+        _, flags, default, *_ = row.split("|")
+        documented.update(
+            dict.fromkeys(re.findall(r"--[a-z][a-z-]*", flags), default.strip().strip("`"))
+        )
+    options = [
+        option for option in app.commands["parse"].params if isinstance(option, click.Option)
+    ]
+    assert set(documented) == {
+        flag
+        for option in options
+        for flag in option.opts + option.secondary_opts
+        if flag.startswith("--")
+    }
+    for option in options:
+        flag = next(flag for flag in option.opts if flag.startswith("--"))
+        if option.multiple:
+            expected = "none"
+        elif option.default is None:
+            expected = (
+                "source value"
+                if option.name in {"total_charge", "total_multiplicity"}
+                else "configured value"
+            )
+        elif option.is_bool_flag:
+            expected = "release" if option.default else "off"
+        else:
+            expected = str(option.default)
+        assert documented[flag] == expected, flag

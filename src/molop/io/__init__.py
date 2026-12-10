@@ -290,10 +290,12 @@ def AutoParser(
         parse_options (ParseOptions | None):
             immutable parsing options; when provided, these take precedence over individual options.
         return_report (bool):
-            if True, return the successful batch together with one structured outcome per input.
+            if True, return the successful batch together with one outcome per distinct expanded path.
+            Unmatched glob patterns contribute no paths.
 
     Returns:
-        FileBatchModelDisk: Parsed files sorted by absolute file path.
+        FileBatchModelDisk or BatchParseResult: Parsed files sorted by absolute path,
+            or the batch and its outcomes when return_report is True.
 
     How to use
     ----------

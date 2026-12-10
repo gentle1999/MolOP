@@ -11,7 +11,7 @@ from molop import AutoParser
 batch = AutoParser("water_mp2.out", n_jobs=1)
 normal = batch.filter_state("normal")
 optimized = normal.filter_state("opt")
-transition_states = normal.filter_state("ts")
+transition_states = batch.filter_state("ts")
 
 print(len(batch), len(normal), len(optimized), len(transition_states))
 ```
@@ -29,7 +29,7 @@ with your own glob for a real batch; filtering returns a new batch and does not 
 | --- | --- |
 | `normal` | All frames show no error and the format provides normal-status evidence |
 | `error` | At least one frame shows an error |
-| `opt` | Optimization status exists and the closest optimized frame is converged |
+| `opt` | Every frame is normal and the closest optimized frame satisfies `is_optimized`; it can be a TS or lack frequencies |
 | `ts` | At least one frame has a true `is_TS` value |
 | `thermal` | At least one frame has thermochemistry |
 | `no-img` | Frequency data exists and all relevant frames have zero imaginary modes |
@@ -124,16 +124,17 @@ state.
 
 ```bash
 molop -q parse "results/*.log" \
-  filter-state --state normal \
   filter-state --state ts \
-  to-summary-df --full --out transition_states.csv
+  to-summary-df --frame all --full --flatten-columns --out candidate_files_frames.csv
 ```
 
 ??? example "Created file"
 
     ```text
-    transition_states.csv
+    candidate_files_frames.csv
     ```
+
+This CSV contains every frame of the candidate files. Select the `Status.IsTS` rows as shown in the [frame export tutorial](../tutorials/select-results.md).
 
 ```bash
 molop -q parse "results/*" \

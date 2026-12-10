@@ -40,7 +40,9 @@ formats, format mismatches, and parse failures raise exceptions.
 ```python
 from molop import AutoBytesParser, AutoTextParser
 
-parsed_text = AutoTextParser("1\nwater\nH 0.0 0.0 0.0\n", parser_detection="xyz")
+xyz = "3\nwater\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\n"
+parsed_text = AutoTextParser(xyz, parser_detection="xyz")
+raw_bytes = xyz.encode("utf-8")
 parsed_bytes = AutoBytesParser(raw_bytes, parser_detection="xyz")
 ```
 

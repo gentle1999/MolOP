@@ -8,12 +8,13 @@
 ```python
 from molop import AutoParser
 
-chem_file = AutoParser(
+batch = AutoParser(
     "water_mp2.out",
     capture_source_evidence=True,
     release_file_content=True,
     n_jobs=1,
-)[0]
+)
+chem_file = batch[0]
 file_payload = chem_file.to_unitless_dump_with_unit_keys(exclude_none=True)
 frame_payloads = [
     frame.to_unitless_dump_with_unit_keys(exclude_none=True)
@@ -36,9 +37,22 @@ print(len(frame_payloads), frame_payloads[0]["file_frame_index"])
 
 ## 数值与单位
 
-`to_unitless_dump_with_unit_keys()` 将 Pint quantity 转为 magnitude，并把规范单位写入 key，例如
-`Energy.total_energy.hartree` 或 `coords (angstrom)`。数组默认序列化为 list；数据库使用数值
-sidecar 时传入 `array_mode="ndarray"`。
+frame payload 在容器内部保留带单位的键，例如坐标 `coords (angstrom)`。汇总表将容器、字段和单位
+拼成列名。用同一个 frame 读取两种表示中的能量：
+
+```python
+energy = frame_payloads[-1]["energies"]["total_energy (hartree)"]
+summary = batch.to_summary_df(frame=-1, brief=False, flatten_columns=True)
+print(energy, summary.loc[0, "Energy.total_energy.hartree"])
+```
+
+??? example "输出"
+
+    ```text
+    -74.999374598107 -74.999374598107
+    ```
+
+数组默认导出为列表；需要 NumPy 数组时传入 `array_mode="ndarray"`。
 
 | 对象 | 用途 | 稳定字段 |
 | --- | --- | --- |

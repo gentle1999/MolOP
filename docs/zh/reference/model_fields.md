@@ -25,23 +25,45 @@
 
 ## 单位化数值
 
+下载 [ORCA 水分子单点计算文件](../../assets/examples/water_mp2.out)到当前目录。
+
 ```python
+from molop import AutoParser
+
+frame = AutoParser("water_mp2.out", n_jobs=1)[0][-1]
 energy = frame.energies.total_energy
 print(energy.m_as("hartree"))
 
-frequencies = frame.vibrations.frequencies.m_as("cm^-1")
+if frame.vibrations is None:
+    print("No frequency data")
+else:
+    print(frame.vibrations.frequencies.m_as("cm^-1"))
 coords = frame.coords.m_as("angstrom")
 ```
 
 ??? example "输出"
 
-    随文档提供的 ORCA 水分子样例第一行结果为：
+    随文档提供的 ORCA 水分子单点样例输出：
 
     ```text
     -74.999374598107
+    No frequency data
     ```
 
 `.m_as(...)` 返回指定单位下的数值或 NumPy 数组。保留 quantity 本身可避免单位信息丢失。
+
+用含频率的[过渡态样例](../../assets/examples/ts_endpoint_additional_sampling.log)查看虚频数及第一个振动频率：
+
+```python
+ts = AutoParser("ts_endpoint_additional_sampling.log", n_jobs=1)[0][-1]
+print(ts.vibrations.num_imaginary, ts.vibrations.frequencies.m_as("cm^-1")[0])
+```
+
+??? example "输出"
+
+    ```text
+    1 -246.2736
+    ```
 
 ## 布居是开放集合
 

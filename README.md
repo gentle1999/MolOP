@@ -51,8 +51,8 @@ Usage: molop [OPTIONS] COMMAND [ARGS]...
 
 ## Read different quantum-chemistry files through one model
 
-This workflow uses the [Gaussian 16 example](https://gentle1999.github.io/MolOP/assets/examples/mn_complex_sp.log)
-and [ORCA 6 example](https://gentle1999.github.io/MolOP/assets/examples/water_mp2.out) as two
+This workflow uses the [Gaussian 16 example](https://gentle1999.github.io/MolOP/latest/assets/examples/mn_complex_sp.log)
+and [ORCA 6 example](https://gentle1999.github.io/MolOP/latest/assets/examples/water_mp2.out) as two
 representative inputs. Save both files in the current directory, then run:
 
 ```python

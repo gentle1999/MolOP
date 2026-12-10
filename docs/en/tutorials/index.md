@@ -44,7 +44,7 @@ These Markdown tutorials cover complete workflows without requiring a notebook.
     before the documentation build, and `mkdocs-jupyter` renders the saved results without manually
     maintained output cells.
 
-    - [Gaussian parse and inspect](../examples/01-gaussian-parse-and-inspect.ipynb)
+    - [Parse and inspect a calculation](../examples/01-gaussian-parse-and-inspect.ipynb)
     - [Batch summary, filter, and select](../examples/02-batch-summary-filter-select.ipynb)
     - [Transform and export](../examples/03-transform-and-export.ipynb)
     - [Transition-state endpoint representations](../examples/04-transition-state-endpoints.ipynb)

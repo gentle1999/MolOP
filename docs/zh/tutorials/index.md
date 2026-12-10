@@ -43,7 +43,7 @@
     Notebook 是上述任务的可运行交互版本。CI 在构建文档前执行全部代码单元并保存输出；
     `mkdocs-jupyter` 直接渲染这些结果，不手工维护输出单元格。
 
-    - [Gaussian 解析与检查](../examples/01-gaussian-parse-and-inspect.ipynb)
+    - [解析并检查一次计算](../examples/01-gaussian-parse-and-inspect.ipynb)
     - [批量汇总、过滤与选择](../examples/02-batch-summary-filter-select.ipynb)
     - [转换与导出](../examples/03-transform-and-export.ipynb)
     - [过渡态前后体表示](../examples/04-transition-state-endpoints.ipynb)

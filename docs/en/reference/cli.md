@@ -44,7 +44,8 @@ needed.
 | `--graph-reconstruction-backend` | configured value | Use the `cpp` or `python` graph backend for this parse |
 | `--reconstruction-failure-policy` | configured value | Use `raise` or retain a `return_suspicious` fallback graph |
 | `--make-dative-bonds / --no-make-dative-bonds` | configured value | Override dative-bond reconstruction for this parse |
-| `--report` | off | Return one parse outcome per supplied input instead of a batch |
+| `--make-stereochemistry / --no-make-stereochemistry` | configured value | Override stereochemistry assignment during topology reconstruction |
+| `--report` | off | Report one outcome per distinct expanded path |
 
 `--n-jobs -1` is the default automatic setting. MolOP uses the process-aware CPU limit and the
 optional `molopconfig.max_jobs` ceiling; pass `--n-jobs 1` when diagnosing a parser or native-library
@@ -92,7 +93,8 @@ molop -q parse "results/*.log" \
     parse-report.json
     ```
 
-The JSON object contains `summary` counts and an ordered `outcomes` array. Each outcome includes the
+The report expands globs, deduplicates absolute paths, and sorts them. An unmatched glob contributes zero rows.
+A missing literal path contributes one `missing` row. The `summary` counts and `input_index` refer to this normalized list. Each outcome includes the
 input index, absolute path, status, detected format, parser warnings, and a serializable failure when
 applicable. The default text output is a tab-separated diagnostic table.
 
@@ -153,16 +155,18 @@ molop -q parse "water_mp2.out" --parser-detection orcaout --n-jobs 1 \
   to-summary-df --full --format json --out summary.json
 ```
 
-The output object includes the following fields (the full JSON also contains other parsed fields):
+The file contains an array with one object per summary row. Three fields of the first record are shown below.
 
 ??? example "JSON output"
 
     ```json
-    {
-      "Calc Parameter.Software": "ORCA",
-      "Status.IsNormal": true,
-      "Energy.total_energy.hartree": -74.9993745981
-    }
+    [
+      {
+        "Calc Parameter.Software": "ORCA",
+        "Status.IsNormal": true,
+        "Energy.total_energy.hartree": -74.9993745981
+      }
+    ]
     ```
 
     Created file: `summary.json`.
