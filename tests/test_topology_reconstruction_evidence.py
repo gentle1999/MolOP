@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib
+import os
+import pickle
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +19,7 @@ from molgr import (
 )
 from molgr.config import CONFIG as MOLGR_CONFIG
 from rdkit import Chem
+from rdkit.Chem import AllChem, rdDepictor
 
 from molop.config import molopconfig
 from molop.io.base_models.Molecule import Molecule, reconstruct_topologies_batch
@@ -777,6 +780,116 @@ def test_topology_v3000_molblock_is_map_free_and_does_not_mutate_cached_rdmol() 
     assert portable.GetNumBonds() == rdmol.GetNumBonds()
     assert rdmol.GetNumConformers() == cached_conformer_count
     assert [atom.GetAtomMapNum() for atom in rdmol.GetAtoms()] == cached_maps
+
+
+def test_reconstructed_graph_preserves_stereo_and_bond_types_in_worker_and_v3000(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = Chem.MolFromSmiles("c1ccccc1.F/C=C/Cl.C[C@@](F)(Cl)Br.N->[Cu+2].Cl[Pt@SP3](F)(Br)I")
+    rdDepictor.Compute2DCoords(raw)
+    raw.SetProp("_testGraphProperty", "preserved")
+    raw.GetAtomWithIdx(0).SetAtomMapNum(42)
+    raw.GetAtomWithIdx(0).SetIntProp("MOLGR_LONE_PAIR_COUNT", 0)
+    raw.GetBondWithIdx(0).SetIntProp("_testBondProperty", 7)
+    coords = raw.GetConformer().GetPositions()
+    molecule = Molecule.from_coords([a.GetAtomicNum() for a in raw.GetAtoms()], coords)
+    module = importlib.import_module("molop.io.base_models.Molecule")
+    monkeypatch.setattr(module, "xyz_to_rdmol", lambda *_args, **_kw: raw)
+
+    def reject_local_serialization(*_args: Any) -> bytes:
+        pytest.fail("Local graph reconstruction and access must not serialize the graph")
+
+    with monkeypatch.context() as local:
+        local.setattr(Chem.Mol, "ToBinary", reject_local_serialization)
+        local_copy = molecule.rdmol
+        assert isinstance(molecule._rdmol, Chem.Mol)
+        assert local_copy is not None and local_copy is not molecule._rdmol
+        local_copy.ClearProp("_testGraphProperty")
+        assert molecule.rdmol.GetProp("_testGraphProperty") == "preserved"
+
+    def read_in_worker(item: Molecule) -> tuple[int, bytes]:
+        assert isinstance(item._rdmol, Chem.Mol)
+        graph = item.rdmol
+        assert graph is not None
+        assert graph.GetProp("_testGraphProperty") == "preserved"
+        assert graph.GetAtomWithIdx(0).GetIntProp("MOLGR_LONE_PAIR_COUNT") == 0
+        assert graph.GetBondWithIdx(0).GetIntProp("_testBondProperty") == 7
+        return os.getpid(), graph.ToBinary(
+            Chem.PropertyPickleOptions.AllProps | Chem.PropertyPickleOptions.CoordsAsDouble
+        )
+
+    # RDKit's default Python pickle omits private atom properties and rounds coordinates.
+    results = parallel_map(read_in_worker, [molecule], n_jobs=2, disable=True, return_results=True)
+    pid, binary = results[0]
+    assert pid != os.getpid()
+    graph = Chem.Mol(binary)
+    assert Chem.MolToCXSmiles(graph) == Chem.MolToCXSmiles(raw)
+    assert np.array_equal(graph.GetConformer().GetPositions(), coords)
+    assert molecule.topology_reconstruction_status == "succeeded"
+
+    block = molecule.topology_v3000_molblock
+    assert block is not None
+    bonds = block.split("M  V30 BEGIN BOND")[1].split("M  V30 END BOND")[0].splitlines()
+    assert sum(row.split()[3] == "4" for row in bonds if row.strip()) == 6
+    portable = Chem.MolFromMolBlock(block, removeHs=False)
+    assert portable is not None
+    for bond in raw.GetBonds():
+        other = portable.GetBondBetweenAtoms(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())
+        assert other.GetBondType() == bond.GetBondType()
+        assert other.GetIsAromatic() == bond.GetIsAromatic()
+        assert other.GetStereo() == bond.GetStereo()
+        if other.GetBondType() == Chem.BondType.DATIVE:
+            assert other.GetBeginAtomIdx() == bond.GetBeginAtomIdx()
+    tetra = next(
+        atom for atom in raw.GetAtoms() if atom.GetChiralTag() == Chem.ChiralType.CHI_TETRAHEDRAL_CW
+    )
+    assert portable.GetAtomWithIdx(tetra.GetIdx()).GetChiralTag() == tetra.GetChiralTag()
+    metal = next(atom for atom in raw.GetAtoms() if atom.GetAtomicNum() == 78)
+    (group,) = Chem.GetMolSubstanceGroups(portable)
+    assert list(group.GetAtoms()) == [metal.GetIdx()]
+    assert group.GetProp("FIELDNAME") == "MolOP_COORDINATION_STEREO"
+    refs = " ".join(str(a.GetIdx() + 1) for a in metal.GetNeighbors())
+    assert list(group.GetStringVectProp("DATAFIELDS")) == [f"SP3 {refs}"]
+    assert molecule.rdmol.GetAtomWithIdx(0).GetAtomMapNum() == 42
+    assert all(atom.GetAtomMapNum() == 0 for atom in portable.GetAtoms())
+
+
+def test_legacy_topology_fields_preserve_localized_bonds_and_unassigned_stereo() -> None:
+    raw = Chem.AddHs(Chem.MolFromSmiles("c1ccccc1[C@H](F)Cl"))
+    assert AllChem.EmbedMolecule(raw, randomSeed=11) == 0
+    Chem.Kekulize(raw, clearAromaticFlags=True)
+    Chem.RemoveStereochemistry(raw)
+    original = Molecule.from_rdmol(raw)
+    # Old field-only records carried bond types, but no atom chiral tags.
+    restored = Molecule(
+        atoms=original.atoms,
+        coords=original.coords,
+        bonds=original.bonds,
+        formal_charges=original.formal_charges,
+        formal_num_radicals=original.formal_num_radicals,
+        topology_reconstruction_status="succeeded",
+    )
+    graph = restored.rdmol
+    assert graph is not None
+    assert [b.GetBondType() for b in graph.GetBonds()] == [b.GetBondType() for b in raw.GetBonds()]
+    assert not any(a.GetIsAromatic() for a in graph.GetAtoms())
+    assert all(a.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED for a in graph.GetAtoms())
+    assert restored.topology_reconstruction_status == "succeeded"
+
+
+def test_legacy_pickled_graph_refreshes_without_reperception() -> None:
+    original = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    state = original.__getstate__()
+    private = state["__pydantic_private__"]
+    assert "_topology_binary" not in private and original._rdmol is None
+    raw = Chem.MolFromXYZBlock(original.to_XYZ())
+    raw.SetProp("_MolGRReconstructionStatus", "suspicious_fallback")
+    private["_rdmol"] = raw
+    restored = Molecule.__new__(Molecule)
+    restored.__setstate__(state)
+    graph = pickle.loads(pickle.dumps(restored)).rdmol
+    assert graph.GetNumBonds() == 0
+    assert graph.GetProp("_MolGRReconstructionStatus") == "suspicious_fallback"
 
 
 def test_calc_frame_topology_reconstruction_failure_is_structured(

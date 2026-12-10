@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
+from rdkit import Chem
+
 from molop.utils.types import RdMol
 
 
@@ -28,4 +30,32 @@ def rdmol_to_xyz(rdmol: RdMol) -> str:
     )
 
 
-__all__ = ["rdmol_to_xyz", "xyz_block"]
+def topology_v3000_block(mol: RdMol) -> str:
+    """Write a map-free topology with the original bond orders and assigned stereo."""
+    topology = Chem.Mol(mol)
+    topology.RemoveAllConformers()
+    if topology.HasProp("_Name"):
+        topology.ClearProp("_Name")
+    coordination_tags = {
+        Chem.ChiralType.CHI_SQUAREPLANAR: "SP",
+        Chem.ChiralType.CHI_TRIGONALBIPYRAMIDAL: "TB",
+        Chem.ChiralType.CHI_OCTAHEDRAL: "OH",
+    }
+    for atom in topology.GetAtoms():
+        atom.SetAtomMapNum(0)
+        geometry = coordination_tags.get(atom.GetChiralTag())
+        if geometry is not None:
+            # CTAB atom CFG represents tetrahedral parity. Store the coordination
+            # permutation relative to the ordered, one-based ligand references.
+            permutation = (
+                atom.GetIntProp("_chiralPermutation") if atom.HasProp("_chiralPermutation") else 0
+            )
+            ligands = " ".join(str(a.GetIdx() + 1) for a in atom.GetNeighbors())
+            group = Chem.CreateMolDataSubstanceGroup(
+                topology, "MolOP_COORDINATION_STEREO", f"{geometry}{permutation} {ligands}"
+            )
+            group.AddAtomWithIdx(atom.GetIdx())
+    return Chem.MolToMolBlock(topology, includeStereo=True, kekulize=False, forceV3000=True)
+
+
+__all__ = ["rdmol_to_xyz", "topology_v3000_block", "xyz_block"]

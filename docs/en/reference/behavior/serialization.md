@@ -36,6 +36,14 @@ print(len(frame_payloads), frame_payloads[0]["file_frame_index"])
 Keep file and frame payloads separate. The file payload carries provenance and file-level metadata;
 the frame payload carries coordinates, topology, scientific results, and frame-level source locators.
 
+The `topology_v3000_molblock` field uses V3000 bond type 4 for aromatic bonds and type 9 for
+directed dative bonds. Tetrahedral and double-bond stereo use standard CTAB conventions.
+For square-planar, trigonal-bipyramidal, and octahedral centers, the atom’s
+`MolOP_COORDINATION_STEREO` DAT group contains the SP, TB, or OH permutation followed by
+one-based ligand indices in reference order. For example, `SP3 1 3 4 5` records permutation
+3 relative to those four ligands. Readers can retrieve the value even if they do not display
+coordination stereo.
+
 ## Values and units
 
 The frame payload keeps unit-bearing keys inside their containers, including `coords (angstrom)` for coordinates.

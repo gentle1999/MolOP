@@ -35,6 +35,12 @@ print(len(frame_payloads), frame_payloads[0]["file_frame_index"])
 文件 payload 和 frame payload 分开保存。文件 payload 负责来源与文件级 metadata；frame payload
 负责坐标、拓扑、科学结果和 frame 级 source locator。
 
+`topology_v3000_molblock` 用 V3000 键型 4 表示芳香键，键型 9 表示有方向的配位键。
+四面体和双键立体化学采用标准 CTAB 表示。方平面、三角双锥和八面体中心的构型另存于该原子的
+`MolOP_COORDINATION_STEREO` DAT 数据组。字段先给出 SP、TB 或 OH 排列编号，再按参考顺序列出从 1
+开始的配体原子编号。例如，`SP3 1 3 4 5` 表示相对于这四个配体的第 3 种方平面排列。
+读取端可以从数据组取出该值。
+
 ## 数值与单位
 
 frame payload 在容器内部保留带单位的键，例如坐标 `coords (angstrom)`。汇总表将容器、字段和单位

@@ -60,6 +60,7 @@ def materialize_topology_from_fields(
     formal_num_radicals: Sequence[int] | None,
     *,
     coords: Sequence[tuple[float, float, float]] | None = None,
+    perceive_chemistry: bool = True,
 ) -> RdMol:
     """Materialize a trusted RDKit graph from serialized topology fields."""
 
@@ -71,6 +72,7 @@ def materialize_topology_from_fields(
         formal_charges,
         formal_num_radicals,
         coords=coords,
+        perceive_chemistry=perceive_chemistry,
     )
     if rdmol is None:
         raise ValueError("Building the provided topology returned no molecule.")

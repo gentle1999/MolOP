@@ -57,6 +57,7 @@ def build_mol_from_atoms_and_bonds(
     formal_num_radicals: Sequence[int] | None = None,
     *,
     coords: Sequence[tuple[float, float, float]] | None = None,
+    perceive_chemistry: bool = True,
 ) -> RdMol:
     """Build an RDKit molecule from MolOP atom, bond, and optional coordinate fields."""
     atom_count = len(atoms)
@@ -108,16 +109,46 @@ def build_mol_from_atoms_and_bonds(
             order=bond_list[bond_type_idx],
         )
 
-    Chem.SanitizeMol(mol, catchErrors=True)
-    Chem.SetAromaticity(mol)
-    Chem.DetectBondStereochemistry(mol)
-    Chem.SetBondStereoFromDirections(mol)
-    Chem.AssignStereochemistryFrom3D(mol)
-    Chem.AssignCIPLabels(mol)
+    if perceive_chemistry:
+        Chem.SanitizeMol(mol, catchErrors=True)
+        Chem.SetAromaticity(mol)
+        Chem.DetectBondStereochemistry(mol)
+        Chem.SetBondStereoFromDirections(mol)
+        Chem.AssignStereochemistryFrom3D(mol)
+        Chem.AssignCIPLabels(mol)
+    else:
+        # Historical MolGR records carry explicit atoms and bond types but no
+        # atom stereo references. Keep unrecorded centers unassigned.
+        for atom in mol.GetAtoms():
+            atom.SetNoImplicit(True)
+        mol.UpdatePropertyCache(strict=False)
+        Chem.GetSymmSSSR(mol)
+    # Old four-integer records omit the controlling atoms for double bonds.
+    # Recover references only for an explicitly marked bond, on a disposable
+    # conformer copy so geometry cannot introduce stereo on other centers.
+    stereo_geometry = None
     for begin_atom_idx, end_atom_idx, _bond_type_idx, bond_stereo_idx in bonds:
         bond = mol.GetBondBetweenAtoms(begin_atom_idx, end_atom_idx)
         if bond is not None:
-            bond.SetStereo(bond_stereo_list[bond_stereo_idx])
+            stereo = bond_stereo_list[bond_stereo_idx]
+            if (
+                not perceive_chemistry
+                and stereo
+                in (
+                    Chem.BondStereo.STEREOCIS,
+                    Chem.BondStereo.STEREOTRANS,
+                    Chem.BondStereo.STEREOE,
+                    Chem.BondStereo.STEREOZ,
+                )
+                and coords is not None
+            ):
+                if stereo_geometry is None:
+                    stereo_geometry = Chem.Mol(mol)
+                    Chem.AssignStereochemistryFrom3D(stereo_geometry)
+                refs = stereo_geometry.GetBondWithIdx(bond.GetIdx()).GetStereoAtoms()
+                if len(refs) == 2:
+                    bond.SetStereoAtoms(*refs)
+            bond.SetStereo(stereo)
     return mol.GetMol()
 
 
