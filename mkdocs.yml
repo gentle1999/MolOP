@@ -18,7 +18,6 @@ theme:
     - navigation.footer
     - toc.follow
     - header.autohide
-    - announce.dismiss
     - search.suggest
     - search.highlight
     - search.share

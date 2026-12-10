@@ -1,4 +1,4 @@
-"""Check the rendered version banners and emit checksums for Pages verification."""
+"""Check the rendered version details and emit checksums for Pages verification."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def checked_pages(site: Path, main_commit: str, release_commit: str | None) -> d
                 assert release_commit is not None
                 ref = f"v{latest}@{release_commit[:12]}"
             if version not in page or f"<code>{ref}</code>" not in page:
-                raise ValueError(f"{path}: expected {version} and {ref} in the version banner")
+                raise ValueError(f"{path}: expected {version} and {ref} in the version details")
             if (
                 snapshot in {"main", "dev"}
                 and release_commit

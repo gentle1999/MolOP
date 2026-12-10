@@ -694,7 +694,8 @@ def test_documentation_exposes_source_and_release_versions() -> None:
     assert "provider: mike" in mkdocs_config
 
     template = Path("overrides/main.html").read_text(encoding="utf-8")
-    assert 'class="molop-docs-version"' in template
+    assert '<details class="molop-docs-version">' in template
+    assert "{% block announce %}" not in template
     assert "source_version" in template
     assert "release_version" in template
 

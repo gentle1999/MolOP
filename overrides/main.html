@@ -1,39 +1,22 @@
 {% extends "base.html" %}
 
-{% block announce %}
+{% block footer %}
   {% set info = config.extra.docs_version %}
-  {% set is_english = page and (page.url == "en/" or page.url.startswith("en/")) %}
-  {% if is_english %}
-    {% set version_url = "en/developer/release/versioning/" %}
-    <div class="molop-docs-version">
+  {% set en = page and (page.url == "en/" or page.url.startswith("en/")) %}
+  <details class="molop-docs-version">
+    <summary>{{ "Documentation version" if en else "文档版本" }}</summary>
+    <div>
       {% if info.channel == "development" %}
-        <strong>Development documentation</strong>
-        <span>Source <code>{{ info.source_version }}</code></span>
-        <span><code>{{ info.ref }}@{{ info.commit }}</code></span>
-        <span>Latest release <code>{{ info.release_version }}</code></span>
-        <span>Some APIs may not be available in the PyPI release.</span>
+        <strong>{{ "Development documentation" if en else "开发版文档" }}</strong>
+        <span>{{ "Source" if en else "源码" }} <code>{{ info.source_version }}</code></span>
+        <span>{{ "Latest release" if en else "最近发布" }} <code>{{ info.release_version }}</code></span>
       {% else %}
-        <strong>Release documentation</strong>
+        <strong>{{ "Release documentation" if en else "发布版文档" }}</strong>
         <span>MolOP <code>{{ info.source_version }}</code></span>
-        <span><code>{{ info.ref }}@{{ info.commit }}</code></span>
       {% endif %}
-      <a href="{{ version_url | url }}">Version details</a>
+      <code>{{ info.ref }}@{{ info.commit }}</code>
+      <a href="{{ (('en/' if en else '') ~ 'developer/release/versioning/') | url }}">{{ "Version details" if en else "版本说明" }}</a>
     </div>
-  {% else %}
-    {% set version_url = "developer/release/versioning/" %}
-    <div class="molop-docs-version">
-      {% if info.channel == "development" %}
-        <strong>开发版文档</strong>
-        <span>源码 <code>{{ info.source_version }}</code></span>
-        <span><code>{{ info.ref }}@{{ info.commit }}</code></span>
-        <span>最近发布 <code>{{ info.release_version }}</code></span>
-        <span>部分 API 可能尚未进入 PyPI 发布版。</span>
-      {% else %}
-        <strong>发布版文档</strong>
-        <span>MolOP <code>{{ info.source_version }}</code></span>
-        <span><code>{{ info.ref }}@{{ info.commit }}</code></span>
-      {% endif %}
-      <a href="{{ version_url | url }}">版本说明</a>
-    </div>
-  {% endif %}
+  </details>
+  {{ super() }}
 {% endblock %}

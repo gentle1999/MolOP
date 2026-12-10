@@ -220,7 +220,7 @@ def on_post_build(config):
         index_page = Path(config.site_dir) / locale_prefix / "index.html"
         index_output = index_page.read_text(encoding="utf-8")
         if 'class="molop-docs-version"' not in index_output:
-            raise RuntimeError(f"Documentation version banner is missing: {index_page}")
+            raise RuntimeError(f"Documentation version details are missing: {index_page}")
 
         version_page = (
             Path(config.site_dir)
