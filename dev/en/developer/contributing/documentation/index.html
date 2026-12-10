@@ -3700,7 +3700,7 @@ start must not depend on <code>tests/test_files/</code>, a source root, or test 
 </ul>
 <p>Do not hand-maintain a second supported/unsupported matrix in prose.</p>
 <h2 id="version_metadata">Version metadata<a class="headerlink" href="#version_metadata" title="Permanent link">&para;</a></h2>
-<p>The documentation site must identify its source revision and must not present mainline documentation as if it described the current PyPI release. During the build, <code>scripts/mkdocs_hooks.py</code> derives these values from Hatch VCS and the complete Git tag history, then exposes them under <strong>Documentation version</strong> at the bottom of each page:</p>
+<p>The documentation site must identify its source revision and must not present mainline documentation as if it described the current PyPI release. During the build, <code>scripts/mkdocs_hooks.py</code> derives these values from Hatch VCS and the complete Git tag history, then exposes them on the documentation versions page:</p>
 <ul>
 <li>source version;</li>
 <li>Git ref and commit;</li>
@@ -3841,21 +3841,6 @@ calculations. Messages may be translated; prose meaning still requires editorial
         
       </main>
       
-  
-  
-  <details class="molop-docs-version">
-    <summary>Documentation version</summary>
-    <div>
-      
-        <strong>Development documentation</strong>
-        <span>Source <code>0.2.22.dev8+g509c87e0a.d20261210</code></span>
-        <span>Latest release <code>0.2.21</code></span>
-      
-      <code>main@509c87e0a0ee</code>
-      <a href="../../release/versioning/">Version details</a>
-    </div>
-  </details>
-  
         <footer class="md-footer">
   
     
@@ -3942,7 +3927,6 @@ calculations. Messages may be translated; prose meaning still requires editorial
   </div>
 </footer>
       
-
     </div>
     <div class="md-dialog" data-md-component="dialog">
       <div class="md-dialog__inner md-typeset"></div>

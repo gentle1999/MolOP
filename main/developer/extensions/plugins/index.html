@@ -3780,7 +3780,7 @@
 </span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6"></a><a href="#__codelineno-1-6"><span class="linenos" data-linenos="6 "></span></a><span class="k">[project.entry-points.</span><span class="s2">&quot;molop.codecs&quot;</span><span class="k">]</span>
 </span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7"></a><a href="#__codelineno-1-7"><span class="linenos" data-linenos="7 "></span></a><span class="n">myfmt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;molop_myfmt.plugin:register&quot;</span>
 </span></code></pre></div>
-<p>示例中的无约束依赖只用于展示最小包结构。发布插件前，必须把它替换成实际测试过的 MolOP 版本范围。开发版文档可能领先于 PyPI；若插件依赖仅在开发版文档中描述的接口，开发阶段应固定页底“文档版本”中的 commit，等接口进入正式版本后再发布插件并设置依赖下限。详见<a href="../../release/versioning/">文档版本</a>。</p>
+<p>示例中的无约束依赖只用于展示最小包结构。发布插件前，必须把它替换成实际测试过的 MolOP 版本范围。开发版文档可能领先于 PyPI；若插件依赖仅在开发版文档中描述的接口，开发阶段应固定“文档版本”页中的 commit，等接口进入正式版本后再发布插件并设置依赖下限。详见<a href="../../release/versioning/">文档版本</a>。</p>
 <p>entry point 的目标必须是可调用的 <code>register(registry)</code>，也可以是带有同名方法的模块对象。加载发生在 registry 首次激活时，不应在模块导入阶段解析文件、加载大型模型或修改全局 registry。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos=" 2 "></span></a>
@@ -3941,21 +3941,6 @@
         
       </main>
       
-  
-  
-  <details class="molop-docs-version">
-    <summary>文档版本</summary>
-    <div>
-      
-        <strong>开发版文档</strong>
-        <span>源码 <code>0.2.22.dev8+g509c87e0a.d20261210</code></span>
-        <span>最近发布 <code>0.2.21</code></span>
-      
-      <code>main@509c87e0a0ee</code>
-      <a href="../../release/versioning/">版本说明</a>
-    </div>
-  </details>
-  
         <footer class="md-footer">
   
     
@@ -4042,7 +4027,6 @@
   </div>
 </footer>
       
-
     </div>
     <div class="md-dialog" data-md-component="dialog">
       <div class="md-dialog__inner md-typeset"></div>

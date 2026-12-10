@@ -3591,6 +3591,7 @@
               
               <article class="md-content__inner md-typeset">
                 
+  
                   
 
 
@@ -3612,7 +3613,7 @@
 
 
 <h1 id="molop">文档与 MolOP 版本<a class="headerlink" href="#molop" title="Permanent link">&para;</a></h1>
-<p>本网站从 MolOP 当前源码构建，并保留稳定发布 tag 的文档快照。使用页面顶部版本选择器可以在最新稳定版、此前发布版和 <code>main</code> 开发版之间切换。展开页底的“文档版本”，即可查看当前快照对应的源码版本、Git ref、commit 和最近发布版本；报告问题或核对 API 时，应同时提供这些信息。</p>
+<p>本网站从 MolOP 当前源码构建，并保留稳定发布 tag 的文档快照。使用页面顶部版本选择器可以在最新稳定版、此前发布版和 <code>main</code> 开发版之间切换。本页列出当前快照对应的源码版本、Git ref、commit 和最近发布版本；报告问题或核对 API 时，应同时提供这些信息。</p>
 <h2 id="_1">两种文档状态<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3638,14 +3639,14 @@
 <h2 id="_2">核对本地版本<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import molop; print(molop.__version__)&quot;</span>
 </span></code></pre></div>
-<p>如果输出与页底的源码版本不同，先查看页底列出的最近发布版本：</p>
+<p>如果输出与本页的源码版本不同，先查看本页列出的最近发布版本：</p>
 <ul>
 <li>使用 PyPI 发布版时，以对应发布 tag 的 API 为准。</li>
-<li>需要验证主线新增 API 时，安装页底显示的 commit，而不是假定最新 PyPI 包已经包含该功能。</li>
+<li>需要验证主线新增 API 时，安装本页显示的 commit，而不是假定最新 PyPI 包已经包含该功能。</li>
 </ul>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;molop @ git+https://github.com/gentle1999/MolOP.git@COMMIT&quot;</span>
 </span></code></pre></div>
-<p>将 <code>COMMIT</code> 替换为页底显示的 commit。生产环境和可复现实验应固定发布版本或完整 commit，不要依赖浮动的 <code>main</code>。</p>
+<p>将 <code>COMMIT</code> 替换为本页显示的 commit。生产环境和可复现实验应固定发布版本或完整 commit，不要依赖浮动的 <code>main</code>。</p>
 <h2 id="_3">插件兼容性<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <p>第三方 reader/writer 插件应在 <code>pyproject.toml</code> 中声明经过测试的 MolOP 版本范围。若插件依赖开发版文档中的新接口，应先固定主线 commit 进行开发测试；发布插件前，等待该接口进入正式 MolOP 版本并更新依赖下限。</p>
 <p>插件接入方式见 <a href="../../extensions/plugins/">Reader/Writer 插件开发</a>。</p>
@@ -3656,12 +3657,26 @@
 
 
 
+  
+  
+
 
 
 
 
 
                 
+  
+  
+  <p class="molop-snapshot-info">
+    
+      <strong>开发版文档</strong>
+      <span>源码 <code>0.2.22.dev9+gd1bfe1a27.d20261210</code></span>
+      <span>最近发布 <code>0.2.21</code></span>
+    
+    <code>main@d1bfe1a27c00</code>
+  </p>
+
               </article>
             </div>
           
@@ -3679,21 +3694,6 @@
         
       </main>
       
-  
-  
-  <details class="molop-docs-version">
-    <summary>文档版本</summary>
-    <div>
-      
-        <strong>开发版文档</strong>
-        <span>源码 <code>0.2.22.dev8+g509c87e0a.d20261210</code></span>
-        <span>最近发布 <code>0.2.21</code></span>
-      
-      <code>main@509c87e0a0ee</code>
-      <a href="./">版本说明</a>
-    </div>
-  </details>
-  
         <footer class="md-footer">
   
     
@@ -3780,7 +3780,6 @@
   </div>
 </footer>
       
-
     </div>
     <div class="md-dialog" data-md-component="dialog">
       <div class="md-dialog__inner md-typeset"></div>
