@@ -60,6 +60,10 @@ mixed = AutoParser([
 
 glob 由 MolOP 展开，不需要在 shell 中预先展开。输入会转成绝对路径、去重并排序。
 
+用字符串或 `pathlib.Path` 可以查询单个文件，也可以用 `&` 取交集、用 `-` 取差集。
+例如，`batch[::-1] - Path("results/skipped.log")` 会保留其余文件的倒序。
+取交集和分组时，各组内的文件也会保留选定顺序。
+
 ## 选择 frame
 
 ```python
@@ -82,13 +86,20 @@ print([(frame.frame_id, len(frame.atoms)) for frame in parsed_file])
 batch = AutoParser("results/*.log", only_last_frame=True)
 ```
 
-`only_last_frame=True` 改变解析结果中保留的 frame，不等同于解析全部 frame 后再取 `[-1]`；
-需要完整优化轨迹时不要开启。
+设置 `only_last_frame=True` 时，MolOP 先识别文件格式，再保留最后一帧。这一帧的
+`frame_id` 为 0。对于支持来源定位的格式，开启 `capture_source_evidence=True` 后，
+可以用 `file_frame_index` 查看它在原文件中的序号，从 0 开始。
+选择帧时可以使用 Python 或 NumPy 整数，传入布尔掩码会触发 `TypeError`。
+
+`parsed_file.file_size` 返回原始字节数，释放文本后仍可查询。对于字符串或文本流，
+MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头的字节顺序标记（BOM）。
+文件大小和整份文件的哈希值包含 BOM，解码后的文本和帧范围从 BOM 之后开始。
 
 ## 自动与显式格式检测
 
 默认 `parser_detection="auto"` 根据扩展名选择候选 reader，并用内容探测排除不匹配项。
-扩展名含义不明确时显式指定格式 ID：
+扩展名和格式 ID 均不区分大小写。若显式指定了未知 ID，解析器会报告不支持该格式，
+不会再按扩展名自动选择。扩展名含义不明确时，可以指定格式 ID。
 
 ```python
 orca = AutoParser("job.out", parser_detection="orcaout")

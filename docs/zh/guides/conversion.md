@@ -46,8 +46,15 @@ batch.format_transform(
     ```
 
 `output_dir` 必须已经存在。输出名称保留文件主名并替换最后一个后缀。
+如果输出会覆盖输入文件，或多个输出指向同一文件，MolOP 会在写入前抛出
+`FileExistsError`。同格式转换时请指定其他目录。来自不同目录的同名文件应分批写到不同目录。
+已有的其他目标文件仍可能被替换。
 
 ## 选择 frame
+
+列表中的顺序就是输出顺序。例如，`frame=[-1, 0]` 先写末帧，再写首帧。
+单独写文件时，文件名使用原帧编号。合并写入时可重复选择同一帧。
+转换为多任务输入时，GJF 使用 `--Link1--` 分隔任务，ORCA 使用 `$new_job`。
 
 ```python
 final_only = batch.format_transform("xyz", frame=-1)
@@ -63,7 +70,10 @@ print(len(final_only), len(all_in_one), len(one_per_frame))
     ```
 
 `embed_in_one_file=False` 返回字符串列表；写盘时生成带 frame 标识的多个文件，具体命名由
-writer 决定。
+writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部所选帧，确认输出非空且
+可以编码。合并写出 SMILES 或 SDF 时，若有帧无法得到可用的分子图，整份输出会失败。
+要检查各帧结果，可设置 `embed_in_one_file=False` 和 `write_to_disk=False`。
+返回列表会在分子图缺失的帧位置保留空字符串。
 
 ## 可用目标
 

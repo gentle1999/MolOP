@@ -143,7 +143,22 @@ Gaussian 的 R/U/RO 参考类型保存在 `spin_treatment` 中；泛函和色散
 
 `Freq`、NMR、激发态或显式溶剂请求描述拟执行的任务。对应的振动、屏蔽、电子态和溶剂结构
 需要输出数据支持。`basis_sets` 中的角色和作用范围也应参与比较，不能只比较主基组字符串。
-ORCA 的 `%maxcore` 是每进程内存，其资源含义不能仅凭 MB 数值与其他程序直接等同。
+
+`resource_request.memory` 和 `request_memory` 都表示作业请求的总内存。MolOP 自动选择
+B、KiB、MiB、GiB 等二进制单位，使数值落在 `[0, 1024)` 内，并保留小数。
+跨单位比较时可用 `memory.m_as("byte")` 统一换算成字节。导出时，
+`to_unitless_dump_with_unit_keys()` 在键名中保留单位。
+
+- Gaussian 的 `%mem=96GB` 表示整个作业请求 96 GiB（98,304 MiB）。
+  省略单位时，Gaussian 按[每个字 8 字节](https://www.cenapad.unicamp.br/parque/manuais/Gaussian/00000483.htm)计算。
+  例如，`%mem=131072` 表示 1 MiB。
+  `%mem=96 GB` 和 `%mem=96GB` 等价。GJF 输入省略资源指令时，MolOP 的默认值为
+  1 个 CPU 和 800 MiB。日志没有打印的资源项和显式指定但无法解析的值均保留为 `None`。
+- ORCA 的 `%maxcore 4000` 表示[每进程内存](https://www.faccts.de/docs/orca/6.0/manual/contents/structure.html)
+  为 4000 MB，可通过 `resource_request.memory_per_process` 读取。若输入包含 `! PAL8`，
+  总量为 32,000 MB（约 29.8023 GiB）。输入未指定并行时，ORCA 默认使用 1 个进程，
+  总量为 4000 MB。输出没有回显输入时，请求量保留为 `None`。运行时的 MPI 进程数
+  仅用于估算 CPU 时间。
 
 ### 单位、原子顺序与坐标方向
 

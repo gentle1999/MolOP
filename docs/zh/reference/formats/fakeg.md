@@ -37,6 +37,10 @@ print(type(rendered).__name__)
 
 `G16LogFile.render_fakeg()` 的默认 frame 是 `"all"`，与 `format_transform()` 的默认值不同。
 
+仅有坐标的多帧文件按所选顺序逐帧生成独立的 Link1 任务，保留各帧的电荷和多重度。
+所选帧的原子序列、电荷、多重度或 Link0 指令不同时，也按独立任务写出。每帧都需要实际坐标。
+同一体系的优化和频率数据仍按下表中的分组规则写出。
+
 | 能力 | 支持程度 | 可渲染内容 | 边界 |
 | ---- | -------- | ---------- | ---- |
 | <!-- feature-area:File-level Gaussian-like writer -->Gaussian 风格文本写出 | 部分支持 | 从已解析 Gaussian 输出数据写出 `.fakeg` 文件。 | 只支持文件级渲染；不提供帧级 fakeG writer；选中帧遵循 `frame`；不保证逐字复现 Gaussian log。 |
@@ -56,11 +60,11 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。
 | Registry frame writer | 单个 frame | 不支持 | 不适用 | 不适用 | `frame.format_transform("fakeg")` 明确报错；registry 未注册 fakeG frame writer。 |
 | `frame.render_fakeg()` | G16Log frame | 支持 | 部分 | 不支持 | 模型方法可直接渲染单 frame，与 registry frame writer 是不同接口。 |
 | frame 选择 | `frame` selector | 支持 | 不适用 | 不适用 | `format_transform()` 默认 `-1`；`G16LogFile.render_fakeg()` 默认 `"all"`，支持 int/slice/list/all。 |
-| 分离输出 | `embed_in_one_file=False` | 支持 | 部分 | 不支持 | `render_fakeg()` 可返回逐 frame 字符串列表；registry 写盘行为仍遵循通用 file writer 合同。 |
+| 分离输出 | `embed_in_one_file=False` | 支持 | 部分 | 不支持 | `format_transform("fakeg")` 为每帧生成带独立文件头的文本，可用 `g16log` 读取。`render_fakeg()` 返回各帧的正文片段。 |
 | 文件 header | version、options、keywords、title | 支持 | 部分 | 不支持 | 重建 Gaussian-like banner、Link0、route 和 title；缺失 route 时使用 `#p fakeg`。 |
 | shared-memory CPU 行 | `%nprocshared` | 支持 | 部分 | 不支持 | 复用 Gaussian Link0 parser；非纯数字值只生成泛化说明。 |
 | `Symbolic Z-matrix` header | 首个 frame 的 atoms/coords/charge/multiplicity | 支持 | 支持 | 不支持 | 名称仿照 Gaussian，但当前实际输出 Cartesian 原子坐标，不重建原始 Z-matrix。 |
-| input/standard orientation | atoms、coords、standard_coords | 支持 | 支持 | 不支持 | 优先 standard orientation，否则 input orientation；center/type 和小数位按固定模板生成。 |
+| input/standard orientation | atoms、coords、standard_coords | 支持 | 支持 | 不支持 | 按字段分别写出可用的输入方向和标准方向坐标，统一换算为 Å，保留 6 位小数。 |
 | SCF energy | `energies.reference_energy` | 支持 | 支持 | 不支持 | 统一生成 `SCF Done: E(SCF)` 和单 cycle 描述；不保留 functional label、cycle 数或 convergence 过程。 |
 | post-HF energy | MP2-MP5、CCSD、CCSD(T) 字段 | 不支持 | 不支持 | 不支持 | 当前不会为这些字段生成对应 Gaussian post-HF energy 行。 |
 | total spin | `total_spin` | 支持 | 部分 | 不支持 | 可生成 `S**2` 和 `S`；不重建 spin-contamination 诊断。 |
@@ -68,7 +72,7 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。
 | dipole / polarizability / multipoles | `polarizability` | Raw/不支持 | 不保证 | 不支持 | component tree 可携带 raw 文本，但从纯模型字段不能完整合成 response 区段。 |
 | harmonic frequencies | `vibrations.frequencies` | 支持 | 支持 | 不支持 | 每批最多三 mode，统一使用 `A` symmetry label；不保留原始 symmetry assignment。 |
 | reduced mass / force constant / IR | `vibrations` 对应数组 | 支持 | 支持 | 不支持 | 只在字段存在时输出；固定格式和精度。 |
-| normal-mode displacement | `vibration_modes`、atoms | 支持 | 支持 | 不支持 | 完整 frequency block 可输出逐原子向量；单 child-node renderer 只给出有限预览。 |
+| 振动位移 | `vibration_modes`、atoms | 支持 | 支持 | 不支持 | 完整频率块按原子写出位移向量，保留 6 位小数。存在方向变换矩阵时，写出器把输入方向的向量旋转到标准方向。回读时只做逆旋转，不平移向量。 |
 | Raman / VCD / ROA | 无对应稳定字段 | 不支持 | 不支持 | 不支持 | frequency header 含 Gaussian 惯用 Raman 文案，但当前不输出 Raman activity 或 depolarization 数值。 |
 | thermochemistry header | temperature、pressure | 支持 | 支持 | 不支持 | 只输出已有值，不推断缺失条件。 |
 | mass、惯性矩和转动/振动温度 | `thermal_informations` | 支持 | 支持 | 不支持 | 采用 Gaussian-like 固定标签和精度，不复现原始表格布局。 |

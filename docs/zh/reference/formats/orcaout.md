@@ -30,6 +30,12 @@ print(frame.energies.total_energy.m_as("hartree"))
     -74.999374598107
     ```
 
+样例中回显的输入请求了 4 个进程，每个进程 700 MB 内存。文件和帧上的
+`resource_request.num_cpu` 与 `request_num_cpu` 都记录 `%pal nprocs` 或 `! PAL4`
+指定的进程数。对于 `%MaxCore 700`，`resource_request.memory_per_process.m_as("MB")`
+返回 700。`resource_request.memory` 与 `request_memory` 都记录总量 2800 MB（约 2.608 GiB）。
+回显的输入未指定并行时，按 1 个进程计算。缺少输入回显或 `%MaxCore` 时，总量保留为 `None`。
+
 ORCA 输出解析以用户可获得的结果属性为口径，例如能量、力、振动、布居、溶剂化、
 激发态和响应性质。
 

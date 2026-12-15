@@ -55,7 +55,7 @@ print(frame.topology_reconstruction_backend, frame.topology_reconstruction_statu
 
 ## 全局配置恢复策略
 
-恢复配置属于进程级 `molopconfig`，不属于某个 `Molecule` 实例：
+在首次访问分子图前，用 `molopconfig` 设置进程默认值。
 
 ```python
 from molop import molopconfig
@@ -67,13 +67,14 @@ molopconfig.make_stereochemistry = False  # 默认值为 True
 molopconfig.prewarm_topologies = True  # 默认值为 False
 ```
 
-在第一次访问某个 frame 的 `rdmol` 之前设置配置。惰性恢复会读取当前全局值，并把实际使用的
-设置记录在 frame 上。不同工作流需要不同策略时，应恢复默认值或使用独立进程。
+单次解析可以传入 `parse_options=ParseOptions(reconstruction_failure_policy="return_suspicious")`。
+MolOP 将实际使用的设置记录在帧上。不同策略的帧分组重建，互不影响。
 
-如果无效或无法正常重建的几何结构也必须保留，可将 `reconstruction_failure_policy` 设为
-`"return_suspicious"`。MolOP 会保留 MolGR 返回的未消毒 fallback RDKit 分子，将
-`topology_reconstruction_status` 记录为 `"suspicious_fallback"`，并保留失败诊断。默认的
-`"raise"` 策略会把同一情况记录为 `failed`，且不提供 RDKit 分子。
+默认策略 `"raise"` 由 MolGR 报告求解错误。访问 `frame.rdmol` 时，MolOP 会捕获该错误，
+返回 `None` 并记录 `failed`。原始坐标始终保留。`"return_suspicious"` 只用于检查 MolGR
+能提供的可疑候选图。电荷和多重度与电子数不相容时，两种策略都会记录 `failed`。
+
+通过 `frame.rdmol` 检查可疑候选图。MolOP 不会从可疑图生成 SMILES、SDF 或 Gaussian 连接表。
 
 ## 可选的原生并行预热
 
@@ -124,14 +125,15 @@ joblib legacy `multiprocessing` 配置归一到 loky；外层 threading 和第�
 loky；源 frame 使用已预热缓存，动态候选则允许在 worker 内单独惰性重建。原生 batch 适配器
 仍只在主进程运行，worker 内调用会被拒绝，避免嵌套 MolGR 原生线程池。
 
-原生批量适配器会校验请求身份和完成情况。重复或未知结果会作为批量错误处理；如果迭代器
-提前结束，所有未返回的 frame 都会标记为 `failed`，不会再允许 worker 重新触发原生重建。外层
-joblib 迭代器耗尽或关闭后会释放进程池门禁。MolGR 当前没有 Python 层 timeout 或强制中断接口，
-因此 native 调用卡死时只能以进程级隔离作为故障边界，MolOP 无法在同一进程内强行中断它。
+MolOP 会检查原生批次是否返回每个请求的结果。重复或未知的结果会触发批次错误。若迭代器
+意外结束，缺少结果的帧会记录为 `failed`。显式设置 `raise_on_error=True` 后因单帧错误停止
+时，尚未收到结果的帧仍可重试。
 
-`suspicious_fallback` 只保留原生私有分子图作为原始证据，不会从空的普通拓扑字段猜造断开的
-分子图。如果该私有缓存在用户自定义序列化过程中丢失，worker 会返回空图并保持失败关闭，
-而不是继续生成错误拓扑。
+外层 joblib 迭代器耗尽或关闭后会释放进程池门禁。MolGR 目前没有提供 Python 层的超时或
+强制中断接口。如果原生调用挂起，需要通过进程隔离来处理。
+
+可疑候选图只存放在私有缓存中。如果序列化时省略了该缓存，回读后 `frame.rdmol` 返回
+`None`，帧上仍保留 `suspicious_fallback` 状态和诊断信息。
 
 开启选项时，可枚举批量摘要和格式转换沿用操作本身的 `n_jobs` 作为原生预热上限。纯坐标的
 `xyz`、ORCA input 和 Gaussian 坐标输出仍保持惰性，不会仅因为格式转换而强制重建。
@@ -142,13 +144,54 @@ joblib 迭代器耗尽或关闭后会释放进程池门禁。MolGR 当前没有 
 | --- | --- |
 | `provided` | 源格式已提供键、形式电荷和自由基信息 |
 | `succeeded` | MolGR 从坐标得到正常候选 |
-| `suspicious_fallback` | 得到可用候选，但属于需要复核的 fallback |
+| `suspicious_fallback` | MolGR 返回可疑候选图，仅供复核 |
 | `failed` | 未能得到 RDKit 分子，`rdmol` 为 `None` |
 | `None` | 尚未触发结构访问，或当前对象没有状态 |
 
 MolGR 返回非致命单项失败或可疑 fallback 时，`frame.topology_reconstruction_diagnostics`
 会保留稳定的 `code`、`stage`、`backend`、`counts`、`details` 和 cause 字段。该字段是普通字典，
 预热后的 frame 序列化到 loky worker 时不会丢失。
+
+## 逐帧处理重建失败
+
+下面两帧的坐标相同。第一帧把中性氢分子的多重度设为 2，与电子数不相容。
+
+1. 先调用 `reconstruct_topologies_batch`，让每帧保留自己的结果。
+2. 查看失败帧的 `code` 和 `stage`。即使没有分子图，仍可测量距离、键角和二面角，或导出 XYZ。
+
+```python
+from molop import AutoTextParser
+from molop.io.base_models.Molecule import reconstruct_topologies_batch
+
+frames = AutoTextParser(
+    """2
+charge 0 multiplicity 2
+H 0 0 0
+H 0 0 0.74
+2
+charge 0 multiplicity 1
+H 0 0 0
+H 0 0 0.74
+""",
+    parser_detection="xyz",
+)
+reconstruct_topologies_batch(frames)
+for index, frame in enumerate(frames):
+    diagnostic = frame.topology_reconstruction_diagnostics or {}
+    distance = frame.geometry_analysis([0, 1])
+    print(index, frame.topology_reconstruction_status, diagnostic.get("code", "-"), distance)
+```
+
+??? example "运行结果（省略日志警告，距离单位为 Å）"
+
+    ```text
+    0 failed INVALID_ELECTRONIC_TARGET 0.74
+    1 succeeded - 0.74
+    ```
+
+再次访问同一帧会复用失败记录。修改坐标、电荷或多重度后，下一次请求分子图时会重新求解。
+若要在遇到首个错误时停止，首次批量调用时传入 `raise_on_error=True`。MolOP 会记录出错帧并
+抛出 `ReconstructionError`，尚未收到结果的帧仍可重试。
 
 ## 为什么结果需要复核
 
@@ -168,7 +211,9 @@ batch = AutoParser(
 mol = batch[0][0].rdmol
 ```
 
-覆盖值会影响结构恢复，不应只为“让算法成功”而猜测。
+这些值决定结构恢复所用的电子态。对于 SDF、MOL 和 SMILES，MolOP 从已有分子图推算电荷和多重度。
+如果覆盖值与图中记录冲突，单文件和内存解析会抛出 `ParseError`。
+批量处理时，可以用 `AutoParser(..., return_report=True)` 查看每个文件的失败原因。
 
 ## 导出前检查
 

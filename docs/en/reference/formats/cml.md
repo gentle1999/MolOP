@@ -29,7 +29,10 @@ print(cml_text.splitlines()[0])
     <?xml version="1.0" encoding="utf-8"?>
     ```
 
-No CML reader is currently registered.
+For multiple frames, the default output is one XML document with one molecule per
+selection. Each molecule has distinct atom and bond identifiers, including when
+the same frame is selected twice. Use `embed_in_one_file=False` for a standalone
+document per frame. No CML reader is currently registered.
 
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
@@ -47,7 +50,7 @@ References: [RDKit file API](https://www.rdkit.org/docs/source/rdkit.Chem.rdmolf
 
 | Property | File marker or data source | Reading or writing convention |
 | -------- | -------------------------- | ----------------------------- |
-| <!-- parsing-basis:File and frame writer -->File and frame writing | `Selected graph-capable frame`; `atom/bond/charge/coordinate fields`; `engine XML serializer` | Writer only: graph/coordinates are existing or reconstructed model fields, not read observations. Selection and concatenation follow MolOP writer parameters; no CML reader is registered. |
+| <!-- parsing-basis:File and frame writer -->File and frame writing | `Selected graph-capable frame`; `atom/bond/charge/coordinate fields`; `engine XML serializer` | Writer only: graph/coordinates are existing or reconstructed model fields, not read observations. The writer groups selected molecules under one root or emits one document per frame. |
 | <!-- parsing-basis:Rendering engines and validation -->Rendering backends and format differences | `RDKit MolToMrvBlock`; `Open Babel omol.write("cml")` | Record the actual backend: RDKit currently emits Marvin XML through MolToMrvBlock, whereas Open Babel uses cml. Backend output schemas are not assumed identical; graph presence and engine are validated. |
 
 <!-- parsing-basis:end -->

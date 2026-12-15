@@ -26,6 +26,9 @@ print(len(frame.atoms), frame.coords.shape, frame.charge, frame.multiplicity)
 
 XYZ 不保存能量或完整分子图。
 
+MolOP 用 `*` 表示取代位点的占位原子（原子序数 0）。生成 Gaussian 或 ORCA 输入前，
+请先用实际元素替换占位原子。坐标行数超过声明的原子数时，读取器会报告格式错误。
+
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
 | <!-- feature-area:Reader -->读取 | 已支持 | 标准多帧 XYZ；comment 中的电荷和自旋多重度；文件级电荷与多重度采用第一帧的值。 | 不恢复分子图；非法原子数或不完整帧在解析阶段按格式不匹配处理。 |

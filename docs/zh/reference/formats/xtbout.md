@@ -70,7 +70,7 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 | 外部坐标、`xtbopt.xyz` 等 sidecar | 不支持 | 不支持 | 只保留已打印的坐标文件名 | 不隐式读取相邻文件，以维持 stdout source span 和哈希的单源合同。 |
 | 最终总能量 | 部分 | 支持 | Hartree `energies.total_energy`；启用 source evidence 时附带 `EnergyObservation` | 选择最后一个已知 final-energy 打印形式；不把每个 SCC iteration 作为能量轨迹。 |
 | SCC/能量分解表 | 不支持 | 不支持 | 无专用分解字段 | isotropic electrostatic、dispersion、repulsion 等分量当前不结构化。 |
-| SCC 与终止状态 | 部分 | 支持 | `status.scf_converged`、`status.normal_terminated` | SCC 成功可由收敛行或最终能量推断；正常终止依赖 `finished run` 标记。 |
+| SCC 与终止状态 | 部分 | 支持 | `status.scf_converged`、`status.normal_terminated` | SCC 成功可由收敛行或最终能量推断；出现 `finished run` 或正常终止标记时判为正常结束。异常终止或错误停止标记优先，缺少终止证据时状态为未知。 |
 | CPU 与墙钟时间 | 部分 | 支持 | 秒单位独立的 `cpu_time` / `wall_time`；`running_time` 是墙钟时间别名 | 文件按时间类型分别累计选中任务段。优先打印的总计，总计块缺少的时间类型保持未知；没有总计时，各自采用最后一条匹配记录。不暴露详细模块计时和调度器时间。 |
 | 优化收敛与阈值 | 部分 | 支持 | `geometry_optimization_status`、energy change/threshold、gradient norm/threshold | 只保留最终打印值；不结构化每一步的收敛历史。 |
 | 完整优化轨迹 | 不支持 | 不支持 | 无逐步 frame 序列 | 一个命令行 run 当前对应一个结果 frame，而不是每个优化 step 一个 frame。 |

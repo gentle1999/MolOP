@@ -45,6 +45,12 @@ rendered = frame.format_transform(
 Provide an explicit Gaussian `route_section` for cross-format conversion. The writer
 does not validate compatibility among methods, basis sets, tasks, and Gaussian versions.
 
+When generating a GJF from a Gaussian log or FCHK with coordinates, MolOP removes
+inherited checkpoint geometry selectors such as `Geom=AllCheck` so the selected
+frame appears in the output. Other instructions such as `Guess=Read` may still
+require a checkpoint. An explicit `route_section` or a GJF source keeps the
+requested checkpoint behavior.
+
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
 | <!-- feature-area:Fixture parse/render inventory -->Input structure and writing | Partial | Reads and normalizes Link0, route, title, molecule specification and additional sections. | Unrecognized options can retain raw text; full Gaussian grammar and version compatibility are not guaranteed. |
@@ -71,16 +77,17 @@ same calculation meaning in structured fields.
 | TD, SCRF, Pop, and Geom options | Partial | Partial | Supported | Not applicable | Recognized options enter dedicated semantic containers; unknown parameters remain in the raw route. |
 | Title card | Supported | Supported | Supported | Unsupported | Up to five lines; model validation removes specified invalid characters, and an empty title renders as the filename or `title`. |
 | Charge and multiplicity | Supported | Supported | Supported | Unsupported | Single- and multi-fragment charge/multiplicity have structured models; output uses canonical whitespace. |
-| Cartesian coordinates | Supported | Supported | Supported | Unsupported | Integer and floating-point coordinates parse; the writer uses six decimal places and does not retain original delimiters or precision. |
+| Cartesian coordinates | Supported | Supported | Supported | Unsupported | Supports integers, decimals, scientific notation, and freeze codes `-1` and `0`. The writer uses six decimal places. |
+| [Coordinate units](https://theochem.mercer.edu/chm295/g09ur/k_units.htm) | Supported | Supported | Supported | Unsupported | The model stores molecular geometry in Å and degrees. The writer follows the output route, using bohr and radians for `Units=(AU,Rad)`. Changing the route leaves numbers in additional input sections unchanged. |
 | Atom label, atom type, atomic charge, and parameters | Partial | Partial | Partial | Unsupported | Gaussian atom labels, type, charge, `(...)` parameters, and frozen tags are stored; all ONIOM/MM extensions are not covered. |
 | Dummy and ghost atoms | Partial | Partial | Partial | Unsupported | Covered `X` and `Bq` forms project to the model; implicit Cartesian/internal conversion is rejected when dummy or ghost atoms are present. |
 | Numeric Z-matrix | Supported | Supported | Supported | Unsupported | Ordinary dihedrals and trailing `0/1` alternate-angle markers are handled, with bond, angle, and reference-domain validation. |
 | Z-matrix variables | Partial | Partial | Partial | Unsupported | Covered labeled and unlabeled variable sections are resolved to numbers during parsing; the writer does not restore variable names. |
 | Free-format coordinate delimiters | Partial | Partial | Supported | Unsupported | Covered comma, tab, and `/` forms parse; output is space-delimited. |
-| Cartesian/internal coordinate conversion | Not applicable | Supported | Partial | Not applicable | `coords_type` converts ordinary real-atom fragments both ways; dummy/ghost or unsafe alignment raises `ValueError`. |
-| Fragment molecule specification | Partial | Supported | Supported | Unsupported | Every atom must declare contiguous `Fragment=n`; declared fragment charge/multiplicity counts are validated. |
-| `Geom=AllCheck` / `Geom=Checkpoint` | Supported | Partial | Partial | Unsupported | Parsing allows missing title or molecule blocks; canonical rendering reassembles from model fields and default-title rules. |
-| Connectivity section | Partial | Unsupported | Partial | Unsupported | Original connectivity has no dedicated field; `add_gjf_connectivity=True` regenerates connectivity from the recovered molecular graph. |
+| Cartesian/internal coordinate conversion | Not applicable | Supported | Partial | Not applicable | Conversion with dummy or ghost atoms raises `ValueError`. Keep Cartesian coordinates when atoms are frozen or the generated Z-matrix would use collinear references. |
+| Fragment molecule specification | Partial | Supported | Supported | Unsupported | Each atom declares `Fragment=n` with consecutive fragment IDs starting at 1. Interleaved fragments retain their atom order and Z-matrix references can span fragments. |
+| [Checkpoint geometry](https://thiele.ruc.dk/~spanget/help/k_geom.htm) | Supported | Partial | Partial | Unsupported | `Geom=AllCheck` omits the title, charge, multiplicity and coordinates. `Geom=Check` and `Geom=Checkpoint` retain the title, charge and multiplicity but omit coordinates. MolOP does not read external binary checkpoints. |
+| Connectivity section | Partial | Unsupported | Partial | Unsupported | `add_gjf_connectivity=True` regenerates bonds from the output geometry. Missing or unverified graphs raise `ValueError` before writing. Coordinate-only output remains available. |
 | ModRedundant | Partial | Partial | Supported | Unsupported | Covered line forms are structured; complex or unknown commands may fall back to an unknown/raw additional section. |
 | GIC | Partial | Partial | Supported | Unsupported | Labels, options, functions, arguments, and standalone actions are parsed; complete Gaussian GIC grammar is not claimed. |
 | `$NBO ... $END` | Partial | Partial | Supported | Unsupported | Header, commands, and footer are stored; individual NBO commands are not semantically validated. |

@@ -58,7 +58,7 @@ all eight Mn-C bonds as coordination bonds while assigning ligand bond orders an
 
 ## Configure recovery globally
 
-Recovery settings belong to the process-wide `molopconfig`, not to an individual `Molecule`:
+Use `molopconfig` to set the process defaults before the first graph request.
 
 ```python
 from molop import molopconfig
@@ -70,15 +70,16 @@ molopconfig.make_stereochemistry = False  # default: True
 molopconfig.prewarm_topologies = True  # default: False
 ```
 
-Set these values before the first access to `rdmol` for a frame. Lazy reconstruction reads the
-current global values and records the effective settings on the frame. Restore the defaults or use a
-separate process when different workflows require different policies.
+For one parse, pass `parse_options=ParseOptions(reconstruction_failure_policy="return_suspicious")`.
+MolOP records the effective settings on the frame and groups frames by policy during batch recovery.
 
-Set `reconstruction_failure_policy` to `"return_suspicious"` when an invalid or otherwise
-unreconstructable geometry must still be retained. MolOP keeps MolGR's unsanitized fallback RDKit
-molecule, records `topology_reconstruction_status == "suspicious_fallback"`, and preserves the
-failure diagnostics. The default `"raise"` policy records the same case as `failed` and exposes no
-RDKit molecule.
+With the default `"raise"` policy, MolGR reports a solver error. When you access `frame.rdmol`,
+MolOP catches the error, returns `None`, and records `failed`. The original coordinates remain
+available under both policies. Use `"return_suspicious"` to inspect a raw candidate when MolGR
+can supply one. An impossible combination of charge, electron count, and multiplicity still fails.
+
+Inspect the raw candidate through `frame.rdmol`. MolOP skips SMILES and SDF output for a
+suspicious candidate and rejects requests for Gaussian connectivity.
 
 ## Optional native parallel prewarming
 
@@ -139,16 +140,17 @@ workers read prewarmed source-frame caches where available and may lazily recons
 single-molecule candidates. The native batch adapter itself remains a parent-process operation and
 rejects invocation from a worker, preventing nested MolGR native pools.
 
-The native batch adapter validates request identity and completion. Duplicate or unknown results are
-treated as a batch error; if the iterator stops early, every missing frame is marked `failed` and will
-not retry native reconstruction from a worker. Closing or exhausting an outer joblib iterator releases
-its process-pool guard. MolGR does not currently expose a Python timeout or hard cancellation hook, so
-a hung native call remains a process-level failure boundary rather than something MolOP can interrupt
-in the same process.
+MolOP checks that each native request has a result. Duplicate or unknown results cause a batch
+error. If the iterator ends unexpectedly, MolOP marks frames with missing results as `failed`.
+When `raise_on_error=True` stops a batch on a solver error, pending frames remain eligible for retry.
 
-`suspicious_fallback` keeps the private native molecule only as raw evidence and never invents a
-disconnected graph from empty ordinary topology fields. If a user-defined serializer drops that
-private cache, a worker fails closed with an empty graph instead of fabricating an incorrect topology.
+Closing or exhausting an outer joblib iterator releases its process-pool guard. MolGR currently
+offers no Python timeout or hard cancellation hook. Use process isolation to handle a hung
+native call.
+
+MolOP keeps suspicious candidates in a private graph cache. If a serializer omits that cache,
+`frame.rdmol` returns `None` after loading. The frame retains its `suspicious_fallback` status
+and diagnostics.
 
 When enabled, the operation's existing `n_jobs` value controls the native prewarm limit for enumerable
 batch summaries and format conversion. Coordinate-only `xyz`, ORCA input, and Gaussian coordinate
@@ -160,7 +162,7 @@ renders keep lazy graph behavior and do not force reconstruction merely because 
 | --- | --- |
 | `provided` | The source format provided bonds, formal charges, and radicals |
 | `succeeded` | MolGR obtained a normal coordinate-derived candidate |
-| `suspicious_fallback` | A usable fallback candidate needs review |
+| `suspicious_fallback` | MolGR returned an unverified candidate for inspection |
 | `failed` | No RDKit molecule could be built; `rdmol` is `None` |
 | `None` | Topology access has not run yet, or no status applies |
 
@@ -168,6 +170,50 @@ When MolGR reports a non-fatal item failure or suspicious fallback,
 `frame.topology_reconstruction_diagnostics` retains its stable `code`, `stage`, `backend`,
 `counts`, `details`, and cause fields. This ordinary dictionary is preserved when a prewarmed frame
 is serialized to a loky worker.
+
+## Handle a failed frame
+
+Both frames below have the same coordinates. The first asks for a doublet state for neutral
+molecular hydrogen, which has two electrons.
+
+1. Run `reconstruct_topologies_batch` to record a result on each frame.
+2. Check `code` and `stage` for failed frames. You can still measure distances, angles, and
+   dihedrals or export XYZ using the original coordinates.
+
+```python
+from molop import AutoTextParser
+from molop.io.base_models.Molecule import reconstruct_topologies_batch
+
+frames = AutoTextParser(
+    """2
+charge 0 multiplicity 2
+H 0 0 0
+H 0 0 0.74
+2
+charge 0 multiplicity 1
+H 0 0 0
+H 0 0 0.74
+""",
+    parser_detection="xyz",
+)
+reconstruct_topologies_batch(frames)
+for index, frame in enumerate(frames):
+    diagnostic = frame.topology_reconstruction_diagnostics or {}
+    distance = frame.geometry_analysis([0, 1])
+    print(index, frame.topology_reconstruction_status, diagnostic.get("code", "-"), distance)
+```
+
+??? example "Output with distances in Å and the log warning omitted"
+
+    ```text
+    0 failed INVALID_ELECTRONIC_TARGET 0.74
+    1 succeeded - 0.74
+    ```
+
+Subsequent requests reuse the recorded failure. Changing coordinates, charge, or multiplicity
+allows a new attempt on the next graph request. To stop on the first error, pass
+`raise_on_error=True` on the initial batch call. MolOP records the failed frame and raises
+`ReconstructionError`. Frames that have no result yet remain eligible for a later attempt.
 
 ## Why review matters
 
@@ -189,7 +235,10 @@ batch = AutoParser(
 mol = batch[0][0].rdmol
 ```
 
-These values affect recovery. Do not guess them merely to make reconstruction succeed.
+These values determine the electronic state used for recovery. For SDF, MOL and SMILES,
+MolOP derives charge and multiplicity from the supplied graph. A conflicting override raises
+`ParseError` in single-file and memory parsing. To locate such errors in a batch, use
+`AutoParser(..., return_report=True)` and inspect the failed outcomes.
 
 ## Check before exporting
 

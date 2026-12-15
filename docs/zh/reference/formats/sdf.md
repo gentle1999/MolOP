@@ -24,7 +24,14 @@ print(frame.rdmol.GetNumAtoms(), frame.rdmol.GetNumBonds())
 
     输出原子数和键数，例如水分子为 `3 2`。
 
-任意 SD data field 不保证无损 round-trip。
+直接转换时，MolOP 沿用读取到的 RDKit 分子图，保留同位素和立体化学信息。
+RDKit 写出时会携带分子标题和常规 SD 数据字段。修改结构后重建分子图或切换后端时，
+请重新核对这些字段。每条 SDF 记录都以一个 `$$` 结束。
+
+用 RDKit 导出 MolGR 重建的分子图时，MolOP 会保留原始键级。对于可能从三维坐标重新判定
+手性的原子，`atom.prop.MolOP_ATOM_STEREO` 记录立体标记和配体顺序。回读时，配体顺序
+一致才会采用该记录。金属中心的未配对电子数来自 MolGR 的原子属性，计入
+`formal_num_radicals`。其他软件若丢弃这些属性，立体化学或多重度可能改变。
 
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
@@ -44,7 +51,7 @@ print(frame.rdmol.GetNumAtoms(), frame.rdmol.GetNumBonds())
 | 属性 | 文件标记或数据来源 | 读取或写出约定 |
 | ---- | ------------------ | -------------- |
 | <!-- parsing-basis:Reader -->读取 | MOL 计数、原子与键区块；`M CHG`、`M RAD`；`$$$$` 分隔符 | 提取原子、Å 坐标、键、形式电荷/自由基及标题；总电荷求和、多重度=自由基数+1 属于 MolOP 投影，不是自旋观测值；不映射任意 SD 属性。 |
-| <!-- parsing-basis:Writer graph policy -->分子图与写出 | 已有或恢复的分子图；RDKit `MolToMolBlock` / Open Babel SDF 写出接口 | 从带图结构的分子生成，原子/键编码由 RDKit/Open Babel 后端决定；仅坐标输入的拓扑恢复是另一项 MolOP 操作。 |
+| <!-- parsing-basis:Writer graph policy -->分子图与写出 | 已有或恢复的分子图；RDKit `SDWriter.GetText` / Open Babel SDF 写出接口 | 从带图结构的分子生成，原子/键编码由 RDKit/Open Babel 后端决定；仅坐标输入的拓扑恢复是另一项 MolOP 操作。 |
 | <!-- parsing-basis:Registry conversion -->格式转换 | `选定帧的分子图、坐标与写出参数` | 转换依据现有图、坐标及写出参数，不产生新的 QM 属性观测依据。 |
 
 <!-- parsing-basis:end -->

@@ -27,12 +27,16 @@ with your own glob for a real batch; filtering returns a new batch and does not 
 
 | State | Files retained |
 | --- | --- |
-| `normal` | All frames show no error and the format provides normal-status evidence |
-| `error` | At least one frame shows an error |
-| `opt` | Every frame is normal and the closest optimized frame satisfies `is_optimized`; it can be a TS or lack frequencies |
+| `normal` | The file reports normal termination and neither the file nor any selected frame reports failure |
+| `error` | The file or a selected frame reports SCF failure or abnormal termination |
+| `opt` | The file matches `normal` and its closest optimized frame satisfies `is_optimized`. This can include a TS or a frame without frequencies |
 | `ts` | At least one frame has a true `is_TS` value |
 | `thermal` | At least one frame has thermochemistry |
 | `no-img` | Frequency data exists and all relevant frames have zero imaginary modes |
+
+A missing energy alone does not indicate failure. Without termination evidence or an explicit
+failure, a calculation matches neither `normal` nor `error`. Negating `normal` includes these
+unknown cases. When ranking frames, a converged geometry takes precedence over an unconverged one.
 
 Invert a selection with:
 
