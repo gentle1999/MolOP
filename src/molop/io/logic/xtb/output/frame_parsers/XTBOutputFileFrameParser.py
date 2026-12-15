@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from enum import Enum, auto
 from typing import Any, cast
 
@@ -130,9 +131,14 @@ class XTBOutputFileFrameParserMixin:
         return XTBOutputParsePhase.STATUS
 
     @staticmethod
-    def _run_status_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
-        result.set("status", extract_xtb_status(text))
-        result.update(extract_xtb_timings(text))
+    def _run_status_phase(
+        text: str, result: ModelParseResult, context: FrameParseContext
+    ) -> XTBOutputParsePhase:
+        if context.source_records is not None:
+            result.update(deepcopy(dict(context.source_records)))
+        else:
+            result.set("status", extract_xtb_status(text))
+            result.update(extract_xtb_timings(text))
         return XTBOutputParsePhase.DONE
 
     def _parse_block_to_result(
@@ -163,7 +169,7 @@ class XTBOutputFileFrameParserMixin:
             elif phase is XTBOutputParsePhase.OPTIMIZATION:
                 phase = self._run_optimization_phase(text, result)
             elif phase is XTBOutputParsePhase.STATUS:
-                phase = self._run_status_phase(text, result)
+                phase = self._run_status_phase(text, result, context)
             else:
                 raise AssertionError(f"Unexpected xTB output parse phase: {phase!r}")
         return result

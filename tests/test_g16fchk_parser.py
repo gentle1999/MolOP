@@ -15,6 +15,7 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     FCHKRecord,
+    ensure_fchk_content,
     parse_fchk_header,
     parse_fchk_records,
 )
@@ -301,3 +302,71 @@ def test_g16fchk_probe_does_not_claim_gaussian_log() -> None:
     assert G16FchkFileParserDisk.probe_file_format(log_path) is False
     with pytest.raises(FormatMismatchError):
         G16FchkFileParserMemory().parse(log_path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("end", ["\r", "\r\n", "\n"])
+def test_fchk_header_accepts_original_line_endings(end):
+    text = (FIXTURE_DIR / "H_anion.fchk").read_text(encoding="utf-8")
+    original = text.replace("\n", end)
+    assert parse_fchk_header(original) == parse_fchk_header(text)
+    ensure_fchk_content(original)
+    with pytest.raises(FormatMismatchError, match="missing header"):
+        parse_fchk_header(f"title{end}SP RHF{end}")
+
+
+@pytest.mark.parametrize("structure_only", [False, True])
+def test_fchk_reuses_records_for_metadata_and_the_frame(monkeypatch, structure_only):
+    from molop.io.logic.gaussian.fchk.output.parsers import _fchk_extractors
+
+    original = _fchk_extractors.parse_fchk_records
+    calls = []
+
+    def track_scan(source, *, wanted_labels):
+        calls.append(wanted_labels)
+        return original(source, wanted_labels=wanted_labels)
+
+    monkeypatch.setattr(_fchk_extractors, "parse_fchk_records", track_scan)
+    source = (FIXTURE_DIR / "H_anion.fchk").read_text(encoding="utf-8")
+    parsed = G16FchkFileParserMemory(
+        only_extract_structure=structure_only, capture_source_evidence=True
+    ).parse(source)
+    assert len(calls) == 1
+    assert {"Atomic numbers", "Charge", "Route"}.issubset(calls[0])
+    assert ("Cartesian Force Constants" in calls[0]) is not structure_only
+    assert parsed.charge == parsed[0].charge == -1
+    assert "_source_records" not in vars(parsed)
+    assert "_source_records" not in vars(parsed[0])
+
+
+def _fchk_array(label: str, kind: str, values: list[int]) -> str:
+    rows = ["".join(f"{v:12}" for v in values[i : i + 6]) for i in range(0, len(values), 6)]
+    return f"{label:<43}{kind}   N= {len(values)}\n" + "\n".join(rows) + "\n"
+
+
+def test_large_fchk_is_identified_even_when_coordinates_follow_probe_window(tmp_path):
+    n = 1800
+    source = (
+        "Large structure\nSP RHF STO-3G\n"
+        f"{'Number of atoms':<43}I   {n}\n"
+        + _fchk_array("Atomic numbers", "I", [1] * n)
+        + _fchk_array("Current cartesian coordinates", "R", list(range(n * 3)))
+    )
+    assert source.index("Current cartesian coordinates") > G16FchkFileParserDisk.probe_bytes
+    path = tmp_path / "large.fchk"
+    path.write_text(source)
+    assert G16FchkFileParserDisk.probe_file_format(path)
+    parsed = G16FchkFileParserDisk(only_extract_structure=True).parse(path)
+    assert parsed[0].atoms == [1] * n
+    assert parsed[0].coords.shape == (n, 3)
+    with pytest.raises(FormatMismatchError, match="atom count"):
+        G16FchkFileParserMemory().parse(source.replace(f"I   {n}\n", "I   1\n", 1))
+    path.write_text(source[: source.index("Current cartesian coordinates")])
+    with pytest.raises(FormatMismatchError, match="missing required structure records"):
+        G16FchkFileParserDisk(only_extract_structure=True).parse(path)
+
+
+@pytest.mark.parametrize(("count", "message"), [(-1, "Invalid"), (1, "Too many"), (3, "Truncated")])
+def test_fchk_rejects_inconsistent_array_counts_even_for_skipped_arrays(count, message):
+    source = f"title\nSP RHF STO-3G\n{'Other':<43}R   N= {count}\n 1.0 2.0\n"
+    with pytest.raises(FormatMismatchError, match=message):
+        parse_fchk_records(source, wanted_labels={"Route"})

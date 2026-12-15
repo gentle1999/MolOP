@@ -190,7 +190,11 @@ class G16FchkFileFrameParserMixin:
         context: FrameParseContext | None = None,
     ) -> ModelParseResult:
         context = context or FrameParseContext(additional_data={})
-        records = parse_fchk_frame_records(text)
+        records = context.source_records
+        if records is None:
+            records = parse_fchk_frame_records(
+                text, only_extract_structure=cast(_HasParseMethod, self).only_extract_structure
+            )
         result = ModelParseResult({"qm_software": "Gaussian"})
         phase = G16FchkParsePhase.STRUCTURE
         while phase is not G16FchkParsePhase.DONE:

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
-from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
+from molop.io.base_models.FileParser import (
+    BaseFileParserDisk,
+    BaseFileParserMemory,
+    _HasFileParseMethod,
+)
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.logic.gaussian.fchk.output.frame_models.G16FchkFileFrame import (
     G16FchkFileFrameDisk,
@@ -20,6 +25,7 @@ from molop.io.logic.gaussian.fchk.output.models.G16FchkFile import (
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     extract_fchk_metadata,
+    parse_fchk_frame_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     ensure_fchk_content,
@@ -52,7 +58,15 @@ class G16FchkFileParserMixin:
         artifact_metadata: Mapping[str, Any],
     ) -> dict[str, Any]:
         _ = artifact_metadata
-        return extract_fchk_metadata(segment_content)
+        records = parse_fchk_frame_records(
+            segment_content,
+            only_extract_structure=cast(_HasFileParseMethod, self).only_extract_structure,
+            include_metadata=True,
+        )
+        return {
+            **extract_fchk_metadata(segment_content, records=records),
+            "_source_records": records,
+        }
 
     def _prepare_file_metadata(
         self,
@@ -62,6 +76,7 @@ class G16FchkFileParserMixin:
         metadata = dict(artifact_metadata)
         if segment_metadata:
             metadata.update(segment_metadata[0])
+        metadata.pop("_source_records", None)
         return metadata
 
     def _source_frame_role(
@@ -85,7 +100,7 @@ class G16FchkFileParserMixin:
         for field in ("status", "geometry_optimization_status"):
             value = getattr(last_frame, field, None)
             if value is not None:
-                setattr(chem_file, field, value)
+                setattr(chem_file, field, deepcopy(value))
 
 
 class G16FchkFileParserMemory(
@@ -111,6 +126,10 @@ class G16FchkFileParserDisk(
     allowed_formats = (".fchk", ".fch", ".fck")
     _chem_file = G16FchkFileDisk
     _frame_parser = G16FchkFileFrameParserDisk
+
+    @classmethod
+    def _quick_check_file_prefix(cls, prefix: str) -> None:
+        ensure_fchk_content(prefix, partial=True)
 
 
 def register(registry: Registry) -> None:

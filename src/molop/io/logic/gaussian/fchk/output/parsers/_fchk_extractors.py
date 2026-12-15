@@ -23,6 +23,7 @@ from molop.io.base_models.DataClasses import (
     TotalSpin,
     Vibrations,
 )
+from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_patterns import fchk_patterns
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     FCHKRecord,
@@ -52,11 +53,17 @@ METADATA_LABELS = frozenset(
     }
 )
 
-FRAME_LABELS = frozenset(
+STRUCTURE_LABELS = frozenset(
     {
+        "Number of atoms",
         "Atomic numbers",
         "Real atomic weights",
         "Current cartesian coordinates",
+    }
+)
+
+FRAME_LABELS = STRUCTURE_LABELS | frozenset(
+    {
         "Number of alpha electrons",
         "Number of beta electrons",
         "SCF Energy",
@@ -170,9 +177,12 @@ def _enrich_route_model_chemistry_from_header(semantic_route: Any, method: str, 
         target.basis_set = basis
 
 
-def extract_fchk_metadata(file_content: str) -> dict[str, Any]:
+def extract_fchk_metadata(
+    file_content: str, *, records: Mapping[str, FCHKRecord] | None = None
+) -> dict[str, Any]:
     header = parse_fchk_header(file_content)
-    records = parse_fchk_records(file_content, wanted_labels=METADATA_LABELS)
+    if records is None:
+        records = parse_fchk_records(file_content, wanted_labels=METADATA_LABELS)
     route = _string_value(records, "Route")
     semantic_route = parse_gaussian_route_semantic(route)
     _enrich_route_model_chemistry_from_header(semantic_route, header.method, header.basis_set)
@@ -213,6 +223,11 @@ def extract_fchk_structure(
 ) -> tuple[list[int], Any] | tuple[None, None]:
     atoms = _int_array(records, "Atomic numbers")
     coordinate_values = _float_array(records, "Current cartesian coordinates")
+    declared = _int_value(records, "Number of atoms")
+    if declared is not None and (
+        declared <= 0 or declared != len(atoms) or len(coordinate_values) != 3 * declared
+    ):
+        raise FormatMismatchError("FCHK atom count does not match atomic numbers and coordinates.")
     if not atoms or len(coordinate_values) != len(atoms) * 3:
         return None, None
     coords = (np.asarray(coordinate_values).reshape(-1, 3) * atom_ureg.bohr).to(atom_ureg.angstrom)
@@ -570,8 +585,13 @@ def extract_fchk_optimization_status(
     return GeometryOptimizationStatus(geometry_optimized=status.normal_terminated)
 
 
-def parse_fchk_frame_records(file_content: str) -> dict[str, FCHKRecord]:
-    return parse_fchk_records(file_content, wanted_labels=FRAME_LABELS)
+def parse_fchk_frame_records(
+    file_content: str, *, only_extract_structure: bool = False, include_metadata: bool = False
+) -> dict[str, FCHKRecord]:
+    labels = STRUCTURE_LABELS if only_extract_structure else FRAME_LABELS
+    if include_metadata:
+        labels |= METADATA_LABELS
+    return parse_fchk_records(file_content, wanted_labels=labels)
 
 
 __all__ = [

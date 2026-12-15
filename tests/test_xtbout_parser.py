@@ -254,3 +254,39 @@ def test_xtbout_probe_does_not_claim_gaussian_or_orca_outputs() -> None:
 
     assert XTBOutputFileParserDisk.probe_file_format(g16_path) is False
     assert XTBOutputFileParserDisk.probe_file_format(orca_path) is False
+
+
+@pytest.mark.parametrize(
+    ("ending", "expected"),
+    [
+        ("", None),
+        ("normal termination of xtb", True),
+        ("abnormal termination of xtb", False),
+        ("* finished run on 2024/01/01\nERROR STOP", False),
+    ],
+)
+def test_xtb_termination_requires_evidence(ending, expected):
+    source = (
+        (FIXTURE_DIR / "xtb_5_8_1_legacy_contract.out").read_text().split("* finished run on")[0]
+    )
+    parsed = XTBOutputFileParserMemory().parse(source + "\n" + ending + "\n")
+    assert parsed.status.normal_terminated is expected
+    assert parsed.is_error is (None if expected is None else not expected)
+
+
+@pytest.mark.parametrize("only_last_frame", [False, True])
+def test_xtb_checks_each_run_even_after_the_probe_prefix(only_last_frame):
+    first = (FIXTURE_DIR / "dsgdb9nsd_130336-5_opt.out").read_text(encoding="utf-8")
+    assert len(first) > 20_000
+    parser = XTBOutputFileParserMemory(only_last_frame=only_last_frame)
+    invalid = first.replace("* xtb version 6.6.1", "* xtb version 4.0.0", 1)
+    with pytest.raises(UnsupportedFormatError, match="below the supported minimum 5"):
+        parser.parse(first + "\n" + invalid)
+
+    last = first.replace("* xtb version 6.6.1", "* xtb version 7.0.0", 1)
+    parsed = parser.parse(first + "\n" + last)
+    assert parsed.qm_software_version == parsed[-1].qm_software_version == "7.0.0"
+    if not only_last_frame:
+        assert parsed[0].qm_software_version == "6.6.1"
+    assert parsed.status == parsed[-1].status
+    assert parsed.status is not parsed[-1].status

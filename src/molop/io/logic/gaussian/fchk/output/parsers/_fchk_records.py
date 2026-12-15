@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TypeAlias
 
 from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.logic.gaussian.fchk.output.parsers._fchk_patterns import fchk_patterns
 
 
 FCHKScalar: TypeAlias = int | float | str | bool
@@ -31,29 +32,30 @@ def _to_float(value: str) -> float:
 
 
 def parse_fchk_header(file_content: str) -> FCHKHeader:
-    lines = file_content.splitlines()
-    if len(lines) < 3:
+    match = fchk_patterns.HEADER.match(file_content)
+    if match is None or match.end() == len(file_content):
         raise FormatMismatchError("Not a Gaussian formatted checkpoint: missing header.")
-    tokens = lines[1].split()
+    tokens = match.group("method_line").split()
     if len(tokens) < 2:
         raise FormatMismatchError("Not a Gaussian formatted checkpoint: invalid method header.")
     return FCHKHeader(
-        title=lines[0].rstrip(),
+        title=match.group("title").rstrip(),
         job_type=tokens[0],
         method=tokens[1],
         basis_set=tokens[2] if len(tokens) >= 3 else "",
     )
 
 
-def ensure_fchk_content(file_content: str) -> None:
+def ensure_fchk_content(file_content: str, *, partial: bool = False) -> None:
     parse_fchk_header(file_content)
-    prefix_lines = file_content.splitlines()[:80]
-    labels = {line[:40].rstrip() for line in prefix_lines if len(line) >= 44}
-    required = {"Number of atoms", "Atomic numbers", "Current cartesian coordinates"}
-    if not required.issubset(labels):
-        raise FormatMismatchError(
-            "Not a Gaussian formatted checkpoint: missing required structure records."
-        )
+    # A large atom array can push coordinates beyond the disk probe window.
+    # Always require the coordinate record when parsing the full source.
+    required = ("Number of atoms", "Atomic numbers", "Current cartesian coordinates")
+    for label in required[:2] if partial else required:
+        if f"\n{label:<40}" not in file_content and f"\r{label:<40}" not in file_content:
+            raise FormatMismatchError(
+                "Not a Gaussian formatted checkpoint: missing required structure records."
+            )
 
 
 def _parse_scalar(data_type: str, value: str) -> FCHKScalar:
@@ -109,6 +111,8 @@ def parse_fchk_records(
             count = int(remainder.split("=", 1)[1])
         except ValueError as exc:
             raise FormatMismatchError(f"Invalid fchk array count for {label!r}.") from exc
+        if count < 0:
+            raise FormatMismatchError(f"Invalid fchk array count for {label!r}.")
 
         keep = wanted_labels is None or label in wanted_labels
         if data_type in {"C", "H"}:
@@ -131,16 +135,22 @@ def parse_fchk_records(
             continue
 
         tokens: list[str] = []
-        while len(tokens) < count and index < len(lines):
-            tokens.extend(lines[index].split())
+        remaining = count
+        while remaining > 0 and index < len(lines):
+            row = lines[index].split()
             index += 1
-        if len(tokens) < count:
+            remaining -= len(row)
+            if keep:
+                tokens.extend(row)
+        if remaining > 0:
             raise FormatMismatchError(f"Truncated fchk numeric array {label!r}.")
+        if remaining < 0:
+            raise FormatMismatchError(f"Too many values for fchk numeric array {label!r}.")
         if keep:
             records[label] = FCHKRecord(
                 label=label,
                 data_type=data_type,
-                value=_parse_array_tokens(data_type, tokens[:count]),
+                value=_parse_array_tokens(data_type, tokens),
                 count=count,
             )
     return records
