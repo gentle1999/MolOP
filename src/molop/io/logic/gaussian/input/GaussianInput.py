@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from math import degrees, isfinite
 from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 from molgr.config import CONFIG as MOLGR_CONFIG
-from molgr.interface import xyz_to_rdmol
 from pint.facets.numpy.quantity import NumpyQuantity
 from pint.facets.plain import PlainQuantity
 from pydantic import Field, model_validator
@@ -24,11 +24,14 @@ from molop.io.logic.gaussian.input.GaussianLink0 import (
 from molop.io.logic.gaussian.input.GaussianRoute import GaussianRouteSemantic
 from molop.structure.FormatConverter import rdmol_to_gjf_connectivity
 from molop.structure.GeometryTransformation import merge_mols_directly
-from molop.unit import atom_ureg
-from molop.utils.progressbar import (
+from molop.structure.serialization import xyz_block
+from molop.structure.topology_reconstruction import (
     NativeReconstructionConcurrencyError,
-    native_reconstruction_guard,
+    config_for_policy,
+    is_suspicious_graph,
+    reconstruct_single_topology,
 )
+from molop.unit import atom_ureg
 from molop.utils.types import PintArrayNx3
 
 
@@ -46,6 +49,30 @@ def _gaussian_element_symbol_from_label(element_label: str) -> str:
     ):
         return element_label[:2]
     return element_label
+
+
+@dataclass(frozen=True, slots=True)
+class GJFCoordinateUnits:
+    """Multipliers from Gaussian input numbers to angstroms and degrees."""
+
+    length: float = 1.0
+    angle: float = 1.0
+
+    def normalize(self, values: list[str]) -> str:
+        # Cartesian triples contain lengths only. In Z-matrices the numeric
+        # values alternate with atom references, followed by an optional flag.
+        positions = range(3) if len(values) == 3 else range(1, len(values), 2)
+        for i in positions:
+            factor = self.length if len(values) == 3 or i == 1 else self.angle
+            token = values[i].replace("D", "E").replace("d", "e")
+            try:
+                number = float(token) * factor
+            except ValueError as exc:
+                raise ValueError(f"Unresolved Gaussian coordinate value {values[i]!r}") from exc
+            if not isfinite(number):
+                raise ValueError(f"Non-finite Gaussian coordinate value {values[i]!r}")
+            values[i] = token if factor == 1 else str(number)
+        return " ".join(values)
 
 
 class GJFRouteSection(BaseDataClassWithUnit):
@@ -80,13 +107,34 @@ class GJFRouteSection(BaseDataClassWithUnit):
         return self
 
     def _render(self, **kwargs) -> str:
-        return self.route + "\n\n"
+        return (self.route or "#") + "\n\n"
 
     def to_dict(self) -> dict[str, Any]:
         return self.semantic_route.to_route_dict()
 
     def dieze_tag(self) -> str | None:
         return self.semantic_route.dieze_tag
+
+    @property
+    def effective_semantic(self) -> GaussianRouteSemantic:
+        if self.route and self.route != self.semantic_route.raw_route:
+            return GJFRouteSection.from_str(self.route).semantic_route
+        return self.semantic_route
+
+    @property
+    def coordinate_units(self) -> GJFCoordinateUnits:
+        option = self.effective_semantic.option_maps.get("units")
+        if option is None:
+            return GJFCoordinateUnits()
+        names = set(option.params)
+        if option.scalar_value:
+            names.add(option.scalar_value)
+        return GJFCoordinateUnits(
+            length=atom_ureg.Quantity(1, "bohr").m_as("angstrom")
+            if names & {"au", "bohr", "bohrs"}
+            else 1.0,
+            angle=degrees(1) if names & {"rad", "radians"} else 1.0,
+        )
 
 
 class GJFTitleCard(BaseDataClassWithUnit):
@@ -106,7 +154,10 @@ class GJFTitleCard(BaseDataClassWithUnit):
     @model_validator(mode="after")
     def validate_title_card(self):
         for char in self.INVALID_CHARS:
-            self.title_card = self.title_card.replace(char, " ").strip("\n")
+            self.title_card = self.title_card.replace(char, " ")
+        # Blank lines end the title section. Separator comments from other
+        # formats (e.g. "# ------") can become entirely blank after cleanup.
+        self.title_card = "\n".join(line for line in self.title_card.splitlines() if line.strip())
         if self.title_card:
             line_count = len(self.title_card.splitlines())
             if line_count > 5:
@@ -135,7 +186,9 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
 
         return parse_gjf_atom_specification(data)
 
-    def _render(self, **kwargs) -> str:
+    def _render(
+        self, *, coordinate_units: GJFCoordinateUnits = GJFCoordinateUnits(), **kwargs
+    ) -> str:
         atom_part = (
             f"{self.element_label}"
             + (f"-{self.atom_type}" if self.atom_type is not None else "")
@@ -148,7 +201,10 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
             + (f" {self.frozen_tag}" if self.frozen_tag is not None else "")
         )
         if self.is_cartesian_coords():
-            coord_part = "".join([f"{float(coord):15.6f}" for coord in self.coords_part.split()])
+            coord_part = "".join(
+                f" {float(coord) / coordinate_units.length:14.6f}"
+                for coord in self.coords_part.split()
+            )
         elif self.is_internal_coords():
             values = self.coords_part.split()
             format_flag: int | None = None
@@ -159,19 +215,12 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
             pair_count = len(values) // 2
             pairs: list[tuple[int, float]] = []
             for pair_idx in range(pair_count):
-                idx_token = values[pair_idx * 2]
-                value_token = values[pair_idx * 2 + 1]
-                try:
-                    idx_val = int(idx_token)
-                except Exception:
-                    idx_val = 0
-                try:
-                    number_val = float(value_token)
-                except Exception:
-                    number_val = 0.0
-                pairs.append((idx_val, number_val))
+                idx_val = int(values[pair_idx * 2])
+                number_val = float(values[pair_idx * 2 + 1])
+                factor = coordinate_units.length if pair_idx == 0 else coordinate_units.angle
+                pairs.append((idx_val, number_val / factor))
 
-            coord_part = "".join([f"{idx:5d}{value:15.6f}" for (idx, value) in pairs])
+            coord_part = "".join(f" {idx:4d} {value:14.6f}" for idx, value in pairs)
             if format_flag is not None:
                 coord_part += f"{format_flag:5d}"
         else:
@@ -188,15 +237,7 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
 
     def is_internal_coords(self) -> bool:
         values = self.coords_part.split()
-        if len(values) < 2:
-            return False
-        if len(values) == 3:
-            return False
-        if len(values) % 2 == 0:
-            return True
-        if len(values) >= 3 and values[-1] in {"0", "1"}:
-            return len(values[:-1]) % 2 == 0
-        return False
+        return len(values) in {2, 4, 6} or (len(values) in {5, 7} and values[-1] in {"0", "1"})
 
     @property
     def symbol(self) -> str:
@@ -219,37 +260,26 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
         values = (
             raw_values[:-1] if format_flag in {0, 1} and len(raw_values) % 2 == 1 else raw_values
         )
-        indices: list[int] = []
-        for i in (0, 2, 4):
-            try:
-                indices.append(int(values[i]))
-            except Exception:
-                indices.append(0)
-        distance: PlainQuantity
-        angle: PlainQuantity
-        dihedral: PlainQuantity
-        try:
-            distance = cast(PlainQuantity, float(values[1]) * atom_ureg.angstrom)
-        except Exception:
-            distance = cast(PlainQuantity, 0 * atom_ureg.angstrom)
-        try:
-            angle = cast(PlainQuantity, float(values[3]) * atom_ureg.degree)
-        except Exception:
-            angle = cast(PlainQuantity, 0 * atom_ureg.degree)
-        try:
-            dihedral = cast(PlainQuantity, float(values[5]) * atom_ureg.degree)
-        except Exception:
-            dihedral = cast(PlainQuantity, 0 * atom_ureg.degree)
-
         pair_count = len(values) // 2
+        indices = [int(values[i]) if i < len(values) else 0 for i in (0, 2, 4)]
+        distance = float(values[1])
+        angle = float(values[3]) if pair_count >= 2 else 0.0
+        dihedral = float(values[5]) if pair_count >= 3 else 0.0
 
-        if distance.to(atom_ureg.angstrom).m <= 0:
+        if distance <= 0:
             raise ValueError("Z-matrix bond length must be positive")
-        if pair_count >= 2 and not 0 < angle.to(atom_ureg.degree).m < 180:
+        if pair_count >= 2 and not 0 < angle < 180:
             raise ValueError("Z-matrix bond angle must be between 0 and 180 degrees")
-        if pair_count >= 3 and format_flag == 1 and not 0 < dihedral.to(atom_ureg.degree).m < 180:
+        if pair_count >= 3 and format_flag == 1 and not 0 < dihedral < 180:
             raise ValueError("Alternate Z-matrix second angle must be between 0 and 180 degrees")
-        return indices[0], indices[1], indices[2], distance, angle, dihedral
+        return (
+            indices[0],
+            indices[1],
+            indices[2],
+            atom_ureg.Quantity(distance, "angstrom"),
+            atom_ureg.Quantity(angle, "degree"),
+            atom_ureg.Quantity(dihedral, "degree"),
+        )
 
     @property
     def is_dummy(self) -> bool:
@@ -303,10 +333,7 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
     )
 
     def _all_atoms_cartesian(self) -> bool:
-        return all(
-            (not atom_spec.coords_part.strip()) or atom_spec.is_cartesian_coords()
-            for atom_spec in self.atom_specifications
-        )
+        return all(atom_spec.is_cartesian_coords() for atom_spec in self.atom_specifications)
 
     def _all_atoms_internal(self) -> bool:
         return all(
@@ -326,13 +353,8 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
 
         coords = self.coords().to(atom_ureg.angstrom).magnitude
         rendered_lines: list[str] = []
-        coord_idx = 0
-        for atom_spec in self.atom_specifications:
-            if not atom_spec.coords_part.strip():
-                rendered_lines.append(atom_spec._render(**kwargs))
-                continue
-            x, y, z = coords[coord_idx]
-            coord_idx += 1
+        # The first Z-matrix row has no references but still represents an atom.
+        for atom_spec, (x, y, z) in zip(self.atom_specifications, coords, strict=True):
             rendered_atom = atom_spec.model_copy(update={"coords_part": f"{x:.6f} {y:.6f} {z:.6f}"})
             rendered_lines.append(rendered_atom._render(**kwargs))
         return "".join(rendered_lines)
@@ -347,30 +369,34 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
                 "coords_type='internal' cannot convert cartesian coordinates when dummy or ghost atoms are present"
             )
 
-        internal = self.to_internal_coords()
+        if any(atom.frozen_tag == "-1" for atom in self.atom_specifications):
+            raise ValueError("Cannot preserve frozen Cartesian atoms in a Gaussian Z-matrix")
+        internal = InternalCoords.from_cartesian_coords(self.symbols(), self.coords())
         rendered_lines: list[str] = []
-        internal_idx = 0
-        for atom_spec in self.atom_specifications:
-            if not atom_spec.coords_part.strip():
-                rendered_lines.append(atom_spec._render(**kwargs))
-                continue
-
-            atom_internal = internal.atoms[internal_idx]
-            internal_idx += 1
-
+        for internal_idx, (atom_spec, atom_internal) in enumerate(
+            zip(self.atom_specifications, internal, strict=True), start=1
+        ):
             tokens: list[str] = []
             if internal_idx >= 2:
+                distance = atom_internal.distance.m_as("angstrom")
+                if round(distance, 6) <= 0:
+                    raise ValueError(f"Z-matrix bond length rounds to zero at atom {internal_idx}")
                 tokens.extend(
                     [
                         str(atom_internal.distance_to_index + 1),
-                        f"{atom_internal.distance.to(atom_ureg.angstrom).magnitude:.6f}",
+                        f"{distance:.6f}",
                     ]
                 )
             if internal_idx >= 3:
+                angle = atom_internal.angle.m_as("degree")
+                if not 0 < round(angle, 6) < 180:
+                    raise ValueError(
+                        f"Cannot write a Gaussian Z-matrix with collinear references at atom {internal_idx}"
+                    )
                 tokens.extend(
                     [
                         str(atom_internal.angle_to_index + 1),
-                        f"{atom_internal.angle.to(atom_ureg.degree).magnitude:.6f}",
+                        f"{angle:.6f}",
                     ]
                 )
             if internal_idx >= 4:
@@ -383,7 +409,9 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
                 if atom_internal.zmat_format in {0, 1}:
                     tokens.append(str(atom_internal.zmat_format))
 
-            rendered_atom = atom_spec.model_copy(update={"coords_part": " ".join(tokens)})
+            rendered_atom = atom_spec.model_copy(
+                update={"coords_part": " ".join(tokens), "frozen_tag": None}
+            )
             rendered_lines.append(rendered_atom._render(**kwargs))
         return "".join(rendered_lines)
 
@@ -403,20 +431,17 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
             ]
         )
 
-    def fragment_molecule(self) -> Chem.rdchem.Mol | None:
+    def fragment_molecule(self, *, xyz: str | None = None) -> Chem.rdchem.Mol | None:
         try:
-            with native_reconstruction_guard():
-                molopconfig.apply_molgr_reconstruction_policy()
-                return xyz_to_rdmol(
-                    self.to_XYZ_block(),
-                    total_charge=self.total_charge,
-                    spin_multiplicity=self.spin_multiplicity,
-                    backend=molopconfig.graph_reconstruction_backend,
-                    make_dative_bonds=molopconfig.make_dative_bonds,
-                    make_stereochemistry=molopconfig.make_stereochemistry,
-                    kekulize=False,
-                    config=MOLGR_CONFIG,
-                )
+            return reconstruct_single_topology(
+                xyz if xyz is not None else self.to_XYZ_block(),
+                total_charge=self.total_charge,
+                spin_multiplicity=self.spin_multiplicity,
+                backend=molopconfig.graph_reconstruction_backend,
+                make_dative_bonds=molopconfig.make_dative_bonds,
+                make_stereochemistry=molopconfig.make_stereochemistry,
+                config=config_for_policy(MOLGR_CONFIG, molopconfig.reconstruction_failure_policy),
+            )
         except NativeReconstructionConcurrencyError:
             # A concurrency boundary violation must reach the caller.  Turning
             # it into an empty fragment would silently produce an incomplete
@@ -441,6 +466,8 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
         ]
 
     def coords(self) -> PintArrayNx3:
+        if not self.atom_specifications:
+            return np.zeros((0, 3)) * atom_ureg.angstrom
         if self.atom_specifications[0].is_cartesian_coords():
             return (
                 np.array(
@@ -473,14 +500,46 @@ class GJFMoleculeSpecifications(BaseDataClassWithUnit):
     molecule_fragments: list[GJFMoleculeSpecificationsFragment] = Field(
         default_factory=list, description="Molecule fragments"
     )
+    atom_order: list[int] = Field(
+        default_factory=list,
+        description="Indices into the flattened fragments in original atom order, if interleaved",
+        exclude_if=lambda value: not value,
+    )
 
     @classmethod
-    def from_str(cls, data: str) -> GJFMoleculeSpecifications:
+    def from_str(
+        cls, data: str, *, coordinate_units: GJFCoordinateUnits = GJFCoordinateUnits()
+    ) -> GJFMoleculeSpecifications:
         from molop.io.logic.gaussian.input.GaussianInputParsing import (
             parse_gjf_molecule_specifications,
         )
 
-        return parse_gjf_molecule_specifications(data)
+        return parse_gjf_molecule_specifications(data, coordinate_units=coordinate_units)
+
+    def _combined_geometry(self) -> GJFMoleculeSpecificationsFragment:
+        # Z-matrix references span the whole molecule, including fragment boundaries.
+        if len(self.molecule_fragments) == 1:
+            return self.molecule_fragments[0]
+        atoms = [atom for frag in self.molecule_fragments for atom in frag.atom_specifications]
+        if self.atom_order:
+            if sorted(self.atom_order) != list(range(len(atoms))):
+                raise ValueError("Atom order does not match the Gaussian fragment atoms")
+            atoms = [atoms[index] for index in self.atom_order]
+        return GJFMoleculeSpecificationsFragment(
+            total_charge=self.total_charge,
+            spin_multiplicity=self.spin_multiplicity,
+            atom_specifications=atoms,
+        )
+
+    def charge_multiplicity_line(self) -> str:
+        line = f"{self.total_charge} {self.spin_multiplicity}"
+        if len(self.molecule_fragments) > 1 or (
+            self.molecule_fragments and not self.molecule_fragments[0].atom_specifications
+        ):
+            line += "".join(
+                f" {frag.total_charge} {frag.spin_multiplicity}" for frag in self.molecule_fragments
+            )
+        return line
 
     def _render(
         self,
@@ -488,59 +547,30 @@ class GJFMoleculeSpecifications(BaseDataClassWithUnit):
         connectivity_text: str | None = None,
         **kwargs: Any,
     ) -> str:
-        fragment_kwargs = dict(kwargs)
-
-        if len(self.molecule_fragments) == 1:
-            spin_multiplicity = f"{self.total_charge} {self.spin_multiplicity}\n"
-            molecule_fragment_part = self.molecule_fragments[0]._render(**fragment_kwargs) + "\n"
-            connectivity_part = (
-                f"{connectivity_text if connectivity_text is not None else self.connectivity()}\n\n"
-                if add_gjf_connectivity
-                else ""
-            )
-            return f"{spin_multiplicity}{molecule_fragment_part}{connectivity_part}"
-        if len(self.molecule_fragments) > 1:
-            spin_multiplicity = (
-                f"{self.total_charge} {self.spin_multiplicity}"
-                + "".join(
-                    f" {frag.total_charge} {frag.spin_multiplicity}"
-                    for frag in self.molecule_fragments
-                )
-                + "\n"
-            )
-            molecule_fragment_part = (
-                "".join([frag._render(**fragment_kwargs) for frag in self.molecule_fragments])
-                + "\n"
-            )
-            connectivity_part = (
-                f"{connectivity_text if connectivity_text is not None else self.connectivity()}\n\n"
-                if add_gjf_connectivity
-                else ""
-            )
-            return f"{spin_multiplicity}{molecule_fragment_part}{connectivity_part}"
-        return ""
+        if not self.molecule_fragments:
+            return ""
+        specification = (
+            self.charge_multiplicity_line()
+            + "\n"
+            + self._combined_geometry()._render(**kwargs)
+            + "\n"
+        )
+        if add_gjf_connectivity:
+            specification += (
+                connectivity_text if connectivity_text is not None else self.connectivity()
+            ) + "\n\n"
+        return specification
 
     def symbols(self) -> list[str]:
-        return [
-            atom_spec.symbol
-            for frag in self.molecule_fragments
-            for atom_spec in frag.atom_specifications
-        ]
+        return self._combined_geometry().symbols()
 
     def atomic_numbers(self) -> list[int]:
-        return [
-            atom_spec.atomic_number
-            for frag in self.molecule_fragments
-            for atom_spec in frag.atom_specifications
-        ]
+        return self._combined_geometry().atomic_numbers()
 
     def coords(self) -> PintArrayNx3:
         if len(self.molecule_fragments) == 0:
             return np.zeros((0, 3)) * atom_ureg.angstrom
-        return cast(
-            NumpyQuantity,
-            np.concatenate([frag.coords() for frag in self.molecule_fragments], axis=0),
-        )
+        return self._combined_geometry().coords()
 
     def to_XYZ_block(self) -> str:
         symbols = self.symbols()
@@ -552,17 +582,48 @@ class GJFMoleculeSpecifications(BaseDataClassWithUnit):
             ]
         )
 
+    def _real_atom_order(self) -> list[int]:
+        atoms = [atom for frag in self.molecule_fragments for atom in frag.atom_specifications]
+        real = [i for i, atom in enumerate(atoms) if not atom.is_dummy and not atom.is_ghost]
+        indices = {index: position for position, index in enumerate(real)}
+        return [indices[i] for i in self.atom_order if i in indices]
+
     @property
     def rdmol_fragments(self) -> list[Chem.rdchem.Mol]:
-        return [
-            rdmol
-            for frag in self.molecule_fragments
-            if (rdmol := frag.fragment_molecule()) is not None
-        ]
+        # Resolve cross-fragment Z-matrix references before separating fragments.
+        grouped_coords = self.coords().m_as("angstrom")
+        if self.atom_order:
+            grouped_coords = grouped_coords[np.argsort(self._real_atom_order())]
+        fragments = []
+        start = 0
+        for index, frag in enumerate(self.molecule_fragments, start=1):
+            symbols = frag.symbols()
+            if not symbols:
+                continue
+            end = start + len(symbols)
+            xyz = xyz_block(symbols, grouped_coords[start:end])
+            rdmol = frag.fragment_molecule(xyz=xyz)
+            if (
+                rdmol is None
+                or is_suspicious_graph(rdmol)
+                or [a.GetAtomicNum() for a in rdmol.GetAtoms()] != frag.atomic_numbers()
+            ):
+                raise ValueError(
+                    f"Cannot reconstruct a complete graph for Gaussian fragment {index}"
+                )
+            fragments.append(rdmol)
+            start = end
+        return fragments
 
     @property
     def rdmol(self) -> Chem.rdchem.Mol:
-        return merge_mols_directly(self.rdmol_fragments)
+        merged = merge_mols_directly(self.rdmol_fragments)
+        if not self.atom_order:
+            return merged
+        order = self._real_atom_order()
+        if merged.GetNumAtoms() != len(order):
+            raise ValueError("Cannot restore atom order after incomplete fragment reconstruction")
+        return Chem.RenumberAtoms(merged, order)
 
     def connectivity(self) -> str:
         return rdmol_to_gjf_connectivity(self.rdmol)
@@ -577,7 +638,9 @@ def build_gjf_molecule_specifications_from_frame_payload(
         return None
 
     coord_values: list[list[float]] | None = None
-    if isinstance(coords, np.ndarray):
+    if hasattr(coords, "m_as"):
+        coord_values = np.asarray(cast(Any, coords).m_as("angstrom")).tolist()
+    elif isinstance(coords, np.ndarray):
         coord_values = coords.tolist()
     elif coords is not None and hasattr(coords, "magnitude"):
         coord_values = np.asarray(cast(Any, coords).magnitude).tolist()
@@ -603,6 +666,10 @@ def build_gjf_molecule_specifications_from_frame_payload(
                 symbol = pt.GetElementSymbol(int(atom))
             except Exception:
                 return None
+        if symbol == "*":
+            raise ValueError("Replace wildcard atoms before generating Gaussian input")
+        if not all(isfinite(value) for value in (x, y, z)):
+            raise ValueError("Gaussian coordinates must be finite")
         atom_specifications.append(
             GJFAtomSpecification(
                 element_label=symbol,
@@ -644,13 +711,62 @@ def normalize_gjf_frame_geometry_payload(payload: Mapping[str, Any]) -> dict[str
     return normalized
 
 
-def adapt_gjf_writer_payload(data: Mapping[str, Any]) -> dict[str, Any]:
+def _apply_gjf_geometry_edits(
+    specifications: GJFMoleculeSpecifications, edits: Mapping[str, Any]
+) -> None:
+    if "charge" in edits:
+        specifications.total_charge = edits["charge"]
+    if "multiplicity" in edits:
+        specifications.spin_multiplicity = edits["multiplicity"]
+    if "atoms" in edits and edits["atoms"] != specifications.atomic_numbers():
+        raise ValueError("Edited atom identities require updated Gaussian molecule specifications")
+    if "coords" not in edits:
+        return
+    geometry = specifications._combined_geometry()
+    atoms = [
+        atom for atom in geometry.atom_specifications if not atom.is_ghost and not atom.is_dummy
+    ]
+    if not geometry._all_atoms_cartesian() and len(atoms) != len(geometry.atom_specifications):
+        raise ValueError(
+            "Cannot update a Z-matrix with dummy or ghost centers from real atoms alone"
+        )
+    coords = edits["coords"].m_as("angstrom")
+    if coords.shape != (len(atoms), 3) or not np.isfinite(coords).all():
+        raise ValueError("Edited coordinates must contain three finite values per Gaussian atom")
+    for atom, row in zip(atoms, coords, strict=True):
+        atom.coords_part = " ".join(str(float(value)) for value in row)
+
+
+def _route_for_explicit_geometry(route: GJFRouteSection) -> GJFRouteSection:
+    """Keep the selected output frame instead of retrieving geometry from a checkpoint."""
+    semantic = route.effective_semantic
+    if not semantic.checkpoint_geometry_mode:
+        return route
+    parts = []
+    for token in semantic.tokens:
+        if token.key != "geom":
+            parts.append(token.raw)
+            continue
+        remaining = [
+            key if value is None else f"{key}={value}"
+            for key, value in (token.param_map or {}).items()
+            if key not in {"allcheck", "check", "checkpoint", "step", "ngeom"}
+        ]
+        if remaining:
+            parts.append(f"Geom=({','.join(remaining)})")
+    return GJFRouteSection.from_str(" ".join(parts) or "#")
+
+
+def adapt_gjf_writer_payload(
+    data: Mapping[str, Any], *, geometry_edits: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     payload = dict(data)
+    gaussian_source = str(payload.get("qm_software") or "").strip().lower() in {"", "gaussian"}
 
     link0_commands = payload.get("link0_commands")
     if isinstance(link0_commands, str):
         payload["link0_commands"] = GJFLink0Commands.from_str(link0_commands)
-    elif link0_commands is None:
+    elif link0_commands is None and gaussian_source:
         resources_raw = payload.get("resources_raw")
         if isinstance(resources_raw, str) and resources_raw.strip():
             payload["link0_commands"] = GJFLink0Commands.from_str(resources_raw)
@@ -661,10 +777,13 @@ def adapt_gjf_writer_payload(data: Mapping[str, Any]) -> dict[str, Any]:
             payload["route_section"] = GJFRouteSection.from_str(route_section)
         else:
             payload.pop("route_section", None)
-    elif route_section is None:
+    elif route_section is None and gaussian_source:
         keywords = payload.get("keywords")
         if isinstance(keywords, str) and keywords.strip():
-            payload["route_section"] = GJFRouteSection.from_str(keywords)
+            route = GJFRouteSection.from_str(keywords)
+            if payload.get("atoms") and payload.get("molecule_specifications") is None:
+                route = _route_for_explicit_geometry(route)
+            payload["route_section"] = route
 
     title_card = payload.get("title_card")
     if isinstance(title_card, str):
@@ -673,12 +792,24 @@ def adapt_gjf_writer_payload(data: Mapping[str, Any]) -> dict[str, Any]:
     molecule_specifications = payload.get("molecule_specifications")
     if isinstance(molecule_specifications, str):
         if molecule_specifications.strip():
+            section = payload.get("route_section")
+            units = (
+                section.coordinate_units
+                if isinstance(section, GJFRouteSection)
+                else GJFCoordinateUnits()
+            )
             payload["molecule_specifications"] = GJFMoleculeSpecifications.from_str(
-                molecule_specifications
+                molecule_specifications, coordinate_units=units
             )
         else:
             payload.pop("molecule_specifications", None)
 
+    if geometry_edits and (specifications := payload.get("molecule_specifications")) is not None:
+        model = GJFMoleculeSpecifications.model_validate(specifications)
+        if model is specifications:
+            model = model.model_copy(deep=True)
+        _apply_gjf_geometry_edits(model, geometry_edits)
+        payload["molecule_specifications"] = model
     return payload
 
 
@@ -731,7 +862,9 @@ def resolve_gjf_render_parts(
         raise ValueError(f"Invalid type for title_card: {type(title_card)}")
 
     if isinstance(molecule_specifications, str):
-        molecule_specifications_to_use = GJFMoleculeSpecifications.from_str(molecule_specifications)
+        molecule_specifications_to_use = GJFMoleculeSpecifications.from_str(
+            molecule_specifications, coordinate_units=route_section_to_use.coordinate_units
+        )
     elif isinstance(molecule_specifications, GJFMoleculeSpecifications):
         molecule_specifications_to_use = molecule_specifications
     elif molecule_specifications is None:

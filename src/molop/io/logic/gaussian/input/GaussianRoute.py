@@ -403,7 +403,16 @@ def build_gaussian_model_chemistry(
         semantic_route.empirical_dispersion,
     )
     basis_set = semantic_model.basis_set or legacy_basis_set or None
-    if basis_set and basis_set.lower() == "genecp" and legacy_basis_set == "pseudopotential":
+    if legacy_basis_set and semantic_model.basis_family == "checkpoint":
+        basis_set = legacy_basis_set
+    elif (
+        basis_set
+        and semantic_model.basis_family == "pople"
+        and basis_set.lower().replace("**", "(d,p)").replace("*", "(d)") == legacy_basis_set.lower()
+    ):
+        # Keep the archive spelling when the route names the same basis.
+        basis_set = legacy_basis_set
+    elif basis_set and basis_set.lower() == "genecp" and legacy_basis_set == "pseudopotential":
         basis_set = legacy_basis_set
     return QMModelChemistry(
         method_family=semantic_model.method_family or legacy_method or None,

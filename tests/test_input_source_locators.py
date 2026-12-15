@@ -136,6 +136,11 @@ def _gjf_job(title: str, distance: str) -> str:
     return f"#p hf/3-21g\n\n{title}\n\n0 1\nH 0.0 0.0 0.0\nH 0.0 0.0 {distance}\n\n"
 
 
+def test_gjf_link1_text_inside_a_comment_is_not_a_job_boundary() -> None:
+    source = _gjf_job("First", "0.7").replace("0 1\n", "! ignore --Link1-- here\n0 1\n")
+    assert len(GJFFileParserMemory().parse(source)) == 1
+
+
 def test_gjf_link1_blocks_are_exact_and_only_last_keeps_segment_index() -> None:
     first_job = _gjf_job("\u7b2c\u4e00\u6b65", "0.7")
     source = f"{first_job}--Link1--\n{_gjf_job('second', '0.8')}"

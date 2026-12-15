@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from molop.io.logic.gaussian.input.GaussianInputPatterns import g16_input_patterns
+from molop.io.logic.gaussian.input.GaussianRoute import GaussianRouteSemantic
 
 
 def normalize_gjf_free_separators(line: str) -> str:
@@ -73,14 +74,9 @@ def is_gjf_zmat_variable_assignment(line: str) -> bool:
     return g16_input_patterns.ZMAT_VARIABLE_ASSIGNMENT.match(normalized) is not None
 
 
-def gjf_route_flags(route_raw: str) -> tuple[bool, bool]:
-    normalized = "".join(route_raw.lower().split())
-    has_allcheck = "allcheck" in normalized
-    has_checkpoint = any(
-        key in normalized
-        for key in ("geom=check", "geom=checkpoint", "geom=(check", "geom=(checkpoint")
-    )
-    return has_allcheck, has_checkpoint
+def gjf_route_flags(route: GaussianRouteSemantic) -> tuple[bool, bool]:
+    geom = route.geom_options
+    return geom.allcheck, geom.check or geom.checkpoint
 
 
 def find_gjf_molecule_block_end(lines: list[str], charge_idx: int) -> tuple[int, int]:

@@ -12,7 +12,10 @@ from molop.io.logic.gaussian.input.frame_models.GJFFileFrame import (
     GJFLink0Commands,
     GJFRouteSection,
 )
-from molop.io.logic.gaussian.input.parsers.GJFFileParser import GJFFileParserDisk
+from molop.io.logic.gaussian.input.parsers.GJFFileParser import (
+    GJFFileParserDisk,
+    GJFFileParserMemory,
+)
 
 
 _G16GJF_FIXTURE_DIR = Path(__file__).resolve().parent / "test_files" / "g16gjf"
@@ -25,6 +28,111 @@ def _parse_first_frame(fixture_name: str):
     file_model = batch[0]
     assert len(file_model) > 0
     return cast(Any, file_model[0])
+
+
+def test_gjf_mixed_units_follow_route_when_reading_and_writing() -> None:
+    source = (
+        "#p hf/sto-3g\nUnits = (AU, Rad)\n\nWater\n\n0 1\n"
+        "O\nH 1 length\nH 1 length 2 bend\n\nlength 2.0D+00\nbend 1.5707963267948966\n\n"
+    )
+    frame = GJFFileParserMemory().parse(source)[-1]
+    coords = frame.coords.m_as("angstrom")
+    assert np.linalg.norm(coords[1] - coords[0]) == pytest.approx(1.05835442)
+    assert np.dot(coords[1] - coords[0], coords[2] - coords[0]) == pytest.approx(0, abs=1e-10)
+    rendered = frame.format_transform("gjf")
+    assert "2.000000" in rendered and "1.570796" in rendered
+    angstrom = frame.format_transform("gjf", route_section="#p hf/sto-3g")
+    assert "1.058354" in angstrom and "90.000000" in angstrom
+    np.testing.assert_allclose(
+        GJFFileParserMemory().parse(angstrom)[-1].coords.m, coords, atol=1e-6
+    )
+
+
+def test_gjf_cartesian_units_freeze_codes_and_exponents() -> None:
+    source = "#p hf/sto-3g Units=AU\n\nH2\n\n0 1\nH -1 .0 0 0\nH 0 1D-3 0 2\n\n"
+    frame = GJFFileParserMemory().parse(source)[-1]
+    assert frame.coords[1, 2].m_as("angstrom") == pytest.approx(1.05835442)
+    assert frame.coords[1, 0].m_as("bohr") == pytest.approx(0.001)
+    rendered = frame.format_transform("gjf")
+    assert "H -1" in rendered and "H 0" in rendered and "2.000000" in rendered
+    with pytest.raises(ValueError, match="frozen"):
+        frame.format_transform("gjf", coords_type="internal")
+
+
+def test_gjf_interleaved_fragments_preserve_global_atom_references() -> None:
+    source = (
+        "#p hf/sto-3g\n\nInterleaved\n\n0 1 0 1 0 1\n"
+        "C(Fragment=1)\nO(Fragment=2) 1 1.2\nN(Fragment=1) 2 1.4 1 90\n\nB 2 3 F\n\n"
+    )
+    frame = GJFFileParserMemory().parse(source)[-1]
+    rendered = frame.format_transform("gjf", coords_type="cartesian")
+    assert "B 2 3 F" in rendered
+    for model in (frame, GJFFileParserMemory().parse(rendered)[-1]):
+        assert model.atoms == [6, 8, 7]
+        assert np.linalg.norm(model.coords.m[1] - model.coords.m[0]) == pytest.approx(1.2)
+        assert np.linalg.norm(model.coords.m[2] - model.coords.m[1]) == pytest.approx(1.4)
+
+
+def test_gjf_unresolved_dihedral_is_not_silently_zeroed() -> None:
+    source = (
+        "#p hf/sto-3g\n\nUndefined\n\n0 1\nC\nC 1 1.5\nC 2 1.5 1 110\nH 3 1.1 2 110 1 missing\n\n"
+    )
+    with pytest.raises(ValueError, match="missing"):
+        GJFFileParserMemory().parse(source)
+
+
+def test_gjf_rdkit_uses_whole_geometry_for_interleaved_fragment_references() -> None:
+    source = (
+        "#p hf/sto-3g\n\nWater and helium\n\n0 1 0 1 0 1\n"
+        "O(Fragment=1)\nHe(Fragment=2) 1 3.0\nH(Fragment=1) 1 0.96 2 90\n"
+        "H(Fragment=1) 1 .96 3 104.5 2 90\n\n"
+    )
+    frame = GJFFileParserMemory().parse(source)[-1]
+    mol = frame.molecule_specifications.rdmol
+    assert [atom.GetAtomicNum() for atom in mol.GetAtoms()] == [8, 2, 1, 1]
+    xyz = mol.GetConformer().GetPositions()
+    assert np.linalg.norm(xyz[1] - xyz[0]) == pytest.approx(3)
+    np.testing.assert_allclose(xyz, frame.coords.m, atol=1e-8)
+
+
+def test_gjf_linear_molecule_does_not_generate_invalid_zmatrix() -> None:
+    source = "#p hf/sto-3g\n\nCO2\n\n0 1\nO 0 0 0\nC 1 0 0\nO 2 0 0\n\n"
+    frame = GJFFileParserMemory().parse(source)[-1]
+    with pytest.raises(ValueError, match="collinear"):
+        frame.format_transform("gjf", coords_type="internal")
+
+
+def test_gjf_cartesian_internal_conversion_preserves_signed_torsion_and_first_atom() -> None:
+    source = "# hf/sto-3g\n\ngeometry\n\n0 1\nC 0 0 0\nC 1 0 0\nC 1 1 0\nC 0 1 -1\n\n"
+    frame = GJFFileParserMemory().parse(source)[-1]
+    zmat = GJFFileParserMemory().parse(frame.format_transform("gjf", coords_type="internal"))[-1]
+    specs = zmat.molecule_specifications.molecule_fragments[0].atom_specifications
+    assert specs[0].coords_part == ""
+    assert specs[3].internal_coords[-1].m_as("degree") == pytest.approx(-45)
+    cart = GJFFileParserMemory().parse(zmat.format_transform("gjf", coords_type="cartesian"))[-1]
+    assert all(
+        atom.is_cartesian_coords()
+        for atom in cart.molecule_specifications.molecule_fragments[0].atom_specifications
+    )
+    np.testing.assert_allclose(cart.coords.m, frame.coords.m, atol=1e-6)
+
+
+def test_multifragment_conversion_preserves_separation_and_fragment_tags() -> None:
+    frame = _parse_first_frame("spec_fragments_valid.gjf")
+    for mode in ("internal", "cartesian"):
+        frame = GJFFileParserMemory().parse(frame.format_transform("gjf", coords_type=mode))[-1]
+        assert frame.atoms == [11, 17]
+        assert np.linalg.norm(frame.coords.m[1] - frame.coords.m[0]) == pytest.approx(2.3)
+        fragments = frame.molecule_specifications.molecule_fragments
+        assert [frag.atom_specifications[0].get_fragment_id() for frag in fragments] == [1, 2]
+
+
+def test_gjf_ghost_centers_stay_in_input_but_not_in_real_atom_arrays() -> None:
+    source = "# hf/sto-3g\n\nghost\n\n0 1\nHe 0 0 0\nHe-Bq 1 0 0\n\n"
+    frame = GJFFileParserMemory().parse(source)[-1]
+    assert frame.atoms == [2]
+    assert frame.coords.shape == (1, 3)
+    assert "He-Bq" in frame.format_transform("gjf")
 
 
 def test_zmat_labeled_variable_blocks_are_applied_to_atom_lines() -> None:
@@ -402,3 +510,84 @@ def test_invalid_zmatrix_domains_raise_clear_errors(fixture_name: str, message: 
     fixture_path = _G16GJF_FIXTURE_DIR / fixture_name
     with pytest.raises(ValueError, match=message):
         GJFFileParserDisk().parse(str(fixture_path))
+
+
+def test_gjf_edit_common_geometry_preserves_charge_freeze_and_route_units():
+    source = "#p hf/sto-3g Units=AU\n\nhydrogen\n\n0 1\nH -1 0 0 0\nH 0 0 0 1.4\n\n"
+    model = GJFFileParserMemory().parse(source, total_charge=1, total_multiplicity=2)
+    frame = model[0]
+    frame.coords.m[1, 2] = 0.98
+    for target in (frame, model):
+        rendered = target.format_transform("gjf")
+        copy = GJFFileParserMemory().parse(rendered)[0]
+        assert (copy.charge, copy.multiplicity) == (1, 2)
+        assert copy.coords.m[1, 2] == pytest.approx(0.98, abs=1e-6)
+        assert "H -1" in rendered
+    assert frame.molecule_specifications.total_charge == 0
+    assert frame.molecule_specifications.coords()[1, 2].m_as("bohr") == pytest.approx(1.4)
+    override = frame.format_transform("gjf", molecule_specifications="0 1\nHe 0 0 0")
+    assert GJFFileParserMemory().parse(override)[0].atoms == [2]
+
+
+def test_gjf_structured_edits_and_frame_selection_are_independent():
+    job = "#p hf/sto-3g\n\nhydrogen\n\n0 1\nH 0 0 0\nH 0 0 0.74\n\n"
+    model = GJFFileParserMemory().parse(job + "--Link1--\n" + job)
+    model[0].atoms[1] = 8
+    model[1].molecule_specifications.molecule_fragments[0].atom_specifications[
+        1
+    ].coords_part = "0 0 0.96"
+    copy = GJFFileParserMemory().parse(model.format_transform("gjf", frame=1))[0]
+    assert copy.coords.m[1, 2] == pytest.approx(0.96)
+    with pytest.raises(ValueError, match="atom identities"):
+        model.format_transform("gjf", frame=0)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["g16fchk/ethanol.fchk", "g16log/000000000000_000016928457_00_conf_01_ts.107c60f3cfcb.log"],
+)
+def test_result_to_gjf_preserves_geometry_even_when_route_read_checkpoint(name):
+    model = AutoParser(_G16GJF_FIXTURE_DIR.parent / name, only_last_frame=True, n_jobs=1)[0]
+    original = model[-1]
+    assert "allcheck" in original.keywords.lower()
+    rendered = model.format_transform("gjf")
+    assert "allcheck" not in rendered.lower()
+    if "printinputorient" in original.keywords.lower():
+        assert "printinputorient" in rendered.lower()
+    copy = GJFFileParserMemory().parse(rendered)[0]
+    assert copy.atoms == original.atoms
+    np.testing.assert_allclose(copy.coords.m, original.coords.m, atol=1e-6)
+    explicit = original.format_transform("gjf", route_section="#p hf/sto-3g geom=allcheck")
+    assert "geom=allcheck" in explicit.lower()
+    assert not GJFFileParserMemory().parse(explicit)[0].atoms
+
+
+def test_gaussian_large_coordinate_fields_are_always_separated():
+    parser = GJFFileParserMemory()
+    frame = parser.parse("# hf\n\nlarge\n\n0 1\nC 123456789 -123456789 987654321\n\n")[0]
+    rendered = frame.format_transform("gjf")
+    np.testing.assert_array_equal(parser.parse(rendered)[0].coords.m, frame.coords.m)
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ("C\nH", "coordinate fields on atom 2"),
+        ("C\nH 1 1\nH 1 1", "Incomplete Z-matrix references on atom 3"),
+        ("C\nH 1 1\nH 1 1 2 90\nH 1 1 2 15 3 170 1", "Incompatible Z-matrix angles on atom 4"),
+        (
+            "C\nH 1 1\nH 1 1 2 90\nH 1 1 2 90 3 60\nH 1 1 2 90 3 60 4 30",
+            "coordinate fields on atom 5",
+        ),
+    ],
+)
+def test_invalid_zmatrix_cannot_fabricate_a_geometry(rows, message):
+    with pytest.raises(ValueError, match=message):
+        GJFFileParserMemory().parse(f"# hf\n\ntest\n\n0 1\n{rows}\n\n")
+
+
+@pytest.mark.parametrize("distance", [0, 0.0000001])
+def test_gjf_conversion_cannot_write_a_zero_length_zmatrix_bond(distance):
+    frame = GJFFileParserMemory().parse(f"# hf\n\ntest\n\n0 1\nH 0 0 0\nH 0 0 {distance}\n\n")[0]
+    with pytest.raises(ValueError, match="Z-matrix bond"):
+        frame.format_transform("gjf", coords_type="internal")

@@ -147,6 +147,29 @@ H 0.8 0.0 0.0
     assert payload["molecule_specifications"].atomic_numbers() == [8, 1, 1]
 
 
+def test_gaussian_link0_input_defaults_are_separate_from_explicit_requests() -> None:
+    link0 = GaussianLink0Commands.from_str("%chk=water.chk\n")
+
+    assert link0.explicit_cpu_request() is None
+    assert link0.explicit_memory_request() is None
+    assert link0.cpu_request() == 1
+    assert link0.memory_request().m_as("MiB") == pytest.approx(800)
+
+
+def test_gjf_memory_preserves_binary_size_and_raw_directive() -> None:
+    frame = GJFFileFrameParserMemory().parse("%mem=1536MB\n#p hf/sto-3g\n\nHe\n\n0 1\nHe 0 0 0\n\n")
+    assert frame.resources_raw == "%mem=1536MB\n"
+    assert frame.resource_request.memory == frame.request_memory
+    assert frame.request_memory.units == atom_ureg.gibibyte
+    assert frame.request_memory.magnitude == 1.5
+
+
+def test_gaussian_link0_accepts_spaced_assignments_and_bare_word_counts() -> None:
+    link0 = GaussianLink0Commands.from_str("%nproc = 8\n%mem = 131072\n")
+    assert link0.explicit_cpu_request() == 8
+    assert link0.explicit_memory_request().m_as("MiB") == 1
+
+
 def test_gaussian_link0_container_supports_gjf_and_g16_fakeg_projection() -> None:
     link0 = GaussianLink0Commands.from_str("%nprocshared=4\n%mem=1GB\n")
 
@@ -558,3 +581,50 @@ def test_typed_common_job_submodels_extract_core_semantics_and_preserve_extra_op
     assert semantic.scrf_options.iefpcm is True
     assert semantic.scrf_options.model_family == "iefpcm"
     assert semantic.scrf_options.solvent == "water"
+
+
+def test_link0_spaced_values_and_overlapping_affinity_lists_roundtrip():
+    directives = "%mem = 96 GB ! per job\n%cpu=0 - 3, 2-5, 9, 9\n%chk=run 15.chk\n"
+    frame = GJFFileFrameParserMemory().parse(directives + "# HF\n\nHe\n\n0 1\nHe 0 0 0\n\n")
+    assert frame.request_num_cpu == frame.resource_request.num_cpu == 7
+    assert frame.request_memory.m_as("MiB") == 98304
+    assert frame.resources_raw == "%mem=96 GB\n%cpu=0 - 3, 2-5, 9, 9\n%chk=run 15.chk\n"
+    copy = GJFFileFrameParserMemory().parse(frame.format_transform("gjf"))
+    assert copy.resources_raw == frame.resources_raw
+    assert copy.request_num_cpu == 7
+    assert copy.resource_request.memory == frame.request_memory
+    assert frame.format_transform("gjf", link0_commands={"%mem": ".5GB"}).startswith("%mem=.5GB\n")
+    assert GaussianLink0Commands.from_str("%mem=.5GB").memory_request().m_as("MiB") == 512
+
+
+@pytest.mark.parametrize(
+    "directives", ["%mem=oops\n%nproc=0", "%mem=\n%cpu=0-,3", "%mem=2 bad\n%nprocshared=foo"]
+)
+def test_invalid_explicit_gjf_requests_do_not_inherit_defaults(directives):
+    frame = GJFFileFrameParserMemory().parse(directives + "\n# HF\n\nHe\n\n0 1\nHe 0 0 0\n\n")
+    assert frame.resource_request.memory is frame.request_memory is None
+    assert frame.resource_request.num_cpu is frame.request_num_cpu is None
+    assert frame.resources_raw.strip() == directives
+
+
+@pytest.mark.parametrize("basis,markers", [("6-311+G**", ["**"]), ("6-31++G(d,p)", ["d", "p"])])
+def test_diffuse_pople_route_keeps_method_and_polarization(basis, markers):
+    semantic = parse_gaussian_route_semantic(f"#p B3LYP/{basis} opt")
+    model = semantic.model_chemistry
+    assert model.method_family == "DFT"
+    assert model.functional.lower() == "b3lyp"
+    assert model.basis_set.lower() == basis.lower()
+    assert model.basis_family == "pople"
+    assert model.basis_has_diffuse
+    assert model.basis_polarization == markers
+
+
+@pytest.mark.parametrize("route", ["#P HF/ChkBas", "#P HF ChkBasis"])
+def test_checkpoint_basis_recognized_with_or_without_slash(route):
+    semantic = parse_gaussian_route_semantic(route)
+    assert semantic.model_chemistry.basis_family == "checkpoint"
+    assert semantic.model_chemistry.method_family == "HF"
+    unresolved = build_gaussian_model_chemistry(semantic, keywords=route)
+    assert unresolved.basis_set.lower() in {"chkbas", "chkbasis"}
+    resolved = build_gaussian_model_chemistry(semantic, keywords=route, legacy_basis_set="def2SVP")
+    assert resolved.basis_set == "def2SVP"
