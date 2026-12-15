@@ -1,19 +1,36 @@
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from rdkit import Chem
+import numpy as np
+
+from molop.io.logic.coords._xyz_comment import CHARGE_MULTIPLICITY
+from molop.structure.serialization import sdf_block
+from molop.utils.types import RdMol
 
 
 def render_xyz_frame(target: Any, *, comment: str | None = None, stored_comment: str = "") -> str:
-    comment_to_use = (
-        comment or stored_comment or f"charge {target.charge} multiplicity {target.multiplicity}\n"
-    )
+    if not target.atoms:
+        raise ValueError("XYZ output requires at least one atom with coordinates")
+    state = f"charge {target.charge} multiplicity {target.multiplicity}"
+    comment_to_use = (comment or stored_comment or state).strip()
+    if not comment:
+        if matched := CHARGE_MULTIPLICITY.match(comment_to_use):
+            comment_to_use = state + comment_to_use[matched.end() :]
+        elif (target.charge, target.multiplicity) != (0, 1):
+            comment_to_use = f"{state} {comment_to_use.removeprefix('comment ')}"
+    if "\n" in comment_to_use or "\r" in comment_to_use:
+        raise ValueError("An XYZ comment must fit on one line")
+    if not comment_to_use.startswith("comment "):
+        comment_to_use = f"comment {comment_to_use}"
+    coords = target.coords.m_as("angstrom")
+    if not np.isfinite(coords).all():
+        raise ValueError("XYZ coordinates must be finite")
     return (
         f"{len(target.atoms)}\n"
-        + f"comment {comment_to_use.strip()}\n"
+        + f"{comment_to_use}\n"
         + "\n".join(
             [
-                f"{atom:10s}{x:18.10f}{y:18.10f}{z:18.10f}"
-                for atom, (x, y, z) in zip(target.atom_symbols, target.coords.m, strict=True)
+                f"{atom:10s} {x:17.10f} {y:17.10f} {z:17.10f}"
+                for atom, (x, y, z) in zip(target.atom_symbols, coords, strict=True)
             ]
         )
     )
@@ -21,10 +38,16 @@ def render_xyz_frame(target: Any, *, comment: str | None = None, stored_comment:
 
 def render_sdf_frame(target: Any, *, engine: Literal["rdkit", "openbabel"] = "rdkit") -> str:
     if engine == "rdkit":
-        rdmol = getattr(target, "qm_embedded_rdmol", target.rdmol)
-        return Chem.MolToMolBlock(rdmol) if rdmol else ""
+        factory = getattr(target, "qm_embedded_rdmol", None)
+        rdmol = factory() if callable(factory) else target.rdmol
+        if rdmol is None:
+            return ""
+        return sdf_block(
+            cast(RdMol, rdmol), reconstructed=target.topology_reconstruction_status == "succeeded"
+        )
     if engine == "openbabel":
-        return str(target.omol.write("sdf")) if target.omol else ""
+        omol = target.omol
+        return str(omol.write("sdf")) if omol else ""
     raise ValueError(f"Unsupported engine: {engine}")
 
 

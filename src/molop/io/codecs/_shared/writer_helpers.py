@@ -5,22 +5,55 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from molop.io.base_models.ChemFile import BaseChemFile
-from molop.io.base_models.ChemFileFrame import BaseChemFileFrame
+from molop.io.base_models.ChemFileFrame import BaseChemFileFrame, BaseQMInputFrame
 from molop.io.base_models.Mixins import DiskStorageMixin, FileMixin
 from molop.io.codec_types import StructureLevel, WriterCodec
-from molop.io.frame_selection import FrameSelector
+from molop.io.frame_selection import FrameSelector, normalize_frame_selector
 
 
 def _adapt_writer_frame_payload(
-    frame_cls: type[BaseChemFileFrame], frame_payload: dict[str, Any]
+    frame_cls: type[BaseChemFileFrame], frame_payload: dict[str, Any], source: BaseChemFileFrame
 ) -> dict[str, Any]:
     adapter = getattr(frame_cls, "adapt_writer_payload", None)
     if not callable(adapter):
         return frame_payload
-    adapted_payload = adapter(frame_payload)
+    edits = source._input_geometry_edits() if isinstance(source, BaseQMInputFrame) else {}
+    adapted_payload = (
+        adapter(frame_payload, geometry_edits=edits) if edits else adapter(frame_payload)
+    )
     if adapted_payload is None:
         return frame_payload
     return cast(dict[str, Any], adapted_payload)
+
+
+def _needs_source_graph(format_id: str, level: StructureLevel, kwargs: dict[str, Any]) -> bool:
+    # A GJF geometry override supplies its own atoms and connectivity.
+    return level == StructureLevel.GRAPH or (
+        format_id == "gjf"
+        and bool(kwargs.get("add_gjf_connectivity"))
+        and kwargs.get("molecule_specifications") is None
+    )
+
+
+def _copy_materialized_graph(source: BaseChemFileFrame, target: BaseChemFileFrame) -> None:
+    # Bond tuples omit atom chirality and double-bond stereo references. A
+    # prewarmed graph must survive the conversion just like an input graph.
+    status = getattr(source, "topology_reconstruction_status", None)
+    if status in {"failed", "suspicious_fallback"}:
+        # Some input writers populate coordinates during model validation,
+        # clearing the status from the payload. Keep the source verdict.
+        target.topology_reconstruction_status = status
+        target.topology_reconstruction_diagnostics = source.topology_reconstruction_diagnostics
+        return
+    if status not in {"provided", "succeeded"}:
+        return
+    graph = source.rdmol
+    if graph is None:
+        return
+    if status == "provided":
+        target._set_provided_topology(graph)
+    else:
+        target._apply_reconstruction_result(graph)
 
 
 def clone_file_and_frames(
@@ -30,26 +63,20 @@ def clone_file_and_frames(
     *,
     file_path: str | None = None,
     frame_file_paths: dict[int, str] | None = None,
+    frame: FrameSelector = "all",
+    require_graph: bool = False,
 ) -> Any:
     source_file = cast(BaseChemFile, source)
     file_payload = source_file.model_dump(exclude_computed_fields=True)
     if file_path is not None and issubclass(file_cls, DiskStorageMixin):
         file_payload["file_path"] = file_path
     cloned_file = file_cls.model_validate(file_payload)
-    for frame in source_file.frames:
-        typed_frame = cast(BaseChemFileFrame, frame)
-        frame_payload = typed_frame.model_dump(
-            exclude={"file_path"},
-            exclude_computed_fields=True,
+    for index in normalize_frame_selector(frame, len(source_file.frames), validate_range=True):
+        typed_frame = source_file.frames[index]
+        path = frame_file_paths.get(typed_frame.frame_id) if frame_file_paths else None
+        cloned_file.append(
+            clone_frame(typed_frame, frame_cls, file_path=path, require_graph=require_graph)
         )
-        if frame_file_paths is not None and issubclass(frame_cls, DiskStorageMixin):
-            maybe_frame_file_path = frame_file_paths.get(typed_frame.frame_id)
-            if maybe_frame_file_path is not None:
-                frame_payload["file_path"] = maybe_frame_file_path
-        frame_payload = _adapt_writer_frame_payload(frame_cls, frame_payload)
-        cloned_frame = frame_cls.model_validate(frame_payload)
-
-        cloned_file.append(cast(Any, cloned_frame))
     return cloned_file
 
 
@@ -58,16 +85,22 @@ def clone_frame(
     frame_cls: type[BaseChemFileFrame],
     *,
     file_path: str | None = None,
+    require_graph: bool = False,
 ) -> Any:
     source_frame = cast(BaseChemFileFrame, source)
+    if require_graph:
+        # Keep the attempt and its diagnostics on the selected source frame.
+        # A disposable writer clone loses both the input path and frame index.
+        _ = source_frame.rdmol
     frame_payload = source_frame.model_dump(
         exclude={"file_path"},
         exclude_computed_fields=True,
     )
     if file_path is not None and issubclass(frame_cls, DiskStorageMixin):
         frame_payload["file_path"] = file_path
-    frame_payload = _adapt_writer_frame_payload(frame_cls, frame_payload)
+    frame_payload = _adapt_writer_frame_payload(frame_cls, frame_payload, source_frame)
     cloned_frame = frame_cls.model_validate(frame_payload)
+    _copy_materialized_graph(source_frame, cloned_frame)
 
     return cloned_frame
 
@@ -96,6 +129,8 @@ class FileRendererWriter:
             value,
             self.file_cls,
             self.frame_cls,
+            frame=frame,
+            require_graph=_needs_source_graph(self.format_id, self.required_level, kwargs),
             file_path=self._derive_file_path(output_file_path),
             frame_file_paths=self._derive_frame_file_paths(
                 value, output_file_path, embed_in_one_file
@@ -103,7 +138,7 @@ class FileRendererWriter:
         )
         return FileMixin._render(
             cast(Any, cloned_file),
-            frame=frame,
+            frame="all",
             embed_in_one_file=embed_in_one_file,
             **kwargs,
         )
@@ -159,6 +194,7 @@ class FrameRendererWriter:
         cloned_frame = clone_frame(
             value,
             self.frame_cls,
+            require_graph=_needs_source_graph(self.format_id, self.required_level, kwargs),
             file_path=self._derive_file_path(output_file_path),
         )
         return cast(Any, cloned_frame)._render(**kwargs)

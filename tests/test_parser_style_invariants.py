@@ -1607,7 +1607,7 @@ def test_simple_file_models_use_base_frame_rendering() -> None:
     violations: list[str] = []
     simple_file_models = {
         COORDS_LOGIC_ROOT / "models" / "XYZFile.py": 'file_frame_separator = "\\n"',
-        COORDS_LOGIC_ROOT / "models" / "SDFFile.py": 'file_frame_separator = "$$$$\\n"',
+        COORDS_LOGIC_ROOT / "models" / "SDFFile.py": 'file_frame_separator = ""',
         COORDS_LOGIC_ROOT / "models" / "SMIFile.py": 'file_frame_separator = "\\n"',
         GAUSSIAN_INPUT_ROOT / "models" / "GJFFile.py": 'file_frame_separator = "\\n--Link1--\\n"',
     }
