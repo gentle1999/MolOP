@@ -3640,6 +3640,9 @@ Gaussian-like 渲染时传入 <code>frame="all"</code>。</p>
 </span></code></pre></div>
 </details>
 <p><code>G16LogFile.render_fakeg()</code> 的默认 frame 是 <code>"all"</code>，与 <code>format_transform()</code> 的默认值不同。</p>
+<p>仅有坐标的多帧文件按所选顺序逐帧生成独立的 Link1 任务，保留各帧的电荷和多重度。
+所选帧的原子序列、电荷、多重度或 Link0 指令不同时，也按独立任务写出。每帧都需要实际坐标。
+同一体系的优化和频率数据仍按下表中的分组规则写出。</p>
 <table>
 <thead>
 <tr>
@@ -3735,7 +3738,7 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 <td>支持</td>
 <td>部分</td>
 <td>不支持</td>
-<td><code>render_fakeg()</code> 可返回逐 frame 字符串列表；registry 写盘行为仍遵循通用 file writer 合同。</td>
+<td><code>format_transform("fakeg")</code> 为每帧生成带独立文件头的文本，可用 <code>g16log</code> 读取。<code>render_fakeg()</code> 返回各帧的正文片段。</td>
 </tr>
 <tr>
 <td>文件 header</td>
@@ -3767,7 +3770,7 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>优先 standard orientation，否则 input orientation；center/type 和小数位按固定模板生成。</td>
+<td>按字段分别写出可用的输入方向和标准方向坐标，统一换算为 Å，保留 6 位小数。</td>
 </tr>
 <tr>
 <td>SCF energy</td>
@@ -3826,12 +3829,12 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 <td>只在字段存在时输出；固定格式和精度。</td>
 </tr>
 <tr>
-<td>normal-mode displacement</td>
+<td>振动位移</td>
 <td><code>vibration_modes</code>、atoms</td>
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>完整 frequency block 可输出逐原子向量；单 child-node renderer 只给出有限预览。</td>
+<td>完整频率块按原子写出位移向量，保留 6 位小数。存在方向变换矩阵时，写出器把输入方向的向量旋转到标准方向。回读时只做逆旋转，不平移向量。</td>
 </tr>
 <tr>
 <td>Raman / VCD / ROA</td>

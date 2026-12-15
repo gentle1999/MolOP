@@ -3657,8 +3657,17 @@
 </span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18"></a><a href="#__codelineno-1-18"><span class="linenos" data-linenos="18 "></span></a>*
 </span></code></pre></div>
 </details>
-<p>跨格式转换必须提供 <code>keywords</code>；MolOP 不会复用其他 QM 软件的关键字语法。
+<p>跨格式转换必须提供 <code>keywords</code>；MolOP 不会复用其他 QM 软件的关键字语法。</p>
+<p>MolOP 将内联坐标和内坐标中的距离换算为 Å。<code>%coords</code> 中的 <code>Units</code> 优先于
+<code>! Bohrs</code> 或 <code>! Angs</code>。写出 <code>* xyz</code> 时，若输出关键字含 <code>Bohrs</code>，原子和点电荷坐标
+都换算为 bohr。由 ORCA 日志生成输入时，MolOP 沿用回显的 <code>%pal</code> 和 <code>%maxcore</code>。
+显式传入 <code>nprocs</code> 会替换原有的 <code>PALn</code> 和 <code>%pal</code>。
+<code>nprocs</code> 和 <code>maxcore</code> 都接受正整数。<code>blocks={"maxcore": 4096}</code> 与
+<code>maxcore=4096</code> 都会写出单行 <code>%maxcore 4096</code>。
 <code>blocks</code> 也接受原始 <code>%block</code> 文本。</p>
+<p>当坐标依赖扫描参数时，<code>frame.coords</code> 给出第一个扫描点的几何。写出时保留表达式和
+原始长度单位。要调整这些坐标，请修改对应的参数定义。直接改动绑定参数的坐标，
+或指定与原定义冲突的长度单位，会触发 <code>ValueError</code>。</p>
 <table>
 <thead>
 <tr>
@@ -3702,8 +3711,8 @@
 <tr>
 <td><!-- feature-area:Writer availability -->输入文件写出</td>
 <td>部分支持</td>
-<td>从带坐标的模型规范化渲染 file/frame，支持显式 keywords、PAL、maxcore、任意 <code>%block</code>、笛卡尔坐标和 <code>.inp</code> 输出路径。</td>
-<td>尚不规范化非笛卡尔内联几何和任意原文语句顺序；跨格式转换必须显式提供 ORCA keywords。</td>
+<td>写出笛卡尔坐标、内坐标、资源设置、原始输入块和外部文件引用。</td>
+<td>跨格式转换需指定 ORCA 关键词。语句顺序和空白可能改变。</td>
 </tr>
 </tbody>
 </table>
@@ -3749,7 +3758,7 @@
 <td>支持</td>
 <td>支持</td>
 <td>部分</td>
-<td>支持 <code>maxcore</code>、<code>nprocs</code> 结构化覆盖；输出采用规范格式。</td>
+<td><code>resource_request.memory_per_process</code> 保存 <code>%maxcore</code> 的每进程内存。<code>resource_request.memory</code> 按 <code>%pal nprocs</code> 或 <code>PALn</code> 指定的进程数计算总量，默认按 1 个进程计算。写出时可用 <code>maxcore</code>（每进程 MB）和 <code>nprocs</code> 覆盖原值。</td>
 </tr>
 <tr>
 <td>普通非嵌套 <code>%block ... end</code></td>
@@ -3813,7 +3822,7 @@
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>输出电荷使用固定六位小数，坐标使用 writer 的精度设置。</td>
+<td>写出时保留电荷数值和参数表达式。坐标精度设置适用于数值形式的位置。</td>
 </tr>
 <tr>
 <td>ghost、dummy、fragment、frozen、原子级基组</td>
@@ -3824,20 +3833,20 @@
 <td>支持下表列出的形式；原始 token、引号和排列不保证保留。</td>
 </tr>
 <tr>
-<td>isotope <code>M=</code>、nuclear charge <code>Z=</code></td>
+<td>同位素质量 <code>M=</code>、核电荷 <code>Z=</code></td>
+<td>支持</td>
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>不支持</td>
-<td>parser 写入原子模型，但 Cartesian writer 尚未输出这两个属性。</td>
+<td>读取和写出笛卡尔坐标时保留原子的质量和核电荷设置，写出时去掉等号两侧的空格。</td>
 </tr>
 <tr>
 <td><code>* int</code>、<code>* internal</code>、<code>* gzmt</code></td>
 <td>部分</td>
 <td>部分</td>
+<td>部分</td>
 <td>不支持</td>
-<td>不支持</td>
-<td>可解析已覆盖的数值内坐标并投影 Cartesian 坐标；writer 会抛出 <code>NotImplementedError</code>。</td>
+<td>读写数值和参数化内坐标。<code>gzmt</code> 交替排列参考原子与数值，<code>int</code> 和 <code>internal</code> 先列三个参考原子，再列数值。</td>
 </tr>
 <tr>
 <td><code>* xyzfile</code>、<code>* gzmtfile</code>、<code>* pdbfile</code></td>
@@ -3848,12 +3857,12 @@
 <td>只保存并重新输出路径引用，不读取或验证外部文件。</td>
 </tr>
 <tr>
-<td><code>%paras</code> 和坐标参数表达式</td>
+<td><code>%paras</code> 和 <code>%coords pardef</code></td>
 <td>部分</td>
 <td>部分</td>
 <td>部分</td>
 <td>不支持</td>
-<td>支持简单参数、范围和 <code>name +/- offset</code>；几何渲染时表达式会被解析后的数值替代。</td>
+<td>支持单值、范围、多行列表、四则运算和以度为单位的 <code>sin</code>、<code>cos</code>、<code>tan</code>。嵌套的参数定义写为 <code>%paras</code>。</td>
 </tr>
 <tr>
 <td><code>$new_job</code> 多任务</td>
@@ -3867,9 +3876,9 @@
 <td><code>%Compound</code> 工作流</td>
 <td>部分</td>
 <td>不支持</td>
-<td>不支持</td>
-<td>不支持</td>
-<td>无顶层几何的合法 Compound-only 输入会被格式检测拒绝，writer 也要求关键词和几何。</td>
+<td>Raw</td>
+<td>部分</td>
+<td>有顶层坐标的输入可直接写出 <code>%Compound</code> 块，无需另设 <code>!</code> 行。缺少顶层几何的输入暂不支持。</td>
 </tr>
 <tr>
 <td>模型化学与常见任务</td>
@@ -3964,7 +3973,7 @@
 <tr>
 <td><!-- parsing-basis:Writer availability -->输入文件写出（<a href="https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/input.html">输入结构</a>、<a href="https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/coordinates.html">坐标</a>、<a href="https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/parallel.html">并行与内存</a>）</td>
 <td><code>Common geometry/model fields</code>; <code>explicit ! keywords</code>; <code>PAL/maxcore and %blocks</code></td>
-<td>生成规范笛卡尔 ORCA 输入；跨格式关键词需显式给定，不将 Gaussian 关键词静默解释为 ORCA 语义，不恢复任意原文顺序。</td>
+<td>可写出笛卡尔坐标和内坐标。跨格式转换时需显式指定 ORCA 关键词，语句顺序可能改变。</td>
 </tr>
 </tbody>
 </table>

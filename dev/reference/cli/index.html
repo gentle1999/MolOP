@@ -3898,6 +3898,10 @@
 <code>summary</code> 统计这些路径，<code>input_index</code> 对应它们在 <code>outcomes</code> 中的顺序。每条结果包含输入序号、绝对
 路径、状态、检测格式、parser warning，以及可序列化的失败信息。默认文本输出是制表符分隔的
 诊断表。</p>
+<p>进度信息写入标准错误，标准输出中的 JSON 可直接交给下游程序。命令链只处理解析成功的文件。
+若所有输入均未解析成功，或转换、复制、移动发生失败，命令链返回非零退出码。
+可单独运行 <code>--report</code> 查看哪些输入解析失败。写出前会检查目标是否与原始输入冲突，
+包括已被筛选排除的文件。</p>
 <h2 id="_3">可继续链接的操作<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -4007,7 +4011,7 @@
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span><span class="p">{</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">    </span><span class="nt">&quot;Calc Parameter.Software&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ORCA&quot;</span><span class="p">,</span>
 </span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4"></a><a href="#__codelineno-8-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">    </span><span class="nt">&quot;Status.IsNormal&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="w">    </span><span class="nt">&quot;Energy.total_energy.hartree&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-74.9993745981</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="w">    </span><span class="nt">&quot;Energy.total_energy.hartree&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-74.999374598107</span>
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6"></a><a href="#__codelineno-8-6"><span class="linenos" data-linenos="6 "></span></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7"></a><a href="#__codelineno-8-7"><span class="linenos" data-linenos="7 "></span></a><span class="p">]</span>
 </span></code></pre></div>
@@ -4033,7 +4037,7 @@
 <li><code>--write</code> 无输出目录时写到源目录。</li>
 <li><code>--no-write</code> 即使给出输出目录也只输出渲染结果。</li>
 </ul>
-<p>writer 特定参数跟在静态参数之后，例如：</p>
+<p>writer 特定参数跟在静态参数之后，支持 <code>--key value</code> 和 <code>--key=value</code> 两种写法。</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;input.out&quot;</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>orcainp<span class="w"> </span>--output-dir<span class="w"> </span>next<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3"></a><a href="#__codelineno-11-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>--keywords<span class="w"> </span><span class="s2">&quot;B3LYP def2-SVP Opt&quot;</span><span class="w"> </span>--nprocs<span class="w"> </span><span class="m">8</span><span class="w"> </span>--maxcore<span class="w"> </span><span class="m">2000</span>

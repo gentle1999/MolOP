@@ -4030,7 +4030,7 @@
 <td><code>reconstruction_failure_policy</code></td>
 <td><code>"raise" \| "return_suspicious"</code></td>
 <td><code>"raise"</code></td>
-<td>图重建失败时抛出异常，或保留标记为可疑的 fallback 分子图。</td>
+<td>默认记录失败并让 <code>frame.rdmol</code> 返回 <code>None</code>。可选保留标记为可疑的候选图。</td>
 </tr>
 <tr>
 <td><code>prewarm_topologies</code></td>
@@ -4139,7 +4139,7 @@
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">molopconfig</span><span class="o">.</span><span class="n">prewarm_topologies</span> <span class="o">=</span> <span class="kc">True</span>
 </span></code></pre></div>
-<p>MolGR 重建失败默认采用严格模式。需要保留错误结构以便复核时，可以开启原始 fallback 保留：</p>
+<p>默认情况下，单帧求解失败会保留原始坐标和诊断，其他帧继续处理。需要检查可疑候选图时，可开启以下选项。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">molopconfig</span><span class="o">.</span><span class="n">reconstruction_failure_policy</span> <span class="o">=</span> <span class="s2">&quot;return_suspicious&quot;</span>
 </span></code></pre></div>
 <p>保留的分子图会标记为 <code>topology_reconstruction_status == "suspicious_fallback"</code>，不能作为可信

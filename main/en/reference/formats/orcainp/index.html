@@ -3662,6 +3662,17 @@
 </details>
 <p>Cross-format conversion requires <code>keywords</code>; MolOP does not reuse keyword syntax
 from another QM program. Raw <code>%block</code> text is also accepted through <code>blocks</code>.</p>
+<p>MolOP stores inline coordinates and internal distances in Å. The <code>Units</code> setting in
+<code>%coords</code> takes precedence over <code>! Bohrs</code> or <code>! Angs</code>. When the output keywords
+include <code>Bohrs</code>, the <code>* xyz</code> writer converts both atom and point-charge positions
+to bohr. Input generated from an ORCA log retains the echoed <code>%pal</code> and <code>%maxcore</code>.
+Passing <code>nprocs</code> replaces any previous <code>PALn</code> and <code>%pal</code> directives.
+Both <code>nprocs</code> and <code>maxcore</code> take positive integers. Either <code>blocks={"maxcore": 4096}</code>
+or <code>maxcore=4096</code> writes <code>%maxcore 4096</code> on a single line.</p>
+<p>When coordinates depend on a scan parameter, <code>frame.coords</code> gives the first point.
+The writer keeps the expression and its original length unit. To change a bound
+coordinate, edit its parameter definition. An incompatible unit override or a
+direct edit to a bound coordinate raises <code>ValueError</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3705,8 +3716,8 @@ from another QM program. Raw <code>%block</code> text is also accepted through <
 <tr>
 <td><!-- feature-area:Writer availability -->Input file writing</td>
 <td>Partial</td>
-<td>Canonical file/frame rendering from coordinate-bearing models with explicit keywords, PAL, maxcore, arbitrary percent blocks, Cartesian geometry, and <code>.inp</code> output paths.</td>
-<td>Non-Cartesian inline geometry and arbitrary source-statement ordering are not canonicalized; cross-format conversion requires explicit ORCA keywords.</td>
+<td>Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references.</td>
+<td>Cross-format conversion requires ORCA keywords. Statement order and whitespace can change.</td>
 </tr>
 </tbody>
 </table>
@@ -3753,7 +3764,7 @@ structured support:</p>
 <td>Supported</td>
 <td>Supported</td>
 <td>Partial</td>
-<td>Structured <code>maxcore</code> and <code>nprocs</code> overrides are supported; output uses canonical formatting.</td>
+<td><code>resource_request.memory_per_process</code> stores the <code>%maxcore</code> budget. The job total in <code>resource_request.memory</code> uses the count from <code>%pal nprocs</code> or <code>PALn</code>, defaulting to one process. Writer overrides use <code>maxcore</code> in MB per process and <code>nprocs</code>.</td>
 </tr>
 <tr>
 <td>Ordinary non-nested <code>%block ... end</code></td>
@@ -3817,7 +3828,7 @@ structured support:</p>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Charges use six decimal places; coordinates use the writer precision setting.</td>
+<td>Numeric charge values and parameter expressions are retained. The coordinate precision setting applies to numeric positions.</td>
 </tr>
 <tr>
 <td>Ghost, dummy, fragment, frozen, and atom-level basis markers</td>
@@ -3831,17 +3842,17 @@ structured support:</p>
 <td>Isotope <code>M=</code> and nuclear charge <code>Z=</code></td>
 <td>Supported</td>
 <td>Supported</td>
+<td>Supported</td>
 <td>Unsupported</td>
-<td>Unsupported</td>
-<td>The parser stores both atom attributes, but the Cartesian writer does not emit them.</td>
+<td>Cartesian input and output retain both atom attributes. The writer removes spaces around the equals sign.</td>
 </tr>
 <tr>
 <td><code>* int</code>, <code>* internal</code>, and <code>* gzmt</code></td>
 <td>Partial</td>
 <td>Partial</td>
+<td>Partial</td>
 <td>Unsupported</td>
-<td>Unsupported</td>
-<td>Covered numeric internal coordinates can be parsed and projected to Cartesian coordinates; rendering raises <code>NotImplementedError</code>.</td>
+<td>Reads and writes numeric and parameterized rows. <code>gzmt</code> alternates references and values. <code>int</code> and <code>internal</code> put all three references before the values.</td>
 </tr>
 <tr>
 <td><code>* xyzfile</code>, <code>* gzmtfile</code>, and <code>* pdbfile</code></td>
@@ -3852,12 +3863,12 @@ structured support:</p>
 <td>The path reference is stored and rendered without reading or validating the external file.</td>
 </tr>
 <tr>
-<td><code>%paras</code> and coordinate expressions</td>
+<td><code>%paras</code> and <code>%coords pardef</code></td>
 <td>Partial</td>
 <td>Partial</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td>Simple parameters, ranges, and <code>name +/- offset</code> are recognized; geometry rendering replaces expressions with resolved values.</td>
+<td>Supports scalar values, ranges, multiline lists, arithmetic and degree-based <code>sin</code>, <code>cos</code> and <code>tan</code>. Nested definitions are written as <code>%paras</code>.</td>
 </tr>
 <tr>
 <td><code>$new_job</code> multi-job input</td>
@@ -3871,9 +3882,9 @@ structured support:</p>
 <td><code>%Compound</code> workflows</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td>Unsupported</td>
-<td>Unsupported</td>
-<td>Valid Compound-only input without top-level geometry is rejected by format probing; rendering also requires keywords and geometry.</td>
+<td>Raw</td>
+<td>Partial</td>
+<td>A compound block with top-level geometry can be written without a separate <code>!</code> line. Inputs without top-level geometry remain unsupported.</td>
 </tr>
 <tr>
 <td>Model chemistry and common tasks</td>
@@ -3970,7 +3981,7 @@ output headers and column orders can differ.</p>
 <tr>
 <td><!-- parsing-basis:Writer availability -->Input file writing (<a href="https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/input.html">Input structure</a>, <a href="https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/coordinates.html">Coordinates</a>, <a href="https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/parallel.html">Parallelism and memory</a>)</td>
 <td><code>Common geometry/model fields</code>; <code>explicit ! keywords</code>; <code>PAL/maxcore and %blocks</code></td>
-<td>Generate canonical Cartesian ORCA input. Cross-format keywords are explicit; a model’s Gaussian keywords do not silently become ORCA semantics. Arbitrary original ordering is not reconstructed.</td>
+<td>Generate Cartesian or internal coordinates with explicit ORCA keywords for cross-format conversions. Statement order may change.</td>
 </tr>
 </tbody>
 </table>

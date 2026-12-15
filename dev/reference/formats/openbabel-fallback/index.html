@@ -3606,9 +3606,10 @@
 </span></code></pre></div>
 <details class="example">
 <summary>输出约定</summary>
-<p>成功时 reader ID 为 <code>openbabel</code> 并输出首个分子的原子数。</p>
+<p>第一项为检测到的格式 ID，例如 <code>xyz</code>，第二项为原子数。</p>
 </details>
-<p>可用范围取决于本机 OpenBabel。</p>
+<p><code>openbabel</code> 只返回一个分子，默认取首个，设置 <code>only_last_frame=True</code> 时取最后一个。
+显式指定的 <code>total_charge</code> 和 <code>total_multiplicity</code> 会覆盖检测值。可用格式取决于本机 OpenBabel。</p>
 <table>
 <thead>
 <tr>
@@ -3622,8 +3623,8 @@
 <tr>
 <td><!-- feature-area:Unknown-extension fallback -->未知扩展名读取</td>
 <td>部分支持</td>
-<td>未知扩展名可以通过 OpenBabel 兼容格式读取，并转换为带 detected format ID、且保留首个分子坐标的 <code>XYZFile</code>/<code>XYZFileFrame</code> 模型。</td>
-<td>只转换第一个成功解析的分子；输出是坐标层级；实际格式范围取决于 OpenBabel 安装。</td>
+<td>未知扩展名可以通过 OpenBabel 兼容格式读取，并转换为带 detected format ID、且保留所选分子坐标的 <code>XYZFile</code>/<code>XYZFileFrame</code> 模型。</td>
+<td>只转换一个分子的坐标层级数据，实际格式范围取决于 OpenBabel 安装。</td>
 </tr>
 </tbody>
 </table>
@@ -3644,8 +3645,8 @@
 <tbody>
 <tr>
 <td><!-- parsing-basis:Unknown-extension fallback -->未知扩展名读取</td>
-<td>Open Babel 检测的格式与 <code>pybel.readfile</code> 读取的首个分子；提取 XYZ 层级数据</td>
-<td>保留检测格式 ID 及首个分子的 XYZ 几何和电荷/自旋投影；仅转入坐标层模型字段，不声明保存图及任意属性，具体行为依赖安装的 Open Babel 插件。</td>
+<td>Open Babel 检测的格式与 <code>pybel.readfile</code> 读取的所选分子；提取 XYZ 层级数据</td>
+<td>保留检测格式 ID 及所选分子的 XYZ 几何和电荷/自旋投影；仅转入坐标层模型字段，不声明保存图及任意属性，具体行为依赖安装的 Open Babel 插件。</td>
 </tr>
 </tbody>
 </table>

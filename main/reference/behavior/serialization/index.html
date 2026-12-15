@@ -3674,7 +3674,14 @@
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>-74.999374598107 -74.999374598107
 </span></code></pre></div>
 </details>
-<p>数组默认导出为列表；需要 NumPy 数组时传入 <code>array_mode="ndarray"</code>。</p>
+<p>数组默认导出为列表，需要 NumPy 数组时传入 <code>array_mode="ndarray"</code>。
+列表或元组中的物理量会统一换算为首个非空值的单位。例如，<code>[1 nm, 2 Å, None]</code>
+导出为 <code>[1, 0.2, None]</code>，键名以 <code>(nanometer)</code> 结尾。单位不兼容、物理量与无单位数值混用，
+或导出后出现重名键时，接口会抛出 <code>ValueError</code>。</p>
+<p>Gaussian 用星号（<code>***</code>）标示超出打印范围的转动常数。模型中该项保留正无穷，
+去单位导出时，列表中该项为 <code>null</code>，NumPy 数组中为 <code>NaN</code>，其余轴的数值保持不变。</p>
+<p>只需要电荷和坐标时，使用 <code>frame.to_unitless_dump_with_unit_keys(include={"charge", "coords"})</code>
+可以避免触发拓扑重建。选择 <code>bonds</code> 时，MolOP 会按需恢复分子图。</p>
 <table>
 <thead>
 <tr>

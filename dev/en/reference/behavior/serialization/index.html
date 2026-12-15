@@ -3679,7 +3679,15 @@ A flattened summary joins the container, field and unit into a column name. Read
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>-74.999374598107 -74.999374598107
 </span></code></pre></div>
 </details>
-<p>Arrays are lists by default. Pass <code>array_mode="ndarray"</code> for NumPy arrays.</p>
+<p>Arrays are lists by default. Pass <code>array_mode="ndarray"</code> for NumPy arrays.
+A list or tuple of quantities uses the first non-missing value&rsquo;s unit. For example,
+<code>[1 nm, 2 Å, None]</code> exports as <code>[1, 0.2, None]</code> under a key ending in <code>(nanometer)</code>.
+Incompatible units, mixed quantities and bare numbers, or duplicate output keys raise <code>ValueError</code>.</p>
+<p>For Gaussian rotational constants, a printed overflow marker (<code>***</code>) remains positive infinity
+on the model. Unitless exports represent that entry as <code>null</code> in lists and <code>NaN</code> in NumPy arrays.
+The other axes keep their values.</p>
+<p>Use <code>frame.to_unitless_dump_with_unit_keys(include={"charge", "coords"})</code> to export selected
+fields without building the graph. Selecting <code>bonds</code> requests topology recovery if needed.</p>
 <table>
 <thead>
 <tr>

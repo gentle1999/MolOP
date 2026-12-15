@@ -3744,8 +3744,15 @@
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>  water_mp2.xyz
 </span></code></pre></div>
 </details>
-<p><code>output_dir</code> must already exist. Output names preserve the source stem and replace the final suffix.</p>
+<p><code>output_dir</code> must already exist. Output names preserve the source stem and replace the final suffix.
+MolOP raises <code>FileExistsError</code> before writing if an output would overwrite an input or if
+several outputs target the same file. Use another directory for same-format conversions.
+Export identically named inputs from different directories in separate batches to distinct
+destinations. Existing files at other output paths can still be replaced.</p>
 <h2 id="select_frames">Select frames<a class="headerlink" href="#select_frames" title="Permanent link">&para;</a></h2>
+<p>MolOP follows the requested order. For example, <code>frame=[-1, 0]</code> writes the last frame first.
+Separate files keep the original frame indices in their names. A combined file can contain
+repeated selections. Multi-job exports use <code>--Link1--</code> for GJF and <code>$new_job</code> for ORCA.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">final_only</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span><span class="s2">&quot;xyz&quot;</span><span class="p">,</span> <span class="n">frame</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">all_in_one</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span><span class="s2">&quot;xyz&quot;</span><span class="p">,</span> <span class="n">frame</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">,</span> <span class="n">embed_in_one_file</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">one_per_frame</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span><span class="s2">&quot;xyz&quot;</span><span class="p">,</span> <span class="n">frame</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">,</span> <span class="n">embed_in_one_file</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
@@ -3757,7 +3764,11 @@
 </span></code></pre></div>
 </details>
 <p><code>embed_in_one_file=False</code> returns a list of strings. When writing, the writer produces multiple
-frame-specific files.</p>
+frame-specific files. Before writing the first file, MolOP checks every selected
+frame from that source for empty or unencodable output. If a frame has no usable
+graph, a combined SMILES or SDF export fails. To inspect individual results, use
+<code>embed_in_one_file=False</code> and <code>write_to_disk=False</code>. The list keeps an empty string
+at the position of each failed graph.</p>
 <h2 id="available_targets">Available targets<a class="headerlink" href="#available_targets" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

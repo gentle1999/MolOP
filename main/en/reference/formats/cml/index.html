@@ -3613,7 +3613,14 @@
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
 </span></code></pre></div>
 </details>
-<p>No CML reader is currently registered.</p>
+<p>For multiple frames, the default output is one XML document with one molecule per
+selection. Each molecule has distinct atom and bond identifiers, including when
+the same frame is selected twice. Use <code>embed_in_one_file=False</code> for a standalone
+document per frame. No CML reader is currently registered.</p>
+<p>The default <code>engine="rdkit"</code> writes Marvin XML. For standard CML, use
+<code>engine="openbabel"</code>. If the installed Open Babel build lacks its CML writer,
+MolOP emits a <code>RuntimeWarning</code> and uses RDKit&rsquo;s <code>MolToCMLBlock</code> on the same
+graph. Errors from an available Open Babel writer still propagate.</p>
 <table>
 <thead>
 <tr>
@@ -3656,12 +3663,12 @@ semantics</a> for shared units, indices and missing values.</p>
 <tr>
 <td><!-- parsing-basis:File and frame writer -->File and frame writing</td>
 <td><code>Selected graph-capable frame</code>; <code>atom/bond/charge/coordinate fields</code>; <code>engine XML serializer</code></td>
-<td>Writer only: graph/coordinates are existing or reconstructed model fields, not read observations. Selection and concatenation follow MolOP writer parameters; no CML reader is registered.</td>
+<td>Writer only: graph/coordinates are existing or reconstructed model fields, not read observations. The writer groups selected molecules under one root or emits one document per frame.</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Rendering engines and validation -->Rendering backends and format differences</td>
-<td><code>RDKit MolToMrvBlock</code>; <code>Open Babel omol.write("cml")</code></td>
-<td>Record the actual backend: RDKit currently emits Marvin XML through MolToMrvBlock, whereas Open Babel uses cml. Backend output schemas are not assumed identical; graph presence and engine are validated.</td>
+<td><code>RDKit MolToMrvBlock</code>, <code>Open Babel omol.write("cml")</code>, <code>RDKit MolToCMLBlock</code></td>
+<td>Validate the engine and graph. Marvin XML and standard CML have different document structures.</td>
 </tr>
 </tbody>
 </table>

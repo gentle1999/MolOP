@@ -3608,10 +3608,11 @@
 </span></code></pre></div>
 <details class="example">
 <summary>Output contract</summary>
-<p>On success, the reader ID is <code>openbabel</code> and the second value is the first molecule&rsquo;s atom
-count.</p>
+<p>The first value is the detected format ID, such as <code>xyz</code>. The second is the atom count.</p>
 </details>
-<p>Available formats depend on the local OpenBabel installation.</p>
+<p>The <code>openbabel</code> reader returns one molecule, the first by default or the last with
+<code>only_last_frame=True</code>. Explicit <code>total_charge</code> and <code>total_multiplicity</code> override the detected values.
+Available formats depend on the local OpenBabel installation.</p>
 <table>
 <thead>
 <tr>
@@ -3625,8 +3626,8 @@ count.</p>
 <tr>
 <td><!-- feature-area:Unknown-extension fallback -->Reading unknown extensions</td>
 <td>Partial</td>
-<td>Unknown extensions can be read through OpenBabel-compatible formats and converted to an XYZFile/XYZFileFrame model with detected format ID persistence and first-molecule coordinate preservation.</td>
-<td>Only the first parsed molecule is converted; output is coordinate-level and OpenBabel availability controls format reach.</td>
+<td>Unknown extensions can be read through OpenBabel-compatible formats and converted to an XYZFile/XYZFileFrame model with detected format ID persistence and coordinates for the selected molecule.</td>
+<td>Only one molecule is converted to the coordinate level. Available formats depend on OpenBabel.</td>
 </tr>
 </tbody>
 </table>
@@ -3647,8 +3648,8 @@ semantics</a> for shared units, indices and missing values.</p>
 <tbody>
 <tr>
 <td><!-- parsing-basis:Unknown-extension fallback -->Reading unknown extensions</td>
-<td><code>Open Babel detected format and first pybel.readfile molecule</code>; <code>XYZ-level model projection</code></td>
-<td>Retain detected format ID and the first molecule’s XYZ geometry/charge/spin projection. Only the coordinate-level model fields are transferred; graph and arbitrary properties are not claimed preserved; behavior depends on the installed Open Babel plugin.</td>
+<td>Open Babel format detection and the selected molecule from <code>pybel.readfile</code></td>
+<td>Retain detected format ID and the selected molecule’s XYZ geometry/charge/spin projection. Only the coordinate-level model fields are transferred; graph and arbitrary properties are not claimed preserved; behavior depends on the installed Open Babel plugin.</td>
 </tr>
 </tbody>
 </table>

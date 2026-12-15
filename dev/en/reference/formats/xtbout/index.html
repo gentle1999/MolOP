@@ -3875,7 +3875,7 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 <td>Partial</td>
 <td>Supported</td>
 <td><code>status.scf_converged</code>, <code>status.normal_terminated</code></td>
-<td>SCC success may be inferred from a convergence line or final energy; normal termination depends on the <code>finished run</code> marker.</td>
+<td>SCC success may be inferred from a convergence line or final energy; a <code>finished run</code> or normal termination marker indicates success. An explicit abnormal termination or error stop takes precedence. Missing termination evidence leaves the status unknown.</td>
 </tr>
 <tr>
 <td>CPU and wall time</td>

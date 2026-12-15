@@ -1042,6 +1042,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#handle_a_failed_frame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Handle a failed frame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why_review_matters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3632,6 +3643,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#handle_a_failed_frame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Handle a failed frame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why_review_matters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3786,7 +3808,7 @@ MolOP&rsquo;s default <code>rdkit-dof</code> drawer. The script does not edit SV
 recovered. RDKit can connect atoms by distance but cannot assign a valence to Mn. MolGR represents
 all eight Mn-C bonds as coordination bonds while assigning ligand bond orders and charges.</p>
 <h2 id="configure_recovery_globally">Configure recovery globally<a class="headerlink" href="#configure_recovery_globally" title="Permanent link">&para;</a></h2>
-<p>Recovery settings belong to the process-wide <code>molopconfig</code>, not to an individual <code>Molecule</code>:</p>
+<p>Use <code>molopconfig</code> to set the process defaults before the first graph request.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">molopconfig</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">molopconfig</span><span class="o">.</span><span class="n">graph_reconstruction_backend</span> <span class="o">=</span> <span class="s2">&quot;python&quot;</span>  <span class="c1"># default: &quot;cpp&quot;</span>
@@ -3795,14 +3817,14 @@ all eight Mn-C bonds as coordination bonds while assigning ligand bond orders an
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6"></a><a href="#__codelineno-2-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">molopconfig</span><span class="o">.</span><span class="n">make_stereochemistry</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># default: True</span>
 </span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7"></a><a href="#__codelineno-2-7"><span class="linenos" data-linenos="7 "></span></a><span class="n">molopconfig</span><span class="o">.</span><span class="n">prewarm_topologies</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># default: False</span>
 </span></code></pre></div>
-<p>Set these values before the first access to <code>rdmol</code> for a frame. Lazy reconstruction reads the
-current global values and records the effective settings on the frame. Restore the defaults or use a
-separate process when different workflows require different policies.</p>
-<p>Set <code>reconstruction_failure_policy</code> to <code>"return_suspicious"</code> when an invalid or otherwise
-unreconstructable geometry must still be retained. MolOP keeps MolGR&rsquo;s unsanitized fallback RDKit
-molecule, records <code>topology_reconstruction_status == "suspicious_fallback"</code>, and preserves the
-failure diagnostics. The default <code>"raise"</code> policy records the same case as <code>failed</code> and exposes no
-RDKit molecule.</p>
+<p>For one parse, pass <code>parse_options=ParseOptions(reconstruction_failure_policy="return_suspicious")</code>.
+MolOP records the effective settings on the frame and groups frames by policy during batch recovery.</p>
+<p>With the default <code>"raise"</code> policy, MolGR reports a solver error. When you access <code>frame.rdmol</code>,
+MolOP catches the error, returns <code>None</code>, and records <code>failed</code>. The original coordinates remain
+available under both policies. Use <code>"return_suspicious"</code> to inspect a raw candidate when MolGR
+can supply one. An impossible combination of charge, electron count, and multiplicity still fails.</p>
+<p>Inspect the raw candidate through <code>frame.rdmol</code>. MolOP skips SMILES and SDF output for a
+suspicious candidate and rejects requests for Gaussian connectivity.</p>
 <h2 id="optional_native_parallel_prewarming">Optional native parallel prewarming<a class="headerlink" href="#optional_native_parallel_prewarming" title="Permanent link">&para;</a></h2>
 <p>Graph-dependent operations use lazy reconstruction by default. MolOP&rsquo;s process-parallel entry points
 use spawn-like <code>loky</code> workers, so the worker that consumes a graph can build it without a separate
@@ -3854,15 +3876,15 @@ the MolOP parallel API remains the compatibility override. Keep graph-dependent 
 workers read prewarmed source-frame caches where available and may lazily reconstruct dynamic
 single-molecule candidates. The native batch adapter itself remains a parent-process operation and
 rejects invocation from a worker, preventing nested MolGR native pools.</p>
-<p>The native batch adapter validates request identity and completion. Duplicate or unknown results are
-treated as a batch error; if the iterator stops early, every missing frame is marked <code>failed</code> and will
-not retry native reconstruction from a worker. Closing or exhausting an outer joblib iterator releases
-its process-pool guard. MolGR does not currently expose a Python timeout or hard cancellation hook, so
-a hung native call remains a process-level failure boundary rather than something MolOP can interrupt
-in the same process.</p>
-<p><code>suspicious_fallback</code> keeps the private native molecule only as raw evidence and never invents a
-disconnected graph from empty ordinary topology fields. If a user-defined serializer drops that
-private cache, a worker fails closed with an empty graph instead of fabricating an incorrect topology.</p>
+<p>MolOP checks that each native request has a result. Duplicate or unknown results cause a batch
+error. If the iterator ends unexpectedly, MolOP marks frames with missing results as <code>failed</code>.
+When <code>raise_on_error=True</code> stops a batch on a solver error, pending frames remain eligible for retry.</p>
+<p>Closing or exhausting an outer joblib iterator releases its process-pool guard. MolGR currently
+offers no Python timeout or hard cancellation hook. Use process isolation to handle a hung
+native call.</p>
+<p>MolOP keeps suspicious candidates in a private graph cache. If a serializer omits that cache,
+<code>frame.rdmol</code> returns <code>None</code> after loading. The frame retains its <code>suspicious_fallback</code> status
+and diagnostics.</p>
 <p>When enabled, the operation&rsquo;s existing <code>n_jobs</code> value controls the native prewarm limit for enumerable
 batch summaries and format conversion. Coordinate-only <code>xyz</code>, ORCA input, and Gaussian coordinate
 renders keep lazy graph behavior and do not force reconstruction merely because they are converted.</p>
@@ -3885,7 +3907,7 @@ renders keep lazy graph behavior and do not force reconstruction merely because 
 </tr>
 <tr>
 <td><code>suspicious_fallback</code></td>
-<td>A usable fallback candidate needs review</td>
+<td>MolGR returned an unverified candidate for inspection</td>
 </tr>
 <tr>
 <td><code>failed</code></td>
@@ -3901,6 +3923,45 @@ renders keep lazy graph behavior and do not force reconstruction merely because 
 <code>frame.topology_reconstruction_diagnostics</code> retains its stable <code>code</code>, <code>stage</code>, <code>backend</code>,
 <code>counts</code>, <code>details</code>, and cause fields. This ordinary dictionary is preserved when a prewarmed frame
 is serialized to a loky worker.</p>
+<h2 id="handle_a_failed_frame">Handle a failed frame<a class="headerlink" href="#handle_a_failed_frame" title="Permanent link">&para;</a></h2>
+<p>Both frames below have the same coordinates. The first asks for a doublet state for neutral
+molecular hydrogen, which has two electrons.</p>
+<ol>
+<li>Run <code>reconstruct_topologies_batch</code> to record a result on each frame.</li>
+<li>Check <code>code</code> and <code>stage</code> for failed frames. You can still measure distances, angles, and
+   dihedrals or export XYZ using the original coordinates.</li>
+</ol>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoTextParser</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos=" 2 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop.io.base_models.Molecule</span><span class="w"> </span><span class="kn">import</span> <span class="n">reconstruct_topologies_batch</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos=" 3 "></span></a>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4"></a><a href="#__codelineno-3-4"><span class="linenos" data-linenos=" 4 "></span></a><span class="n">frames</span> <span class="o">=</span> <span class="n">AutoTextParser</span><span class="p">(</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5"></a><a href="#__codelineno-3-5"><span class="linenos" data-linenos=" 5 "></span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;2</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6"></a><a href="#__codelineno-3-6"><span class="linenos" data-linenos=" 6 "></span></a><span class="sd">charge 0 multiplicity 2</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7"></a><a href="#__codelineno-3-7"><span class="linenos" data-linenos=" 7 "></span></a><span class="sd">H 0 0 0</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8"></a><a href="#__codelineno-3-8"><span class="linenos" data-linenos=" 8 "></span></a><span class="sd">H 0 0 0.74</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9"></a><a href="#__codelineno-3-9"><span class="linenos" data-linenos=" 9 "></span></a><span class="sd">2</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10"></a><a href="#__codelineno-3-10"><span class="linenos" data-linenos="10 "></span></a><span class="sd">charge 0 multiplicity 1</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11"></a><a href="#__codelineno-3-11"><span class="linenos" data-linenos="11 "></span></a><span class="sd">H 0 0 0</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12"></a><a href="#__codelineno-3-12"><span class="linenos" data-linenos="12 "></span></a><span class="sd">H 0 0 0.74</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13"></a><a href="#__codelineno-3-13"><span class="linenos" data-linenos="13 "></span></a><span class="sd">&quot;&quot;&quot;</span><span class="p">,</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14"></a><a href="#__codelineno-3-14"><span class="linenos" data-linenos="14 "></span></a>    <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;xyz&quot;</span><span class="p">,</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15"></a><a href="#__codelineno-3-15"><span class="linenos" data-linenos="15 "></span></a><span class="p">)</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16"></a><a href="#__codelineno-3-16"><span class="linenos" data-linenos="16 "></span></a><span class="n">reconstruct_topologies_batch</span><span class="p">(</span><span class="n">frames</span><span class="p">)</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17"></a><a href="#__codelineno-3-17"><span class="linenos" data-linenos="17 "></span></a><span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">frame</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">frames</span><span class="p">):</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18"></a><a href="#__codelineno-3-18"><span class="linenos" data-linenos="18 "></span></a>    <span class="n">diagnostic</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">topology_reconstruction_diagnostics</span> <span class="ow">or</span> <span class="p">{}</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19"></a><a href="#__codelineno-3-19"><span class="linenos" data-linenos="19 "></span></a>    <span class="n">distance</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">geometry_analysis</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20"></a><a href="#__codelineno-3-20"><span class="linenos" data-linenos="20 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">frame</span><span class="o">.</span><span class="n">topology_reconstruction_status</span><span class="p">,</span> <span class="n">diagnostic</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;code&quot;</span><span class="p">,</span> <span class="s2">&quot;-&quot;</span><span class="p">),</span> <span class="n">distance</span><span class="p">)</span>
+</span></code></pre></div>
+<details class="example">
+<summary>Output with distances in Å and the log warning omitted</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>0 failed INVALID_ELECTRONIC_TARGET 0.74
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a>1 succeeded - 0.74
+</span></code></pre></div>
+</details>
+<p>Subsequent requests reuse the recorded failure. Changing coordinates, charge, or multiplicity
+allows a new attempt on the next graph request. To stop on the first error, pass
+<code>raise_on_error=True</code> on the initial batch call. MolOP records the failed frame and raises
+<code>ReconstructionError</code>. Frames that have no result yet remain eligible for a later attempt.</p>
 <h2 id="why_review_matters">Why review matters<a class="headerlink" href="#why_review_matters" title="Permanent link">&para;</a></h2>
 <p>Recovering topology from geometry is not unique. Close contacts, ion pairs, radicals, metal
 complexes, and distorted geometries can admit several plausible bonding assignments. A
@@ -3908,24 +3969,27 @@ complexes, and distorted geometries can admit several plausible bonding assignme
 inspection.</p>
 <h2 id="provide_charge_and_multiplicity">Provide charge and multiplicity<a class="headerlink" href="#provide_charge_and_multiplicity" title="Permanent link">&para;</a></h2>
 <p>Override missing source values at the parser entry point:</p>
-<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>    <span class="s2">&quot;radical.xyz&quot;</span><span class="p">,</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos="3 "></span></a>    <span class="n">total_charge</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4"></a><a href="#__codelineno-3-4"><span class="linenos" data-linenos="4 "></span></a>    <span class="n">total_multiplicity</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5"></a><a href="#__codelineno-3-5"><span class="linenos" data-linenos="5 "></span></a><span class="p">)</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6"></a><a href="#__codelineno-3-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">mol</span> <span class="o">=</span> <span class="n">batch</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">rdmol</span>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a>    <span class="s2">&quot;radical.xyz&quot;</span><span class="p">,</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3"></a><a href="#__codelineno-5-3"><span class="linenos" data-linenos="3 "></span></a>    <span class="n">total_charge</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4"></a><a href="#__codelineno-5-4"><span class="linenos" data-linenos="4 "></span></a>    <span class="n">total_multiplicity</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5"></a><a href="#__codelineno-5-5"><span class="linenos" data-linenos="5 "></span></a><span class="p">)</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6"></a><a href="#__codelineno-5-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">mol</span> <span class="o">=</span> <span class="n">batch</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">rdmol</span>
 </span></code></pre></div>
-<p>These values affect recovery. Do not guess them merely to make reconstruction succeed.</p>
+<p>These values determine the electronic state used for recovery. For SDF, MOL and SMILES,
+MolOP derives charge and multiplicity from the supplied graph. A conflicting override raises
+<code>ParseError</code> in single-file and memory parsing. To locate such errors in a batch, use
+<code>AutoParser(..., return_report=True)</code> and inspect the failed outcomes.</p>
 <h2 id="check_before_exporting">Check before exporting<a class="headerlink" href="#check_before_exporting" title="Permanent link">&para;</a></h2>
-<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">batch</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">mol</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">rdmol</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos="3 "></span></a>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4"></a><a href="#__codelineno-4-4"><span class="linenos" data-linenos="4 "></span></a><span class="k">if</span> <span class="n">mol</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">frame</span><span class="o">.</span><span class="n">topology_reconstruction_status</span> <span class="o">!=</span> <span class="s2">&quot;suspicious_fallback&quot;</span><span class="p">:</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5"></a><a href="#__codelineno-4-5"><span class="linenos" data-linenos="5 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">to_canonical_SMILES</span><span class="p">())</span>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><a href="#__codelineno-6-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">batch</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2"></a><a href="#__codelineno-6-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">mol</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">rdmol</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3"></a><a href="#__codelineno-6-3"><span class="linenos" data-linenos="3 "></span></a>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4"></a><a href="#__codelineno-6-4"><span class="linenos" data-linenos="4 "></span></a><span class="k">if</span> <span class="n">mol</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">frame</span><span class="o">.</span><span class="n">topology_reconstruction_status</span> <span class="o">!=</span> <span class="s2">&quot;suspicious_fallback&quot;</span><span class="p">:</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5"></a><a href="#__codelineno-6-5"><span class="linenos" data-linenos="5 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">to_canonical_SMILES</span><span class="p">())</span>
 </span></code></pre></div>
 <details class="example">
 <summary>Output shape (input-dependent)</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>&lt;canonical SMILES&gt;
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>&lt;canonical SMILES&gt;
 </span></code></pre></div>
 </details>
 <p>Graph-level SDF, SMILES, and CML writers need a usable molecular graph. XYZ and coordinate-mode

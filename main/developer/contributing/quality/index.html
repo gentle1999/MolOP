@@ -3367,7 +3367,7 @@
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
-        文档检查
+        复测解析性能
       
     </span>
   </a>
@@ -3378,7 +3378,7 @@
   <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        发布流程
+        文档检查
       
     </span>
   </a>
@@ -3387,6 +3387,17 @@
       
         <li class="md-nav__item">
   <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        发布流程
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         提交前
@@ -3593,7 +3604,7 @@
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
-        文档检查
+        复测解析性能
       
     </span>
   </a>
@@ -3604,7 +3615,7 @@
   <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        发布流程
+        文档检查
       
     </span>
   </a>
@@ -3613,6 +3624,17 @@
       
         <li class="md-nav__item">
   <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        发布流程
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         提交前
@@ -3672,22 +3694,34 @@
 <p>仓库聚合门禁：</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>make<span class="w"> </span>check
 </span></code></pre></div>
-<h2 id="_4">文档检查<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>rumdl<span class="w"> </span>check<span class="w"> </span>README.md<span class="w"> </span>README.zh.md<span class="w"> </span><span class="k">$(</span>rg<span class="w"> </span>--files<span class="w"> </span>docs<span class="w"> </span>-g<span class="w"> </span><span class="s1">&#39;*.md&#39;</span><span class="k">)</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_documentation_examples.py<span class="w"> </span>--no-cov
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos="3 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/format_feature_coverage<span class="w"> </span>--no-cov
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4"></a><a href="#__codelineno-3-4"><span class="linenos" data-linenos="4 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>docs<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
+<h2 id="_4">复测解析性能<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>在仓库根目录运行基准。省略 <code>--case</code> 会运行全部场景，<code>--help</code> 可查看可选场景。</p>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a><span class="nv">PYTHONPATH</span><span class="o">=</span>src<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/benchmark_parsing.py<span class="w"> </span>--case<span class="w"> </span>orca<span class="w"> </span>--case<span class="w"> </span>orca-input<span class="w"> </span>--repeat<span class="w"> </span><span class="m">3</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a><span class="nv">PYTHONPATH</span><span class="o">=</span>src<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/benchmark_parsing.py<span class="w"> </span>--case<span class="w"> </span>gaussian<span class="w"> </span>--repeat<span class="w"> </span><span class="m">1</span>
+</span></code></pre></div>
+<p>脚本预热后计时，每个场景输出一行 JSON。磁盘场景测量 <code>AutoParser</code> 读文件和构建模型的耗时。
+<code>gaussian-bytes-lf</code> 和 <code>gaussian-bytes-crlf</code> 从已读入的字节开始，测量 <code>AutoBytesParser</code> 自动识别格式和提取末帧的耗时。
+汇总、分子图重建和格式转换不计入解析时间。</p>
+<p>比较版本时，在同一环境中将 <code>PYTHONPATH</code> 分别指向两个版本的源码目录，交替运行同一脚本。
+先检查 <code>source</code> 指向预期版本，再核对 <code>counts_sha256</code>。散列值相同表示文件名和逐文件帧数一致，计算结果还需要用数值测试核对。
+用 <code>seconds</code> 查看每轮耗时，用 <code>median_seconds</code> 比较中位数。Linux 下单独运行一个单进程场景并指定 <code>--repeat 1</code>，
+还会输出包含导入和预热的进程峰值内存 <code>peak_rss_kib</code>，单位为 KiB。</p>
+<h2 id="_5">文档检查<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>rumdl<span class="w"> </span>check<span class="w"> </span>README.md<span class="w"> </span>README.zh.md<span class="w"> </span><span class="k">$(</span>rg<span class="w"> </span>--files<span class="w"> </span>docs<span class="w"> </span>-g<span class="w"> </span><span class="s1">&#39;*.md&#39;</span><span class="k">)</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_documentation_examples.py<span class="w"> </span>--no-cov
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos="3 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/format_feature_coverage<span class="w"> </span>--no-cov
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4"></a><a href="#__codelineno-4-4"><span class="linenos" data-linenos="4 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>docs<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
 </span></code></pre></div>
 <p>格式能力页面由 hooks/测试维护。修改 reader/writer 后需要运行格式覆盖测试，而不只是构建站点。</p>
-<h2 id="_5">发布流程<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<h2 id="_6">发布流程<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
 <p>发布需要在 GitHub 上手动创建。将发布改动合并到 <code>main</code> 后，打开<a href="https://github.com/gentle1999/MolOP/releases/new">新建 release 页面</a>，
 创建一个从 <code>main</code> 指向的 <code>v*</code> tag（例如 <code>v0.2.13</code>），填写 release 内容并发布。</p>
 <p>生成的 <code>v*</code> tag 事件会触发 <code>.github/workflows/ci.yaml</code> 和 <code>.github/workflows/docs-deploy.yml</code>。质量、构建、文档和测试门禁全部通过后，
 CI 会把构建产物上传到已存在的 GitHub Release，并通过 Trusted Publishing 发布到 PyPI。文档 workflow 会发布版本化文档并更新 <code>latest</code> 别名。
 发布前确认两个 workflow 都已成功。</p>
-<h2 id="_6">提交前<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>git<span class="w"> </span>diff<span class="w"> </span>--check
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a>git<span class="w"> </span>status<span class="w"> </span>--short
+<h2 id="_7">提交前<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>git<span class="w"> </span>diff<span class="w"> </span>--check
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a>git<span class="w"> </span>status<span class="w"> </span>--short
 </span></code></pre></div>
 <p>确认没有把本地日志、构建目录或无关用户改动加入提交。</p>
 
