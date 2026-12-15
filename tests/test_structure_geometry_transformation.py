@@ -15,6 +15,7 @@ from molop.structure.GeometryTransformation import (
     rotate_anchor_to_plane,
     rotate_mol_anchor_to_axis,
     rotate_mol_anchor_to_plane,
+    set_conformer_position,
     standard_orient,
     standard_orient_all_conformer,
     translate_anchor,
@@ -103,6 +104,12 @@ def test_rotate_anchor_to_plane_rotates_deterministically(plane: str) -> None:
 
     rotated_mean = np.mean(rotated[[1, 2]], axis=0)
     assert np.linalg.norm(rotated_mean) == pytest.approx(np.linalg.norm(original_mean), abs=1e-10)
+    normal = next(i for i, axis in enumerate("xyz") if axis not in plane)
+    assert rotated_mean[normal] == pytest.approx(0, abs=1e-12)
+    assert rotated_mean["xyz".index(plane[0])] == pytest.approx(
+        original_mean["xyz".index(plane[0])]
+    )
+    assert rotated_mean["xyz".index(plane[1])] >= 0
 
 
 def test_rotate_anchor_to_axis_rejects_invalid_axis() -> None:
@@ -287,3 +294,42 @@ def test_merge_mols_and_is_overlap_invariants_are_deterministic() -> None:
     overlap_2 = is_overlap(merged_2, threshold=0.9)
     assert overlap_1 == overlap_2
     assert overlap_1 is False
+
+
+@pytest.mark.parametrize("axis", ["x", "y", "z"])
+@pytest.mark.parametrize("selection", [[0, 1], (1, 0), np.array([0, 1])])
+def test_multi_atom_anchor_rotations_are_rigid_and_align_the_centroid(axis, selection):
+    source = np.array([[1.0, 2, 3], [0, -1, -4], [5, 0, 2], [-2, 3, 8]])
+    target = np.zeros(3)
+    target["xyz".index(axis)] = np.linalg.norm(source[:2].mean(axis=0))
+    moved = rotate_anchor_to_axis(source, selection, axis)
+    np.testing.assert_allclose(moved[:2].mean(axis=0), target, atol=1e-12)
+    np.testing.assert_allclose(moved @ moved.T, source @ source.T, atol=1e-12)
+    centered = translate_anchor(source, selection)
+    np.testing.assert_allclose(centered[:2].mean(axis=0), 0, atol=1e-12)
+    np.testing.assert_allclose(centered[2] - centered[0], source[2] - source[0])
+
+
+def test_empty_anchor_and_invalid_coordinate_replacement_fail_without_mutation():
+    source = np.array([[1.0, 2, 3], [0, -1, -4]])
+    with pytest.raises(ValueError, match="anchor"):
+        translate_anchor(source, ())
+    mol = Chem.MolFromSmiles("CO")
+    set_conformer_position(mol, source, conformer_id=4)
+    for invalid in (source[:1], np.zeros((3, 3)), source * np.nan):
+        with pytest.raises(ValueError, match="xyz"):
+            set_conformer_position(mol, invalid, conformer_id=4)
+        np.testing.assert_equal(mol.GetConformer(4).GetPositions(), source)
+
+
+def test_merging_checks_immutably_overlapping_fragments_and_supports_zero_seed():
+    atom = build_rdmol_with_conformer(atom_symbols=["C"], bonds=[], coordinates=[(0, 0, 0)])
+    pinned = Chem.CombineMols(atom, atom)
+    with pytest.raises(ValueError, match="overlapping fragments"):
+        merge_mols([pinned])
+    for step in (0, -1, np.nan):
+        with pytest.raises(ValueError, match="scale"):
+            merge_mols([atom, atom], scale=step)
+    assert not is_overlap(merge_mols([atom, atom], scale=1e-7, random_state=0))
+    np.testing.assert_equal(atom.GetConformer().GetPositions(), np.zeros((1, 3)))
+    assert fibonacci_sphere(0) == []
