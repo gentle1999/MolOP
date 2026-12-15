@@ -7,6 +7,7 @@ Description: 请填写简介
 """
 
 from collections.abc import Generator, Iterator
+from itertools import islice
 from typing import TypeAlias
 
 import regex
@@ -24,6 +25,8 @@ def find_iter_no_regex(
         end_idx = len(content)
     current_idx = start_idx
     pattern_len = len(pattern)
+    if not pattern_len:
+        raise ValueError("literal search pattern must not be empty")
 
     while True:
         match_start = content.find(pattern, current_idx, end_idx)
@@ -214,7 +217,7 @@ class MolOPPattern(BaseModel):
 
     def find_first_named_group_value(self, located_content: str, group_name: str) -> str | None:
         self._ensure_named_group(group_name)
-        for matched in self.find_matches(located_content):
+        for matched in self.find_iter(located_content) or ():
             value = matched.group(group_name)
             if value is not None:
                 return value
@@ -257,13 +260,11 @@ class MolOPPattern(BaseModel):
     def find_iter(self, located_content: str) -> None | Iterator[MolOPMatch]:
         if not self.content_pattern_compiled:
             return None
+        matches = self.content_pattern_compiled.finditer(located_content)
         if self.content_repeat == 0:
-            return self.content_pattern_compiled.finditer(located_content)
-        return (
-            match
-            for idx, match in enumerate(self.content_pattern_compiled.finditer(located_content))
-            if idx < abs(self.content_repeat)
-        )
+            return matches
+        # Stop the engine itself once the requested matches have been seen.
+        return islice(matches, abs(self.content_repeat))
 
     def split_content(self, content: str) -> tuple[str, str]:
         """

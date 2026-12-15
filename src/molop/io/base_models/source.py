@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import json
+import re
 from bisect import bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -18,7 +19,16 @@ from typing_extensions import Self
 def normalize_parser_line_endings(text: str) -> str:
     """Return a platform-independent text view for scientific parsing."""
 
+    if "\r" not in text:
+        return text
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def normalize_locator_line_endings(text: str) -> str:
+    """Recognize bare CR lines while keeping every character offset unchanged."""
+    if "\r" not in text:
+        return text
+    return re.sub(r"\r(?!\n)", "\n", text)
 
 
 class SourceSpan(BaseModel):
@@ -213,18 +223,9 @@ class DecodedSource:
 
     @staticmethod
     def _line_starts(text: str) -> tuple[int, ...]:
-        starts = [0]
-        index = 0
-        while index < len(text):
-            char = text[index]
-            if char == "\r":
-                if index + 1 < len(text) and text[index + 1] == "\n":
-                    index += 1
-                starts.append(index + 1)
-            elif char == "\n":
-                starts.append(index + 1)
-            index += 1
-        return tuple(starts)
+        # Scan newlines in native code, with a literal fast path for LF logs.
+        pattern = r"\r\n?|\n" if "\r" in text else "\n"
+        return (0, *(match.end() for match in re.finditer(pattern, text)))
 
     @classmethod
     def from_bytes(
@@ -236,6 +237,10 @@ class DecodedSource:
         if errors not in {"strict", "surrogateescape"}:
             raise ValueError("errors must be 'strict' or 'surrogateescape'")
         canonical_encoding = codecs.lookup(encoding).name
+        if canonical_encoding == "utf-8" and raw_bytes.startswith(codecs.BOM_UTF8):
+            # Decode the signature outside the first record. Keep the original
+            # bytes and use the BOM-aware offsets for evidence and hashes.
+            canonical_encoding = "utf-8-sig"
         text = raw_bytes.decode(canonical_encoding, errors=errors)
         offset_encoding, content_start_byte = cls._offset_codec(
             raw_bytes,
@@ -342,5 +347,6 @@ __all__ = [
     "SourceSegmentEvidence",
     "SourceSpan",
     "canonical_json_sha256",
+    "normalize_locator_line_endings",
     "normalize_parser_line_endings",
 ]

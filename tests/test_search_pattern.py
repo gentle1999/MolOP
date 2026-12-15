@@ -1,6 +1,6 @@
 import pytest
 
-from molop.io.base_models.SearchPattern import MolOPPattern
+from molop.io.base_models.SearchPattern import MolOPPattern, find_iter_no_regex
 
 
 def test_molop_pattern_find_matches_preserves_named_groups() -> None:
@@ -133,3 +133,20 @@ def test_molop_pattern_negative_repeat_preserves_regex_match_direction() -> None
     matches = pattern.find_matches("value=1\nvalue=2\nvalue=3\n")
 
     assert [matched.group("value") for matched in matches] == ["3", "2"]
+
+
+@pytest.mark.parametrize("repeat", [1, -1])
+def test_match_limit_stops_consumption_at_the_requested_count(repeat):
+    class Pattern:
+        def finditer(self, content):
+            yield content
+            raise AssertionError("consumed the next match after reaching the limit")
+
+    pattern = MolOPPattern(content_repeat=repeat)
+    pattern._content_pattern_compiled = Pattern()
+    assert pattern.find_matches("first") == ["first"]
+
+
+def test_empty_literal_search_cannot_loop_forever():
+    with pytest.raises(ValueError, match="must not be empty"):
+        next(find_iter_no_regex("", "sample"))

@@ -1,4 +1,5 @@
 from molop.io.base_models.ParseContainers import ModelParseResult, TextParseContext
+from molop.io.base_models.SearchPattern import MolOPPattern
 
 
 class _SplitOncePattern:
@@ -19,6 +20,26 @@ def test_text_parse_context_advances_local_content_only() -> None:
 
     assert focus == "header"
     assert context.content == "body"
+
+
+def test_text_parse_context_advances_by_position_and_retains_end_marker() -> None:
+    text = "first BEGIN a END and BEGIN b END tail"
+    context = TextParseContext(content=text)
+    section = MolOPPattern(
+        start_pattern="BEGIN", start_regex=False, end_pattern="END", end_regex=False
+    )
+
+    assert context.split(section) == "BEGIN a END"
+    assert context.source is text
+    assert context.content == "END and BEGIN b END tail"
+    assert context.split(section) == "BEGIN b END"
+    assert context.split(section) == ""
+    assert context.source is text
+    assert context.content == "END tail"
+
+    context.content = "BEGIN c END"
+    assert context.cursor == 0
+    assert context.split(section) == "BEGIN c END"
 
 
 def test_model_parse_result_returns_copy_and_merges_payload_fields() -> None:
