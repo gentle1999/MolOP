@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 from xml.etree import ElementTree as ET
 
+from openbabel import openbabel as ob
 from rdkit import Chem
 
 from molop.io.codec_registry import Registry
@@ -33,8 +35,29 @@ def _render_cml_frame(frame: object, *, engine: Literal["rdkit", "openbabel"] = 
         omol = getattr(typed_frame, "omol", None)
         if omol is None:
             raise ValueError("CML building failed. No Openbabel molecule recovered.")
-        cml_text = omol.write("cml")
-        if cml_text is None:
+        try:
+            cml_text = omol.write("cml")
+        except ValueError:
+            # Some Open Babel builds omit the XML plugins. Check the same
+            # capability as Pybel so that errors from a working writer propagate.
+            if ob.OBConversion().SetOutFormat("cml"):
+                raise
+            rdmol = getattr(typed_frame, "rdmol", None)
+            serializer = getattr(Chem, "MolToCMLBlock", None)
+            if (
+                rdmol is None
+                or not callable(serializer)
+                or getattr(typed_frame, "topology_reconstruction_status", None)
+                in {"failed", "suspicious_fallback"}
+            ):
+                raise
+            warnings.warn(
+                "Open Babel has no CML writer. Using RDKit MolToCMLBlock for CML output.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+            cml_text = serializer(rdmol)
+        if not isinstance(cml_text, str) or not cml_text.strip():
             raise ValueError("CML building failed. No CML text recovered.")
         return cml_text
     raise ValueError(f"Unsupported engine: {engine}")
@@ -56,11 +79,16 @@ def _combine_cml_frames(blocks: list[str], engine: str) -> str:
 
     for number, block in enumerate(blocks, 1):
         root = ET.fromstring(block)
-        molecule = (
-            root.find("./{*}MDocument/{*}MChemicalStruct/{*}molecule")
-            if engine == "rdkit"
-            else root
-        )
+        if engine == "rdkit":
+            molecule = root.find("./{*}MDocument/{*}MChemicalStruct/{*}molecule")
+        elif root.tag.rsplit("}", 1)[-1] == "cml":
+            # MolToCMLBlock wraps its molecule in a CML document.
+            children = root.findall("./{*}molecule")
+            if len(children) != 1:
+                raise ValueError(f"Expected one molecule in XML frame {number}")
+            molecule = children[0]
+        else:
+            molecule = root
         if molecule is None or molecule.tag.rsplit("}", 1)[-1] != "molecule":
             raise ValueError(f"Missing molecule in XML frame {number}")
         molecule.set("molID" if engine == "rdkit" else "id", f"m{number}")

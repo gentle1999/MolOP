@@ -77,7 +77,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/codecs/cml_codec.py:90
+        src/molop/io/codecs/cml_codec.py:118
         """
         ...
     @overload
@@ -759,7 +759,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        cml : src/molop/io/codecs/cml_codec.py:90
+        cml : src/molop/io/codecs/cml_codec.py:118
         fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61

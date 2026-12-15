@@ -956,6 +956,8 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                 limitations="Requires a recoverable RDKit or OpenBabel molecule; arbitrary XML/CML source preservation is not covered.",
                 tests=(
                     "tests/test_cml_codec.py::test_cml_writer_supports_openbabel_engine",
+                    "tests/test_cml_codec.py::test_missing_openbabel_plugin_still_writes_standard_cml",
+                    "tests/test_cml_codec.py::test_openbabel_writer_errors_do_not_trigger_a_backend_change",
                     "tests/test_cml_codec.py::test_cml_writer_requires_frames",
                     "tests/test_cml_codec.py::test_cml_frame_writer_rejects_unknown_engine",
                 ),

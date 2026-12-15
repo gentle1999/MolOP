@@ -33,6 +33,10 @@ print(cml_text.splitlines()[0])
 不同分子的原子和键也使用独立的标识符。设置 `embed_in_one_file=False` 可为每帧生成
 一份独立文档。MolOP 目前只支持写出 CML。
 
+默认的 `engine="rdkit"` 写出 Marvin XML。需要标准 CML 时，使用 `engine="openbabel"`。
+如果当前安装的 Open Babel 缺少 CML 写出插件，MolOP 会发出 `RuntimeWarning`，
+改用 RDKit 的 `MolToCMLBlock` 写出同一分子图。插件可用时发生的写出错误仍会直接报出。
+
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
 | <!-- feature-area:File and frame writer -->文件与帧写出 | 已支持 | 选定帧文件渲染、负数 frame index 选择、选定帧拆分为独立 block，以及通过 registry 渲染单帧。 | 没有注册 CML reader。 |
@@ -50,6 +54,6 @@ print(cml_text.splitlines()[0])
 | 属性 | 文件标记或数据来源 | 读取或写出约定 |
 | ---- | ------------------ | -------------- |
 | <!-- parsing-basis:File and frame writer -->文件与帧写出 | `选定帧的原子、键、电荷和坐标；所选后端的 XML 写出接口` | 分子图和坐标来自已有模型或重建结果。可将所选分子写在同一根节点下，也可每帧单独写出。 |
-| <!-- parsing-basis:Rendering engines and validation -->渲染后端与格式差异 | `RDKit MolToMrvBlock`; `Open Babel omol.write("cml")` | 明确实际后端：当前 RDKit 调用 MolToMrvBlock 生成 Marvin XML，Open Babel 调用 cml；不将两者声明为相同 XML 模式，；写出前需提供分子图及有效的 engine 参数。 |
+| <!-- parsing-basis:Rendering engines and validation -->渲染后端与格式差异 | `RDKit MolToMrvBlock`、`Open Babel omol.write("cml")`、`RDKit MolToCMLBlock` | 写出前会检查分子图和引擎参数。Marvin XML 与标准 CML 的文档结构不同。 |
 
 <!-- parsing-basis:end -->
