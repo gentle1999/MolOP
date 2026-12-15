@@ -8,7 +8,8 @@ Description: 请填写简介
 
 import os
 from collections.abc import Sequence
-from typing import Any, Literal, Protocol, cast, overload
+from functools import total_ordering
+from typing import ClassVar, Literal, Protocol, cast, overload
 
 from pydantic import Field, computed_field
 from typing_extensions import Self
@@ -34,6 +35,7 @@ class _HasRenderableFrames(Protocol):
 class MemoryStorageMixin: ...
 
 
+@total_ordering
 class DiskStorageMixin:
     file_path: str = Field(default="", repr=False)
     detected_format_id: str | None = Field(default=None, repr=False)
@@ -75,23 +77,22 @@ class DiskStorageMixin:
         """
         return os.path.splitext(self.file_path)[-1]
 
-    def __ge__(self, other: Self) -> bool:
-        return self.file_path >= other.file_path
-
-    def __gt__(self, other: Self) -> bool:
-        return self.file_path > other.file_path
-
-    def __le__(self, other: Self) -> bool:
-        return self.file_path <= other.file_path
+    def _storage_key(self) -> tuple[str, int]:
+        # A last-frame-only parse renumbers its selected frame to zero.
+        index = getattr(self, "_source_frame_index", None)
+        if index is None:
+            index = getattr(self, "file_frame_index", None)
+        return self.file_path, index if index is not None else getattr(self, "frame_id", -1)
 
     def __lt__(self, other: Self) -> bool:
-        return self.file_path < other.file_path
+        if not isinstance(other, DiskStorageMixin):
+            return NotImplemented
+        return self._storage_key() < other._storage_key()
 
-    def __eq__(self, other: Any) -> bool:
-        assert isinstance(other, DiskStorageMixin), (
-            "other should be an instance of DiskStorageMixin"
-        )
-        return self.file_path == other.file_path
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, DiskStorageMixin):
+            return NotImplemented
+        return self._storage_key() == other._storage_key()
 
     def to_summary_dict(self, brief: bool = True, **kwargs) -> SummaryDict:
         return {
@@ -102,7 +103,7 @@ class DiskStorageMixin:
 
 
 class FileMixin:
-    file_frame_separator: str = "\n"
+    file_frame_separator: ClassVar[str] = "\n"
 
     @overload
     def _render(
@@ -129,6 +130,7 @@ class FileMixin:
             frame,
             len(typed_self.frames),
             parameter_name="frame",
+            validate_range=True,
         )
         if embed_in_one_file:
             return typed_self._render_frames_in_one_file(frame_ids, **kwargs)
@@ -136,10 +138,11 @@ class FileMixin:
             return typed_self._render_frames(frame_ids, **kwargs)
 
     def _render_frames_in_one_file(self, frame_ids: Sequence[int], **kwargs) -> str:
-        return self.file_frame_separator.join(self._render_frames(frame_ids, **kwargs))
+        blocks = self._render_frames(frame_ids, **kwargs)
+        if len(blocks) > 1 and any(not block.strip() for block in blocks):
+            raise ValueError("Cannot combine frames with missing output")
+        return self.file_frame_separator.join(blocks)
 
     def _render_frames(self, frame_ids: Sequence[int], **kwargs) -> list[str]:
         typed_self = cast(_HasRenderableFrames, self)
-        return [
-            frame._render(**kwargs) for frame in typed_self.frames if frame.frame_id in frame_ids
-        ]
+        return [typed_self.frames[index]._render(**kwargs) for index in frame_ids]

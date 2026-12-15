@@ -12,6 +12,7 @@ import threading
 import weakref
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
+from copy import deepcopy
 from dataclasses import asdict
 from itertools import islice
 from typing import Any, ClassVar, Literal, Optional, SupportsIndex, overload
@@ -20,10 +21,19 @@ import numpy as np
 from molgr.config import CONFIG as MOLGR_CONFIG
 from openbabel import pybel
 from pint._typing import UnitLike
-from pydantic import Field, PrivateAttr, computed_field, model_validator
+from pydantic import (
+    Field,
+    ModelWrapValidatorHandler,
+    PrivateAttr,
+    SerializerFunctionWrapHandler,
+    computed_field,
+    model_serializer,
+    model_validator,
+)
 from rdkit import Chem
 from rdkit.Chem.rdMolAlign import GetBestRMS
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
 from molop.io.base_models._format_transform import (
@@ -33,7 +43,7 @@ from molop.io.base_models.summary import SummaryDict, summary_column
 from molop.structure.editing import replace_substituent
 from molop.structure.FormatConverter import rdmol_to_omol
 from molop.structure.GeometryTransformation import get_geometry_info, standard_orient
-from molop.structure.serialization import topology_v3000_block, xyz_block
+from molop.structure.serialization import topology_from_v3000_block, topology_v3000_block, xyz_block
 from molop.structure.substitution_models import StereoPolicy
 from molop.structure.topology import (
     get_bond_pairs,
@@ -46,8 +56,14 @@ from molop.structure.topology import (
 from molop.structure.topology_reconstruction import (
     NativeReconstructionConcurrencyError,
     ReconstructionBatchResult,
+    ReconstructionDiagnostics,
+    ReconstructionError,
+    ReconstructionFailureCode,
+    ReconstructionOptions,
     TopologyReconstructionTask,
+    config_for_policy,
     is_loky_worker,
+    is_suspicious_graph,
     iter_reconstruct_topology_tasks,
     iter_xyz_to_rdmol_batch,
     materialize_topology_from_fields,
@@ -65,12 +81,6 @@ from .source import canonical_json_sha256
 
 
 pt = Chem.GetPeriodicTable()
-_ReconstructionOptions = tuple[
-    Literal["cpp", "python"],
-    Literal["raise", "return_suspicious"],
-    bool,
-    bool,
-]
 
 
 class _TrackedList(list[Any]):
@@ -99,7 +109,7 @@ class _TrackedList(list[Any]):
     def _changed(self) -> None:
         owner_ref = self._owner_ref
         owner = owner_ref() if owner_ref is not None else None
-        if owner is not None:
+        if owner is not None and object.__getattribute__(owner, self._field) is self:
             owner._on_structure_input_mutated(self._field)
 
     @overload
@@ -200,7 +210,9 @@ class _TrackedArray(np.ndarray):
     def _changed(self) -> None:
         owner_ref = getattr(self, "_owner_ref", None)
         owner = owner_ref() if owner_ref is not None else None
-        if owner is not None:
+        # NumPy copies, advanced indexing and unit conversions inherit ndarray
+        # subclass attributes too. Only writes into the current storage count.
+        if owner is not None and np.shares_memory(self, owner.coords.m):
             owner._on_structure_input_mutated(getattr(self, "_field", "coords"))
 
     def __setitem__(self, index: Any, value: Any) -> None:
@@ -225,16 +237,27 @@ class _TrackedArray(np.ndarray):
         return np.array, (np.asarray(self),)
 
 
+def _reconstruction_config_hash(options: ReconstructionOptions) -> str:
+    return canonical_json_sha256(
+        {
+            "backend": options.backend,
+            "reconstruction_failure_policy": options.failure_policy,
+            "make_dative_bonds": options.make_dative_bonds,
+            "make_stereochemistry": options.make_stereochemistry,
+            "molgr": asdict(config_for_policy(MOLGR_CONFIG, options.failure_policy)),
+        }
+    )
+
+
 def _reconstruction_diagnostics_dict(status: object | None) -> dict[str, Any] | None:
     """Return MolGR diagnostics as JSON-compatible model evidence."""
 
     if status is None:
         return None
     as_dict = getattr(status, "as_dict", None)
-    if callable(as_dict):
-        serialized = as_dict()
-        if isinstance(serialized, Mapping):
-            return {str(key): value for key, value in serialized.items()}
+    serialized = as_dict() if callable(as_dict) else status
+    if isinstance(serialized, Mapping):
+        return {str(key): value for key, value in serialized.items()}
     return {"message": str(status)}
 
 
@@ -282,7 +305,15 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         }
     )
     _TOPOLOGY_VIEW_FIELDS: ClassVar[frozenset[str]] = frozenset(
-        {"bonds", "formal_charges", "formal_num_radicals", "source_to_topology_atom_permutation"}
+        {
+            "bonds",
+            "formal_charges",
+            "formal_num_radicals",
+            "source_to_topology_atom_permutation",
+            "topology_reconstruction_status",
+            "topology_reconstruction_diagnostics",
+            "topology_reconstruction_config_sha256",
+        }
     )
     default_units: ClassVar[dict[str, UnitLike]] = {"coords": atom_ureg.angstrom}
     atoms: list[int] = Field(default_factory=list, description="atom numbers", title="Atom numbers")
@@ -331,7 +362,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
     )
     formal_num_radicals: list[int] = Field(
         default_factory=list,
-        description="Number of radical electrons of each atom",
+        description="Unpaired electrons per atom, including MolGR metal spin assignments",
     )
     source_to_topology_atom_permutation: list[int] | None = Field(
         default=None,
@@ -359,7 +390,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
     )
     topology_reconstruction_diagnostics: dict[str, Any] | None = Field(
         default=None,
-        description="Structured MolGR diagnostics for a failed reconstruction",
+        description="Structured diagnostics for a failed or suspicious topology reconstruction",
         exclude_if=lambda value: value is None,
     )
     topology_reconstruction_config_sha256: str | None = Field(
@@ -386,6 +417,61 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         self._structure_tracking_ready = True
         self._bind_structure_trackers()
         self._remember_structure_state()
+
+    def _transform_units(self, unit_dict: Mapping[str, UnitLike]) -> None:
+        # Unit normalization during validation leaves the physical structure intact.
+        self._ensure_structure_state_current()
+        with self._suspend_structure_tracking():
+            super()._transform_units(unit_dict)
+        self._bind_structure_tracker("coords")
+        self._remember_structure_state()
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        # Reuse the graph snapshot and omit cyclic links between adjacent frames.
+        if memo is None:
+            memo = {}
+        copied = type(self).__new__(type(self))
+        memo[id(self)] = copied
+        copied.__setstate__(deepcopy(self.__getstate__(), memo))
+        return copied
+
+    @model_serializer(mode="wrap")
+    def _serialize_current_structure(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        # Pydantic can read __dict__ directly, bypassing tracked attributes.
+        previous_status = self.topology_reconstruction_status
+        dumped = handler(self)
+        # Computed SMILES/CTAB fields run after the stored fields. Only repeat
+        # the snapshot when this particular selection triggered lazy inference.
+        if previous_status is None and self.topology_reconstruction_status is not None:
+            return handler(self)
+        return dumped
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _restore_serialized_topology(
+        cls, data: Any, handler: ModelWrapValidatorHandler[Self]
+    ) -> Self:
+        model = handler(data)
+        block = data.get("topology_v3000_molblock") if isinstance(data, Mapping) else None
+        if (
+            isinstance(block, str)
+            and model.topology_reconstruction_status in {"provided", "succeeded"}
+            and model.source_to_topology_atom_permutation == list(range(len(model.atoms)))
+        ):
+            graph = topology_from_v3000_block(
+                block,
+                atoms=model.atoms,
+                bonds=model.bonds,
+                formal_charges=model.formal_charges,
+                formal_num_radicals=model.formal_num_radicals,
+                coords=model.coords.m_as("angstrom"),
+                explicit_hydrogens=model.topology_reconstruction_status == "succeeded",
+            )
+            if graph is not None:
+                model._rdmol = graph
+        return model
 
     def __getstate__(self) -> dict[str, Any]:
         """Serialize a materialized graph with its properties and double-precision coordinates."""
@@ -415,6 +501,17 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         # later reads would see stale values instead of the private store.
         self._structure_tracking_ready = False
         self._structure_tracking_suspended = 0
+        # Older pickles may carry the verdict only on the RDKit molecule.
+        # Never reuse identifiers or bond fields derived from that candidate.
+        if self._rdmol is not None and is_suspicious_graph(self._rdmol):
+            self._smiles_cache = self._canonical_smiles_cache = None
+            self.bonds = []
+            self.formal_charges = []
+            self.formal_num_radicals = []
+            self.source_to_topology_atom_permutation = None
+            self.topology_reconstruction_status = "suspicious_fallback"
+            if diagnostics := self._rdmol_reconstruction_diagnostics(self._rdmol):
+                self.topology_reconstruction_diagnostics = diagnostics
         self._bind_structure_trackers()
         self._structure_tracking_ready = True
         self._remember_structure_state()
@@ -435,10 +532,14 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         # callers cannot observe the old graph after such an edit.
         if name in Molecule._TOPOLOGY_VIEW_FIELDS:
             try:
-                ready = object.__getattribute__(self, "_structure_tracking_ready")
+                private = object.__getattribute__(self, "__pydantic_private__")
             except AttributeError:
-                ready = False
-            if ready:
+                private = None
+            if (
+                private
+                and private.get("_structure_tracking_ready")
+                and not private.get("_structure_tracking_suspended")
+            ):
                 object.__getattribute__(self, "_ensure_structure_state_current")()
         return super().__getattribute__(name)
 
@@ -519,9 +620,10 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             owner_ref = getattr(magnitude, "_owner_ref", None)
             if owner_ref is not None and owner_ref() is self:
                 return
-        # Detach from the array supplied by the caller.  The model owns this
-        # copy, and all subsequent in-place edits go through the tracker.
-        coords._magnitude = _TrackedArray(np.array(magnitude, copy=True), self, "coords")
+        # Own both the quantity and its array. Replacing the magnitude on a
+        # shared caller quantity would transfer another molecule's tracker.
+        tracked = _TrackedArray(np.array(magnitude, copy=True), self, "coords")
+        object.__setattr__(self, "coords", type(coords)(tracked, coords.units))
 
     def _bind_structure_trackers(self) -> None:
         for field_name in ("atoms", "bonds", "formal_charges", "formal_num_radicals", "coords"):
@@ -626,7 +728,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         reconstruction_failure_policy: Literal["raise", "return_suspicious"] | None = None,
         make_dative_bonds: bool | None = None,
         make_stereochemistry: bool | None = None,
-    ) -> _ReconstructionOptions:
+    ) -> ReconstructionOptions:
         resolved_backend = (
             backend
             or self.topology_reconstruction_backend
@@ -649,7 +751,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         )
         if resolved_stereochemistry is None:
             resolved_stereochemistry = molopconfig.make_stereochemistry
-        return (
+        return ReconstructionOptions(
             resolved_backend,
             resolved_failure_policy,
             resolved_dative_bonds,
@@ -657,36 +759,65 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         )
 
     def _record_topology_reconstruction_provenance(
-        self,
-        options: _ReconstructionOptions | None = None,
+        self, options: ReconstructionOptions, config_hash: str | None = None
     ) -> None:
-        backend, failure_policy, make_dative_bonds, make_stereochemistry = (
-            options if options is not None else self._resolve_reconstruction_options()
+        self.topology_reconstruction_backend = options.backend
+        self.topology_reconstruction_failure_policy = options.failure_policy
+        self.topology_make_dative_bonds = options.make_dative_bonds
+        self.topology_make_stereochemistry = options.make_stereochemistry
+        self.topology_reconstruction_config_sha256 = config_hash or _reconstruction_config_hash(
+            options
         )
-        molopconfig.apply_molgr_reconstruction_policy(failure_policy)
-        config = {
-            "backend": backend,
-            "reconstruction_failure_policy": failure_policy,
-            "make_dative_bonds": make_dative_bonds,
-            "make_stereochemistry": make_stereochemistry,
-            "molgr": asdict(MOLGR_CONFIG),
-        }
-        self.topology_reconstruction_backend = backend
-        self.topology_reconstruction_failure_policy = failure_policy
-        self.topology_make_dative_bonds = make_dative_bonds
-        self.topology_make_stereochemistry = make_stereochemistry
-        self.topology_reconstruction_config_sha256 = canonical_json_sha256(config)
 
     @staticmethod
     def _rdmol_reconstruction_diagnostics(rdmol: RdMol) -> dict[str, Any] | None:
-        if not rdmol.HasProp("_MolGRReconstructionDiagnostics"):
+        key = "_MolGRReconstructionDiagnostics"
+        if not rdmol.HasProp(key):
             return None
-        raw_diagnostics = rdmol.GetProp("_MolGRReconstructionDiagnostics")
+        raw_diagnostics = rdmol.GetProp(key)
         try:
             diagnostics = json.loads(raw_diagnostics)
         except (TypeError, ValueError):
             diagnostics = {"message": raw_diagnostics}
         return diagnostics if isinstance(diagnostics, dict) else None
+
+    def _record_topology_failure(
+        self,
+        *,
+        status: object | None = None,
+        error: BaseException | None = None,
+        stage: str = "reconstruction",
+        message: str = "MolGR returned no molecule.",
+    ) -> None:
+        """Keep native evidence and a stable failure state even on missing results."""
+        diagnostics = getattr(error, "diagnostics", None) or status
+        if diagnostics is None:
+            diagnostics = ReconstructionDiagnostics(
+                code=(
+                    ReconstructionFailureCode.NO_VALID_RECONSTRUCTION
+                    if error is None
+                    else ReconstructionFailureCode.BACKEND_EXCEPTION
+                ),
+                backend=self.topology_reconstruction_backend
+                or molopconfig.graph_reconstruction_backend,
+                stage=stage,
+                message=str(error) if error is not None and str(error) else message,
+                cause_type=type(error).__name__ if error is not None else "",
+                cause_message=str(error) if error is not None else "",
+            )
+        evidence = _reconstruction_diagnostics_dict(diagnostics) or {}
+        self._rdmol = None
+        self._smiles_cache = self._canonical_smiles_cache = None
+        self.source_to_topology_atom_permutation = None
+        self.topology_reconstruction_status = "failed"
+        self.topology_reconstruction_diagnostics = evidence
+        location = getattr(self, "file_path", None) or type(self).__name__
+        index = getattr(self, "frame_id", None)
+        if index is not None:
+            location = f"{location} [frame {index}]"
+        moloplogger.warning(
+            f"{location} [{evidence.get('code', 'reconstruction')}] {evidence.get('message', message)}"
+        )
 
     def _apply_reconstruction_result(
         self,
@@ -695,32 +826,21 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         status: object | None = None,
         error: BaseException | None = None,
     ) -> None:
-        if status is not None:
-            self.topology_reconstruction_diagnostics = _reconstruction_diagnostics_dict(status)
         if reconstructed is None:
-            self.topology_reconstruction_status = "failed"
-            if error is not None:
-                error_diagnostics = getattr(error, "diagnostics", None)
-                if error_diagnostics is not None:
-                    self.topology_reconstruction_diagnostics = _reconstruction_diagnostics_dict(
-                        error_diagnostics
-                    )
-                moloplogger.error(f"{error}")
-            elif status is not None:
-                moloplogger.error(getattr(status, "message", str(status)))
+            self._record_topology_failure(status=status, error=error)
             return
 
-        diagnostics = self._rdmol_reconstruction_diagnostics(reconstructed)
-        if diagnostics is not None:
-            self.topology_reconstruction_diagnostics = diagnostics
+        diagnostics = _reconstruction_diagnostics_dict(
+            status
+        ) or self._rdmol_reconstruction_diagnostics(reconstructed)
+        self.topology_reconstruction_diagnostics = diagnostics
         self.topology_reconstruction_status = (
             "suspicious_fallback"
-            if reconstructed.HasProp("_MolGRReconstructionStatus")
-            and reconstructed.GetProp("_MolGRReconstructionStatus") == "suspicious_fallback"
+            if status is not None or is_suspicious_graph(reconstructed)
             else "succeeded"
         )
-        self._rdmol = Chem.Mol(reconstructed)
         self.__get_topology(reconstructed)
+        self._rdmol = Chem.Mol(reconstructed)
 
     def _materialize_topology_from_fields(
         self,
@@ -731,7 +851,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             self.bonds,
             self.formal_charges,
             self.formal_num_radicals,
-            coords=self.coords.m,
+            coords=self.coords.m_as("angstrom"),
             perceive_chemistry=status != "succeeded",
         )
         self._rdmol = rdmol
@@ -771,21 +891,33 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             self.formal_num_radicals = get_formal_num_radicals(rdmol)
         self._remember_structure_state()
 
-    def _materialize_unitless_dump_with_unit_keys(self) -> None:
-        """Build lazy topology before Pydantic snapshots regular fields."""
-
-        super()._materialize_unitless_dump_with_unit_keys()
-        _ = self.rdmol
+    def _materialize_unitless_dump_with_unit_keys(self, **kwargs: Any) -> None:
+        """Resolve only the stored topology fields requested for export."""
+        include = kwargs.get("include")
+        exclude = kwargs.get("exclude")
+        fields = self._TOPOLOGY_VIEW_FIELDS
+        if include is not None:
+            fields = fields.intersection(include)
+        if isinstance(exclude, Mapping):
+            # A nested selection removes only part of a field.
+            fields = fields.difference(
+                name for name, flag in exclude.items() if flag is True or flag is Ellipsis
+            )
+        elif exclude is not None:
+            fields = fields.difference(exclude)
+        if fields:
+            _ = self.rdmol
 
     @property
-    def omol(self) -> pybel.Molecule:
+    def omol(self) -> pybel.Molecule | None:
         """
         Get the openbabel molecule object.
 
         Returns:
-            pybel.Molecule: The openbabel molecule object.
+            An Open Babel molecule, or None if topology reconstruction failed.
         """
-        return rdmol_to_omol(self.rdmol)
+        graph = self._usable_rdmol()
+        return rdmol_to_omol(graph) if graph is not None else None
 
     @property
     def rdmol(self) -> Chem.rdchem.Mol | None:
@@ -825,10 +957,10 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
                 self.to_XYZ(),
                 self.charge,
                 self.multiplicity,
-                backend=options[0],
-                make_dative_bonds=options[2],
-                make_stereochemistry=options[3],
-                config=MOLGR_CONFIG,
+                backend=options.backend,
+                make_dative_bonds=options.make_dative_bonds,
+                make_stereochemistry=options.make_stereochemistry,
+                config=config_for_policy(MOLGR_CONFIG, options.failure_policy),
                 reconstructor=xyz_to_rdmol,
                 native_guard=native_reconstruction_guard,
                 on_reconstruction_started=lambda: self._record_topology_reconstruction_provenance(
@@ -861,6 +993,19 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             status=getattr(result, "status", None),
         )
 
+    def _usable_rdmol(self) -> RdMol | None:
+        """Reserve unverified candidates for explicit inspection via rdmol."""
+        graph = self.rdmol
+        return None if self.topology_reconstruction_status == "suspicious_fallback" else graph
+
+    def _require_rdmol(self) -> RdMol:
+        graph = self._usable_rdmol()
+        if graph is None:
+            evidence = self.topology_reconstruction_diagnostics or {}
+            detail = f" [{evidence['code']}]" if "code" in evidence else ""
+            raise ValueError(f"No trusted RDKit molecule available.{detail}")
+        return graph
+
     @property
     def rdmol_no_conformer(self) -> Chem.rdchem.Mol:
         """
@@ -869,9 +1014,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             Chem.rdchem.Mol: The rdkit molecule object without conformer.
         """
-        if self.rdmol is None:
-            raise ValueError("No RDKit molecule found.")
-        rdmol = Chem.RWMol(self.rdmol)
+        rdmol = Chem.RWMol(self._require_rdmol())
         rdmol.RemoveAllConformers()
         return rdmol.GetMol()
 
@@ -882,7 +1025,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             str: The SMILES.
         """
-        rdmol = self.rdmol
+        rdmol = self._usable_rdmol()
         if self._smiles_cache is not None:
             return self._smiles_cache
         if rdmol is None:
@@ -900,6 +1043,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             str: The standard SMILES.
         """
+        self._ensure_structure_state_current()
         if self._canonical_smiles_cache is not None:
             return self._canonical_smiles_cache
         smi = self.to_SMILES()
@@ -923,7 +1067,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             str: The InChI.
         """
-        rdmol = self.rdmol
+        rdmol = self._usable_rdmol()
         if rdmol is None:
             return ""
         if inchi := Chem.MolToInchi(rdmol):
@@ -955,7 +1099,15 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         """
         if one_start:
             atom_idxs = [atom_idx - 1 for atom_idx in atom_idxs]
-        return get_geometry_info(self.rdmol, atom_idxs)
+        # Distances and angles are properties of the original coordinates.
+        # They remain available even when no valid molecular graph exists.
+        coords = self.coords.m_as("angstrom")
+        if any(i < 0 or i >= len(coords) for i in atom_idxs):
+            raise IndexError("Geometry atom index is out of range.")
+        conformer = Chem.Conformer(len(coords))
+        for i, position in enumerate(coords):
+            conformer.SetAtomPosition(i, position)
+        return get_geometry_info(conformer, atom_idxs)
 
     def compare_rmsd(
         self,
@@ -998,9 +1150,11 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         """
         assert isinstance(other, Molecule), "The other object is not a BaseMolFrame object."
 
+        probe = self._require_rdmol()
+        reference = other._require_rdmol()
         return GetBestRMS(
-            Chem.RemoveHs(self.rdmol) if ignore_H else self.rdmol,
-            Chem.RemoveHs(other.rdmol) if ignore_H else other.rdmol,
+            Chem.RemoveHs(probe) if ignore_H else probe,
+            Chem.RemoveHs(reference) if ignore_H else reference,
             prbId=prbId,
             refId=refId,
             map=map,
@@ -1009,6 +1163,15 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             weights=weights,
             numThreads=numThreads,
         )
+
+    def _set_provided_topology(self, rdmol: RdMol) -> None:
+        """Keep graph details that atom numbers and bond tuples cannot express."""
+        if is_suspicious_graph(rdmol):
+            self._apply_reconstruction_result(rdmol)
+            return
+        self._rdmol = Chem.Mol(rdmol)
+        self.topology_reconstruction_status = "provided"
+        self.__get_topology(rdmol)
 
     @staticmethod
     def from_rdmol(rdmol: RdMol) -> "Molecule":
@@ -1021,9 +1184,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             }
         )
 
-        molecule._rdmol = Chem.Mol(rdmol)
-        molecule.topology_reconstruction_status = "provided"
-        molecule.__get_topology(rdmol)
+        molecule._set_provided_topology(rdmol)
         return molecule
 
     @staticmethod
@@ -1102,7 +1263,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             Molecule: The new molecule with the substituent replaced.
         """
         new_mol = replace_substituent(
-            self.rdmol,
+            self._require_rdmol(),
             query=query,
             replacement=replacement,
             bind_idx=bind_idx,
@@ -1141,25 +1302,23 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             Molecule: The new Molecule with the atom index reset.
         """
-        if self.rdmol is None:
-            raise ValueError("No RDKit molecule found.")
+        graph = self._require_rdmol()
         if mapping_smarts is not None:
             smarts = Chem.MolFromSmarts(mapping_smarts)
-            if not self.rdmol.HasSubstructMatch(smarts):
+            if smarts is None or not graph.HasSubstructMatch(smarts):
                 raise ValueError(
                     f"Failed to match {self.to_canonical_SMILES()} with {mapping_smarts}"
                 )
-            mappings: list[Sequence[int]] = self.rdmol.GetSubstructMatches(smarts)
+            mappings: list[Sequence[int]] = graph.GetSubstructMatches(smarts)
             if len(mappings) > 1:
                 moloplogger.warning(
                     f"Multiple matches found in {self.to_canonical_SMILES()} with {mapping_smarts}, using the first one"
                 )
             mapping = mappings[0]
-            rdmol = reset_atom_index(self.rdmol, mapping)
+            rdmol = reset_atom_index(graph, mapping)
             return self.from_rdmol(rdmol)
         elif mapping_indice is not None:
-            assert max(mapping_indice) < self.rdmol.GetNumAtoms(), "Invalid mapping index"
-            rdmol = reset_atom_index(self.rdmol, mapping_indice)
+            rdmol = reset_atom_index(graph, mapping_indice)
             return self.from_rdmol(rdmol)
         return None
 
@@ -1191,9 +1350,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             BaseMolFrameParser: The new parser.
         """
-        if self.rdmol is None:
-            raise ValueError("No RDKit molecule found.")
-        mol = Chem.RWMol(self.rdmol)
+        mol = Chem.RWMol(self._require_rdmol())
         standard_orient(mol, anchor_list)
         return self.from_rdmol(mol)
 
@@ -1226,7 +1383,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
     def to_XYZ(self) -> str:
         return xyz_block(
             self.atom_symbols,
-            self.coords.m,
+            self.coords.m_as("angstrom"),
         )
 
 
@@ -1272,28 +1429,28 @@ def reconstruct_topologies_batch(
     molecule_iter = iter(molecules)
     input_index = 0
     while chunk := list(islice(molecule_iter, batch_size)):
-        indexed_chunk = list(enumerate(chunk, start=input_index))
+        # Preserve each object's first input position for request IDs and
+        # result ordering, even when a frame occurs more than once.
+        unique_molecules: dict[int, tuple[int, Molecule]] = {}
+        for index, molecule in enumerate(chunk, start=input_index):
+            if isinstance(molecule, Molecule):
+                unique_molecules.setdefault(id(molecule), (index, molecule))
         input_index += len(chunk)
-        unique_molecules = {
-            id(molecule): molecule
-            for _, molecule in indexed_chunk
-            if isinstance(molecule, Molecule)
-        }
 
         # Lock acquisition is deterministic across concurrent batch calls.
         # The locks remain held while native work applies its results, so a
         # concurrent lazy reader waits for the completed cache instead of
         # observing a transient ``None``.
         with ExitStack() as molecule_locks:
-            for molecule in sorted(unique_molecules.values(), key=id):
+            for key in sorted(unique_molecules):
+                _, molecule = unique_molecules[key]
                 molecule_locks.enter_context(molecule._topology_lock)
 
-            candidates: list[tuple[int, Molecule, _ReconstructionOptions]] = []
-            for index, molecule in indexed_chunk:
-                if not isinstance(molecule, Molecule):
-                    continue
+            candidates: list[tuple[int, Molecule, ReconstructionOptions]] = []
+            for index, molecule in unique_molecules.values():
                 # Existing graphs and previously attempted lazy reconstructions
                 # remain untouched; callers can construct a fresh model to retry.
+                molecule._ensure_structure_state_current()
                 if molecule._rdmol is not None or molecule.bonds or not molecule.atoms:
                     continue
                 if molecule.topology_reconstruction_status is not None:
@@ -1310,10 +1467,10 @@ def reconstruct_topologies_batch(
             if not candidates:
                 continue
 
-            molecules_by_index = {index: molecule for index, molecule, _ in candidates}
+            pending = {index: (molecule, options) for index, molecule, options in candidates}
             tasks: list[TopologyReconstructionTask] = []
-            try:
-                for index, molecule, options in candidates:
+            for index, molecule, options in candidates:
+                try:
                     tasks.append(
                         TopologyReconstructionTask(
                             index=index,
@@ -1323,21 +1480,30 @@ def reconstruct_topologies_batch(
                             options=options,
                         )
                     )
-            except BaseException:
-                for molecule in molecules_by_index.values():
-                    molecule.topology_reconstruction_status = "failed"
-                raise
+                except BaseException as error:
+                    molecule._record_topology_failure(error=error, stage="input.xyz")
+                    raise
 
-            received_indices: set[int] = set()
+            # Freeze the effective configuration once per native group. Publish
+            # it only on frames with a verdict, so an early stop cannot change
+            # the settings used when a pending frame is retried.
+            group_hashes: dict[ReconstructionOptions, str] = {}
 
-            def record_batch_provenance(
+            def capture_group_config(
                 batch_tasks: Sequence[TopologyReconstructionTask],
-                molecules_by_index: dict[int, Molecule] = molecules_by_index,
+                hashes: dict[ReconstructionOptions, str] = group_hashes,
             ) -> None:
-                for task in batch_tasks:
-                    molecules_by_index[task.index]._record_topology_reconstruction_provenance(
-                        task.options
-                    )
+                options = batch_tasks[0].options
+                hashes[options] = _reconstruction_config_hash(options)
+
+            def record_attempt(
+                index: int,
+                entries: dict[int, tuple[Molecule, ReconstructionOptions]] = pending,
+                hashes: dict[ReconstructionOptions, str] = group_hashes,
+            ) -> Molecule:
+                model, options = entries[index]
+                model._record_topology_reconstruction_provenance(options, hashes.get(options))
+                return model
 
             try:
                 effective_max_workers = (
@@ -1356,13 +1522,12 @@ def reconstruct_topologies_batch(
                     batch_iterator=iter_xyz_to_rdmol_batch,
                     native_guard=native_reconstruction_guard,
                     worker_process_checker=is_loky_worker,
-                    on_batch_started=record_batch_provenance,
+                    on_batch_started=capture_group_config,
                 )
                 try:
                     for item_index, result in result_stream:
-                        molecule = molecules_by_index[item_index]
-                        molecule._apply_batch_reconstruction_result(result)
-                        received_indices.add(item_index)
+                        record_attempt(item_index)._apply_batch_reconstruction_result(result)
+                        del pending[item_index]
                         if retain_results:
                             completed.append((item_index, result))
                 finally:
@@ -1373,18 +1538,31 @@ def reconstruct_topologies_batch(
                 # A temporary process-boundary conflict must leave every model
                 # retryable and must not record partial provenance.
                 raise
-            except BaseException:
-                for item_index, molecule in molecules_by_index.items():
-                    if item_index not in received_indices:
-                        molecule.topology_reconstruction_status = "failed"
+            except ReconstructionError as error:
+                # With raise_on_error MolGR stops at the failed request. Other
+                # pending inputs have no verdict and must remain retryable.
+                request_id = getattr(error.request, "request_id", None)
+                for item_index in pending:
+                    if str(item_index) == request_id:
+                        record_attempt(item_index)._record_topology_failure(error=error)
+                        break
+                raise
+            except BaseException as error:
+                for item_index in pending:
+                    record_attempt(item_index)._record_topology_failure(
+                        error=error, stage="batch.iterator"
+                    )
                 raise
 
-            # A malformed or interrupted iterator must not leave an
-            # unprocessed coordinate-only model able to call native MolGR
-            # later from a worker.
-            for item_index, molecule in molecules_by_index.items():
-                if item_index not in received_indices:
-                    molecule.topology_reconstruction_status = "failed"
+            # An exhausted iterator with missing results is malformed. Record
+            # all gaps before reporting the protocol error to a strict caller.
+            for item_index in pending:
+                record_attempt(item_index)._record_topology_failure(
+                    stage="batch.iterator",
+                    message=f"MolGR batch returned no result for request {item_index}.",
+                )
+            if pending and raise_on_error:
+                raise RuntimeError(f"MolGR batch returned no result for requests {list(pending)}.")
 
     if not retain_results:
         return []

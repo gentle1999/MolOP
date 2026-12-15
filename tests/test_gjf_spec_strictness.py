@@ -1,5 +1,6 @@
 import pytest
 
+from molop import AutoTextParser
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.logic.gaussian.input.frame_parsers.GJFFileFrameParser import (
     GJFFileFrameParserMemory,
@@ -133,6 +134,26 @@ H 0.0 0.0 0.7
     assert len(parsed) == 2
 
 
+@pytest.mark.parametrize("extra", ["", "B 1 2 F\n", "1 2\n"])
+def test_gjf_allcheck_file_does_not_insert_a_title_or_coordinates(extra: str) -> None:
+    source = "%chk=test.chk\n#p hf/sto-3g  geom=(allcheck,modredundant)\n\n" + extra
+    frame = GJFFileParserMemory().parse(source)[-1]
+    assert frame.title_card.title_card == ""
+    assert frame.coords.shape == (0, 3)
+    rendered = frame.format_transform("gjf")
+    assert rendered.strip() == source.strip()
+
+
+@pytest.mark.parametrize("mode", ["Check", "Checkpoint"])
+@pytest.mark.parametrize("state", ["-1 2", "-1 2 0 1 -1 2"])
+def test_gjf_checkpoint_file_keeps_title_and_charge_without_atoms(mode: str, state: str) -> None:
+    source = f"%chk=test.chk\n#p hf/sto-3g geom={mode}\n\nAnion\n\n{state}\n\n"
+    frame = GJFFileParserMemory().parse(source)[-1]
+    assert (frame.charge, frame.multiplicity) == (-1, 2)
+    assert frame.coords.shape == (0, 3)
+    assert frame.format_transform("gjf").strip() == source.strip()
+
+
 def test_geom_allcheck_allows_missing_title_and_molecule_sections() -> None:
     parser = GJFFileFrameParserMemory()
     block = """%chk=t.chk
@@ -160,3 +181,17 @@ FreezeAll
     assert frame.title_card.title_card.strip() == "checkpoint title"
     assert frame.molecule_specifications.molecule_fragments == []
     assert "FreezeAll" in frame.additional_sections
+
+
+def test_separator_comment_cannot_create_an_empty_gjf_title() -> None:
+    source = AutoTextParser(
+        "! HF\n* xyz 0 1\nHe 0 0 1\n*\n# -------\n# now the dimer\n"
+        "$new_job\n! HF\n* xyz 0 1\nHe 0 0 2\n*\n",
+        parser_detection="orcainp",
+    )
+    parser = GJFFileParserMemory()
+    result = parser.parse(source.format_transform("gjf", frame="all"))
+    assert len(result.frames) == 2
+    assert all(frame.title_card.title_card.strip() for frame in result.frames)
+    text = source.format_transform("gjf", title_card="first\n-----\nlast")
+    assert parser.parse(text)[0].title_card.title_card == "first\nlast"

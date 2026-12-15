@@ -6,7 +6,7 @@ from typing import cast
 import pytest
 from rdkit import Chem
 
-from molop.io import AutoParser
+from molop.io import AutoParser, ParseOptions
 from molop.io.base_models.Molecule import Molecule
 from molop.unit import atom_ureg
 
@@ -102,3 +102,58 @@ def test_openbabel_unknown_extension_fallback_keeps_first_molecule_coordinates(
     assert frame.atoms == [1, 1]
     assert tuple(frame.coords.shape) == (2, 3)
     assert frame.coords.to("angstrom").magnitude[1, 2] == pytest.approx(0.7)
+
+
+def test_openbabel_fallback_respects_last_frame_and_state_overrides(tmp_path):
+    path = tmp_path / "molecules.foo"
+    path.write_text("1\nfirst\nHe 0 0 0\n1\nlast\nO 0 0 2\n", encoding="utf-8")
+    file = AutoParser(path, n_jobs=1, only_last_frame=True, total_charge=-1, total_multiplicity=2)[
+        0
+    ]
+    assert len(file) == 1
+    assert file[0].atoms == [8]
+    assert file[0].coords.m_as("angstrom")[0, 2] == pytest.approx(2)
+    for model in (file, file[0]):
+        assert (model.charge, model.multiplicity) == (-1, 2)
+
+
+@pytest.mark.parametrize("smiles", ["F[C@](Br)(Cl)I", "C/C=C/C", "C/C=C\\C"])
+def test_stereochemistry_survives_conversion_after_lazy_reconstruction(smiles) -> None:
+    from rdkit.Chem import AllChem
+
+    from molop import AutoTextParser
+
+    raw = Chem.MolFromSmiles(smiles)
+    expected = Chem.MolToSmiles(raw)
+    mol = Chem.AddHs(raw)
+    assert AllChem.EmbedMolecule(mol, randomSeed=10) == 0
+    model = AutoTextParser(Chem.MolToXYZBlock(mol), parser_detection="xyz")
+    assert model.format_transform("smi") == expected
+    frame = model[0]
+    assert frame.canonical_smiles == expected
+    assert frame.topology_reconstruction_status == "succeeded"
+    for source in (model, frame):
+        assert source.format_transform("smi") == expected
+        exported = Chem.MolFromMolBlock(source.format_transform("sdf"))
+        assert Chem.MolToSmiles(exported) == expected
+    assert frame.topology_reconstruction_status == "succeeded"
+
+
+def test_openbabel_fallback_preserves_size_indices_and_reconstruction_settings(tmp_path):
+    path = tmp_path / "atoms.foo"
+    path.write_text("1\nfirst\nHe 0 0 0\n1\nlast\nHe 0 0 2\n", encoding="utf-8")
+    first = AutoParser(path, n_jobs=1)[0]
+    options = ParseOptions(
+        only_last_frame=True,
+        graph_reconstruction_backend="python",
+        reconstruction_failure_policy="return_suspicious",
+        make_stereochemistry=False,
+        make_dative_bonds=False,
+    )
+    last = AutoParser(path, n_jobs=1, parse_options=options)[0]
+    assert first.file_size == last.file_size == path.stat().st_size
+    assert first[0] != last[0]
+    assert last[0].topology_reconstruction_backend == "python"
+    assert last[0].topology_reconstruction_failure_policy == "return_suspicious"
+    assert last[0].topology_make_stereochemistry is False
+    assert last[0].topology_make_dative_bonds is False

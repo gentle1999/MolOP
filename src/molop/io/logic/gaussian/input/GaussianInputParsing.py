@@ -5,6 +5,7 @@ from typing import TypeAlias
 
 from molop.io.logic.gaussian.input.GaussianInput import (
     GJFAtomSpecification,
+    GJFCoordinateUnits,
     GJFGICLine,
     GJFGICOption,
     GJFGICSection,
@@ -31,17 +32,20 @@ GJFParsedAdditionalSection: TypeAlias = (
 def parse_gjf_link0_commands(raw: str) -> GJFLink0Commands:
     link0_keywords: list[GJFLink0] = []
     for matched in g16_input_patterns.OPTIONS.find_matches(raw):
-        link0_keywords.append(GJFLink0(key=matched.group("key"), value=matched.group("value")))
+        value = matched.group("value")
+        link0_keywords.append(
+            GJFLink0(key=matched.group("key"), value=value.strip() if value is not None else None)
+        )
     return GJFLink0Commands(
         link0_keywords=link0_keywords,
     )
 
 
 def _normalize_route(raw: str) -> str:
-    route = raw
+    route = " ".join(line.strip() for line in raw.splitlines())
     if not route.startswith("#"):
         route = f"# {route}"
-    return route.replace(" \n", "").replace("\n", "")
+    return route
 
 
 def parse_gjf_route_section(raw: str) -> GJFRouteSection:
@@ -84,18 +88,20 @@ def _normalize_free_separators(data: str) -> str:
     return "".join(normalized_chars)
 
 
-def parse_gjf_atom_specification(raw: str) -> GJFAtomSpecification:
+def parse_gjf_atom_specification(
+    raw: str, *, coordinate_units: GJFCoordinateUnits = GJFCoordinateUnits()
+) -> GJFAtomSpecification:
     normalized = _normalize_free_separators(raw)
     parts = normalized.split()
-    if len(parts) < 2:
-        return GJFAtomSpecification(element_label=parts[0], coords_part="")
-
-    if g16_input_patterns.CARTESIAN_COORD_START.match(parts[1]):
-        coords_part = " ".join(parts[1:])
+    cartesian_flag = len(parts) == 5 and parts[1] in {"0", "-1"}
+    if len(parts) == 1 or (
+        not cartesian_flag and g16_input_patterns.CARTESIAN_COORD_START.match(parts[1])
+    ):
+        coords_part = coordinate_units.normalize(parts[1:])
         frozen_tag = None
     else:
         frozen_tag = parts[1]
-        coords_part = " ".join(parts[2:])
+        coords_part = coordinate_units.normalize(parts[2:])
 
     atom_info = parts[0]
     matched = g16_input_patterns.ATOM_SPECIFICATION.match(atom_info)
@@ -174,7 +180,7 @@ def _split_atom_and_variable_lines(lines: list[str]) -> tuple[list[str], dict[st
 
 
 def _replace_zmat_variables_in_line(line: str, variable_map: Mapping[str, str]) -> str:
-    normalized_line = _normalize_molecule_free_separators(line)
+    normalized_line = _normalize_free_separators(line)
     if not variable_map:
         return " ".join(normalized_line.split())
     tokens = normalized_line.split()
@@ -197,10 +203,12 @@ def _validate_internal_coordinate_references(
     atom_specifications: list[GJFAtomSpecification],
 ) -> None:
     for atom_index, atom_spec in enumerate(atom_specifications, start=1):
-        if not atom_spec.coords_part.strip() or atom_spec.is_cartesian_coords():
+        if atom_spec.is_cartesian_coords() or (
+            atom_index == 1 and not atom_spec.coords_part.strip()
+        ):
             continue
         if not atom_spec.is_internal_coords():
-            continue
+            raise ValueError(f"Invalid Z-matrix coordinate fields on atom {atom_index}")
 
         values = atom_spec.coords_part.split()
         if len(values) % 2 == 1 and len(values) >= 3 and values[-1] in {"0", "1"}:
@@ -226,9 +234,16 @@ def _validate_internal_coordinate_references(
             raise ValueError(
                 f"Z-matrix distance/angle/third references on atom {atom_index} must be distinct"
             )
+        if pair_count != min(3, atom_index - 1):
+            raise ValueError(f"Incomplete Z-matrix references on atom {atom_index}")
 
 
-def parse_gjf_molecule_specifications(raw: str) -> GJFMoleculeSpecifications:
+def parse_gjf_molecule_specifications(
+    raw: str,
+    *,
+    coordinate_units: GJFCoordinateUnits = GJFCoordinateUnits(),
+    checkpoint: bool = False,
+) -> GJFMoleculeSpecifications:
     lines = [_strip_comment_content(line) for line in raw.splitlines()]
     if "".join(lines).strip() == "":
         return GJFMoleculeSpecifications()
@@ -238,7 +253,7 @@ def parse_gjf_molecule_specifications(raw: str) -> GJFMoleculeSpecifications:
         return GJFMoleculeSpecifications()
 
     body_lines = lines[first_non_blank_idx + 1 :]
-    if len(body_lines) < 1:
+    if not body_lines and not checkpoint:
         raise ValueError(
             "Molecule specifications must have at least 2 lines(charge and spin multiplicity line"
             " & coordinates line)"
@@ -247,16 +262,33 @@ def parse_gjf_molecule_specifications(raw: str) -> GJFMoleculeSpecifications:
     electron_config = _normalize_molecule_free_separators(lines[first_non_blank_idx]).split()
     if len(electron_config) < 2 or len(electron_config) % 2 != 0:
         raise ValueError("charge and spin multiplicity line must have even number of values")
+    if checkpoint:
+        return GJFMoleculeSpecifications(
+            total_charge=int(electron_config[0]),
+            spin_multiplicity=int(electron_config[1]),
+            molecule_fragments=[
+                GJFMoleculeSpecificationsFragment(
+                    fragment_id=fragment_id,
+                    total_charge=int(electron_config[i]),
+                    spin_multiplicity=int(electron_config[i + 1]),
+                )
+                for fragment_id, i in enumerate(range(2, len(electron_config), 2))
+            ],
+        )
 
     atom_lines, variable_map = _split_atom_and_variable_lines(body_lines)
     normalized_atom_lines = [
         _replace_zmat_variables_in_line(line, variable_map) for line in atom_lines
     ]
 
+    atom_specifications = [
+        parse_gjf_atom_specification(line, coordinate_units=coordinate_units)
+        for line in normalized_atom_lines
+    ]
+    _validate_internal_coordinate_references(atom_specifications)
+    atom_order: list[int] = []
     if len(electron_config) == 2:
         total_charge, spin_multiplicity = map(int, electron_config)
-        atom_specifications = [parse_gjf_atom_specification(line) for line in normalized_atom_lines]
-        _validate_internal_coordinate_references(atom_specifications)
         molecule_fragments = [
             GJFMoleculeSpecificationsFragment(
                 total_charge=total_charge,
@@ -272,8 +304,6 @@ def parse_gjf_molecule_specifications(raw: str) -> GJFMoleculeSpecifications:
                 int(electron_config[i]),
                 int(electron_config[i + 1]),
             )
-        atom_specifications = [parse_gjf_atom_specification(line) for line in normalized_atom_lines]
-        _validate_internal_coordinate_references(atom_specifications)
         fragment_ids = [atom_spec.get_fragment_id() for atom_spec in atom_specifications]
         declared_fragment_count = len(fragment_charge_spin_multiplicity)
 
@@ -288,6 +318,14 @@ def parse_gjf_molecule_specifications(raw: str) -> GJFMoleculeSpecifications:
             raise ValueError(
                 "Fragment assignments must be contiguous and match declared fragment charge/spin pairs"
             )
+
+        # Grouping into fragments must not change Z-matrix references or
+        # atom indices used in connectivity and additional input sections.
+        if fragment_ids != sorted(fragment_ids):
+            grouped = sorted(range(len(fragment_ids)), key=fragment_ids.__getitem__)
+            atom_order = [0] * len(grouped)
+            for grouped_index, original_index in enumerate(grouped):
+                atom_order[original_index] = grouped_index
 
         molecule_fragments = [
             GJFMoleculeSpecificationsFragment(
@@ -314,6 +352,7 @@ def parse_gjf_molecule_specifications(raw: str) -> GJFMoleculeSpecifications:
         total_charge=total_charge,
         spin_multiplicity=spin_multiplicity,
         molecule_fragments=molecule_fragments,
+        atom_order=atom_order,
     )
 
 

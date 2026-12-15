@@ -1248,7 +1248,7 @@ def test_gjf_input_file_parser_uses_extractor_boundary() -> None:
 
 def test_orca_input_token_helpers_stay_out_of_semantics_module() -> None:
     violations: list[str] = []
-    token_helper = ORCA_INPUT_ROOT / "frame_parsers" / "_orca_inp_tokens.py"
+    token_helper = ORCA_INPUT_ROOT / "_orca_inp_tokens.py"
     helper_files = [
         ORCA_INPUT_ROOT / "frame_parsers" / "_orca_inp_blocks.py",
         ORCA_INPUT_ROOT / "frame_parsers" / "_orca_inp_geometry.py",
@@ -1607,7 +1607,7 @@ def test_simple_file_models_use_base_frame_rendering() -> None:
     violations: list[str] = []
     simple_file_models = {
         COORDS_LOGIC_ROOT / "models" / "XYZFile.py": 'file_frame_separator = "\\n"',
-        COORDS_LOGIC_ROOT / "models" / "SDFFile.py": 'file_frame_separator = "$$$$\\n"',
+        COORDS_LOGIC_ROOT / "models" / "SDFFile.py": 'file_frame_separator = ""',
         COORDS_LOGIC_ROOT / "models" / "SMIFile.py": 'file_frame_separator = "\\n"',
         GAUSSIAN_INPUT_ROOT / "models" / "GJFFile.py": 'file_frame_separator = "\\n--Link1--\\n"',
     }

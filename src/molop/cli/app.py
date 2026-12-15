@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import shlex
+import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Literal, cast
 
@@ -624,8 +626,11 @@ def execute_parse_chain(
             ),
             operations,
         )
-        render_result(execute_plan(plan), plan)
-    except (CliUsageError, CliRuntimeError) as exc:
+        # Progress belongs on stderr even when the caller has not requested quiet mode.
+        with redirect_stdout(sys.stderr):
+            result = execute_plan(plan)
+        render_result(result, plan)
+    except (CliUsageError, CliRuntimeError, OSError, ValueError, IndexError) as exc:
         raise click.ClickException(str(exc)) from exc
 
 
@@ -765,6 +770,10 @@ def format_transform(
     extra_args: tuple[str, ...] = (),
 ) -> OperationCall:
     """Transform the current batch to another file format."""
+    try:
+        options = parse_dynamic_options(extra_args)
+    except CliUsageError as exc:
+        raise click.UsageError(str(exc)) from exc
     return _operation_call(
         "format-transform",
         FormatTransformParams(
@@ -774,7 +783,7 @@ def format_transform(
             embed=embed,
             write_to_disk=write_to_disk,
             n_jobs=n_jobs,
-            format_options=parse_dynamic_options(extra_args),
+            format_options=options,
         ),
     )
 

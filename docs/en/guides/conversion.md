@@ -46,8 +46,16 @@ batch.format_transform(
     ```
 
 `output_dir` must already exist. Output names preserve the source stem and replace the final suffix.
+MolOP raises `FileExistsError` before writing if an output would overwrite an input or if
+several outputs target the same file. Use another directory for same-format conversions.
+Export identically named inputs from different directories in separate batches to distinct
+destinations. Existing files at other output paths can still be replaced.
 
 ## Select frames
+
+MolOP follows the requested order. For example, `frame=[-1, 0]` writes the last frame first.
+Separate files keep the original frame indices in their names. A combined file can contain
+repeated selections. Multi-job exports use `--Link1--` for GJF and `$new_job` for ORCA.
 
 ```python
 final_only = batch.format_transform("xyz", frame=-1)
@@ -63,7 +71,11 @@ print(len(final_only), len(all_in_one), len(one_per_frame))
     ```
 
 `embed_in_one_file=False` returns a list of strings. When writing, the writer produces multiple
-frame-specific files.
+frame-specific files. Before writing the first file, MolOP checks every selected
+frame from that source for empty or unencodable output. If a frame has no usable
+graph, a combined SMILES or SDF export fails. To inspect individual results, use
+`embed_in_one_file=False` and `write_to_disk=False`. The list keeps an empty string
+at the position of each failed graph.
 
 ## Available targets
 

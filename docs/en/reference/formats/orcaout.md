@@ -30,6 +30,14 @@ print(frame.energies.total_energy.m_as("hartree"))
     -74.999374598107
     ```
 
+The echoed input in this example requests 4 processes and 700 MB per process.
+On both the file and its frames, `resource_request.num_cpu` and `request_num_cpu`
+give the process count from `%pal nprocs` or `! PAL4`. With `%MaxCore 700`,
+`resource_request.memory_per_process.m_as("MB")` gives 700. The total in
+`resource_request.memory` and `request_memory` is 2800 MB (about 2.608 GiB).
+If the echoed input omits parallel directives, MolOP uses one process.
+If the input echo or `%MaxCore` is missing, the total stays `None`.
+
 ORCA output parsing for user-facing result attributes such as energies, forces,
 vibrations, populations, solvation, excited states, and response properties.
 

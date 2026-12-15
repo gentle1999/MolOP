@@ -63,6 +63,10 @@ mixed = AutoParser([
 
 MolOP expands globs itself. Inputs are converted to absolute paths, deduplicated, and sorted.
 
+Use a string or `pathlib.Path` to look up a file or select paths with `&` and `-`.
+For example, `batch[::-1] - Path("results/skipped.log")` keeps the remaining files in reverse
+order. Intersections and groups also preserve the selected order.
+
 ## Select frames
 
 ```python
@@ -85,13 +89,21 @@ When only final results matter and memory use is important:
 batch = AutoParser("results/*.log", only_last_frame=True)
 ```
 
-`only_last_frame=True` changes which frames the parser retains. It is not equivalent to parsing the
-full trajectory and then indexing `[-1]`; leave it off when you need the optimization history.
+With `only_last_frame=True`, MolOP identifies the format from the document and retains the
+last frame. Its `frame_id` is 0. For formats with source locators, set
+`capture_source_evidence=True` to read the original zero-based position from `file_frame_index`.
+Use integer indices, including NumPy integers, to select frames. Boolean masks raise `TypeError`.
+
+`parsed_file.file_size` reports the original byte count, even after MolOP releases the text.
+For a text stream or string, MolOP counts the bytes in the selected encoding.
+MolOP detects a leading UTF-8 byte order mark (BOM) automatically. The file size and artifact
+hash include the BOM. The decoded text and frame spans start after it.
 
 ## Automatic and explicit format detection
 
 The default `parser_detection="auto"` chooses reader candidates from the extension and probes the
-content. For ambiguous extensions, provide a format ID:
+content. Extensions and format IDs are case-insensitive. An unknown explicit ID is unsupported
+and disables automatic detection. Use a format ID to resolve ambiguous extensions.
 
 ```python
 orca = AutoParser("job.out", parser_detection="orcaout")

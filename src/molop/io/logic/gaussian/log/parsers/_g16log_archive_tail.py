@@ -17,7 +17,7 @@ pt = Chem.GetPeriodicTable()
 
 
 def _normalize_archive_text(text: str) -> str:
-    """Join Gaussian archive continuations and restore valid UTF-8 sequences.
+    """Join wrapped Gaussian archive, route or title text and restore UTF-8.
 
     With ``surrogateescape``, a UTF-8 character split across a physical archive
     continuation line remains represented by byte-surrogate code points even
@@ -26,7 +26,9 @@ def _normalize_archive_text(text: str) -> str:
     extracted metadata is safe to serialize as JSON. The original source text
     and byte evidence are not modified.
     """
-    normalized = text.replace("\n ", "")
+    normalized = text.replace("\r\n ", "").replace("\n ", "")
+    if normalized.isascii():
+        return normalized
     # Preserve surrogateescape's byte carriers, but replace any other unpaired
     # surrogate before re-decoding the normalized archive text.
     normalized = "".join(
@@ -38,7 +40,18 @@ def _normalize_archive_text(text: str) -> str:
 
 
 def extract_archive_tail_block(content: str) -> tuple[str | None, str]:
-    located = g16_log_patterns.ARCHIVE_TAIL.locate_content(content)
+    marker = content.find("GINC")
+    if marker < 0 or "@\n" not in content:
+        return None, content
+    # The first possible archive begins on this line or its leading blank
+    # lines. Keep the same exact slice even when an earlier GINC is a title.
+    start = content.rfind("\n", 0, marker) + 1
+    while start:
+        previous = content.rfind("\n", 0, start - 1) + 1
+        if content[previous:start].strip():
+            break
+        start = previous
+    located = g16_log_patterns.ARCHIVE_TAIL.locate_content_from(content, start)
     if located is None:
         return None, content
     start_start, _start_end, end_start, end_end = located
@@ -85,11 +98,18 @@ def parse_archive_tail_for_frame(
 
 def parse_archive_tail_energies(content: str) -> dict[str, Any] | None:
     energy_dict: dict[str, Any] = {}
-    normalized_content = content.replace("\n ", "")
+    normalized_content = content.replace("\r\n ", "").replace("\n ", "")
+    header = normalized_content.split("\\", 4)
+    is_scan = len(header) > 3 and header[3].casefold() == "scan"
     if matches := g16_log_patterns.ENERGIES_IN_ARCHIVE_TAIL.find_matches(normalized_content):
         for matched in matches:
             energy_name = matched.group("method")
-            energies_value = float(matched.group("energy")) * atom_ureg.hartree
+            # A scan archives one energy per point alongside the final geometry.
+            # Other vector fields have no established mapping to this frame.
+            _, separator, value = matched.group("energy").rpartition(",")
+            if separator and not is_scan:
+                continue
+            energies_value = float(value.replace("D", "E").replace("d", "e")) * atom_ureg.hartree
             if "HF" in energy_name:
                 energy_dict["reference_energy"] = energies_value
             if "MP2" in energy_name:

@@ -14,6 +14,13 @@ from molop.io.base_models.SearchPattern import MolOPPattern
 class ORCAInpPatterns:
     """ORCA input grammar fragments shared by file and frame parsers."""
 
+    PAL_PROCESS_COUNT = MolOPPattern(
+        content_pattern=r"(?i)(?<!\S)PAL(?P<count>\d+)(?:\(\d+x\d+\))?(?!\S)",
+        content_repeat=0,
+    )
+    PAL_NPROCS = MolOPPattern(
+        content_pattern=r"(?i)(?:^|[\s;])nprocs(?:_world)?\b\s*=?\s*(?P<count>[^\s;]*)",
+    )
     OUTPUT_PRINT_SETTING = MolOPPattern(
         content_pattern=r"(?i)^Print\s*\[\s*(?P<target>[^\]]+?)\s*\]\s*"
         r"(?:=|\s+)\s*(?P<value>.+)$",
@@ -24,11 +31,15 @@ class ORCAInpPatterns:
         content_repeat=0,
     )
     ATOM_TOKEN = MolOPPattern(
-        content_pattern=r"^(?P<symbol>[A-Za-z]+)(?:\((?P<fragment>-?\d+)\))?$"
+        content_pattern=r"^(?P<symbol>[A-Za-z]+)(?P<ghost>:)?(?:\((?P<fragment>-?\d+)\))?$"
     )
-    VARIABLE_OFFSET = MolOPPattern(
-        content_pattern=r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*"
-        r"(?P<op>[+-])\s*(?P<offset>[+-]?\d+(?:\.\d*)?)$"
+    ATOM_PROPERTY = MolOPPattern(
+        content_pattern=r"(?i)(?<!\S)(?P<key>[MZ])\s*=\s*(?P<value>[^\s=]+)(?!\S)",
+        content_repeat=0,
+    )
+    COORD_TOKEN = MolOPPattern(
+        content_pattern=r"(?P<token>\$?\{[^{}]+\}|\S+)",
+        content_repeat=0,
     )
     SOLVATION_TOKEN = MolOPPattern(
         content_pattern=r"^(?P<model>[A-Za-z][A-Za-z0-9-]*)\((?P<solvent>[^()]+)\)$"

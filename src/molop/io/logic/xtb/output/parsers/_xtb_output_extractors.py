@@ -75,7 +75,10 @@ def ensure_xtb_output_content(file_content: str) -> None:
     prefix = file_content[:20_000]
     if not xtb_output_patterns.BANNER.find_matches(prefix):
         raise FormatMismatchError("Not an xTB output file: missing xTB banner.")
-    major_version = extract_xtb_major_version(prefix)
+    ensure_supported_xtb_version(extract_xtb_major_version(prefix))
+
+
+def ensure_supported_xtb_version(major_version: int | None) -> None:
     if major_version is None:
         raise FormatMismatchError("Not an xTB output file: missing version declaration.")
     if major_version < 5:
@@ -443,7 +446,10 @@ def extract_xtb_status(file_content: str, *, include_termination: bool = True) -
         scf_converged = None
     normal_terminated = None
     if include_termination:
-        normal_terminated = "* finished run on" in lower
+        if "abnormal termination of xtb" in lower or "error stop" in lower:
+            normal_terminated = False
+        elif "* finished run on" in lower or "normal termination of xtb" in lower:
+            normal_terminated = True
     return Status(scf_converged=scf_converged, normal_terminated=normal_terminated)
 
 
@@ -923,6 +929,7 @@ def extract_xtb_single_point_properties(file_content: str) -> SinglePointPropert
 
 __all__ = [
     "ensure_xtb_output_content",
+    "ensure_supported_xtb_version",
     "extract_xtb_bond_orders",
     "extract_xtb_coords",
     "extract_xtb_dipole",

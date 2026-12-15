@@ -24,6 +24,10 @@ print(len(frame.atoms), frame.coords.shape, frame.charge, frame.multiplicity)
 
     A three-atom neutral singlet prints `3 (3, 3) 0 1`.
 
+The `*` symbol represents a wildcard attachment atom (atomic number 0). Replace
+these atoms with real elements before generating a Gaussian or ORCA input.
+Extra coordinate rows beyond the declared atom count raise a format error.
+
 XYZ stores neither energy nor a complete molecular graph.
 
 | Feature | Support | Scope | Limits |

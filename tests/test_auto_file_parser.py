@@ -55,3 +55,40 @@ def test_auto_file_parser_checks_content_for_ambiguous_output_suffix() -> None:
 
     assert parsed.detected_format_id == "g16log"
     assert parsed.file_path == str(source)
+
+
+@pytest.mark.parametrize("name", ["input.XYZ", "input.XyZ"])
+def test_auto_and_explicit_readers_accept_uppercase_extensions(tmp_path, name):
+    path = tmp_path / name
+    path.write_text("1\nsample\nHe 0 0 0\n", encoding="utf-8")
+    assert AutoFileParser(path)[0].atoms == [2]
+    assert io_module.AutoParser(path, parser_detection=" XYZ ", n_jobs=1)[0][0].atoms == [2]
+
+
+def test_explicit_unknown_reader_never_falls_back_to_extension(tmp_path):
+    path = tmp_path / "test.xyz"
+    source = "1\nsample\nHe 0 0 0\n"
+    path.write_text(source, encoding="utf-8")
+    with pytest.raises(io_module.UnsupportedFormatError):
+        AutoFileParser(path, parser_detection="xyz_typo")
+    with pytest.raises(io_module.UnsupportedFormatError):
+        io_module.AutoTextParser(source, parser_detection="xyz_typo")
+    report = io_module.AutoParser(path, parser_detection="xyz_typo", return_report=True, n_jobs=1)
+    assert report.outcomes[0].status == "unsupported"
+    assert not report.batch
+
+
+def test_log_skip_matches_configured_path_not_filename_suffix(tmp_path, monkeypatch):
+    from molop.config import molopconfig
+
+    source = Path("tests/test_files/g16log/H2O.log").read_bytes()
+    names = ["molop.log", "sample-molop.log", "active.log"]
+    for name in names:
+        (tmp_path / name).write_bytes(source)
+    monkeypatch.setattr(molopconfig, "log_file_path", str(tmp_path / "active.log"))
+    report = io_module.AutoParser(tmp_path / "*.log", return_report=True, n_jobs=1)
+    assert {Path(item.file_path).name: item.status for item in report.outcomes} == {
+        "active.log": "skipped",
+        "molop.log": "ok",
+        "sample-molop.log": "ok",
+    }

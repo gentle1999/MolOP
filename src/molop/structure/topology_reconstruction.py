@@ -12,10 +12,17 @@ import sys
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
-from typing import Literal, TypeAlias
+from dataclasses import dataclass, replace
+from typing import Literal, NamedTuple, TypeAlias
 
-from molgr import ReconstructionBatchRequest, ReconstructionBatchResult, iter_xyz_to_rdmol_batch
+from molgr import (
+    ReconstructionBatchRequest,
+    ReconstructionBatchResult,
+    ReconstructionDiagnostics,
+    ReconstructionError,
+    ReconstructionFailureCode,
+    iter_xyz_to_rdmol_batch,
+)
 from molgr.config import MolGRConfig
 from molgr.interface import xyz_to_rdmol
 
@@ -28,12 +35,13 @@ from molop.utils.progressbar import (
 from molop.utils.types import RdMol
 
 
-ReconstructionOptions: TypeAlias = tuple[
-    Literal["cpp", "python"],
-    Literal["raise", "return_suspicious"],
-    bool,
-    bool,
-]
+class ReconstructionOptions(NamedTuple):
+    backend: Literal["cpp", "python"]
+    failure_policy: Literal["raise", "return_suspicious"]
+    make_dative_bonds: bool
+    make_stereochemistry: bool
+
+
 NativeGuardFactory: TypeAlias = Callable[[], AbstractContextManager[None]]
 WorkerProcessChecker: TypeAlias = Callable[[], bool]
 SingleReconstructor: TypeAlias = Callable[..., RdMol | None]
@@ -51,6 +59,23 @@ class TopologyReconstructionTask:
     total_charge: int
     spin_multiplicity: int
     options: ReconstructionOptions
+
+
+def is_suspicious_graph(graph: RdMol) -> bool:
+    """Detect an unverified MolGR candidate, including after wrapping the raw graph."""
+    return bool(graph.HasProp("_MolGRReconstructionDiagnostics")) or (
+        bool(graph.HasProp("_MolGRReconstructionStatus"))
+        and graph.GetProp("_MolGRReconstructionStatus") == "suspicious_fallback"
+    )
+
+
+def config_for_policy(
+    config: MolGRConfig, policy: Literal["raise", "return_suspicious"]
+) -> MolGRConfig:
+    """Keep per-frame failure policies local to the current call or batch group."""
+    return replace(
+        config, interface=replace(config.interface, reconstruction_failure_policy=policy)
+    )
 
 
 def materialize_topology_from_fields(
@@ -91,7 +116,7 @@ def reconstruct_single_topology(
     reconstructor: SingleReconstructor = xyz_to_rdmol,
     native_guard: NativeGuardFactory = native_reconstruction_guard,
     on_reconstruction_started: SingleStartedHook | None = None,
-) -> RdMol:
+) -> RdMol | None:
     """Reconstruct one topology inside the process-wide native boundary."""
 
     with native_guard():
@@ -107,8 +132,6 @@ def reconstruct_single_topology(
             kekulize=False,
             config=config,
         )
-    if reconstructed is None:
-        raise ValueError("MolGR topology reconstruction returned no molecule")
     return reconstructed
 
 
@@ -173,7 +196,7 @@ def iter_reconstruct_topology_tasks(
 
     for (
         backend,
-        _failure_policy,
+        failure_policy,
         make_dative_bonds,
         make_stereochemistry,
     ), entries in grouped.items():
@@ -189,6 +212,7 @@ def iter_reconstruct_topology_tasks(
                 task.xyz_block,
                 total_charge=task.total_charge,
                 spin_multiplicity=task.spin_multiplicity,
+                request_id=str(task.index),
             )
             for task in entries
         ]
@@ -212,7 +236,7 @@ def iter_reconstruct_topology_tasks(
                 make_dative_bonds=make_dative_bonds,
                 make_stereochemistry=make_stereochemistry,
                 kekulize=False,
-                config=config,
+                config=config_for_policy(config, failure_policy),
                 raise_on_error=raise_on_error,
             ):
                 request_id = id(result.input)
@@ -222,16 +246,49 @@ def iter_reconstruct_topology_tasks(
                 if request_id in received_request_ids:
                     raise RuntimeError("MolGR batch returned a duplicate result for one request")
                 received_request_ids.add(request_id)
+                if result.result is None and result.status is None:
+                    result = ReconstructionBatchResult(
+                        result.input,
+                        None,
+                        ReconstructionDiagnostics(
+                            code=ReconstructionFailureCode.NO_VALID_RECONSTRUCTION,
+                            backend=backend,
+                            stage="reconstruction",
+                            message="MolGR returned no molecule or diagnostics.",
+                        ),
+                    )
+                if result.status is not None:
+                    if raise_on_error:
+                        raise ReconstructionError(result.status, request=result.input)
+                    # Single-frame validation rejects impossible electronic targets
+                    # even with return_suspicious. Keep the batch contract identical.
+                    if (
+                        failure_policy == "raise"
+                        or result.status.code == ReconstructionFailureCode.INVALID_ELECTRONIC_TARGET
+                    ):
+                        result = ReconstructionBatchResult(result.input, None, result.status)
+                    elif result.result is not None:
+                        # Preserve the verdict on the graph itself, even if the
+                        # backend returned evidence only on the batch envelope.
+                        result.result.SetProp("_MolGRReconstructionStatus", "suspicious_fallback")
+                        result.result.SetProp(
+                            "_MolGRReconstructionDiagnostics", result.status.as_json()
+                        )
                 yield matched_task.index, result
 
 
 __all__ = [
     "BatchIterator",
     "NativeReconstructionConcurrencyError",
+    "ReconstructionDiagnostics",
+    "ReconstructionError",
+    "ReconstructionFailureCode",
     "ReconstructionOptions",
     "TopologyReconstructionTask",
+    "config_for_policy",
     "iter_reconstruct_topology_tasks",
     "is_loky_worker",
+    "is_suspicious_graph",
     "materialize_topology_from_fields",
     "native_reconstruction_guard",
     "reconstruct_single_topology",

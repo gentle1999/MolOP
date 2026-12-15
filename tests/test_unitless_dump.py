@@ -179,6 +179,23 @@ def test_complex_arrays_require_the_binary_sidecar_mode() -> None:
     )
 
 
+def test_metadata_only_dump_does_not_trigger_reconstruction() -> None:
+    fixture = Path(__file__).parent / "test_files" / "g16log" / "H2O.log"
+    frame = G16LogFileParserMemory().parse(fixture.read_text(encoding="utf-8"))[0]
+    assert frame.to_unitless_dump_with_unit_keys(include={"charge"}) == {"charge": 0}
+    frame.to_unitless_dump_with_unit_keys(
+        include={"coords": True, "bonds": True}, exclude={"bonds": True}
+    )
+    frame.to_unitless_dump_with_unit_keys(
+        exclude=frame._TOPOLOGY_VIEW_FIELDS, exclude_computed_fields=True
+    )
+    assert frame.topology_reconstruction_status is None
+    selected = frame.to_unitless_dump_with_unit_keys(
+        include={"bonds", "topology_reconstruction_status"}, exclude={"bonds": {0}}
+    )
+    assert selected == {"bonds": [(0, 2, 1, 0)], "topology_reconstruction_status": "succeeded"}
+
+
 def test_real_frame_dump_is_separate_complete_and_repeatable() -> None:
     fixture = Path(__file__).resolve().parent / "test_files" / "g16log" / "H2O.log"
     chem_file = G16LogFileParserMemory().parse(fixture.read_text(encoding="utf-8"))
@@ -245,3 +262,21 @@ def test_unitless_dump_with_unit_keys_rejects_unknown_array_mode() -> None:
 
     with pytest.raises(ValueError, match="array_mode"):
         model.to_unitless_dump_with_unit_keys(array_mode="sidecar")  # type: ignore[arg-type]
+
+
+def test_quantity_sequences_convert_to_one_unit_and_preserve_missing_values() -> None:
+    values = [None, 0.5 * atom_ureg.nanometer, 2 * atom_ureg.angstrom]
+    payload = _QuantityList(values=values).to_unitless_dump_with_unit_keys()
+    assert payload["values (nanometer)"][0] is None
+    assert payload["values (nanometer)"][1:] == pytest.approx([0.5, 0.2])
+    assert values[-1].units == atom_ureg.angstrom
+    assert _QuantityList(values=[None]).to_unitless_dump_with_unit_keys() == {"values": [None]}
+
+
+@pytest.mark.parametrize("item", [1, 1 * atom_ureg.second])
+def test_unit_keys_reject_ambiguous_sequences_and_collisions(item) -> None:
+    with pytest.raises(ValueError, match="units"):
+        _QuantityList(values=[item, 2 * atom_ureg.angstrom]).to_unitless_dump_with_unit_keys()
+    bundle = PropertyBundle(metadata={"x": 1 * atom_ureg.angstrom, "x (angstrom)": 2})
+    with pytest.raises(ValueError, match="Duplicate unit-annotated key"):
+        bundle.to_unitless_dump_with_unit_keys()

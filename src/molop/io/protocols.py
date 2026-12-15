@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol, runtime_checkable
+import os
+from collections.abc import Iterable
+from typing import Any, Protocol, TypeAlias, runtime_checkable
+
+
+PathSpec: TypeAlias = str | os.PathLike[str]
+PathInput: TypeAlias = PathSpec | Iterable[PathSpec]
 
 
 @runtime_checkable
@@ -28,4 +34,4 @@ class DiskFileLike(Protocol):
     def release_file_content(self) -> None: ...
 
 
-__all__ = ["DiskFileLike"]
+__all__ = ["DiskFileLike", "PathInput", "PathSpec"]

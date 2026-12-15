@@ -9,10 +9,22 @@ official manuals and tutorials. For field mappings and MolOP conventions, see
 from __future__ import annotations
 
 
+CARTESIAN_TYPES = {"xyz", "cart", "cartesian"}
+INTERNAL_TYPES = {"int", "internal", "gzmt"}
+EXTERNAL_TYPES = {"xyzfile", "gzmtfile", "pdbfile"}
+INLINE_TYPES = CARTESIAN_TYPES | INTERNAL_TYPES
+GEOMETRY_TYPES = INLINE_TYPES | EXTERNAL_TYPES
+GEOMETRY_CLOSE_TOKENS = {"*", "end", "edn"}
+
+
+def is_coords_open_line(line: str) -> bool:
+    """Both subblocks have their own end marker inside %coords."""
+    tokens = line.lower().split(maxsplit=1)
+    return bool(tokens) and tokens[0] in {"coords", "pardef"}
+
+
 def parse_orca_float(token: str) -> float | None:
     cleaned = token.strip().strip('"').strip("'").rstrip(",")
-    if "," in cleaned:
-        cleaned = cleaned.split(",", 1)[0]
     if not cleaned:
         return None
     try:
@@ -37,17 +49,22 @@ def parse_orca_int(token: str) -> int | None:
         return int(as_float)
 
 
-def strip_orca_inline_comment(line: str) -> str:
+def strip_orca_inline_comment(line: str, *, preserve_width: bool = False) -> str:
     """ORCA-INPUT: # comments end at a second # or the end of the line.
 
     Quoted filenames retain literal # characters. A removed comment separates
     tokens, so text on its two sides cannot accidentally become one keyword.
+    Preserve offsets when editing tokens in the original input.
     """
+    if "#" not in line:
+        return line
     result: list[str] = []
     quote: str | None = None
     in_comment = False
     for character in line:
         if in_comment:
+            if preserve_width and character not in "\r\n":
+                result.append(" ")
             if character == "#":
                 in_comment = False
             elif character in "\r\n":
@@ -65,6 +82,20 @@ def strip_orca_inline_comment(line: str) -> str:
             if character in {"'", '"'}:
                 quote = character
     return "".join(result)
+
+
+def parse_percent_header(line: str) -> tuple[str, str] | None:
+    stripped = strip_orca_inline_comment(line).strip()
+    if not stripped.startswith("%"):
+        return None
+    rest = stripped[1:].strip()
+    if not rest:
+        return None
+    tokens = rest.split(maxsplit=1)
+    if "=" in tokens[0]:
+        key, value = rest.split("=", 1)
+        return key.lower(), value.strip()
+    return tokens[0].lower(), tokens[1].strip() if len(tokens) > 1 else ""
 
 
 def split_orca_key_value(line: str) -> tuple[str, str]:

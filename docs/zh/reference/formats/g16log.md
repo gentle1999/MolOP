@@ -33,6 +33,13 @@ MolOP 读取 Gaussian 输出文件，并提取后处理常用的结构、能量�
 Gaussian 输出内容组织；“部分支持”表示只提取已识别打印形式中的属性，但不等价于完整
 Gaussian 输出语法。
 
+日志缺少开头的版本信息时，前 20,000 个字符内需要同时有 Gaussian 坐标表头和
+`SCF Done` 能量记录。若任务开头缺失，MolOP 可从同一计算段的归档记录中恢复
+关键词、电荷和多重度。`only_extract_structure=True` 也会使用这些信息。
+若某帧只有标准方向的坐标表，两种读取模式都优先用该帧归档中原子顺序一致的坐标
+填充 `coords`，并将标准方向的坐标保存在 `standard_coords` 中。
+完整坐标表中存在无法解析的原子行，或两张坐标表的原子序列不一致时，解析会报错。
+
 | 能力 | 支持程度 | 可提取信息 | 边界 |
 | ---- | -------- | ---------- | ---- |
 | <!-- feature-area:Gaussian job metadata -->Gaussian 任务信息 | 部分支持 | 软件版本、route 文本、title、电荷、自旋多重度，以及存在时累计的运行时间。 | 字段会被归一化；不保留原始 log 的行顺序或字节级排版。 |
@@ -63,7 +70,7 @@ Gaussian 输出语法。
 | Gaussian 输出内容 | 解析 | 结构化载体 | fakeG | 原文保真 | 当前边界 |
 | ----------------- | ---- | ---------- | ----- | -------- | -------- |
 | Gaussian 软件和版本 | 部分支持 | `qm_software`、`qm_software_version` | 支持 | 不支持 | 覆盖已有 Gaussian 版本打印形式；无法从缺失 header 的截断文件推断准确版本。 |
-| Link0/options | 部分 | file/frame `options` 文本 | 支持 | 不支持 | 保存已打印的 Link0 选项；fakeG 可从 `%nprocshared` 生成 CPU 说明，但不承诺完整资源请求结构化。 |
+| Link0/options | 部分 | 文件和帧的 `options`、`resource_request.num_cpu`、`resource_request.memory` | 支持 | 不支持 | MolOP 读取 `%nproc`、`%nprocshared`、`%nprocs`、`%cpu` 和 `%mem`，并将请求值同步到兼容字段 `request_num_cpu` 和 `request_memory`。缺失的值保留为 `None`。 |
 | route 和 title | 部分支持 | `keywords`、`title_card`、`semantic_route` | 支持 | 不支持 | route 语义与 GJF 共用；标题和 route 均为归一化文本，不保留装饰线。 |
 | method、functional、basis、任务 | 部分 | `model_chemistry`、`task_requests` 及兼容字段 | 部分 | 不适用 | 只结构化共用 route parser 已识别的关键词；结果性质不会仅因 route 请求而被伪造。 |
 | charge 和 multiplicity | 支持 | frame/file 顶层字段 | 支持 | 不支持 | 从 Gaussian charge/multiplicity 行或 archive metadata 提取，主日志值优先。 |
@@ -75,7 +82,7 @@ Gaussian 输出语法。
 | SCF/reference energy | 支持 | `energies.reference_energy`、energy observations | 支持 | 不支持 | 从 `SCF Done`、成功的 Gaussian External 能量返回或对应 `RExternal` archive 记录提取；fakeG 统一写成 `E(SCF)`，不保留原方法标签和 cycle 详情。 |
 | MP2、MP3、MP4、MP5 | 部分 | `energies.mp*_energy` | 不支持 | 不支持 | 覆盖当前正则识别的 `EUMP*`/MP5 打印；并非所有 MP correction 和 spin-component 表。 |
 | CCSD、CCSD(T) | 部分 | `energies.ccsd_energy`、`ccsd_t_energy` | 不支持 | 不支持 | 读取已支持的总能量行；其他 coupled-cluster 变体和 correction table 不保证。 |
-| archive energy fallback | 部分 | 合并后的 `energies` | 间接 | 不支持 | 主 log observation 优先，archive 只补充缺失/重复能量，不覆盖更强的 live 证据。 |
+| 归档能量补全 | 部分 | 合并后的 `energies` | 间接 | 不支持 | 优先使用日志正文中直接输出的能量。若 `Scan` 归档列出多个扫描点的能量，MolOP 取最后一个值补全末帧。其他任务类型的多值能量列表会跳过。 |
 | 总自旋 | 部分 | `total_spin.spin_square`、`spin_quantum_number` | 支持 | 不支持 | 只覆盖标准 `S**2`/`S` 打印形式。 |
 | MO 能级、占据和对称性 | 部分 | `molecular_orbitals` | Raw/不支持 | 不支持 | 支持 alpha/beta、开壳层和无空格分隔的数值；不解析完整 MO coefficient matrix。 |
 | Mulliken / spin population | 部分 | `charge_spin_populations` | Raw/不支持 | 不支持 | 支持独立表和开壳层合并 charge/spin 表；表头、总和及打印精度不保留。 |

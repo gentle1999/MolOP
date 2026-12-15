@@ -706,3 +706,164 @@ def test_old_flat_command_is_removed() -> None:
 
     assert result.exit_code != 0
     assert "No such command" in result.output
+
+
+def test_report_stdout_is_json_even_with_progress_enabled(tmp_path, monkeypatch):
+    path = tmp_path / "input.xyz"
+    path.write_text("1\nsample\nHe 0 0 0\n", encoding="utf-8")
+    monkeypatch.setattr(molopconfig, "show_progress_bar", True)
+    result = runner.invoke(
+        app, ["parse", str(path), "--report", "--n-jobs", "1", "--output-format", "json"]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["summary"] == {"total": 1, "succeeded": 1, "failed": 0}
+
+
+@pytest.mark.parametrize("command", ["to-summary-df", "draw-grid-image"])
+def test_cli_protects_input_even_when_filtered_out(tmp_path, command):
+    raw = "1\ncharge 0 multiplicity 1\nHe 0 0 0\n"
+    path = tmp_path / "source.xyz"
+    path.write_text(raw, encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "-q",
+            "parse",
+            str(path),
+            "filter-value",
+            "--target",
+            "charge",
+            "--value",
+            "1",
+            command,
+            "--out",
+            str(path),
+        ],
+    )
+    assert result.exit_code != 0
+    assert "overwrite input" in result.output
+    assert path.read_text(encoding="utf-8") == raw
+
+
+def test_cli_conversion_failures_do_not_report_success(tmp_path):
+    path = tmp_path / "input.xyz"
+    path.write_text("1\nsample\nHe 0 0 0\n", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "-q",
+            "parse",
+            str(path),
+            "format-transform",
+            "--format",
+            "orcainp",
+            "--write",
+            "--n-jobs",
+            "1",
+        ],
+    )
+    assert result.exit_code != 0
+    assert "Conversion failed" in result.output
+    assert str(path) in result.output
+    assert not path.with_suffix(".inp").exists()
+
+
+def test_cli_dynamic_argument_cannot_override_no_write(tmp_path):
+    path = tmp_path / "input.xyz"
+    path.write_text("1\nsample\nHe 0 0 0\n", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "-q",
+            "parse",
+            str(path),
+            "format-transform",
+            "--format",
+            "gjf",
+            "--no-write",
+            "--write-to-disk",
+        ],
+    )
+    assert result.exit_code != 0
+    assert "write_to_disk" in result.output
+    assert not path.with_suffix(".gjf").exists()
+
+
+def test_cli_inline_format_option_preserves_literal_text(tmp_path):
+    path = tmp_path / "input.xyz"
+    path.write_text("1\nsample\nHe 0 0 0\n", encoding="utf-8")
+    result = runner.invoke(
+        app, ["-q", "parse", str(path), "format-transform", "--format", "xyz", "--comment=001=02"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "comment 001=02" in result.stdout
+    assert parse_dynamic_options(["--comment", "001", "--nprocs=4"]) == {
+        "comment": "001",
+        "nprocs": 4,
+    }
+
+
+def test_cli_move_failure_returns_error_and_keeps_source(tmp_path):
+    src = tmp_path / "input.xyz"
+    src.write_text("1\nsample\nHe 0 0 0\n", encoding="utf-8")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / src.name).write_text("keep", encoding="utf-8")
+    result = runner.invoke(
+        app, ["-q", "parse", str(src), "move-to", "--output-dir", str(dest), "--n-jobs", "1"]
+    )
+    assert result.exit_code != 0
+    assert "move-to failed" in result.output
+    assert src.exists()
+    assert (dest / src.name).read_text(encoding="utf-8") == "keep"
+
+
+def test_cli_no_successful_inputs_does_not_truncate_summary(tmp_path):
+    out = tmp_path / "summary.csv"
+    out.write_text("keep", encoding="utf-8")
+    result = runner.invoke(
+        app, ["-q", "parse", str(tmp_path / "missing.xyz"), "to-summary-df", "--out", str(out)]
+    )
+    assert result.exit_code != 0
+    assert "No input files" in result.output
+    assert out.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("operation", ["format-transform", "copy-to", "move-to"])
+def test_cli_writers_protect_excluded_inputs(tmp_path, operation):
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    source = tmp_path / "a.xyz"
+    source.write_text("1\ncharge 0 multiplicity 1\nHe 0 0 0\n", encoding="utf-8")
+    transform = operation == "format-transform"
+    target = dest / ("a.gjf" if transform else "a.xyz")
+    raw = (
+        "# HF\n\noriginal\n\n1 2\nHe 0 0 0\n\n"
+        if transform
+        else "1\ncharge 1 multiplicity 2\nHe 0 0 0\n"
+    )
+    target.write_text(raw, encoding="utf-8")
+    args = [
+        "-q",
+        "parse",
+        str(source),
+        "--input",
+        str(target),
+        "--n-jobs",
+        "1",
+        "filter-value",
+        "--target",
+        "charge",
+        "--value",
+        "0",
+        operation,
+        "--output-dir",
+        str(dest),
+    ]
+    if transform:
+        args.extend(["--format", "gjf"])
+    result = runner.invoke(app, args)
+    assert result.exit_code != 0, result.output
+    assert "overwrite input" in result.output
+    assert target.read_text(encoding="utf-8") == raw
+    assert source.exists()

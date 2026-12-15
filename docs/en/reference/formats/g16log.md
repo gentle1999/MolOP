@@ -37,6 +37,15 @@ concepts familiar to computational chemists. “Partial” means common or teste
 print forms are structured; it is not a claim of complete Gaussian grammar
 coverage.
 
+For logs missing the opening banner, the first 20,000 characters must contain both
+a Gaussian orientation table heading and an `SCF Done` energy record. If the job
+header is missing, MolOP can recover the route, charge and multiplicity from
+the same section's archive, including with `only_extract_structure=True`.
+If a frame has only a standard orientation table, both modes use its archive
+coordinates for `coords` when the atom sequence matches. The printed standard
+orientation remains in `standard_coords`. Malformed rows in a complete table
+and conflicting atom sequences between orientation tables raise an error.
+
 | Capability | Support | Extracted data | Boundaries |
 | ---------- | ------- | -------------- | ---------- |
 | <!-- feature-area:Gaussian job metadata -->Gaussian job metadata | Partial | Software/version metadata, route text, title, charge, multiplicity, and accumulated running time where present. | Fields are normalized; original log line ordering and byte-level layout are not preserved. |
@@ -68,7 +77,7 @@ matrix, fakeG indicates whether the field can participate in the
 | Gaussian output content | Parse | Structured target | fakeG | Source fidelity | Current boundary |
 | ----------------------- | ----- | ----------------- | ----- | --------------- | ---------------- |
 | Gaussian software and version | Partial | `qm_software`, `qm_software_version` | Supported | Unsupported | Maintained Gaussian version banners are covered; an exact version cannot be inferred from a truncated file without a header. |
-| Link0/options | Partial | File/frame `options` text | Supported | Unsupported | Printed Link0 options are stored; fakeG can derive a CPU line from `%nprocshared`, but complete structured resource projection is not guaranteed. |
+| Link0/options | Partial | File and frame `options`, `resource_request.num_cpu`, `resource_request.memory` | Supported | Unsupported | MolOP reads `%nproc`, `%nprocshared`, `%nprocs`, `%cpu` and `%mem`. The compatibility fields `request_num_cpu` and `request_memory` mirror these requests. Missing values stay `None`. |
 | Route and title | Partial | `keywords`, `title_card`, `semantic_route` | Supported | Unsupported | Route semantics are shared with GJF; title and route are normalized without decorative lines. |
 | Method, functional, basis, and tasks | Partial | `model_chemistry`, `task_requests`, and compatibility fields | Partial | Not applicable | Only shared-route keywords are structured; requested properties are never fabricated solely from the route. |
 | Charge and multiplicity | Supported | Frame/file top-level fields | Supported | Unsupported | Extracted from Gaussian charge/multiplicity lines or archive metadata; main-log values take priority. |
@@ -80,7 +89,7 @@ matrix, fakeG indicates whether the field can participate in the
 | SCF/reference energy | Supported | `energies.reference_energy`, energy observations | Supported | Unsupported | Extracted from `SCF Done`, a successful Gaussian External energy result, or its `RExternal` archive record; fakeG emits `E(SCF)` without the original method label or cycle history. |
 | MP2, MP3, MP4, MP5 | Partial | `energies.mp*_energy` | Unsupported | Unsupported | Covered `EUMP*`/MP5 lines parse; all MP corrections and spin-component tables are not guaranteed. |
 | CCSD and CCSD(T) | Partial | `energies.ccsd_energy`, `ccsd_t_energy` | Unsupported | Unsupported | Covered total-energy lines parse; other coupled-cluster variants and correction tables are not guaranteed. |
-| Archive energy fallback | Partial | Merged `energies` | Indirect | Unsupported | Main-log observations take priority; archive values augment missing or duplicate fields without overriding stronger live evidence. |
+| Archive energy fallback | Partial | Merged `energies` | Indirect | Unsupported | Directly printed energies take priority. When a `Scan` archive lists energies for several points, MolOP uses the last value for the final geometry. It skips energy lists for other job types. |
 | Total spin | Partial | `total_spin.spin_square`, `spin_quantum_number` | Supported | Unsupported | Only standard `S**2` / `S` print forms are covered. |
 | MO energies, occupations, and symmetry | Partial | `molecular_orbitals` | Raw/unsupported | Unsupported | Supports alpha/beta, open-shell and concatenated numeric values; complete MO coefficient matrices are not parsed. |
 | Mulliken charge / spin populations | Partial | `charge_spin_populations` | Raw/unsupported | Unsupported | Separate and combined open-shell charge/spin tables are structured; headings, sums, and source precision are not retained. |

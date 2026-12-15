@@ -13,6 +13,7 @@ from molop.io.logic.orca.log.frame_parsers._orca_extractors import (
     extract_orca_bond_orders,
     extract_orca_electronic_states,
     extract_orca_forces,
+    extract_orca_geometry_optimization_status,
     extract_orca_nmr,
     extract_orca_orbitals,
     extract_orca_polarizability,
@@ -570,3 +571,10 @@ def test_orca_structure_only_skips_additional_properties():
         "total_spin",
     ):
         assert getattr(frame, name) is None
+
+
+def test_optimization_failed_despite_run_done_marker():
+    status = extract_orca_geometry_optimization_status(
+        "THE OPTIMIZATION DID NOT CONVERGE\nOPTIMIZATION RUN DONE"
+    )
+    assert status is not None and status.geometry_optimized is False

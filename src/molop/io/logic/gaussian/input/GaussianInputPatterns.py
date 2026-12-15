@@ -7,9 +7,13 @@ class G16InputPatterns:
     """Gaussian input file grammar fragments."""
 
     OPTIONS = MolOPPattern(
-        content_pattern=r"^\s*%(?P<key>[a-zA-Z0-9]+)(?:=(?P<value>[^\s]+))?",
+        content_pattern=r"^[ \t]*%(?P<key>[a-zA-Z0-9]+)(?:[ \t]*=[ \t]*(?P<value>[^!\r\n]*))?",
         content_repeat=0,
         end_pattern=r"^\s*\n",
+    )
+    LINK0_MEMORY = MolOPPattern(
+        content_pattern=r"(?i)^(?P<amount>[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[ \t]*"
+        r"(?:(?P<prefix>[KMGT]i?)?(?P<unit>[BW]))?$",
     )
     ROUTE = MolOPPattern(
         content_pattern=r"^\s*(?P<route>#[a-zA-Z0-9\(\)=,\/\\\s\n-]+)\n\n",
@@ -27,7 +31,7 @@ class G16InputPatterns:
         content_pattern=r"^[+-]?\d+$",
     )
     CARTESIAN_COORD_START = MolOPPattern(
-        content_pattern=r"^[-+]?\d+(?:\.\d+)?$",
+        content_pattern=r"^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$",
     )
     ATOM_SPECIFICATION = MolOPPattern(
         content_pattern=r"^(?P<element_label>[A-Z][A-Za-z0-9]*)"
@@ -41,7 +45,7 @@ class G16InputPatterns:
     )
     ZMAT_VARIABLE_ASSIGNMENT = MolOPPattern(
         content_pattern=r"^(?P<name>[A-Za-z][A-Za-z0-9_]*)\s+"
-        r"(?P<value>[-+]?\d*\.?\d+(?:[Ee][-+]?\d+)?)$",
+        r"(?P<value>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][-+]?\d+)?)$",
     )
     ATOMS = MolOPPattern(
         content_pattern=r"^\s*(?P<symbol>[A-Z][a-z]*)"
@@ -51,7 +55,7 @@ class G16InputPatterns:
         content_repeat=0,
     )
     LINK1_MARKER = MolOPPattern(
-        content_pattern=r"(?i)--link1--",
+        content_pattern=r"(?i)^[ \t]*--link1--[ \t]*(?=\r?$)",
         content_repeat=0,
     )
     GIC_FUNCTION_EXPRESSION = MolOPPattern(

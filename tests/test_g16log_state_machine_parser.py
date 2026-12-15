@@ -8,6 +8,7 @@ from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameMemory
 from molop.io.logic.gaussian.log.frame_parsers._g16_extractors import (
     ParseState,
+    extract_berny_from_state,
     extract_populations_from_state,
 )
 from molop.io.logic.gaussian.log.frame_parsers.G16LogFileFrameParser import (
@@ -49,6 +50,34 @@ def _last_frame_block(fixture: Path) -> str:
         for frame in locate_g16_section_frames(file_content, section)
     ]
     return frame_blocks[-1].text(file_content)
+
+
+@pytest.mark.parametrize("last_only", [False, True])
+def test_structure_only_and_full_parse_use_the_same_archive_geometry(last_only):
+    text = FIXTURES[0].read_text(encoding="utf-8")
+    full = G16LogFileParserMemory(only_last_frame=last_only).parse(text)
+    structures = G16LogFileParserMemory(
+        only_last_frame=last_only, only_extract_structure=True
+    ).parse(text)
+    assert not np.allclose(full[-1].coords.m, full[-1].standard_coords.m)
+    for frame, ref in zip(structures.frames, full.frames, strict=True):
+        assert frame.atoms == ref.atoms
+        assert frame.charge == ref.charge and frame.multiplicity == ref.multiplicity
+        np.testing.assert_array_equal(frame.coords.m, ref.coords.m)
+        assert frame.energies is None or frame.energies.total_energy is None
+        assert frame.vibrations is None
+
+
+def test_g16_rejects_different_atom_order_between_orientation_tables():
+    def table(title, first, second):
+        return (
+            f"{title} orientation:\n -----\n Center Atomic Atomic Coordinates (Angstroms)\n"
+            f" Number Number Type X Y Z\n -----\n 1 {first} 0 0 0 0\n 2 {second} 0 0 0 1\n -----\n"
+        )
+
+    text = table("Input", 1, 8) + table("Standard", 8, 1)
+    with pytest.raises(ValueError, match="atom sequences differ"):
+        G16LogFileFrameParserMemory().parse(text)
 
 
 def test_g16log_locator_lifecycle_retains_a_zero_frame_segment() -> None:
@@ -447,3 +476,14 @@ def test_g16log_segment_metadata_state_machine_rejects_unexpected_phase(
 
     with pytest.raises(AssertionError, match="Unexpected G16 metadata parse phase"):
         parser._parse_segment_metadata_result("")
+
+
+def test_berny_does_not_infer_success_from_small_force_after_stop():
+    source = (
+        "         Item               Value     Threshold  Converged?\n"
+        " Maximum Force            0.000001     0.000450     YES\n"
+        " Optimization stopped.\n" + "Grad" * 18 + "\n"
+    )
+    result = extract_berny_from_state(ParseState(source))
+    assert result is not None and result["geometry_optimized"] is False
+    assert "max_force" in result

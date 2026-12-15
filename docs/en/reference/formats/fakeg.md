@@ -38,6 +38,12 @@ print(type(rendered).__name__)
 
 `G16LogFile.render_fakeg()` defaults to `frame="all"`, unlike `format_transform()`.
 
+For coordinate-only files, each selected frame becomes a separate Link1 job
+in selection order, with its own charge and multiplicity. Frames with different
+atom sequences, charges, multiplicities or Link0 directives also become separate jobs. Each frame
+requires coordinates. Optimization and frequency frames for the same system
+follow the grouping rules below.
+
 | Capability | Support | Rendered content | Boundaries |
 | ---------- | ------- | ---------------- | ---------- |
 | <!-- feature-area:File-level Gaussian-like writer -->Gaussian-like text output | Partial | `.fakeg` files from parsed Gaussian output data. | File-level rendering only; frame-level fakeG writing is not provided, the selected frames follow `frame`, and byte-for-byte Gaussian log reproduction is not claimed. |
@@ -58,11 +64,11 @@ Gaussian log.
 | Registry frame writer | Single frame | Unsupported | Not applicable | Not applicable | `frame.format_transform("fakeg")` fails because no fakeG frame writer is registered. |
 | `frame.render_fakeg()` | G16Log frame | Supported | Partial | Unsupported | The model method can render one frame directly; this is distinct from registry frame writing. |
 | Frame selection | `frame` selector | Supported | Not applicable | Not applicable | `format_transform()` defaults to `-1`; `G16LogFile.render_fakeg()` defaults to `"all"` and accepts int/slice/list/all. |
-| Separate output | `embed_in_one_file=False` | Supported | Partial | Unsupported | `render_fakeg()` can return one string per frame; registry disk output still follows the common file-writer contract. |
+| Separate output | `embed_in_one_file=False` | Supported | Partial | Unsupported | `format_transform("fakeg")` returns standalone files with individual headers for the `g16log` reader. Direct `render_fakeg()` returns body fragments for inspection. |
 | File header | Version, options, keywords, title | Supported | Partial | Unsupported | Rebuilds a Gaussian-like banner, Link0, route, and title; a missing route becomes `#p fakeg`. |
 | Shared-memory CPU line | `%nprocshared` | Supported | Partial | Unsupported | Reuses the Gaussian Link0 parser; nonnumeric values produce a generic description. |
 | `Symbolic Z-matrix` header | First-frame atoms/coords/charge/multiplicity | Supported | Supported | Unsupported | The label follows Gaussian convention, but current output contains Cartesian atom coordinates rather than the original Z-matrix. |
-| Input/standard orientation | Atoms, coords, standard_coords | Supported | Supported | Unsupported | Standard orientation takes priority; center/type fields and precision use a fixed template. |
+| Input/standard orientation | Atoms, coords, standard_coords | Supported | Supported | Unsupported | Writes each available orientation from its own field in Å with six decimal places. |
 | SCF energy | `energies.reference_energy` | Supported | Supported | Unsupported | Emits `SCF Done: E(SCF)` with one synthetic cycle; functional labels, cycle counts, and convergence history are not retained. |
 | Post-HF energy | MP2-MP5, CCSD, CCSD(T) fields | Unsupported | Unsupported | Unsupported | Corresponding Gaussian post-HF energy lines are not generated. |
 | Total spin | `total_spin` | Supported | Partial | Unsupported | `S**2` and `S` can render; spin-contamination diagnostics are not reconstructed. |
@@ -70,7 +76,7 @@ Gaussian log.
 | Dipole / polarizability / multipoles | `polarizability` | Raw/unsupported | Not guaranteed | Unsupported | The component tree may carry raw text, but pure model fields cannot synthesize the complete response section. |
 | Harmonic frequencies | `vibrations.frequencies` | Supported | Supported | Unsupported | Up to three modes render per batch with synthetic `A` symmetry labels. |
 | Reduced mass / force constant / IR | Corresponding `vibrations` arrays | Supported | Supported | Unsupported | Lines render only when fields exist, using fixed format and precision. |
-| Normal-mode displacement | `vibration_modes`, atoms | Supported | Supported | Unsupported | Full frequency blocks render per-atom vectors; a single child-node renderer provides only a limited preview. |
+| Normal-mode displacement | `vibration_modes`, atoms | Supported | Supported | Unsupported | Full frequency blocks write per-atom vectors to six decimal places. If a transformation is available, the writer rotates input-oriented vectors to the standard axes. The reader reverses the rotation without translating vectors. |
 | Raman / VCD / ROA | No stable fields | Unsupported | Unsupported | Unsupported | The frequency header uses Gaussian Raman wording, but no Raman activity or depolarization values are emitted. |
 | Thermochemistry header | Temperature, pressure | Supported | Supported | Unsupported | Only available values render; missing conditions are not inferred. |
 | Mass, inertia, rotational/vibrational temperatures | `thermal_informations` | Supported | Supported | Unsupported | Uses fixed Gaussian-like labels and precision rather than source table layout. |

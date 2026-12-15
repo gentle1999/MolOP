@@ -13,6 +13,7 @@ from typing import Any
 from pint.facets.plain import PlainQuantity
 
 from molop.io.base_models.DataClasses import Status
+from molop.io.logic.orca.input.frame_parsers._orca_inp_resources import parse_pal_keyword
 from molop.io.logic.orca.log.parsers._orca_log_patterns import orca_log_patterns
 from molop.unit import atom_ureg
 
@@ -84,11 +85,10 @@ def extract_orca_cpu_timing(
     if matches := orca_log_patterns.RUNTIME_PROCESS_COUNT.find_matches(text):
         num_cpu = int(matches[-1].group("count"))
     elif num_cpu is None:
-        if requested_num_cpu is not None:
-            num_cpu = requested_num_cpu
-        elif matches := orca_log_patterns.PAL_PROCESS_COUNT.find_matches(keywords):
-            num_cpu = int(matches[-1].group("count"))
-        elif serial_input:
+        num_cpu = (
+            requested_num_cpu if requested_num_cpu is not None else parse_pal_keyword(keywords)
+        )
+        if num_cpu is None and serial_input:
             num_cpu = 1
     if num_cpu is not None and num_cpu <= 0:
         num_cpu = None

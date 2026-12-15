@@ -26,6 +26,24 @@ uv run pytest --no-cov -q
 make check
 ```
 
+## 复测解析性能
+
+在仓库根目录运行基准。省略 `--case` 会运行全部场景，`--help` 可查看可选场景。
+
+```bash
+PYTHONPATH=src uv run --no-sync python scripts/benchmark_parsing.py --case orca --case orca-input --repeat 3
+PYTHONPATH=src uv run --no-sync python scripts/benchmark_parsing.py --case gaussian --repeat 1
+```
+
+脚本预热后计时，每个场景输出一行 JSON。磁盘场景测量 `AutoParser` 读文件和构建模型的耗时。
+`gaussian-bytes-lf` 和 `gaussian-bytes-crlf` 从已读入的字节开始，测量 `AutoBytesParser` 自动识别格式和提取末帧的耗时。
+汇总、分子图重建和格式转换不计入解析时间。
+
+比较版本时，在同一环境中将 `PYTHONPATH` 分别指向两个版本的源码目录，交替运行同一脚本。
+先检查 `source` 指向预期版本，再核对 `counts_sha256`。散列值相同表示文件名和逐文件帧数一致，计算结果还需要用数值测试核对。
+用 `seconds` 查看每轮耗时，用 `median_seconds` 比较中位数。Linux 下单独运行一个单进程场景并指定 `--repeat 1`，
+还会输出包含导入和预热的进程峰值内存 `peak_rss_kib`，单位为 KiB。
+
 ## 文档检查
 
 ```bash

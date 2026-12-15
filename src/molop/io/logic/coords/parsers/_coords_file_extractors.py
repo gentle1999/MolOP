@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from rdkit import Chem
+
 from molop.io.base_models.source import LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.logic.coords.frame_parsers._xyz_patterns import xyz_patterns
 
 
 def _line_offsets(file_content: str) -> tuple[list[str], list[int]]:
@@ -22,6 +25,8 @@ def locate_xyz_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
         try:
             num_atoms = int(lines[anchor].strip())
         except ValueError:
+            if frames and xyz_patterns.ATOMS.match(lines[anchor]):
+                raise FormatMismatchError("Not an XYZ file: more atoms than declared.") from None
             anchor += 1
             continue
         if num_atoms <= 0:
@@ -69,6 +74,15 @@ def locate_smi_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
     )
     if not frames:
         raise FormatMismatchError("Not a SMILES file: empty file.")
+    if len(frames) > 1:
+        # An ORCA terminator "*" and an XYZ element can both be valid
+        # SMILES. Check the first record even in last-frame mode.
+        token = frames[0].text(file_content).split(maxsplit=1)[0]
+        if (
+            not (token[0].isalpha() or token[0] in "[*")
+            or Chem.MolFromSmiles(token, sanitize=False) is None
+        ):
+            raise FormatMismatchError("Not a SMILES file: invalid first record.")
     return frames
 
 

@@ -55,7 +55,18 @@ rendered = frame.format_transform(
     ```
 
 跨格式转换必须提供 `keywords`；MolOP 不会复用其他 QM 软件的关键字语法。
+
+MolOP 将内联坐标和内坐标中的距离换算为 Å。`%coords` 中的 `Units` 优先于
+`! Bohrs` 或 `! Angs`。写出 `* xyz` 时，若输出关键字含 `Bohrs`，原子和点电荷坐标
+都换算为 bohr。由 ORCA 日志生成输入时，MolOP 沿用回显的 `%pal` 和 `%maxcore`。
+显式传入 `nprocs` 会替换原有的 `PALn` 和 `%pal`。
+`nprocs` 和 `maxcore` 都接受正整数。`blocks={"maxcore": 4096}` 与
+`maxcore=4096` 都会写出单行 `%maxcore 4096`。
 `blocks` 也接受原始 `%block` 文本。
+
+当坐标依赖扫描参数时，`frame.coords` 给出第一个扫描点的几何。写出时保留表达式和
+原始长度单位。要调整这些坐标，请修改对应的参数定义。直接改动绑定参数的坐标，
+或指定与原定义冲突的长度单位，会触发 `ValueError`。
 
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
@@ -64,7 +75,7 @@ rendered = frame.format_transform(
 | <!-- feature-area:ORCA 6 manual fixture families -->ORCA 6 输入语法 | 部分支持 | ORCA 6 手册中的单点、SCF stability、优化、频率、激发态、MRCI 和 Solvator 输入示例。 | 完整坐标需要内联几何声明；外部几何保持路径引用。 |
 | <!-- feature-area:Excited-state and multireference requests -->激发态与多参考请求 | 部分支持 | 结构化激发态和多参考任务语义，包括 MRCI 多步骤任务。 | 覆盖示例之外的 ORCA 激发态和多参考关键字族可能仍为 raw。 |
 | <!-- feature-area:Optimization, coordinates, frequency, and Solvator structures -->优化、频率与 Solvator 设置 | 部分支持 | 优化约束、内坐标、fragments、NEB、频率 restart 和 Solvator 示例。 | 只解析下表列出的语法与选项，未识别的内容保留原文。 |
-| <!-- feature-area:Writer availability -->输入文件写出 | 部分支持 | 从带坐标的模型规范化渲染 file/frame，支持显式 keywords、PAL、maxcore、任意 `%block`、笛卡尔坐标和 `.inp` 输出路径。 | 尚不规范化非笛卡尔内联几何和任意原文语句顺序；跨格式转换必须显式提供 ORCA keywords。 |
+| <!-- feature-area:Writer availability -->输入文件写出 | 部分支持 | 写出笛卡尔坐标、内坐标、资源设置、原始输入块和外部文件引用。 | 跨格式转换需指定 ORCA 关键词。语句顺序和空白可能改变。 |
 
 ## ORCA 6.1 能力覆盖矩阵
 
@@ -79,7 +90,7 @@ rendered = frame.format_transform(
 | ------------- | ---- | ---------- | ---------- | -------- | -------- |
 | `!` 简单关键词行 | 支持 | 部分 | 支持 | 不支持 | 可保留关键词文本；method、functional 和 basis 仅识别内置词表，输出时重新排版。 |
 | 顶层 `#` 注释 | 部分 | 不适用 | 支持 | 不支持 | 保存独立注释行；第二个 `#` 或行尾结束注释，闭合注释后的代码继续解析，带引号文件名中的 `#` 保持字面值；不保留注释的全局位置。 |
-| `%maxcore`、`%pal` | 支持 | 支持 | 支持 | 部分 | 支持 `maxcore`、`nprocs` 结构化覆盖；输出采用规范格式。 |
+| `%maxcore`、`%pal` | 支持 | 支持 | 支持 | 部分 | `resource_request.memory_per_process` 保存 `%maxcore` 的每进程内存。`resource_request.memory` 按 `%pal nprocs` 或 `PALn` 指定的进程数计算总量，默认按 1 个进程计算。写出时可用 `maxcore`（每进程 MB）和 `nprocs` 覆盖原值。 |
 | 普通非嵌套 `%block ... end` | 支持 | 部分 | Raw | 部分 | 未建模的 block 可保存在 `ORCABlock.raw_text`，但不保证其与其他语句的原始相对位置。 |
 | 单行 `%` 指令，如 `%moinp`、`%base` | 部分 | 不支持 | Raw | 部分 | 通用 block 扫描可以捕获；除资源字段外通常没有专用模型或参数校验。 |
 | 嵌套 block，如 `%scf/SOSCF`、`%basis/NewGTO` | 部分 | 部分 | 部分 | 不支持 | 嵌套识别目前依赖有限白名单；未识别的内层 `end` 可能截断外层 block。 |
@@ -87,14 +98,14 @@ rendered = frame.format_transform(
 | 未分类顶层语句 | 部分 | 不支持 | 部分 | 不支持 | 存入 `trailing_lines`，渲染时统一移动到几何之后。 |
 | `* xyz`、`* cart`、`* cartesian` | 支持 | 支持 | 支持 | 不支持 | 坐标规范化为 `* xyz`；空白、有效数字和原始坐标类型不保留。 |
 | `%coords` Cartesian 几何 | 支持 | 支持 | 支持 | 不支持 | 解析后规范化为 `* xyz`，不重新生成 `%coords`。 |
-| 点电荷 `Q q x y z` | 支持 | 支持 | 支持 | 不支持 | 输出电荷使用固定六位小数，坐标使用 writer 的精度设置。 |
+| 点电荷 `Q q x y z` | 支持 | 支持 | 支持 | 不支持 | 写出时保留电荷数值和参数表达式。坐标精度设置适用于数值形式的位置。 |
 | ghost、dummy、fragment、frozen、原子级基组 | 部分 | 部分 | 部分 | 不支持 | 支持下表列出的形式；原始 token、引号和排列不保证保留。 |
-| isotope `M=`、nuclear charge `Z=` | 支持 | 支持 | 不支持 | 不支持 | parser 写入原子模型，但 Cartesian writer 尚未输出这两个属性。 |
-| `* int`、`* internal`、`* gzmt` | 部分 | 部分 | 不支持 | 不支持 | 可解析已覆盖的数值内坐标并投影 Cartesian 坐标；writer 会抛出 `NotImplementedError`。 |
+| 同位素质量 `M=`、核电荷 `Z=` | 支持 | 支持 | 支持 | 不支持 | 读取和写出笛卡尔坐标时保留原子的质量和核电荷设置，写出时去掉等号两侧的空格。 |
+| `* int`、`* internal`、`* gzmt` | 部分 | 部分 | 部分 | 不支持 | 读写数值和参数化内坐标。`gzmt` 交替排列参考原子与数值，`int` 和 `internal` 先列三个参考原子，再列数值。 |
 | `* xyzfile`、`* gzmtfile`、`* pdbfile` | 支持 | 支持 | 支持 | 部分 | 只保存并重新输出路径引用，不读取或验证外部文件。 |
-| `%paras` 和坐标参数表达式 | 部分 | 部分 | 部分 | 不支持 | 支持简单参数、范围和 `name +/- offset`；几何渲染时表达式会被解析后的数值替代。 |
+| `%paras` 和 `%coords pardef` | 部分 | 部分 | 部分 | 不支持 | 支持单值、范围、多行列表、四则运算和以度为单位的 `sin`、`cos`、`tan`。嵌套的参数定义写为 `%paras`。 |
 | `$new_job` 多任务 | 支持 | 支持 | 支持 | 不支持 | 每个 job 映射为一个 frame；输出统一使用 `$new_job` 分隔符。 |
-| `%Compound` 工作流 | 部分 | 不支持 | 不支持 | 不支持 | 无顶层几何的合法 Compound-only 输入会被格式检测拒绝，writer 也要求关键词和几何。 |
+| `%Compound` 工作流 | 部分 | 不支持 | Raw | 部分 | 有顶层坐标的输入可直接写出 `%Compound` 块，无需另设 `!` 行。缺少顶层几何的输入暂不支持。 |
 | 模型化学与常见任务 | 部分 | 部分 | 部分 | 不适用 | 覆盖常见 SP、OPT、TS/NEB、FREQ、IRC、gradient、DFT、部分波函数方法和色散关键词。 |
 | 激发态、多参考、Solvator | 部分 | 部分 | Raw | 部分 | parser 提供结构化请求；writer 依赖已解析的 raw block 或调用方显式传入 block，不从请求模型完整反向生成。 |
 | 完整 `%basis`、ECP、AuxJ/AuxJK/AuxC/CABS | 部分 | 不支持 | Raw | 部分 | 简单关键词和原子级覆盖可识别；完整 block 内容不做字段级建模与校验。 |
@@ -127,7 +138,7 @@ rendered = frame.format_transform(
 | <!-- parsing-basis:ORCA 6 manual fixture families -->ORCA 6 输入语法（[输入结构][input]） | `!` 关键字、`%...end` 输入块与坐标声明 | 读取已支持的关键字、输入块和几何语法；输入文件仅描述计算请求，能量、光谱和收敛状态需从输出文件读取。 |
 | <!-- parsing-basis:Excited-state and multireference requests --><!-- source:ORCA-EXCITED -->激发态与多参考请求（[激发态][excited]、[多参考输入][mrci]） | `%tddft/%cis/%rocis/%casscf/%mrci and covered method keywords` | 在已映射范围内保存激发态/多参考请求的根数、态、参考及活性空间；根号属于请求标签，不是已观测本征态。 |
 | <!-- parsing-basis:Optimization, coordinates, frequency, and Solvator structures --><!-- source:ORCA-OPT --><!-- source:ORCA-VIB -->优化、频率与 Solvator 设置（[几何优化][optimization]、[数值梯度][gradient]、[IR 与 Raman][vibrations]） | `%geom Constraints/Scan/Fragments`; `NEB`; `%freq restart`; `%solvator` | 保留支持的任务、约束、扫描和环境输入及嵌套块边界；原始坐标与请求位移区分，未识别的选项保留原文。 |
-| <!-- parsing-basis:Writer availability -->输入文件写出（[输入结构][input]、[坐标][coordinates]、[并行与内存][parallel]） | `Common geometry/model fields`; `explicit ! keywords`; `PAL/maxcore and %blocks` | 生成规范笛卡尔 ORCA 输入；跨格式关键词需显式给定，不将 Gaussian 关键词静默解释为 ORCA 语义，不恢复任意原文顺序。 |
+| <!-- parsing-basis:Writer availability -->输入文件写出（[输入结构][input]、[坐标][coordinates]、[并行与内存][parallel]） | `Common geometry/model fields`; `explicit ! keywords`; `PAL/maxcore and %blocks` | 可写出笛卡尔坐标和内坐标。跨格式转换时需显式指定 ORCA 关键词，语句顺序可能改变。 |
 
 <!-- parsing-basis:end -->
 

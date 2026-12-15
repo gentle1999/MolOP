@@ -321,10 +321,6 @@ class ORCALogPatterns:
         content_pattern=r"Program running with[ \t]+(?P<count>\d+)[ \t]+parallel MPI-processes",
         content_repeat=0,
     )
-    PAL_PROCESS_COUNT = MolOPPattern(
-        content_pattern=r"(?i)\bPAL(?P<count>\d+)\b",
-        content_repeat=0,
-    )
     RUN_TIME = MolOPPattern(
         content_pattern=r"(?i)TOTAL RUN TIME:\s*"
         r"(?P<days>\d+)\s+days\s+"

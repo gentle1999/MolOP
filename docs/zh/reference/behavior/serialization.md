@@ -58,7 +58,16 @@ print(energy, summary.loc[0, "Energy.total_energy.hartree"])
     -74.999374598107 -74.999374598107
     ```
 
-数组默认导出为列表；需要 NumPy 数组时传入 `array_mode="ndarray"`。
+数组默认导出为列表，需要 NumPy 数组时传入 `array_mode="ndarray"`。
+列表或元组中的物理量会统一换算为首个非空值的单位。例如，`[1 nm, 2 Å, None]`
+导出为 `[1, 0.2, None]`，键名以 `(nanometer)` 结尾。单位不兼容、物理量与无单位数值混用，
+或导出后出现重名键时，接口会抛出 `ValueError`。
+
+Gaussian 用星号（`***`）标示超出打印范围的转动常数。模型中该项保留正无穷，
+去单位导出时，列表中该项为 `null`，NumPy 数组中为 `NaN`，其余轴的数值保持不变。
+
+只需要电荷和坐标时，使用 `frame.to_unitless_dump_with_unit_keys(include={"charge", "coords"})`
+可以避免触发拓扑重建。选择 `bonds` 时，MolOP 会按需恢复分子图。
 
 | 对象 | 用途 | 稳定字段 |
 | --- | --- | --- |

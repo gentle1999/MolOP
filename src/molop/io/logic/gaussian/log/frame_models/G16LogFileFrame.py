@@ -6,7 +6,8 @@ LastEditTime: 2026-02-04 15:47:33
 Description: 请填写简介
 """
 
-from typing import ClassVar, cast
+from collections.abc import Mapping
+from typing import Any, ClassVar, cast
 
 from pint._typing import UnitLike
 from pydantic import Field, PrivateAttr, model_validator
@@ -28,9 +29,7 @@ from molop.utils.types import Array4x4, PintArrayNx3
 
 
 class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
-    default_units: ClassVar[dict[str, UnitLike]] = {
-        "standard_orientation_coords": atom_ureg.angstrom
-    }
+    default_units: ClassVar[dict[str, UnitLike]] = {"standard_coords": atom_ureg.angstrom}
     standard_orientation_transformation_matrix: Array4x4 | None = Field(
         default=None,
         description="Transformation matrix to standard orientation, unit is `angstrom`",
@@ -42,6 +41,18 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
         title="Atom coordinates with standard orientation",
     )
     _component_tree: G16ComponentTree | None = PrivateAttr(default=None)
+
+    @staticmethod
+    def adapt_writer_payload(
+        data: dict[str, Any], *, geometry_edits: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
+        # The common atom/coordinate fields already contain any geometry edits.
+        # GJF stores its title as a section and its Link0 directives as commands.
+        if isinstance(title := data.get("title_card"), Mapping):
+            data["title_card"] = title.get("title_card", "")
+        if "link0_commands" in data and not data.get("options"):
+            data["options"] = data.get("resources_raw") or ""
+        return data
 
     @staticmethod
     def _prepare_component_tree(tree: G16ComponentTree) -> G16ComponentTree:
@@ -75,7 +86,7 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
             len(typed_self.coords) == len(self.standard_coords)
         ):
             self.standard_orientation_transformation_matrix = find_rigid_transform(
-                typed_self.coords.m, self.standard_coords.m
+                typed_self.coords.m_as("angstrom"), self.standard_coords.m_as("angstrom")
             )
 
         if len(typed_self.coords) != len(typed_self.atoms):  # no input orientation found
@@ -83,10 +94,10 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
                 if self.standard_orientation_transformation_matrix is not None:
                     typed_self.coords = (
                         invert_transform_coords(
-                            self.standard_coords.m,
+                            self.standard_coords.m_as("angstrom"),
                             self.standard_orientation_transformation_matrix,
                         )
-                        * self.standard_coords.u
+                        * atom_ureg.angstrom
                     )
                     # self.log_with_file_info(
                     #     "To get the correcct input orientation, add `Geom=PrintInputOrient` in the keywords.",
@@ -105,17 +116,25 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
         ):
             self.standard_coords = (
                 transform_coords(
-                    typed_self.coords.m, self.standard_orientation_transformation_matrix
+                    typed_self.coords.m_as("angstrom"),
+                    self.standard_orientation_transformation_matrix,
                 )
-                * typed_self.coords.u
+                * atom_ureg.angstrom
             )
         if (
             self.standard_orientation_transformation_matrix is not None
             and typed_self.vibrations is not None
+            and typed_self.vibrations.vibration_modes
+            and typed_self.vibrations.orientation != "input"
         ):
-            typed_self.vibrations.transform_orientation(
+            # model_validate and writer clones may receive already transformed
+            # modes. Keep this projection idempotent and leave the caller's data intact.
+            vibrations = typed_self.vibrations.model_copy()
+            vibrations.transform_orientation(
                 self.standard_orientation_transformation_matrix, inverse=True
             )
+            vibrations.orientation = "input"
+            typed_self.vibrations = vibrations
 
         return self
 
@@ -129,7 +148,9 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
         return tree
 
     def render_fakeg(self, **kwargs) -> str:
-        return self.component_tree.render_fakeg(**kwargs)
+        if not cast(_HasVibrations, self).atoms:
+            raise ValueError("fakeG requires a non-empty geometry for each selected frame")
+        return self.component_tree.render_fakeg(_geometry_frame=self, **kwargs)
 
 
 class G16LogFileFrameMemory(

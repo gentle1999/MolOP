@@ -21,6 +21,7 @@ from molop.io.base_models.DataClasses import (
     Vibrations,
 )
 from molop.unit import atom_ureg
+from molop.utils.functions import transform_displacements
 
 
 RAW_MODEL_KEY = "__molop_model__"
@@ -58,15 +59,12 @@ def _format_job_time_seconds(seconds: float, *, label: str = "Job cpu time") -> 
     )
 
 
-def _render_orientation_block(title: str, payload: Mapping[str, Any]) -> str:
-    restored_payload = _restore_raw_payload(dict(payload))
-    coords = restored_payload.get("coords")
-    if coords is None:
-        coords = restored_payload.get("standard_coords")
-    atoms = restored_payload.get("atoms", [])
+def _render_orientation_block(title: str, atoms: list[int], coords: Any) -> str:
     if coords is None or not atoms:
         return ""
-    coords_array = coords.m if hasattr(coords, "m") else np.asarray(coords)
+    coords_array = np.asarray(coords.m_as("angstrom") if hasattr(coords, "m_as") else coords)
+    if coords_array.shape != (len(atoms), 3) or not np.isfinite(coords_array).all():
+        raise ValueError(f"{title} requires one finite coordinate triplet per atom")
     lines = [
         f"{title}:",
         " ---------------------------------------------------------------------",
@@ -74,7 +72,7 @@ def _render_orientation_block(title: str, payload: Mapping[str, Any]) -> str:
         " Number     Number       Type             X           Y           Z",
         " ---------------------------------------------------------------------",
     ]
-    for idx, (atom, xyz) in enumerate(zip(atoms, coords_array, strict=False), start=1):
+    for idx, (atom, xyz) in enumerate(zip(atoms, coords_array, strict=True), start=1):
         lines.append(
             f" {idx:5d} {int(atom):11d} {0:11d}"
             f" {float(xyz[0]):13.6f} {float(xyz[1]):11.6f} {float(xyz[2]):11.6f}"
@@ -126,8 +124,19 @@ def _render_frequency_payload(payload: Mapping[str, Any]) -> str:
     if vibration_modes is not None and len(vibration_modes):
         restored_modes = vibration_modes.m if hasattr(vibration_modes, "m") else vibration_modes
         mode_arrays = [
-            np.asarray(mode.m if hasattr(mode, "m") else mode) for mode in restored_modes
+            np.asarray(mode.m_as("angstrom") if hasattr(mode, "m_as") else mode)
+            for mode in restored_modes
         ]
+        if len(mode_arrays) != len(frequency_values) or any(
+            mode.shape != (len(atoms), 3) or not np.isfinite(mode).all() for mode in mode_arrays
+        ):
+            raise ValueError("fakeG requires one finite displacement per atom and mode")
+        matrix = payload.get("standard_orientation_transformation_matrix")
+        if matrix is not None and vib_map.get("orientation") == "input":
+            # The Gaussian reader maps these vectors back to the input axes.
+            # Only rotate displacements, never translate them.
+            rotation = np.asarray(matrix)
+            mode_arrays = [transform_displacements(mode, rotation) for mode in mode_arrays]
 
     for start in range(0, len(frequency_values), 3):
         stop = min(start + 3, len(frequency_values))
@@ -154,20 +163,10 @@ def _render_frequency_payload(payload: Mapping[str, Any]) -> str:
         lines.append("  Atom  AN" + "".join("      X      Y      Z" for _ in range(len(chunk))))
         if atoms and mode_arrays:
             for atom_index, atomic_number in enumerate(atoms, start=1):
-                row = f"{atom_index:6d}{int(atomic_number):4d}"
+                row = f"{atom_index:6d} {int(atomic_number):3d}"
                 for mode_idx in range(start, stop):
-                    if mode_idx < len(mode_arrays):
-                        mode = np.asarray(mode_arrays[mode_idx])
-                        vector = (
-                            mode[atom_index - 1]
-                            if mode.ndim > 1 and atom_index - 1 < len(mode)
-                            else [0.0, 0.0, 0.0]
-                        )
-                        row += "".join(
-                            f"{float(value):7.2f}" for value in np.asarray(vector).reshape(-1)[:3]
-                        )
-                    else:
-                        row += f"{0.0:7.2f}{0.0:7.2f}{0.0:7.2f}"
+                    vector = mode_arrays[mode_idx][atom_index - 1]
+                    row += "".join(f" {float(value):10.6f}" for value in vector)
                 lines.append(row)
     lines.append(" -------------------")
     return "\n".join(lines)
@@ -428,11 +427,22 @@ class G16L202OrientComponent(G16BaseComponent):
     optional_frame_fields = ("coords", "standard_coords")
 
     def _render_fakeg(self, **kwargs) -> str:
-        if "standard_coords" in self.payload:
-            return _render_orientation_block("Standard orientation", self.payload)
-        if "coords" in self.payload:
-            return _render_orientation_block("Input orientation", self.payload)
-        return self.raw_text
+        # A cached component tree is a snapshot. File rendering should reflect
+        # the current frame, including edits made after inspecting the tree.
+        frame = kwargs.get("_geometry_frame")
+        payload = (
+            self.build_payload_from_frame(frame)
+            if frame is not None
+            else _restore_raw_payload(self.payload)
+        )
+        atoms = payload.get("atoms", [])
+        blocks = (
+            _render_orientation_block("Input orientation", atoms, payload.get("coords")),
+            _render_orientation_block(
+                "Standard orientation", atoms, payload.get("standard_coords")
+            ),
+        )
+        return "\n".join(block for block in blocks if block) or self.raw_text
 
     @classmethod
     def build_payload_from_frame(cls, frame: Any) -> dict[str, Any]:
@@ -570,7 +580,10 @@ class G16L716FreqComponent(G16BaseComponent):
     required_frame_fields = ("vibrations",)
 
     def _render_fakeg(self, **kwargs) -> str:
-        rendered = _render_frequency_payload(self.payload)
+        frame = kwargs.get("_geometry_frame")
+        rendered = _render_frequency_payload(
+            self.build_payload_from_frame(frame) if frame is not None else self.payload
+        )
         return rendered or self.raw_text
 
     def build_synthetic_children(self) -> tuple[G16SyntheticChildSpec, ...]:
@@ -631,6 +644,10 @@ class G16L716FreqComponent(G16BaseComponent):
         payload: dict[str, Any] = {}
         if (vibrations := getattr(frame, "vibrations", None)) is not None:
             payload["vibrations"] = vibrations
+            if (
+                matrix := getattr(frame, "standard_orientation_transformation_matrix", None)
+            ) is not None:
+                payload["standard_orientation_transformation_matrix"] = matrix
         if (atoms := getattr(frame, "atoms", None)) is not None:
             payload["atoms"] = atoms
         return payload

@@ -62,6 +62,16 @@ print(energy, summary.loc[0, "Energy.total_energy.hartree"])
     ```
 
 Arrays are lists by default. Pass `array_mode="ndarray"` for NumPy arrays.
+A list or tuple of quantities uses the first non-missing value's unit. For example,
+`[1 nm, 2 Å, None]` exports as `[1, 0.2, None]` under a key ending in `(nanometer)`.
+Incompatible units, mixed quantities and bare numbers, or duplicate output keys raise `ValueError`.
+
+For Gaussian rotational constants, a printed overflow marker (`***`) remains positive infinity
+on the model. Unitless exports represent that entry as `null` in lists and `NaN` in NumPy arrays.
+The other axes keep their values.
+
+Use `frame.to_unitless_dump_with_unit_keys(include={"charge", "coords"})` to export selected
+fields without building the graph. Selecting `bonds` requests topology recovery if needed.
 
 | Payload | Purpose | Stable fields |
 | --- | --- | --- |

@@ -9,19 +9,18 @@ Description: 请填写简介
 from molop.io.base_models.SearchPattern import MolOPPattern
 
 
+_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
+
+
 class XYZPatterns:
     META = MolOPPattern(
         start_pattern=r"^\d+\s*\n",
         end_pattern=r"^[A-Za-z]+(\s*-?\d+\.\d+){3}",
     )
     ATOMS = MolOPPattern(
-        content_pattern=r"^\s*(?P<symbol>[A-Z][a-z]*)(?P<x>\s*-?\d+\.\d+)"
-        r"(?P<y>\s*-?\d+\.\d+)(?P<z>\s*-?\d+\.\d+)",
+        content_pattern=rf"^[ \t]*(?P<symbol>[A-Z][a-z]*|\*)[ \t]+(?P<x>{_NUMBER})"
+        rf"[ \t]+(?P<y>{_NUMBER})[ \t]+(?P<z>{_NUMBER})(?!\S)",
         content_repeat=0,
-    )
-    CHARGE_MULTIPLICITY = MolOPPattern(
-        content_pattern=r"^\s*charge (?P<charge>[+-]?\d+) multiplicity (?P<multiplicity>\d+)",
-        description="The charge and multiplicity of the XYZ calculation. link 1",
     )
 
 

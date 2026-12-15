@@ -4,6 +4,7 @@ from molop.io.base_models.SearchPattern import MolOPMatch
 from molop.io.base_models.source import LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError, ParseError
 from molop.io.logic.gaussian.input.GaussianInputPatterns import g16_input_patterns
+from molop.io.logic.gaussian.input.GaussianRouteParsing import parse_gaussian_route_semantic
 
 
 GJF_PROBE_CHARS = 20000
@@ -19,6 +20,14 @@ def ensure_gjf_content(file_content: str) -> None:
     if not any(line.startswith("#") for line in stripped_lines):
         raise FormatMismatchError("Not a Gaussian input file: missing route section.")
     if not any(g16_input_patterns.CHARGE_MULTIPLICITY_LINE.match(line) for line in stripped_lines):
+        start = next(i for i, line in enumerate(stripped_lines) if line.startswith("#"))
+        stop = next(
+            (i for i in range(start, len(stripped_lines)) if not stripped_lines[i]),
+            len(stripped_lines),
+        )
+        route = " ".join(line.split("!", 1)[0] for line in stripped_lines[start:stop])
+        if parse_gaussian_route_semantic(route).geom_options.allcheck:
+            return
         raise FormatMismatchError("Not a Gaussian input file: missing charge/multiplicity line.")
 
 

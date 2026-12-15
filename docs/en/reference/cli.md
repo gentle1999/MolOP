@@ -98,6 +98,11 @@ A missing literal path contributes one `missing` row. The `summary` counts and `
 input index, absolute path, status, detected format, parser warnings, and a serializable failure when
 applicable. The default text output is a tab-separated diagnostic table.
 
+Progress goes to standard error, so JSON on standard output can be piped to another program.
+An operation chain uses the successfully parsed inputs. It exits with a nonzero status if no input
+parses or a conversion, copy, or move fails. Use `--report` separately to identify partial parse failures.
+File outputs are checked against the original inputs, including paths excluded by filters.
+
 ## Chainable operations
 
 | Operation | Required options | Result state |
@@ -164,7 +169,7 @@ The file contains an array with one object per summary row. Three fields of the 
       {
         "Calc Parameter.Software": "ORCA",
         "Status.IsNormal": true,
-        "Energy.total_energy.hartree": -74.9993745981
+        "Energy.total_energy.hartree": -74.999374598107
       }
     ]
     ```
@@ -194,7 +199,7 @@ molop parse "input.out" format-transform --help
 - `--write` writes beside the source when no output directory is given.
 - `--no-write` returns rendered output even when an output directory is present.
 
-Writer-specific options follow static options:
+Writer-specific options follow static options and accept both `--key value` and `--key=value`.
 
 ```bash
 molop parse "input.out" \

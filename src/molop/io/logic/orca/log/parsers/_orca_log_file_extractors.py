@@ -48,15 +48,18 @@ def extract_orca_printed_input(file_content: str) -> tuple[str, str]:
         matched = orca_log_patterns.INPUT_LINE.match(raw_line)
         if matched is None:
             continue
-        line = matched.group("line")
-        if "****END OF INPUT****" in line:
+        line, marker, _ = matched.group("line").partition("****END OF INPUT****")
+        if marker:
+            # Without a final newline the last directive shares the marker line.
+            if line.strip():
+                lines.append("*" if line.strip() == "**" else line.rstrip())
             break
         lines.append(line.rstrip())
     return name, "\n".join(lines).strip() + ("\n" if lines else "")
 
 
 def parse_orca_printed_input_metadata(input_text: str) -> dict[str, Any]:
-    return parse_orca_input_metadata(input_text)
+    return parse_orca_input_metadata(input_text, printed=True)
 
 
 def last_frame_value(frames: Sequence[Any], field: str) -> Any:

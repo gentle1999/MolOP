@@ -43,14 +43,31 @@ def _merge_payload(
     return merged
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, init=False)
 class TextParseContext:
-    """Mutable local scan context for parser helpers."""
+    """Scan the original text by position, retaining the remaining-content API."""
 
-    content: str
+    source: str
+    cursor: int
+
+    def __init__(self, content: str) -> None:
+        self.source = content
+        self.cursor = 0
+
+    @property
+    def content(self) -> str:
+        return self.source[self.cursor :]
+
+    @content.setter
+    def content(self, text: str) -> None:
+        self.source = text
+        self.cursor = 0
 
     def split(self, pattern: Any) -> str:
-        focus_content, self.content = pattern.split_content(self.content)
+        if hasattr(pattern, "split_content_from"):
+            focus_content, self.cursor = pattern.split_content_from(self.source, self.cursor)
+        else:
+            focus_content, self.content = pattern.split_content(self.content)
         return focus_content
 
 

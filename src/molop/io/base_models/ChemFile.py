@@ -10,8 +10,8 @@ import importlib
 import os
 from collections.abc import Iterator, Sequence
 from contextlib import suppress
+from copy import deepcopy
 from pathlib import Path
-from sys import getsizeof
 from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast, overload
 
 import pandas as pd
@@ -22,6 +22,7 @@ from pydantic import Field, PrivateAttr, model_validator
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
+from molop.io._output_paths import check_model_output_paths
 from molop.io.base_models._format_transform import FormatTransformMixin
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.io.base_models.ChemFileFrame import (
@@ -56,7 +57,12 @@ from molop.io.base_models.source import (
 )
 from molop.io.base_models.summary import SummaryDict, build_summary_df, summary_column, summary_item
 from molop.io.base_models.timing import resolve_wall_time
-from molop.io.frame_selection import FrameSelector, normalize_frame_selector
+from molop.io.frame_selection import (
+    FrameSelector,
+    integer_indices,
+    normalize_frame_selector,
+)
+from molop.structure.ts_export import endpoint_paths
 from molop.unit import atom_ureg
 from molop.utils.progressbar import is_loky_worker
 from molop.visualization.animation import AnimationFormat, render_molecule_animation
@@ -75,6 +81,7 @@ class _ProjectableQMFields(Protocol):
 class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT], Generic[FrameT]):
     # inside frames parsed from the file
     _frames_: list[FrameT] = PrivateAttr(default_factory=list)
+    _source_size_bytes: int | None = PrivateAttr(default=None)
 
     file_content: str = Field(default="", description="File content.", repr=False, exclude=True)
     comments: CommentContainer = Field(
@@ -142,7 +149,12 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
 
     @property
     def file_size(self) -> int:
-        return getsizeof(self.file_content)
+        """Original input size in bytes, independent of text retention."""
+        if self._source_size_bytes is not None:
+            return self._source_size_bytes
+        if self.artifact_size_bytes is not None:
+            return self.artifact_size_bytes
+        return len(self.file_content.encode(self.source_encoding or "utf-8", "surrogateescape"))
 
     def _format_file_size(self) -> str:
         """
@@ -165,7 +177,16 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         """Restore navigation links after frame serialization."""
 
         super().__setstate__(state)
+        self._restore_frame_links()
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        copied = super().__deepcopy__(memo)
+        copied._restore_frame_links()
+        return copied
+
+    def _restore_frame_links(self) -> None:
         for index, frame in enumerate(self._frames_):
+            frame._attached_to_file = True
             frame._prev_frame = self._frames_[index - 1] if index > 0 else None
             frame._next_frame = self._frames_[index + 1] if index + 1 < len(self._frames_) else None
 
@@ -176,15 +197,12 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
     @overload
     def __getitem__(self, frame: Sequence[int]) -> list[FrameT]: ...
     def __getitem__(self, frame: int | slice | Sequence[int]) -> FrameT | list[FrameT]:
-        try:
-            if isinstance(frame, int):
-                return self._frames_[frame]
-            if isinstance(frame, slice):
-                return self._frames_[frame]
-            if isinstance(frame, Sequence):
-                return [self._frames_[i] for i in frame]
-        except IndexError as e:
-            raise e
+        if isinstance(frame, slice):
+            return self._frames_[frame]
+        selected = integer_indices(frame)
+        if isinstance(selected, int):
+            return self._frames_[selected]
+        return [self._frames_[i] for i in selected]
 
     def __iter__(self) -> Iterator[FrameT]:  # type: ignore[override]
         return iter(self._frames_)
@@ -219,20 +237,29 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         Append a frame to the list of frames.
 
         Parameters:
-            frame (chem_file_frame): The frame to be appended.
+            frame (chem_file_frame): A new frame is attached directly. An existing
+                file member is copied to preserve its index and navigation links.
         """
+        self._sync_file_metadata_from_frame(self._attach_frame(frame))
+
+    def _attach_frame(self, frame: FrameT) -> FrameT:
+        """Link one frame without projecting the file's final metadata yet."""
+        if frame._attached_to_file:
+            frame = frame.model_copy(deep=True)
+        frame._attached_to_file = True
         frame.frame_id = len(self._frames_)
         if frame.frame_id > 0:
             self._frames_[frame.frame_id - 1]._next_frame = frame
             frame._prev_frame = self._frames_[frame.frame_id - 1]
         self._frames_.append(frame)
-        self._sync_file_metadata_from_frame(frame)
+        return frame
 
     def _sync_file_metadata_from_frame(self, frame: FrameT) -> None:
         for field in (
             "qm_software",
             "qm_software_version",
             "keywords",
+            "options",
             "method",
             "basis_set",
             "functional",
@@ -248,7 +275,7 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
             "multireference_result",
         ):
             if hasattr(self, field) and hasattr(frame, field):
-                setattr(self, field, getattr(frame, field))
+                setattr(self, field, deepcopy(getattr(frame, field)))
         if hasattr(self, "project_common_qm_fields"):
             cast(_ProjectableQMFields, self).project_common_qm_fields()
 
@@ -278,7 +305,9 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
     ) -> list[ReconstructionBatchResult]:
         """Prewarm eligible frames with MolGR's native batch scheduler."""
 
-        frame_ids = normalize_frame_selector(frame, len(self), parameter_name="frame")
+        frame_ids = normalize_frame_selector(
+            frame, len(self), parameter_name="frame", validate_range=True
+        )
         return reconstruct_topologies_batch(
             (self.frames[frame_id] for frame_id in frame_ids),
             backend=backend,
@@ -314,6 +343,8 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         omitted; rendering raises only when no retained frame is drawable.
         """
 
+        if file_path is not None:
+            check_model_output_paths(self, [file_path])
         if molopconfig.prewarm_topologies:
             self._prewarm_topologies()
         frame_legends = legends
@@ -373,6 +404,7 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         )
 
     def release_file_content(self) -> None:
+        self._source_size_bytes = self.file_size
         self.file_content = ""
         for frame in self._frames_:
             frame.release_frame_content()
@@ -396,7 +428,7 @@ class BaseQMInputFile(BaseCoordsFile[QMInputFrameT], Generic[QMInputFrameT]):
 
     Sits between `BaseCoordsFile` and `BaseCalcFile`.
 
-    Resource parsing is preservation-only: store raw directives, do not normalize.
+    Raw directives accompany the structured CPU and memory request.
     """
 
     # QM software
@@ -450,11 +482,11 @@ class BaseQMInputFile(BaseCoordsFile[QMInputFrameT], Generic[QMInputFrameT]):
     )
     request_num_cpu: int | None = Field(
         default=None,
-        description="Number of CPUs used for the QM calculation",
+        description="Number of CPUs requested for the QM calculation",
     )
     request_memory: PlainQuantity | None = Field(
         default=None,
-        description="Memory used for the QM calculation, unit is `megabyte`",
+        description="Total memory requested for the job, projected from resource_request.memory",
     )
     resource_request: QMResourceRequest = Field(
         default_factory=QMResourceRequest,
@@ -545,6 +577,13 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
         description="Geometry optimization status of the last frame",
     )
 
+    def _ts_output_paths(
+        self, output_dir: os.PathLike[str] | str, format: Literal["xyz", "sdf"]
+    ) -> Iterator[Path]:
+        for frame in self.frames:
+            if frame.is_TS:
+                yield from endpoint_paths(output_dir, frame._ts_endpoint_prefix(), format)
+
     def save_pre_post_ts(
         self,
         output_dir: os.PathLike[str] | str,
@@ -564,6 +603,7 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
         ``steps=8``, and ``sampling_method="harmonic_potential"``.
         """
 
+        check_model_output_paths(self, self._ts_output_paths(output_dir, format))
         return {
             frame.frame_id: frame.save_pre_post_ts(
                 output_dir,
@@ -618,15 +658,12 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
         )
 
     @property
-    def is_error(self) -> bool:
-        """
-        Abstrcact method to check if the current frame is an error. The details are implemented in the derived classes.
-        """
-        if self[-1].energies is None:
+    def is_error(self) -> bool | None:
+        """Return the job outcome, leaving an unobserved termination unknown."""
+        if self.status.scf_converged is False:
             return True
-        if self[-1].energies.total_energy is None:
-            return True
-        return not self.status.normal_terminated
+        terminated = self.status.normal_terminated
+        return None if terminated is None else not terminated
 
     def draw_energy_curve(self, unit: str = "hartree"):
         """
@@ -672,12 +709,12 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
             ),
             summary_column("Status", "IsError"): self.is_error,
         }
-        if self.temperature:
+        if self.temperature is not None:
             item = summary_item("Environment", "Temperature", self.temperature)
             if item is not None:
                 column, value = item
                 brief_dict[column] = value
-        if self.pressure:
+        if self.pressure is not None:
             item = summary_item("Environment", "Pressure", self.pressure)
             if item is not None:
                 column, value = item

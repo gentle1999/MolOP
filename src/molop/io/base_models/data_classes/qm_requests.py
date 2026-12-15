@@ -2,28 +2,53 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from math import isfinite
+from typing import Any
 
-from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field
+from pydantic import ConfigDict, Field, field_validator
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.unit import atom_ureg
 
 
+_BINARY_BYTES = tuple(
+    atom_ureg.Unit(f"{prefix}B") for prefix in ("", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei", "Zi", "Yi")
+)
+
+
 class QMResourceRequest(BaseDataClassWithUnit):
-    default_units: ClassVar[dict[str, UnitLike]] = {"memory": atom_ureg.megabyte}
-    set_default_units: ClassVar[bool] = True
+    # Legacy file/frame fields also populate this container after construction.
+    model_config = ConfigDict(validate_assignment=True, revalidate_instances="always")
 
     num_cpu: int | None = Field(default=None, description="Requested number of CPU cores")
     memory: PlainQuantity | None = Field(
-        default=None, description="Requested memory, normalized to megabyte"
+        default=None, description="Total memory requested for the job"
+    )
+    memory_per_process: PlainQuantity | None = Field(
+        default=None,
+        description="Explicit per-process memory request, such as ORCA %MaxCore",
+        exclude_if=lambda value: value is None,
     )
     raw: str = Field(default="", description="Raw resource directives")
     options: dict[str, Any] = Field(
         default_factory=dict, description="Program-specific resource options"
     )
+
+    @field_validator("memory", "memory_per_process")
+    @classmethod
+    def normalize_memory(cls, value: PlainQuantity | None) -> PlainQuantity | None:
+        """Use binary byte units with magnitude below 1024, preserving fractional values."""
+        if value is None:
+            return None
+        size = value.m_as("byte")
+        if not isfinite(size) or size < 0:
+            raise ValueError("Requested memory must be finite and non-negative")
+        for unit in _BINARY_BYTES:
+            if size < 1024:
+                return value.to(unit)
+            size /= 1024
+        raise ValueError("Requested memory exceeds the supported binary prefixes")
 
 
 class QMBasisSet(BaseDataClassWithUnit):

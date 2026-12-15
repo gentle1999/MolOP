@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
@@ -24,7 +25,6 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     extract_xtb_metadata,
     extract_xtb_status,
     extract_xtb_timings,
-    extract_xtb_version,
 )
 
 
@@ -44,10 +44,8 @@ class XTBOutputFileParserMixin:
         return locate_xtb_runs(file_content)
 
     def _parse_artifact_metadata(self, file_content: str) -> dict[str, Any]:
-        return {
-            "qm_software": "xTB",
-            "qm_software_version": extract_xtb_version(file_content) or "",
-        }
+        # Each located run has its own version record.
+        return {"qm_software": "xTB"}
 
     def _parse_segment_metadata(
         self,
@@ -56,10 +54,13 @@ class XTBOutputFileParserMixin:
         artifact_metadata: Mapping[str, Any],
     ) -> dict[str, Any]:
         metadata = extract_xtb_metadata(segment_content)
-        if not metadata.get("qm_software_version"):
-            metadata["qm_software_version"] = artifact_metadata.get("qm_software_version", "")
-        metadata["status"] = extract_xtb_status(segment_content)
-        metadata.update(extract_xtb_timings(segment_content))
+        # One xTB run is exactly one frame. Decode its status and time once.
+        records = {
+            "status": extract_xtb_status(segment_content),
+            **extract_xtb_timings(segment_content),
+        }
+        metadata.update(records)
+        metadata["_source_records"] = records
         return metadata
 
     def _prepare_file_metadata(
@@ -70,6 +71,7 @@ class XTBOutputFileParserMixin:
         metadata = dict(artifact_metadata)
         if segment_metadata:
             metadata.update(segment_metadata[0])
+        metadata.pop("_source_records", None)
         metadata.update(accumulate_calculation_timings(segment_metadata))
         if segment_metadata:
             last = segment_metadata[-1]
@@ -103,11 +105,11 @@ class XTBOutputFileParserMixin:
             if getattr(chem_file, field, None) is None:
                 value = getattr(first_frame, field, None)
                 if value is not None:
-                    setattr(chem_file, field, value)
+                    setattr(chem_file, field, deepcopy(value))
         for field in ("status", "geometry_optimization_status", "gradient_norm"):
             value = getattr(last_frame, field, None)
             if value is not None:
-                setattr(chem_file, field, value)
+                setattr(chem_file, field, deepcopy(value))
 
 
 class XTBOutputFileParserMemory(

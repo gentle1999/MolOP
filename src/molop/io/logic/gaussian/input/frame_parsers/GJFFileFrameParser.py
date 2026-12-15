@@ -87,8 +87,9 @@ class GJFFileFrameParserMixin:
             context.route_blank_idx if context.route_blank_idx is not None else len(context.lines)
         )
         context.route_raw = join_gjf_lines(context.lines, context.route_start, route_end)
-        result.set("route_section", parse_gjf_route_section(context.route_raw))
-        context.has_allcheck, context.has_checkpoint = gjf_route_flags(context.route_raw)
+        route = parse_gjf_route_section(context.route_raw)
+        result.set("route_section", route)
+        context.has_allcheck, context.has_checkpoint = gjf_route_flags(route.semantic_route)
 
         if context.route_blank_idx is None:
             self._set_additional_sections(result, "")
@@ -102,17 +103,13 @@ class GJFFileFrameParserMixin:
         return GJFParsePhase.TITLE
 
     def _run_title_phase(self, context: GJFParseContext, result: ModelParseResult) -> GJFParsePhase:
+        if context.has_allcheck:
+            context.additional_start = context.section_start
+            return GJFParsePhase.ADDITIONAL
         context.charge_idx = find_first_gjf_charge_multiplicity_index(
             context.lines, context.section_start
         )
         if context.charge_idx is None:
-            if context.has_allcheck:
-                self._set_additional_sections(
-                    result,
-                    join_gjf_lines(context.lines, context.section_start, len(context.lines)),
-                )
-                return GJFParsePhase.DONE
-
             if context.has_checkpoint:
                 title_end = find_next_gjf_blank_index(context.lines, context.section_start)
                 if title_end is None:
@@ -142,7 +139,7 @@ class GJFFileFrameParserMixin:
             return GJFParsePhase.DONE
 
         title_raw = join_gjf_lines(context.lines, context.section_start, context.charge_idx)
-        if not title_raw.strip() and not context.has_allcheck:
+        if not title_raw.strip():
             raise ValueError("GJF title card section is required and cannot be empty")
         if title_raw.strip():
             result.set("title_card", parse_gjf_title_card(title_raw))
@@ -152,6 +149,15 @@ class GJFFileFrameParserMixin:
         self, context: GJFParseContext, result: ModelParseResult
     ) -> GJFParsePhase:
         assert context.charge_idx is not None
+        if context.has_checkpoint:
+            result.set(
+                "molecule_specifications",
+                parse_gjf_molecule_specifications(
+                    context.lines[context.charge_idx], checkpoint=True
+                ),
+            )
+            context.additional_start = skip_gjf_blank_indices(context.lines, context.charge_idx + 1)
+            return GJFParsePhase.ADDITIONAL
         context.molecule_end, context.additional_start = find_gjf_molecule_block_end(
             context.lines, context.charge_idx
         )
@@ -161,7 +167,10 @@ class GJFFileFrameParserMixin:
             try:
                 result.set(
                     "molecule_specifications",
-                    parse_gjf_molecule_specifications(molecule_raw),
+                    parse_gjf_molecule_specifications(
+                        molecule_raw,
+                        coordinate_units=result.fields["route_section"].coordinate_units,
+                    ),
                 )
             except Exception as exc:
                 raise ValueError(f"Failed to parse GJF molecule specifications: {exc}") from exc

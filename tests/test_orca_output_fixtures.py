@@ -511,3 +511,25 @@ def test_orca_output_structured_parse_contract(entry: dict[str, Any]) -> None:
     if expected.get("has_electronic_states"):
         assert last_frame.electronic_states is not None
         assert len(last_frame.electronic_states) > 0
+
+
+def test_last_echoed_input_line_can_share_the_end_marker():
+    from molop.io.logic.orca.log.parsers._orca_log_file_extractors import (
+        extract_orca_printed_input,
+        parse_orca_printed_input_metadata,
+    )
+
+    _, text = extract_orca_printed_input(
+        "========\nINPUT FILE\n========\n| 1> ! SP HF PAL2\n"
+        "| 2> %MaxCore 1024   ****END OF INPUT****\n=========\n"
+    )
+    assert text.strip().endswith("%MaxCore 1024")
+    for tail in ("* xyz -1 1\nCl 0 0 {truncated", "* xyz -1 1\nCl 0 0 0\n"):
+        fields = parse_orca_printed_input_metadata(text + tail)
+        assert fields["charge"] == -1
+        assert fields["multiplicity"] == 1
+        assert fields["request_num_cpu"] == 2
+        assert fields["request_memory"].m_as("MB") == 2048
+    fixture = ORCA_OUTPUT_FIXTURE_DIR / "cclib/basicORCA6.0/dvb_adc2.log"
+    _, text = extract_orca_printed_input(fixture.read_text())
+    assert text.splitlines()[-1] == "*"

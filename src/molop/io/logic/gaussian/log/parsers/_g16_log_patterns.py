@@ -10,7 +10,14 @@ from molop.io.base_models.SearchPattern import MolOPPattern
 
 
 _FLOAT = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[DEde][-+]?\d+)?"
+_MODE_VALUES = rf"(?P<values>{_FLOAT}(?:[ \t]+{_FLOAT}){{0,2}})[ \t]*\r?$"
+_TEMPERATURE_VALUES = rf"(?P<values>{_FLOAT}(?:[ \t]+{_FLOAT})*)[ \t]*\r?$"
 _ROTATIONAL_CONSTANT = rf"(?:{_FLOAT}|\*+)"
+_ORIENTATION_RULE = r"^[ \t]*-+[ \t]*(?:\r?\n|\Z)"
+_ORIENTATION_ROW = (
+    r"^[ \t]*\d+[ \t]+(?P<atomic_number>\d+)[ \t]+-?\d+[ \t]+"
+    rf"(?P<x>{_FLOAT})[ \t]+(?P<y>{_FLOAT})[ \t]+(?P<z>{_FLOAT})[ \t]*\r?$"
+)
 
 
 class G16LogPatterns:
@@ -37,8 +44,11 @@ class G16LogPatterns:
             content_repeat=0,
         )
 
+    # Match the literal header before checking its indentation. Keep the
+    # leading whitespace span so source boundaries include blank lines.
     LINK1_SECTION = MolOPPattern(
-        content_pattern=r"^\s*(?:Link1:\s+Proceeding to internal job step number\s+\d+\.|"
+        content_pattern=r"(?<=(?P<leading>^\s*))"
+        r"(?:Link1:\s+Proceeding to internal job step number\s+\d+\.|"
         r"Entering Link 1 = .*?)\s*$",
         content_repeat=0,
     )
@@ -55,11 +65,11 @@ class G16LogPatterns:
         description="The normalized Gaussian 16 version token from the banner.",
     )
     OPTIONS = MolOPPattern(
-        start_pattern=r"^\s\*+\n",
-        end_pattern=r"^\s*-+\n",
-        content_pattern=r"^\s*(?P<key>%[a-zA-Z0-9]+)=(?P<value>[^\s]+)",
-        content_repeat=0,
-        description="The options used in the Gaussian calculation. Such as: MEMORY, CPU, etc. link 1",
+        end_pattern=(
+            r"^[ \t]*-+[ \t]*\r?\n(?=[ \t]*#)"
+            r"|^[ \t]*(?:#|Symbolic Z-matrix:|Input orientation:|Standard orientation:)"
+        ),
+        description="Printed Link0 block before the route, parsed with the GJF grammar.",
     )
     KEYWORDS = MolOPPattern(
         start_pattern=r"^\s*-+\n",
@@ -93,20 +103,18 @@ class G16LogPatterns:
     INPUT_COORDS = MolOPPattern(
         start_pattern="Input orientation:",
         start_regex=False,
-        end_pattern=r"^\s*-+\n",
+        end_pattern=_ORIENTATION_RULE,
         end_offset=2,
-        content_pattern=r"\s+\d+\s+(?P<atomic_number>\d+)\s+\d+\s+(?P<x>\s*-?\d+\.\d*)"
-        r"(?P<y>\s*-?\d+\.\d*)(?P<z>\s*-?\d+\.\d*)",
+        content_pattern=_ORIENTATION_ROW,
         content_repeat=0,
         description="The input coordinates of the Gaussian calculation. link 202",
     )
     STANDARD_COORDS = MolOPPattern(
         start_pattern="Standard orientation:",
         start_regex=False,
-        end_pattern=r"^\s*-+\n",
+        end_pattern=_ORIENTATION_RULE,
         end_offset=2,
-        content_pattern=r"\s+\d+\s+(?P<atomic_number>\d+)\s+\d+\s+(?P<x>\s*-?\d+\.\d*)"
-        r"(?P<y>\s*-?\d+\.\d*)(?P<z>\s*-?\d+\.\d*)",
+        content_pattern=_ORIENTATION_ROW,
         content_repeat=0,
         description="The standard coordinates of the Gaussian calculation. link 202",
     )
@@ -506,23 +514,23 @@ class G16LogPatterns:
         description="The diagonal vibrational polarizability of the Gaussian calculation. link 716",
     )
     FREQUENCIES = MolOPPattern(
-        content_pattern=r"Frequencies -- (?P<values>(?:\s+-?\d+\.\d*){1,3})",
+        content_pattern=r"Frequencies[ \t]+--[ \t]*" + _MODE_VALUES,
         content_repeat=0,
         description="The frequencies of each vibration in the frequency analysis of the Gaussian calculation. link 716",
     )
     MODE_INDEX_ROW = MolOPPattern(content_pattern=r"^[ \t]*(?P<indices>\d+(?:[ \t]+\d+)*)[ \t]*$")
     FREQUENCIES_REDUCED_MASS = MolOPPattern(
-        content_pattern=r"Red. masses -- (?P<values>(?:\s+-?\d+\.\d*){1,3})",
+        content_pattern=r"Red\. masses[ \t]+--[ \t]*" + _MODE_VALUES,
         content_repeat=0,
         description="The reduced masses of each vibration in the frequency analysis of the Gaussian calculation. link 716",
     )
     FREQUENCIES_FORCE_CONSTANTS = MolOPPattern(
-        content_pattern=r"Frc consts  -- (?P<values>(?:\s+-?\d+\.\d*){1,3})",
+        content_pattern=r"Frc consts[ \t]+--[ \t]*" + _MODE_VALUES,
         content_repeat=0,
         description="The force constants of each vibration in the frequency analysis of the Gaussian calculation. link 716",
     )
     FREQUENCIES_IR_INTENSITIES = MolOPPattern(
-        content_pattern=r"IR Inten    -- (?P<values>(?:\s+-?\d+\.\d*){1,3})",
+        content_pattern=r"IR Inten[ \t]+--[ \t]*" + _MODE_VALUES,
         content_repeat=0,
         description="The IR intensities of each vibration in the frequency analysis of the Gaussian calculation. link 716",
     )
@@ -567,7 +575,7 @@ class G16LogPatterns:
         description="The per-atom masses used by Gaussian, from the AtmWgt record.",
     )
     THERMOCHEMISTRY_ATOMIC_MASS = MolOPPattern(
-        content_pattern=rf"^[ \t]*Atom[ \t]+(?P<atom_index>\d+)[ \t]+has[ \t]+"
+        content_pattern=rf"(?<=^[ \t]*)Atom[ \t]+(?P<atom_index>\d+)[ \t]+has[ \t]+"
         rf"atomic[ \t]+number[ \t]+(?P<atomic_number>\d+)[ \t]+and[ \t]+"
         rf"mass[ \t]+(?P<mass>{_FLOAT})[ \t]*\r?$",
         content_repeat=0,
@@ -586,10 +594,11 @@ class G16LogPatterns:
         description="The rotational constants of the Gaussian calculation. link 716",
     )
     VIBRATIONAL_TEMPERATURE = MolOPPattern(
-        content_pattern=r"^\s*(?:Vibrational temperatures:|\(Kelvin\)|)"
-        r"(?P<values>(?:\s*\d+\.\d*){1,5})\n",
-        content_repeat=0,
+        content_pattern=r"^[ \t]*Vibrational temperatures:[ \t]*" + _TEMPERATURE_VALUES,
         description="The vibrational temperatures of the Gaussian calculation. link 716",
+    )
+    VIBRATIONAL_TEMPERATURE_ROW = MolOPPattern(
+        content_pattern=r"^[ \t]*(?:\(Kelvin\)[ \t]*)?" + _TEMPERATURE_VALUES,
     )
     THERMOCHEMISTRY_PART = MolOPPattern(
         start_pattern="Zero-point correction",
@@ -781,7 +790,7 @@ class G16LogPatterns:
     )
     ENERGIES_IN_ARCHIVE_TAIL = MolOPPattern(
         content_pattern=r"(?P<method>HF|MP2|MP3|MP4[SDTQ]*|CCSD[\(\)T]*)="
-        r"(?P<energy>\s*-?\d+\.\d*)",
+        rf"\s*(?P<energy>{_FLOAT}(?:\s*,\s*{_FLOAT})*)\s*(?=\\|$)",
         content_repeat=0,
         description="The energies in the archive tail of the Gaussian calculation. link 9999",
     )

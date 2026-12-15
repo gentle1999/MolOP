@@ -2,17 +2,29 @@
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import Annotated, ClassVar, Literal, TypeAlias
 
+import numpy as np
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import ConfigDict, Field, computed_field, model_validator
+from pydantic import ConfigDict, Field, PlainSerializer, computed_field, model_validator
 from typing_extensions import Self
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit, PropertyBundle, PropertyScalarValue
 from molop.io.base_models.summary import SummaryDict, summary_dict_from_fields
 from molop.unit import atom_ureg
 from molop.utils.types import PintArrayN
+
+
+def _mask_rotational_overflow(value: PintArrayN) -> PlainQuantity:
+    """Keep Gaussian's positive infinity sentinel on the model, mask it on export."""
+    values = value.magnitude
+    if values.dtype.kind == "f" and np.isposinf(values).any():
+        return type(value)(np.ma.masked_equal(values, np.inf), value.units)
+    return value
+
+
+RotationalConstants: TypeAlias = Annotated[PintArrayN, PlainSerializer(_mask_rotational_overflow)]
 
 
 class EnergyObservation(BaseDataClassWithUnit):
@@ -251,7 +263,7 @@ class ThermalInformations(BaseDataClassWithUnit):
         description="rotational temperatures, unit is `K`",
         exclude_if=lambda x: x is None,
     )
-    rotational_constants: PintArrayN | None = Field(
+    rotational_constants: RotationalConstants | None = Field(
         default=None,
         description="rotational constants from frequency thermochemistry, unit is `GHz`",
         exclude_if=lambda x: x is None,

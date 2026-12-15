@@ -19,7 +19,7 @@ settings during construction.
 | `show_progress_bar` | `bool` | `True` | Show batch progress bars; also controls MolOP's console log handler. |
 | `max_jobs` | `int \| None` | `None` | Process-wide parallel-job ceiling; `None` uses the CPUs available to the process. |
 | `graph_reconstruction_backend` | `"cpp" \| "python"` | `"cpp"` | Backend used for molecular-graph reconstruction. |
-| `reconstruction_failure_policy` | `"raise" \| "return_suspicious"` | `"raise"` | Raise on reconstruction failure, or retain a fallback graph marked suspicious. |
+| `reconstruction_failure_policy` | `"raise" \| "return_suspicious"` | `"raise"` | Record a failure and return `None` from `frame.rdmol` by default, or retain a candidate flagged for review. |
 | `prewarm_topologies` | `bool` | `False` | Prewarm graph-dependent topologies in the parent process; otherwise reconstruct lazily in the worker using the result. |
 | `make_dative_bonds` | `bool` | `True` | Create dative bonds during graph reconstruction. |
 | `make_stereochemistry` | `bool` | `True` | Assign stereochemistry during graph reconstruction. |
@@ -94,8 +94,8 @@ from molop import molopconfig
 molopconfig.prewarm_topologies = True
 ```
 
-MolGR reconstruction failures are strict by default. Enable raw fallback retention when the
-workflow must preserve invalid structures for review:
+By default, a failed frame keeps its coordinates and diagnostics while other frames continue.
+To retain a candidate for inspection when available, enable the following option.
 
 ```python
 molopconfig.reconstruction_failure_policy = "return_suspicious"

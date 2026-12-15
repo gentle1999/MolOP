@@ -58,6 +58,19 @@ rendered = frame.format_transform(
 Cross-format conversion requires `keywords`; MolOP does not reuse keyword syntax
 from another QM program. Raw `%block` text is also accepted through `blocks`.
 
+MolOP stores inline coordinates and internal distances in Å. The `Units` setting in
+`%coords` takes precedence over `! Bohrs` or `! Angs`. When the output keywords
+include `Bohrs`, the `* xyz` writer converts both atom and point-charge positions
+to bohr. Input generated from an ORCA log retains the echoed `%pal` and `%maxcore`.
+Passing `nprocs` replaces any previous `PALn` and `%pal` directives.
+Both `nprocs` and `maxcore` take positive integers. Either `blocks={"maxcore": 4096}`
+or `maxcore=4096` writes `%maxcore 4096` on a single line.
+
+When coordinates depend on a scan parameter, `frame.coords` gives the first point.
+The writer keeps the expression and its original length unit. To change a bound
+coordinate, edit its parameter definition. An incompatible unit override or a
+direct edit to a bound coordinate raises `ValueError`.
+
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
 | <!-- feature-area:Geometry and job splitting -->Geometry and multiple jobs | Partial | Direct coordinates, point charges, external xyzfile/pdbfile references, and $new_job splitting. | External geometry references are parsed as references; parser does not require dereferencing external files. |
@@ -65,7 +78,7 @@ from another QM program. Raw `%block` text is also accepted through `blocks`.
 | <!-- feature-area:ORCA 6 manual fixture families -->ORCA 6 input syntax | Partial | Single point, SCF stability, optimization, frequency, excited-state, MRCI, and Solvator input examples. | Complete coordinates require an inline geometry declaration; external geometries remain references. |
 | <!-- feature-area:Excited-state and multireference requests -->Excited-state and multireference requests | Partial | Structured excited-state and multireference task semantics, including MRCI multi-job input. | ORCA excited-state and multireference keyword families outside the covered examples may still be raw. |
 | <!-- feature-area:Optimization, coordinates, frequency, and Solvator structures -->Optimization, frequency and Solvator settings | Partial | Optimization constraints, internal coordinates, fragments, NEB, frequency restart, and Solvator examples. | Only the syntax and options listed below are interpreted; unrecognized content retains its raw text. |
-| <!-- feature-area:Writer availability -->Input file writing | Partial | Canonical file/frame rendering from coordinate-bearing models with explicit keywords, PAL, maxcore, arbitrary percent blocks, Cartesian geometry, and `.inp` output paths. | Non-Cartesian inline geometry and arbitrary source-statement ordering are not canonicalized; cross-format conversion requires explicit ORCA keywords. |
+| <!-- feature-area:Writer availability -->Input file writing | Partial | Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references. | Cross-format conversion requires ORCA keywords. Statement order and whitespace can change. |
 
 ## ORCA 6.1 Capability Matrix
 
@@ -81,7 +94,7 @@ structured support:
 | --------------------- | ----- | -------------------- | ---------------- | --------------- | ---------------- |
 | `!` simple keyword lines | Supported | Partial | Supported | Unsupported | Keyword text is retained; method, functional, and basis recognition uses built-in vocabularies, and output is reformatted. |
 | Top-level `#` comments | Partial | Not applicable | Supported | Unsupported | Standalone comment lines are stored. A second `#` or line ending closes a comment; code after a closed comment is parsed and quoted filenames retain literal `#`. Global comment position is not preserved. |
-| `%maxcore` and `%pal` | Supported | Supported | Supported | Partial | Structured `maxcore` and `nprocs` overrides are supported; output uses canonical formatting. |
+| `%maxcore` and `%pal` | Supported | Supported | Supported | Partial | `resource_request.memory_per_process` stores the `%maxcore` budget. The job total in `resource_request.memory` uses the count from `%pal nprocs` or `PALn`, defaulting to one process. Writer overrides use `maxcore` in MB per process and `nprocs`. |
 | Ordinary non-nested `%block ... end` | Supported | Partial | Raw | Partial | Unmodeled blocks can remain in `ORCABlock.raw_text`, but their original position relative to other statement types is not guaranteed. |
 | Single-line `%` directives such as `%moinp` and `%base` | Partial | Unsupported | Raw | Partial | Generic block scanning captures them; most have no dedicated model or parameter validation beyond resource fields. |
 | Nested blocks such as `%scf/SOSCF` and `%basis/NewGTO` | Partial | Partial | Partial | Unsupported | Nested recognition uses a limited allowlist; an unknown inner `end` can truncate the outer block. |
@@ -89,14 +102,14 @@ structured support:
 | Unclassified top-level statements | Partial | Unsupported | Partial | Unsupported | They are stored in `trailing_lines` and rendered after geometry. |
 | `* xyz`, `* cart`, and `* cartesian` | Supported | Supported | Supported | Unsupported | Coordinates are canonicalized as `* xyz`; whitespace, significant digits, and the original coordinate type are not retained. |
 | Cartesian geometry in `%coords` | Supported | Supported | Supported | Unsupported | Parsed geometry is rendered as `* xyz`, not regenerated as `%coords`. |
-| Point charges `Q q x y z` | Supported | Supported | Supported | Unsupported | Charges use six decimal places; coordinates use the writer precision setting. |
+| Point charges `Q q x y z` | Supported | Supported | Supported | Unsupported | Numeric charge values and parameter expressions are retained. The coordinate precision setting applies to numeric positions. |
 | Ghost, dummy, fragment, frozen, and atom-level basis markers | Partial | Partial | Partial | Unsupported | The listed forms are supported; original tokens, quoting, and ordering are not guaranteed. |
-| Isotope `M=` and nuclear charge `Z=` | Supported | Supported | Unsupported | Unsupported | The parser stores both atom attributes, but the Cartesian writer does not emit them. |
-| `* int`, `* internal`, and `* gzmt` | Partial | Partial | Unsupported | Unsupported | Covered numeric internal coordinates can be parsed and projected to Cartesian coordinates; rendering raises `NotImplementedError`. |
+| Isotope `M=` and nuclear charge `Z=` | Supported | Supported | Supported | Unsupported | Cartesian input and output retain both atom attributes. The writer removes spaces around the equals sign. |
+| `* int`, `* internal`, and `* gzmt` | Partial | Partial | Partial | Unsupported | Reads and writes numeric and parameterized rows. `gzmt` alternates references and values. `int` and `internal` put all three references before the values. |
 | `* xyzfile`, `* gzmtfile`, and `* pdbfile` | Supported | Supported | Supported | Partial | The path reference is stored and rendered without reading or validating the external file. |
-| `%paras` and coordinate expressions | Partial | Partial | Partial | Unsupported | Simple parameters, ranges, and `name +/- offset` are recognized; geometry rendering replaces expressions with resolved values. |
+| `%paras` and `%coords pardef` | Partial | Partial | Partial | Unsupported | Supports scalar values, ranges, multiline lists, arithmetic and degree-based `sin`, `cos` and `tan`. Nested definitions are written as `%paras`. |
 | `$new_job` multi-job input | Supported | Supported | Supported | Unsupported | Each job maps to one frame; output uses a canonical `$new_job` separator. |
-| `%Compound` workflows | Partial | Unsupported | Unsupported | Unsupported | Valid Compound-only input without top-level geometry is rejected by format probing; rendering also requires keywords and geometry. |
+| `%Compound` workflows | Partial | Unsupported | Raw | Partial | A compound block with top-level geometry can be written without a separate `!` line. Inputs without top-level geometry remain unsupported. |
 | Model chemistry and common tasks | Partial | Partial | Partial | Not applicable | Common SP, OPT, TS/NEB, FREQ, IRC, gradient, DFT, selected wavefunction methods, and dispersion keywords are covered. |
 | Excited-state, multireference, and Solvator input | Partial | Partial | Raw | Partial | Parsing provides structured requests; rendering relies on retained raw blocks or explicit blocks and does not fully synthesize blocks from request models. |
 | Full `%basis`, ECP, AuxJ/AuxJK/AuxC/CABS | Partial | Unsupported | Raw | Partial | Simple keywords and atom-level overrides are recognized; complete block contents are not modeled or validated field by field. |
@@ -131,7 +144,7 @@ output headers and column orders can differ.
 | <!-- parsing-basis:ORCA 6 manual fixture families -->ORCA 6 input syntax ([Input structure][input]) | `!` keywords, `%...end` blocks and coordinate declarations | Read supported keywords, blocks and geometry declarations. Input files describe calculation requests; read energies, spectra and convergence from output files. |
 | <!-- parsing-basis:Excited-state and multireference requests --><!-- source:ORCA-EXCITED -->Excited-state and multireference requests ([Excited states][excited], [Multireference input][mrci]) | `%tddft/%cis/%rocis/%casscf/%mrci and covered method keywords` | `excited_state_requests` / `multireference_requests` retain root counts, states, reference and active-space settings where mapped; roots are source request labels, not observed eigenstates. |
 | <!-- parsing-basis:Optimization, coordinates, frequency, and Solvator structures --><!-- source:ORCA-OPT --><!-- source:ORCA-VIB -->Optimization, frequency and Solvator settings ([Geometry optimization][optimization], [Numerical gradients][gradient], [IR and Raman][vibrations]) | `%geom Constraints/Scan/Fragments`; `NEB`; `%freq restart`; `%solvator` | Retain supported task/constraint/scan/environment inputs, including nested block boundaries. Source coordinates and requested displacements are distinct; unrecognized options retain their raw text. |
-| <!-- parsing-basis:Writer availability -->Input file writing ([Input structure][input], [Coordinates][coordinates], [Parallelism and memory][parallel]) | `Common geometry/model fields`; `explicit ! keywords`; `PAL/maxcore and %blocks` | Generate canonical Cartesian ORCA input. Cross-format keywords are explicit; a model’s Gaussian keywords do not silently become ORCA semantics. Arbitrary original ordering is not reconstructed. |
+| <!-- parsing-basis:Writer availability -->Input file writing ([Input structure][input], [Coordinates][coordinates], [Parallelism and memory][parallel]) | `Common geometry/model fields`; `explicit ! keywords`; `PAL/maxcore and %blocks` | Generate Cartesian or internal coordinates with explicit ORCA keywords for cross-format conversions. Statement order may change. |
 
 <!-- parsing-basis:end -->
 

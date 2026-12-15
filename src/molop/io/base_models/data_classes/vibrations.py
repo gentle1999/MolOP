@@ -17,6 +17,7 @@ from molop.io.base_models.summary import (
     summary_column,
     summary_dict_from_fields,
 )
+from molop.io.frame_selection import integer_indices
 from molop.unit import atom_ureg
 from molop.utils.functions import invert_transform_displacements, transform_displacements
 from molop.utils.types import PintArrayN, PintArrayNx3
@@ -270,46 +271,47 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
     def __getitem__(self, frame: Sequence) -> list[Vibration]: ...
 
     def __getitem__(self, frame: int | slice | Sequence) -> Vibration | list[Vibration]:
-        item_dict: dict[str, Any] = {}
-        if isinstance(frame, int):
-            frame = range(len(self))[frame]
-            item_dict.update(
-                mode_index=self.mode_indices[frame],
-                source_mode_index=self.source_mode_indices[frame],
-                source_program=self.source_program,
-                frequency_method=self.frequency_method,
-                raman_activity_method=self.raman_activity_method,
-                orientation=self.orientation,
-                atom_order=self.atom_order,
-                normalization=self.normalization,
-                mass_weighting=self.mass_weighting,
-            )
-            if len(self.frequencies) > frame:
-                item_dict["frequency"] = self.frequencies[frame]
-            if len(self.reduced_masses) > frame:
-                item_dict["reduced_mass"] = self.reduced_masses[frame]
-            if len(self.force_constants) > frame:
-                item_dict["force_constant"] = self.force_constants[frame]
-            if len(self.IR_intensities) > frame:
-                item_dict["IR_intensity"] = self.IR_intensities[frame]
-            if len(self.vibration_modes) > frame:
-                item_dict["vibration_mode"] = self.vibration_modes[frame]
-            if len(self.raman_activities) > frame:
-                item_dict["raman_activity"] = self.raman_activities[frame]
-            if len(self.raman_depolarization_ratios) > frame:
-                item_dict["raman_depolarization_ratio"] = self.raman_depolarization_ratios[frame]
-            if len(self.raman_depolarization_ratios_polarized) > frame:
-                item_dict["raman_depolarization_ratio_polarized"] = (
-                    self.raman_depolarization_ratios_polarized[frame]
-                )
-            if len(self.raman_depolarization_ratios_unpolarized) > frame:
-                item_dict["raman_depolarization_ratio_unpolarized"] = (
-                    self.raman_depolarization_ratios_unpolarized[frame]
-                )
-            return Vibration.model_validate(item_dict)
         if isinstance(frame, slice):
-            return [self[idx] for idx in range(*frame.indices(len(self.frequencies)))]
-        return [self[idx] for idx in frame]
+            return [self[idx] for idx in range(*frame.indices(len(self)))]
+        selected = integer_indices(frame, parameter_name="vibration index")
+        if isinstance(selected, list):
+            return [self[idx] for idx in selected]
+        index = range(len(self))[selected]
+        item_dict: dict[str, Any] = {}
+        item_dict.update(
+            mode_index=self.mode_indices[index],
+            source_mode_index=self.source_mode_indices[index],
+            source_program=self.source_program,
+            frequency_method=self.frequency_method,
+            raman_activity_method=self.raman_activity_method,
+            orientation=self.orientation,
+            atom_order=self.atom_order,
+            normalization=self.normalization,
+            mass_weighting=self.mass_weighting,
+        )
+        if len(self.frequencies) > index:
+            item_dict["frequency"] = self.frequencies[index]
+        if len(self.reduced_masses) > index:
+            item_dict["reduced_mass"] = self.reduced_masses[index]
+        if len(self.force_constants) > index:
+            item_dict["force_constant"] = self.force_constants[index]
+        if len(self.IR_intensities) > index:
+            item_dict["IR_intensity"] = self.IR_intensities[index]
+        if len(self.vibration_modes) > index:
+            item_dict["vibration_mode"] = self.vibration_modes[index]
+        if len(self.raman_activities) > index:
+            item_dict["raman_activity"] = self.raman_activities[index]
+        if len(self.raman_depolarization_ratios) > index:
+            item_dict["raman_depolarization_ratio"] = self.raman_depolarization_ratios[index]
+        if len(self.raman_depolarization_ratios_polarized) > index:
+            item_dict["raman_depolarization_ratio_polarized"] = (
+                self.raman_depolarization_ratios_polarized[index]
+            )
+        if len(self.raman_depolarization_ratios_unpolarized) > index:
+            item_dict["raman_depolarization_ratio_unpolarized"] = (
+                self.raman_depolarization_ratios_unpolarized[index]
+            )
+        return Vibration.model_validate(item_dict)
 
     def __len__(self) -> int:
         return len(self.frequencies)
@@ -320,7 +322,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
 
     @property
     def imaginary_idxs(self) -> list[int]:
-        return [i for i, freq in enumerate(self) if freq.is_imaginary]
+        return np.flatnonzero(self.frequencies.magnitude < 0).tolist()
 
     @property
     def imaginary_vibrations(self) -> Vibrations:

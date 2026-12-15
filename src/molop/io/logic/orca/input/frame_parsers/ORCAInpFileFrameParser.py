@@ -21,6 +21,9 @@ from molop.io.logic.orca.common import (
     ORCAGeometry,
     ORCAKeywordLine,
 )
+from molop.io.logic.orca.input._orca_inp_tokens import (
+    strip_orca_inline_comment,
+)
 from molop.io.logic.orca.input.frame_models.ORCAInpFileFrame import (
     ORCAInpFileFrameDisk,
     ORCAInpFileFrameMemory,
@@ -37,16 +40,14 @@ from molop.io.logic.orca.input.frame_parsers._orca_inp_geometry import (
     geometry_from_section,
 )
 from molop.io.logic.orca.input.frame_parsers._orca_inp_resources import (
+    build_orca_resource_request,
     parse_output_print_settings,
-    parse_request_memory,
+    parse_request_memory_per_process,
     parse_request_num_cpu,
     render_resource_blocks,
 )
 from molop.io.logic.orca.input.frame_parsers._orca_inp_semantics import (
     build_orca_input_semantic_payload,
-)
-from molop.io.logic.orca.input.frame_parsers._orca_inp_tokens import (
-    strip_orca_inline_comment,
 )
 
 
@@ -67,6 +68,7 @@ class ORCAInpParseContext:
 
     block: str
     lines: list[str]
+    printed: bool = False
     geometry_section: ORCAGeometrySection | None = None
     block_spans: list[ORCABlockSpan] = field(default_factory=list)
     blocks: list[ORCABlock] = field(default_factory=list)
@@ -82,11 +84,16 @@ class ORCAInpFileFrameParserMixin:
         self, context: ORCAInpParseContext, result: ModelParseResult
     ) -> ORCAInpParsePhase:
         _ = result
-        context.geometry_section = extract_star_geometry(context.block)
-        if context.geometry_section is None:
-            context.geometry_section = extract_percent_coords_geometry(context.block)
-
         context.block_spans = extract_block_spans(context.block)
+        try:
+            context.geometry_section = extract_star_geometry(context.block, printed=context.printed)
+            if context.geometry_section is None:
+                context.geometry_section = extract_percent_coords_geometry(context.block_spans)
+        except ValueError:
+            # A partial input echo must not discard the actual calculation results.
+            if not context.printed:
+                raise
+
         context.blocks = [span.block for span in context.block_spans]
         return ORCAInpParsePhase.LINES
 
@@ -120,10 +127,22 @@ class ORCAInpFileFrameParserMixin:
     def _run_geometry_phase(
         self, context: ORCAInpParseContext, result: ModelParseResult
     ) -> ORCAInpParsePhase:
-        context.geometry = geometry_from_section(context.geometry_section, context.blocks)
         context.keyword_text = "\n".join(
             strip_orca_inline_comment(line.text) for line in context.keywords if line.text.strip()
         )
+        try:
+            context.geometry = geometry_from_section(
+                context.geometry_section, context.blocks, keywords=context.keyword_text
+            )
+        except ValueError:
+            section = context.geometry_section
+            if not context.printed or section is None:
+                raise
+            # Output coordinates come from the result tables. Only the header
+            # is needed for the charge and spin fallback.
+            context.geometry = ORCAGeometry(
+                charge=section.charge, multiplicity=section.multiplicity
+            )
 
         result.set("comment_lines", context.comments)
         result.set("keyword_lines", context.keywords)
@@ -135,9 +154,15 @@ class ORCAInpFileFrameParserMixin:
     def _run_resource_phase(
         self, context: ORCAInpParseContext, result: ModelParseResult
     ) -> ORCAInpParsePhase:
-        result.set("resources_raw", render_resource_blocks(context.blocks))
-        result.set("request_num_cpu", parse_request_num_cpu(context.blocks))
-        result.set("request_memory", parse_request_memory(context.blocks))
+        request = build_orca_resource_request(
+            num_cpu=parse_request_num_cpu(context.blocks, context.keyword_text),
+            memory_per_process=parse_request_memory_per_process(context.blocks),
+            raw=render_resource_blocks(context.blocks),
+        )
+        result.set("resource_request", request)
+        result.set("resources_raw", request.raw)
+        result.set("request_num_cpu", request.num_cpu)
+        result.set("request_memory", request.memory)
         result.set("output_print_settings", parse_output_print_settings(context.blocks))
         return ORCAInpParsePhase.SEMANTICS
 
@@ -151,8 +176,8 @@ class ORCAInpFileFrameParserMixin:
         )
         return ORCAInpParsePhase.DONE
 
-    def _parse_block_to_result(self, block: str) -> ModelParseResult:
-        context = ORCAInpParseContext(block=block, lines=block.splitlines())
+    def _parse_block_to_result(self, block: str, *, printed: bool = False) -> ModelParseResult:
+        context = ORCAInpParseContext(block=block, lines=block.splitlines(), printed=printed)
         result = ModelParseResult()
         phase = ORCAInpParsePhase.STRUCTURE
         while phase is not ORCAInpParsePhase.DONE:
@@ -187,6 +212,6 @@ class ORCAInpFileFrameParserDisk(
     _file_frame_class_ = ORCAInpFileFrameDisk
 
 
-def parse_orca_input_frame_result(block: str) -> ModelParseResult:
+def parse_orca_input_frame_result(block: str, *, printed: bool = False) -> ModelParseResult:
     parser = ORCAInpFileFrameParserMemory()
-    return parser._parse_block_to_result(block)
+    return parser._parse_block_to_result(block, printed=printed)

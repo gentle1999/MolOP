@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -8,7 +7,7 @@ from pint.facets.numpy.quantity import NumpyQuantity
 from pint.facets.plain import PlainQuantity
 
 from molop.io.base_models.DataClasses import MolecularOrbitals
-from molop.io.base_models.SearchPattern import MolOPMatch
+from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.gaussian.log.parsers._g16_log_patterns import g16_log_patterns
 from molop.io.logic.gaussian.log.parsers._g16_timing import extract_g16_timings
 from molop.unit import atom_ureg
@@ -33,9 +32,21 @@ ARCHIVE_TAIL = g16_log_patterns.ARCHIVE_TAIL
 
 
 def extract_coords(
-    coords_match: Sequence[MolOPMatch],
+    table: str,
+    pattern: MolOPPattern,
 ) -> tuple[list[int], NumpyQuantity] | tuple[None, None]:
-    if len(coords_match) == 0:
+    if not table or pattern.end_pattern_compiled is None:
+        return None, None
+    # A complete orientation table has two header rules and a final rule.
+    # Never silently shorten the molecule by skipping a malformed atom row.
+    parts = pattern.end_pattern_compiled.split(table, maxsplit=3)
+    if len(parts) != 4:
+        return None, None
+    rows = parts[2]
+    coords_match = pattern.find_matches(rows)
+    if len(coords_match) != sum(bool(line.strip()) for line in rows.splitlines()):
+        raise ValueError("Malformed Gaussian orientation row")
+    if not coords_match:
         return None, None
     atoms: list[int] = []
     coords: list[list[float]] = []
@@ -43,12 +54,14 @@ def extract_coords(
         atoms.append(int(matched.group("atomic_number")))
         coords.append(
             [
-                float(matched.group("x")),
-                float(matched.group("y")),
-                float(matched.group("z")),
+                float(matched.group(axis).replace("D", "E").replace("d", "e"))
+                for axis in ("x", "y", "z")
             ]
         )
-    return atoms, np.array(coords) * atom_ureg.angstrom
+    array = np.asarray(coords)
+    if not np.isfinite(array).all():
+        raise ValueError("Gaussian orientation coordinates must be finite")
+    return atoms, array * atom_ureg.angstrom
 
 
 def extract_rotation_constants(block: str) -> NumpyQuantity | None:

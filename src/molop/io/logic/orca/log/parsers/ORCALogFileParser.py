@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast
@@ -156,10 +157,9 @@ class ORCALogFileParserMixin:
         if segment_metadata:
             metadata.update(segment_metadata[0])
         metadata.update(accumulate_calculation_timings(segment_metadata))
-        for segment in reversed(segment_metadata):
-            if (status := segment.get("status")) is not None:
-                metadata["status"] = status
-                break
+        if segment_metadata:
+            # An unfinished final job cannot inherit an earlier job's termination.
+            metadata["status"] = segment_metadata[-1].get("status") or {}
         return metadata
 
     def _source_frame_role(
@@ -190,11 +190,11 @@ class ORCALogFileParserMixin:
                 continue
             value = first_frame_value(frames, field)
             if value is not None:
-                setattr(chem_file, field, value)
+                setattr(chem_file, field, deepcopy(value))
         if metadata.get("status") is None:
             status = last_frame_value(frames, "status")
             if status is not None:
-                chem_file.status = status
+                chem_file.status = deepcopy(status)
         for field in (
             "geometry_optimization_status",
             "electronic_states",
@@ -202,7 +202,7 @@ class ORCALogFileParserMixin:
         ):
             value = last_frame_value(frames, field)
             if value is not None:
-                setattr(chem_file, field, value)
+                setattr(chem_file, field, deepcopy(value))
 
 
 class ORCALogFileParserMemory(

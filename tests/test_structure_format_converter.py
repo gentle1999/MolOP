@@ -128,6 +128,7 @@ def test_rdmol_to_gjf_connectivity_uses_one_based_indices() -> None:
 
     lines = block.splitlines()
     assert len(lines) == methane.GetNumAtoms()
+    assert sum((len(line.split()) - 1) // 2 for line in lines) == methane.GetNumBonds()
     atom_count = methane.GetNumAtoms()
 
     for expected_idx, line in enumerate(lines, start=1):
@@ -137,5 +138,5 @@ def test_rdmol_to_gjf_connectivity_uses_one_based_indices() -> None:
         for offset in range(1, len(tokens), 2):
             neighbor_idx = int(tokens[offset])
             bond_order = float(tokens[offset + 1])
-            assert 1 <= neighbor_idx <= atom_count
+            assert expected_idx < neighbor_idx <= atom_count
             assert bond_order > 0

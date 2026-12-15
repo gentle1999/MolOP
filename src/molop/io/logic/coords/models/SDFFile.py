@@ -24,7 +24,8 @@ if TYPE_CHECKING:
 
 
 class SDFFileMixin(FileMixin):
-    file_frame_separator = "$$$$\n"
+    # Both backends return complete records including their own terminator.
+    file_frame_separator = ""
 
 
 class SDFFileMemory(MemoryStorageMixin, SDFFileMixin, BaseCoordsFile[SDFFileFrameMemory]): ...

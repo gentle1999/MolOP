@@ -8,7 +8,8 @@ Description: 请填写简介
 
 from abc import abstractmethod
 from collections.abc import Mapping
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Generic, Protocol, TypeVar, cast
 
@@ -17,6 +18,7 @@ from pydantic import Field, PrivateAttr
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.io.base_models.ChemFileFrame import BaseChemFileFrame
 from molop.io.base_models.summary import SummaryDict, summary_column
+from molop.io.codec_exceptions import ParseError
 from molop.io.codec_types import ParseOptions
 
 
@@ -36,12 +38,20 @@ class FrameParseContext:
 
     additional_data: Mapping[str, Any]
     parse_options: ParseOptions | None = None
+    source_records: Mapping[str, Any] | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
+        metadata = dict(self.additional_data)
+        # A parser may decode records once for both segment and frame
+        # extraction. The read-only input never becomes a field on the model.
+        records = metadata.pop("_source_records", None)
+        if records is not None:
+            object.__setattr__(self, "source_records", MappingProxyType(records))
         object.__setattr__(
             self,
             "additional_data",
-            MappingProxyType(dict(self.additional_data)),
+            # A shallow proxy still shares models and arrays between frames.
+            MappingProxyType(deepcopy(metadata)),
         )
 
 
@@ -53,21 +63,36 @@ class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
 
     def parse(self, block: str, *, additional_data: dict[str, Any] | None = None) -> FrameT:
         context = FrameParseContext(
-            additional_data=dict(additional_data) if additional_data is not None else {},
+            additional_data=additional_data if additional_data is not None else {},
             parse_options=self.parse_options,
         )
-        temp_dict = {"frame_content": block}
+        temp_dict: dict[str, Any] = {"frame_content": block}
         temp_dict.update(self._parse_frame(block, context=context))
+        provided_topology = temp_dict.pop("provided_topology", None)
+        if provided_topology is not None:
+            # A global override cannot redistribute a supplied graph's formal
+            # charges or unpaired electrons across its atoms.
+            for field in ("charge", "multiplicity"):
+                requested = context.additional_data.get(field)
+                observed = temp_dict.get(field)
+                if requested is not None and observed is not None and requested != observed:
+                    raise ParseError(
+                        f"total_{field}={requested} conflicts with the supplied molecular "
+                        f"graph ({field}={observed})"
+                    )
         temp_dict.update(context.additional_data)
         validation_context = (
             {"force_unit_transform": context.parse_options.force_unit_transform}
             if context.parse_options is not None
             else None
         )
-        return cast(
+        frame = cast(
             FrameT,
             self._file_frame_class_.model_validate(temp_dict, context=validation_context),
         )
+        if provided_topology is not None:
+            frame._set_provided_topology(provided_topology)
+        return frame
 
     @abstractmethod
     def _parse_frame(

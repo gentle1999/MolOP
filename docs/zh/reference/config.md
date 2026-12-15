@@ -15,7 +15,7 @@
 | `show_progress_bar` | `bool` | `True` | 是否显示批量操作的进度条；同时控制 MolOP 的终端日志 handler。 |
 | `max_jobs` | `int \| None` | `None` | 进程级并行任务上限；`None` 表示自动使用当前进程可用 CPU。 |
 | `graph_reconstruction_backend` | `"cpp" \| "python"` | `"cpp"` | 分子图重建后端。 |
-| `reconstruction_failure_policy` | `"raise" \| "return_suspicious"` | `"raise"` | 图重建失败时抛出异常，或保留标记为可疑的 fallback 分子图。 |
+| `reconstruction_failure_policy` | `"raise" \| "return_suspicious"` | `"raise"` | 默认记录失败并让 `frame.rdmol` 返回 `None`。可选保留标记为可疑的候选图。 |
 | `prewarm_topologies` | `bool` | `False` | 是否在主进程预热依赖分子图的拓扑；默认在使用结果的 worker 中惰性重建。 |
 | `make_dative_bonds` | `bool` | `True` | 图重建时是否生成配位键。 |
 | `make_stereochemistry` | `bool` | `True` | 图重建时是否分配立体化学信息。 |
@@ -85,7 +85,7 @@ from molop import molopconfig
 molopconfig.prewarm_topologies = True
 ```
 
-MolGR 重建失败默认采用严格模式。需要保留错误结构以便复核时，可以开启原始 fallback 保留：
+默认情况下，单帧求解失败会保留原始坐标和诊断，其他帧继续处理。需要检查可疑候选图时，可开启以下选项。
 
 ```python
 molopconfig.reconstruction_failure_policy = "return_suspicious"

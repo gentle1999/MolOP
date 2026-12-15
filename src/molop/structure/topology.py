@@ -4,8 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from molgr.utils.converter import (
+    METAL_UNPAIRED_ELECTRONS_PROP,
+    get_atom_unpaired_electrons,
+    refresh_atom_electron_property_lists,
+)
+from molgr.utils.smiles import normalize_smiles_hydrogens
 from rdkit import Chem
 
+from molop.utils.consts import NON_METAL_DICT
 from molop.utils.types import RdMol
 
 from .contracts import BondRecord
@@ -31,8 +38,16 @@ def get_formal_charges(mol: RdMol) -> list[int]:
 
 
 def get_formal_num_radicals(mol: RdMol) -> list[int]:
-    """Return radical-electron counts in atom-index order."""
-    return [atom.GetNumRadicalElectrons() for atom in mol.GetAtoms()]
+    """Include MolGR's metal spins, which RDKit stores separately from radicals."""
+    counts = []
+    for atom in mol.GetAtoms():
+        count = get_atom_unpaired_electrons(atom)
+        if atom.HasProp(METAL_UNPAIRED_ELECTRONS_PROP) and not (
+            0 <= count <= atom.GetAtomicNum() - atom.GetFormalCharge()
+        ):
+            raise ValueError(f"Invalid metal spin count {count} on atom {atom.GetIdx()}")
+        counts.append(count)
+    return counts
 
 
 def get_total_charge(mol: RdMol) -> int:
@@ -84,7 +99,7 @@ def build_mol_from_atoms_and_bonds(
             f"{atom_count}\n\n"
             + "\n".join(
                 f"{element if isinstance(element, str) else pt.GetElementSymbol(element)} "
-                f"{x:15.6f} {y:15.6f} {z:15.6f}"
+                f"{x:17.10f} {y:17.10f} {z:17.10f}"
                 for element, (x, y, z) in zip(atoms, coords, strict=True)
             )
             + "\n"
@@ -92,6 +107,9 @@ def build_mol_from_atoms_and_bonds(
         xyz_mol = Chem.MolFromXYZBlock(temp_xyz)
         if xyz_mol is None:
             raise ValueError("Invalid input coordinates.")
+        conformer = xyz_mol.GetConformer()
+        for i, position in enumerate(coords):
+            conformer.SetAtomPosition(i, position)
         mol = Chem.RWMol(xyz_mol)
         for atom_idx, (formal_charge, formal_num_radical) in enumerate(
             zip(formal_charges, formal_num_radicals, strict=True)
@@ -120,9 +138,12 @@ def build_mol_from_atoms_and_bonds(
         # Historical MolGR records carry explicit atoms and bond types but no
         # atom stereo references. Keep unrecorded centers unassigned.
         for atom in mol.GetAtoms():
-            atom.SetNoImplicit(True)
-        mol.UpdatePropertyCache(strict=False)
+            if atom.GetAtomicNum() not in NON_METAL_DICT:
+                atom.SetIntProp(METAL_UNPAIRED_ELECTRONS_PROP, atom.GetNumRadicalElectrons())
+                atom.SetNumRadicalElectrons(0)
+        normalize_smiles_hydrogens(mol)
         Chem.GetSymmSSSR(mol)
+        refresh_atom_electron_property_lists(mol)
     # Old four-integer records omit the controlling atoms for double bonds.
     # Recover references only for an explicitly marked bond, on a disposable
     # conformer copy so geometry cannot introduce stereo on other centers.
@@ -159,4 +180,7 @@ def reset_atom_index(mol: Chem.rdchem.Mol, mapping: Sequence[int]) -> Chem.rdche
     if len(set(selected)) != len(selected) or any(idx < 0 or idx >= atom_count for idx in selected):
         raise ValueError("mapping must contain unique valid atom indices.")
     new_idx = selected + [idx for idx in range(atom_count) if idx not in selected]
-    return Chem.RenumberAtoms(mol, new_idx)
+    reordered = Chem.RenumberAtoms(mol, new_idx)
+    # SDF property lists are indexed by the old atom order.
+    refresh_atom_electron_property_lists(reordered)
+    return reordered

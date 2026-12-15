@@ -96,6 +96,11 @@ molop -q parse "results/*.log" \
 路径、状态、检测格式、parser warning，以及可序列化的失败信息。默认文本输出是制表符分隔的
 诊断表。
 
+进度信息写入标准错误，标准输出中的 JSON 可直接交给下游程序。命令链只处理解析成功的文件。
+若所有输入均未解析成功，或转换、复制、移动发生失败，命令链返回非零退出码。
+可单独运行 `--report` 查看哪些输入解析失败。写出前会检查目标是否与原始输入冲突，
+包括已被筛选排除的文件。
+
 ## 可继续链接的操作
 
 | 操作 | 必要参数 | 结果状态 |
@@ -162,7 +167,7 @@ molop -q parse "water_mp2.out" --parser-detection orcaout --n-jobs 1 \
       {
         "Calc Parameter.Software": "ORCA",
         "Status.IsNormal": true,
-        "Energy.total_energy.hartree": -74.9993745981
+        "Energy.total_energy.hartree": -74.999374598107
       }
     ]
     ```
@@ -192,7 +197,7 @@ molop parse "input.out" format-transform --help
 - `--write` 无输出目录时写到源目录。
 - `--no-write` 即使给出输出目录也只输出渲染结果。
 
-writer 特定参数跟在静态参数之后，例如：
+writer 特定参数跟在静态参数之后，支持 `--key value` 和 `--key=value` 两种写法。
 
 ```bash
 molop parse "input.out" \

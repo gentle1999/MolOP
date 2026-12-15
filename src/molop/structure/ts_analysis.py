@@ -88,6 +88,13 @@ def sample_vibration_amplitudes(
     obtained by spacing squared amplitudes linearly.
     """
 
+    if not np.isfinite(min_ratio) or min_ratio <= 0:
+        raise ValueError("min_ratio must be a finite value greater than 0")
+    if not np.isfinite(max_ratio) or max_ratio < min_ratio:
+        raise ValueError("max_ratio must be finite and greater than or equal to min_ratio")
+    if steps < 1:
+        raise ValueError("steps must be >= 1")
+
     if sampling_method == "amplitude":
         return np.linspace(
             min_ratio,
@@ -137,17 +144,30 @@ def bond_change_atom_indices(first: RdMol, second: RdMol) -> set[int]:
     }
 
 
-def _coordinate_rdmol(frame: _VibrationFrame, coordinates: npt.NDArray[np.float64]) -> RdMol | None:
-    return Chem.MolFromXYZBlock(
-        f"{len(frame.atoms)}\n"
-        + f"charge {frame.charge} multiplicity {frame.multiplicity}\n"
-        + "\n".join(
-            [
-                f"{Chem.Atom(atom).GetSymbol():10s}{x:10.5f}{y:10.5f}{z:10.5f}"
-                for atom, (x, y, z) in zip(frame.atoms, coordinates, strict=True)
-            ]
+def _displacement_arrays(
+    frame: _VibrationFrame, vibration: Vibration
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """RDKit conformers and Molecule.from_coords use angstroms."""
+    coords = np.asarray(frame.coords.m_as("angstrom"), dtype=float)
+    mode = np.asarray(vibration.vibration_mode.m_as("angstrom"), dtype=float)
+    if not len(frame.atoms) or mode.shape != coords.shape or coords.shape != (len(frame.atoms), 3):
+        raise ValueError(
+            "Vibration mode and source coordinates must have matching (atom, 3) shapes"
         )
-    )
+    if not np.isfinite(coords).all() or not np.isfinite(mode).all():
+        raise ValueError("Vibration mode and source coordinates must be finite")
+    return coords, mode
+
+
+def _coordinate_rdmol(frame: _VibrationFrame, coordinates: npt.NDArray[np.float64]) -> RdMol:
+    """Build a conformer for crowding checks without rounding or fixed-width XYZ fields."""
+    molecule = Chem.RWMol()
+    conformer = Chem.Conformer(len(frame.atoms))
+    for index, atom in enumerate(frame.atoms):
+        molecule.AddAtom(Chem.Atom(atom))
+        conformer.SetAtomPosition(index, coordinates[index])
+    molecule.AddConformer(conformer)
+    return molecule.GetMol()
 
 
 def generate_vibration_geometries(
@@ -170,16 +190,17 @@ def generate_vibration_geometries(
         if vibration_id < 0 or vibration_id >= len(frame.vibrations):
             raise IndexError(f"Invalid vibration id {vibration_id}")
         vibration = frame.vibrations[vibration_id]
-    assert vibration.vibration_mode.m.shape == frame.coords.m.shape, "Invalid vibration mode"
+    if steps < 1:
+        raise ValueError("steps must be >= 1")
+    if not np.isfinite(ratio):
+        raise ValueError("ratio must be finite")
+    ts_coords, mode_coords = _displacement_arrays(frame, vibration)
 
     molecules: list[Any] = []
     for displacement in np.linspace(-ratio, ratio, num=steps, endpoint=True):
-        coordinates = np.asarray(
-            frame.coords.m - vibration.vibration_mode.m * displacement,
-            dtype=float,
-        )
+        coordinates = ts_coords - mode_coords * displacement
         coordinate_rdmol = _coordinate_rdmol(frame, coordinates)
-        if coordinate_rdmol is None or not crowding_checker(coordinate_rdmol):
+        if not crowding_checker(coordinate_rdmol):
             continue
         molecules.append(
             molecule_factory(
@@ -203,13 +224,6 @@ def infer_possible_ts_endpoints(
     vibration_runner: VibrationRunner,
 ) -> tuple[RdMol, RdMol]:
     """Infer stable-side TS endpoint topologies by voting over mode displacements."""
-
-    if not np.isfinite(min_ratio) or min_ratio <= 0:
-        raise ValueError("min_ratio must be a finite value greater than 0")
-    if not np.isfinite(max_ratio) or max_ratio < min_ratio:
-        raise ValueError("max_ratio must be finite and greater than or equal to min_ratio")
-    if steps < 1:
-        raise ValueError("steps must be >= 1")
 
     amplitudes = sample_vibration_amplitudes(
         min_ratio,
@@ -262,13 +276,12 @@ def resample_ts_endpoint_side(
         )
 
     endpoint_coords = np.asarray(endpoint.GetConformer().GetPositions(), dtype=float)
-    ts_coords = np.asarray(frame.coords.m, dtype=float)
     vibrations = frame.vibrations
     if vibrations is None:
         raise ValueError("Additional TS endpoint sampling requires vibration data")
     vibration = vibrations[vibration_id_resolver()]
-    mode_coords = np.asarray(vibration.vibration_mode.m, dtype=float)
-    if endpoint_coords.shape != ts_coords.shape or mode_coords.shape != ts_coords.shape:
+    ts_coords, mode_coords = _displacement_arrays(frame, vibration)
+    if endpoint_coords.shape != ts_coords.shape:
         raise ValueError("TS endpoint and vibration coordinates must have matching shapes")
 
     fixed_indices = sorted(fixed_atom_indices)
@@ -281,7 +294,7 @@ def resample_ts_endpoint_side(
         )
         displaced_coords[fixed_indices, :] = endpoint_coords[fixed_indices, :]
         coordinate_rdmol = _coordinate_rdmol(frame, displaced_coords)
-        if coordinate_rdmol is None or not crowding_checker(coordinate_rdmol):
+        if not crowding_checker(coordinate_rdmol):
             continue
 
         molecule = molecule_factory(
@@ -314,16 +327,9 @@ def infer_additional_ts_endpoints(
 ) -> tuple[RdMol, RdMol]:
     """Generate additional TS endpoints with reaction-center atoms fixed."""
 
-    if not np.isfinite(min_ratio) or min_ratio <= 0:
-        raise ValueError("min_ratio must be a finite value greater than 0")
-    if not np.isfinite(max_ratio) or max_ratio < min_ratio:
-        raise ValueError("max_ratio must be finite and greater than or equal to min_ratio")
-    if steps < 1:
-        raise ValueError("steps must be >= 1")
-    if pre_rdmol.GetNumAtoms() != post_rdmol.GetNumAtoms() or pre_rdmol.GetNumAtoms() != len(
-        frame.atoms
-    ):
-        raise ValueError("TS endpoints must contain the same atoms as the source frame")
+    for endpoint in (pre_rdmol, post_rdmol):
+        if [atom.GetAtomicNum() for atom in endpoint.GetAtoms()] != list(frame.atoms):
+            raise ValueError("TS endpoints must contain the same atoms in source order")
 
     amplitudes = sample_vibration_amplitudes(
         min_ratio,
@@ -335,14 +341,11 @@ def infer_additional_ts_endpoints(
     if not changed_atom_indices:
         return pre_rdmol, post_rdmol
 
-    ts_coords = np.asarray(frame.coords.m, dtype=float)
     vibrations = frame.vibrations
     if vibrations is None:
         raise ValueError("Additional TS endpoint sampling requires vibration data")
     vibration = vibrations[vibration_id_resolver()]
-    mode_coords = np.asarray(vibration.vibration_mode.m, dtype=float)
-    if mode_coords.shape != ts_coords.shape:
-        raise ValueError("TS vibration mode and source coordinates must have matching shapes")
+    ts_coords, mode_coords = _displacement_arrays(frame, vibration)
 
     endpoint_directions: list[float] = []
     for endpoint in (pre_rdmol, post_rdmol):

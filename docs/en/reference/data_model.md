@@ -156,8 +156,23 @@ the correction identifier, for example `functional="B3LYP-GD3BJ"` and
 Frequency, NMR, excited-state and explicit-solvent requests describe intended
 tasks. Results require corresponding output data. Basis comparisons should
 include roles and scopes in `basis_sets`, not just the main basis string.
-ORCA `%maxcore` is memory per process; matching MB values alone do not establish
-equivalent resource requests across programs.
+
+`resource_request.memory` and `request_memory` both give the total requested memory
+for the job. MolOP selects binary units (B, KiB, MiB, GiB, …) to keep the magnitude
+in `[0, 1024)` and retains fractional values. Use `memory.m_as("byte")` to compare
+sizes and `to_unitless_dump_with_unit_keys()` to keep units in exported keys.
+
+- Gaussian `%mem=96GB` requests 96 GiB (98,304 MiB) for the job.
+  Without a suffix, Gaussian counts [8-byte words](https://www.cenapad.unicamp.br/parque/manuais/Gaussian/00000483.htm).
+  For example, `%mem=131072` requests 1 MiB.
+  `%mem=96 GB` and `%mem=96GB` are equivalent. MolOP defaults to one CPU and
+  800 MiB for omitted GJF input directives. Unprinted log requests and explicit
+  values that cannot be parsed stay `None`.
+- ORCA `%maxcore 4000` sets a [per-process budget](https://www.faccts.de/docs/orca/6.0/manual/contents/structure.html)
+  of 4000 MB, available as `resource_request.memory_per_process`. With `! PAL8`,
+  the total is 32,000 MB (about 29.8023 GiB). Without a parallel directive,
+  ORCA defaults to one process and the total is 4000 MB. If the output omits
+  the input echo, the request stays unknown. Runtime MPI counts only affect timing estimates.
 
 ### Units, atom order and orientation
 

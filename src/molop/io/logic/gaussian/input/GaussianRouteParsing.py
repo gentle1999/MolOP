@@ -19,7 +19,7 @@ from molop.io.logic.gaussian.input.GaussianRoute import (
 class GaussianRoutePatterns:
     """Gaussian route grammar fragments."""
 
-    POPLE_BASIS_PREFIX = MolOPPattern(content_pattern=r"^\d-\d+g")
+    POPLE_BASIS_PREFIX = MolOPPattern(content_pattern=r"^\d-\d+\+{0,2}g")
     BASIS_POLARIZATION_GROUP = MolOPPattern(content_pattern=r"\((?P<markers>[^\)]+)\)")
     DIEZE_TAG_WITH_SPACING = MolOPPattern(content_pattern=r"^#\s+(?P<tag>[nNpPtT])\b")
     BASIS_LIKE = (
@@ -30,11 +30,11 @@ class GaussianRoutePatterns:
             r"cc-pv[a-z0-9]+z(?:-pp)?(?:fit|jkfit|ri)?)$"
         ),
         MolOPPattern(
-            content_pattern=r"^(?P<basis>\d-\d+g(?:\([a-z0-9,+'\-]+\)|"
+            content_pattern=r"^(?P<basis>\d-\d+\+{0,2}g(?:\([a-z0-9,+'\-]+\)|"
             r"\*\*?|\+\+?g?(?:\([a-z0-9,+'\-]+\))?)?)$"
         ),
         MolOPPattern(
-            content_pattern=r"^(?P<basis>gen|genecp|sto-3g|3-21g|4-31g|6-21g|"
+            content_pattern=r"^(?P<basis>gen|genecp|chkbas(?:is)?|sto-3g|3-21g|4-31g|6-21g|"
             r"6-31g|6-311g|lanl2dz|lanl2mb|sdd|sddall|ugbs)$"
         ),
     )
@@ -109,6 +109,8 @@ def _classify_basis_family(token: str) -> str | None:
         return "pople"
     if lowered in {"gen", "genecp"}:
         return "general"
+    if lowered in {"chkbas", "chkbasis"}:
+        return "checkpoint"
     if lowered in {"lanl2dz", "lanl2mb", "sdd", "sddall"}:
         return "ecp"
     if lowered == "ugbs":
@@ -131,6 +133,7 @@ def _basis_polarization_markers(token: str) -> list[str]:
 def _normalize_route_for_semantics(route: str) -> str:
     stripped_lines = [line.strip() for line in route.splitlines() if line.strip()]
     normalized = " ".join(" ".join(stripped_lines).split()).strip()
+    normalized = normalized.replace(" =", "=").replace("= ", "=")
     if matched := gaussian_route_patterns.DIEZE_TAG_WITH_SPACING.match(normalized):
         return f"#{matched.group('tag')}{normalized[matched.end() :]}"
     return normalized

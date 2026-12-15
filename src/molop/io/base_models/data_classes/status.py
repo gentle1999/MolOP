@@ -222,11 +222,14 @@ class GeometryOptimizationStatus(BaseDataClassWithUnit):
         return df
 
     def __le__(self, other: GeometryOptimizationStatus):
-        # TODO: more accurate comparison
         if not isinstance(other, GeometryOptimizationStatus):
-            raise NotImplementedError
-        if self.not_converged_num() > other.not_converged_num():
-            return False
+            return NotImplemented
+        if (self.geometry_optimized is True) != (other.geometry_optimized is True):
+            return self.geometry_optimized is True
+        failures = self.not_converged_num()
+        other_failures = other.not_converged_num()
+        if failures != other_failures:
+            return failures < other_failures
         self_vector = self.__vector__()
         other_vector = other.__vector__()
         shared = np.isfinite(self_vector) & np.isfinite(other_vector)
@@ -235,7 +238,10 @@ class GeometryOptimizationStatus(BaseDataClassWithUnit):
         return bool(np.all(self_vector[shared] <= other_vector[shared]))
 
     def __gt__(self, other: GeometryOptimizationStatus):
-        return not self.__le__(other)
+        if not isinstance(other, GeometryOptimizationStatus):
+            return NotImplemented
+        # Opposing changes in different metrics do not establish a strict order.
+        return other <= self and not self <= other
 
     @model_validator(mode="after")
     def __check_geometry_optimized__(self) -> Self:
@@ -246,7 +252,7 @@ class GeometryOptimizationStatus(BaseDataClassWithUnit):
             self.rms_displacement_converged,
             self.max_displacement_converged,
         )
-        if self.geometry_optimized is True:
+        if self.geometry_optimized is not None:
             return self
         known_statuses = [metric_status for metric_status in status if metric_status is not None]
         if known_statuses:

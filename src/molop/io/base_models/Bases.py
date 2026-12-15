@@ -14,6 +14,7 @@ from typing import Any, ClassVar, Literal, TypeAlias, cast, overload
 
 import numpy as np
 import pandas as pd
+from pint import DimensionalityError
 from pint._typing import UnitLike
 from pint.facets.numpy.quantity import NumpyQuantity
 from pint.facets.plain import PlainQuantity
@@ -132,10 +133,71 @@ def _dump_scalar(item: Any) -> Any:
     return item
 
 
+def _quantity_sequence(key: Any, values: list | tuple) -> tuple[str | None, list | tuple]:
+    """Give a quantity column one unit while retaining missing entries and order."""
+    first = next((item for item in values if isinstance(item, PlainQuantity)), None)
+    if first is None:
+        return None, values
+    unit = first.units
+    if any(item is not None and not isinstance(item, PlainQuantity) for item in values):
+        raise ValueError(f"{key!r} mixes quantities and values without units")
+    if any(item is not None and item.units != unit for item in values):
+        try:
+            converted = [None if item is None else item.to(unit) for item in values]
+        except DimensionalityError as exc:
+            raise ValueError(f"{key!r} contains incompatible units") from exc
+        values = tuple(converted) if isinstance(values, tuple) else converted
+    return _canonical_unit_label(unit), values
+
+
+def _equal_field(left: Any, right: Any) -> bool:
+    """Compare data columns without coercing arrays to a scalar truth value."""
+    if left is right:
+        return True
+    if isinstance(left, PlainQuantity) or isinstance(right, PlainQuantity):
+        if not isinstance(left, PlainQuantity) or not isinstance(right, PlainQuantity):
+            return False
+        try:
+            return _equal_field(left.magnitude, right.m_as(left.units))
+        except DimensionalityError:
+            return False
+    if isinstance(left, np.ndarray) or isinstance(right, np.ndarray):
+        if not isinstance(left, np.ndarray) or not isinstance(right, np.ndarray):
+            return False
+        if np.ma.isMaskedArray(left) or np.ma.isMaskedArray(right):
+            if not np.array_equal(np.ma.getmaskarray(left), np.ma.getmaskarray(right)):
+                return False
+            left, right = np.ma.compressed(left), np.ma.compressed(right)
+        numeric = left.dtype.kind in "fc" and right.dtype.kind in "fc"
+        return bool(np.array_equal(left, right, equal_nan=numeric))
+    if isinstance(left, (list, tuple)) and isinstance(right, type(left)):
+        return len(left) == len(right) and all(
+            _equal_field(a, b) for a, b in zip(left, right, strict=True)
+        )
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _equal_field(v, right[k]) for k, v in left.items()
+        )
+    return bool(left == right)
+
+
 class BaseDataClassWithUnit(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     default_units: ClassVar[dict[str, UnitLike]] = {}
     set_default_units: ClassVar[bool] = False
+
+    def __eq__(self, other: object) -> bool:
+        # Containers with private state also have navigation links or caches.
+        # Leave their identity rules to the owning model and Pydantic.
+        if type(other) is not type(self) or self.__pydantic_private__ is not None:
+            return super().__eq__(other)
+        return self is other or (
+            _equal_field(self.__pydantic_extra__, other.__pydantic_extra__)
+            and all(
+                _equal_field(getattr(self, key), getattr(other, key))
+                for key in type(self).model_fields
+            )
+        )
 
     @staticmethod
     def __unitless_dump__(
@@ -183,15 +245,11 @@ class BaseDataClassWithUnit(BaseModel):
                 if _include_units_in_keys:
                     if hasattr(value, "units"):
                         unit = _canonical_unit_label(value.units)
-                    elif (
-                        isinstance(value, list | tuple)
-                        and value
-                        and all(hasattr(element, "units") for element in value)
-                    ):
-                        units = {_canonical_unit_label(element.units) for element in value}
-                        if len(units) == 1:
-                            unit = next(iter(units))
+                    elif isinstance(value, list | tuple) and value:
+                        unit, value = _quantity_sequence(key, value)
                 dumped_key = f"{key} ({unit})" if unit is not None else key
+                if dumped_key in result:
+                    raise ValueError(f"Duplicate unit-annotated key {dumped_key!r}")
                 result[dumped_key] = BaseDataClassWithUnit.__unitless_dump__(
                     value,
                     _include_units_in_keys=_include_units_in_keys,
@@ -214,7 +272,7 @@ class BaseDataClassWithUnit(BaseModel):
         """
         return self.__unitless_dump__(self.model_dump(**kwargs), **kwargs)
 
-    def _materialize_unitless_dump_with_unit_keys(self) -> None:
+    def _materialize_unitless_dump_with_unit_keys(self, **kwargs: Any) -> None:
         """Materialize lazy public fields needed by the export dump."""
 
     def to_unitless_dump_with_unit_keys(
@@ -226,6 +284,8 @@ class BaseDataClassWithUnit(BaseModel):
         """Dump magnitudes and include each quantity's unit in its mapping key.
 
         Keys use ``field (unit)`` with deterministic canonical unit labels.
+        Quantity sequences use the first non-missing quantity's unit. Incompatible
+        units and collisions between generated keys raise ``ValueError``.
         Numeric arrays become JSON-safe lists by default. Pass
         ``array_mode="ndarray"`` to retain independent ndarray copies for
         binary sidecars. ``kwargs`` are forwarded unchanged to
@@ -235,7 +295,7 @@ class BaseDataClassWithUnit(BaseModel):
 
         if array_mode not in {"list", "ndarray"}:
             raise ValueError("array_mode must be 'list' or 'ndarray'")
-        self._materialize_unitless_dump_with_unit_keys()
+        self._materialize_unitless_dump_with_unit_keys(**kwargs)
         return BaseDataClassWithUnit.__unitless_dump__(
             self.model_dump(**kwargs),
             _include_units_in_keys=True,
@@ -331,7 +391,7 @@ class PropertyTable(BaseDataClassWithUnit):
         if isinstance(column, list | np.ndarray):
             return len(column)
         magnitude = column.magnitude
-        if isinstance(magnitude, np.ndarray):
+        if isinstance(magnitude, np.ndarray) and magnitude.ndim:
             return len(magnitude)
         return 1
 
@@ -346,6 +406,8 @@ class PropertyTable(BaseDataClassWithUnit):
             if isinstance(item, np.generic):
                 return cast(PropertyScalarValue, item.item())
             return cast(PropertyScalarValue, item)
+        if np.ndim(column.magnitude) == 0:
+            return None if np.ma.is_masked(column.magnitude) else column
         value = cast(NumpyQuantity, column)[row_index]
         return None if np.ma.is_masked(value.magnitude) else cast(PropertyScalarValue, value)
 

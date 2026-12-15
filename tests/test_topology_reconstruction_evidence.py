@@ -6,6 +6,7 @@ import pickle
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -272,6 +273,7 @@ def test_parser_options_freeze_lazy_topology_settings(
     frame = parsed[0]
     monkeypatch.setattr(molopconfig, "graph_reconstruction_backend", "cpp")
     monkeypatch.setattr(molopconfig, "reconstruction_failure_policy", "raise")
+    monkeypatch.setattr(MOLGR_CONFIG.interface, "reconstruction_failure_policy", "raise")
     monkeypatch.setattr(molopconfig, "make_dative_bonds", True)
     monkeypatch.setattr(molecule_module, "xyz_to_rdmol", capture_config)
 
@@ -281,9 +283,15 @@ def test_parser_options_freeze_lazy_topology_settings(
         "make_dative_bonds": False,
         "make_stereochemistry": False,
         "kekulize": False,
-        "config": MOLGR_CONFIG,
+        "config": replace(
+            MOLGR_CONFIG,
+            interface=replace(
+                MOLGR_CONFIG.interface, reconstruction_failure_policy="return_suspicious"
+            ),
+        ),
     }
     assert frame.topology_reconstruction_failure_policy == "return_suspicious"
+    assert MOLGR_CONFIG.interface.reconstruction_failure_policy == "raise"
 
 
 def test_batch_reconstruction_uses_native_iterator_and_restores_input_order(
@@ -884,9 +892,15 @@ def test_legacy_pickled_graph_refreshes_without_reperception() -> None:
     assert "_topology_binary" not in private and original._rdmol is None
     raw = Chem.MolFromXYZBlock(original.to_XYZ())
     raw.SetProp("_MolGRReconstructionStatus", "suspicious_fallback")
+    raw.SetProp("_MolGRReconstructionDiagnostics", '{"code":"NO_VALID_RECONSTRUCTION"}')
     private["_rdmol"] = raw
+    private["_smiles_cache"] = private["_canonical_smiles_cache"] = "stale"
     restored = Molecule.__new__(Molecule)
     restored.__setstate__(state)
+    assert restored.topology_reconstruction_status == "suspicious_fallback"
+    assert restored.topology_reconstruction_diagnostics == {"code": "NO_VALID_RECONSTRUCTION"}
+    assert restored.smiles == restored.canonical_smiles == ""
+    assert restored.omol is None and restored.topology_v3000_molblock is None
     graph = pickle.loads(pickle.dumps(restored)).rdmol
     assert graph.GetNumBonds() == 0
     assert graph.GetProp("_MolGRReconstructionStatus") == "suspicious_fallback"

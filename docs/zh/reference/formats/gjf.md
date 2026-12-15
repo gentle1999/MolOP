@@ -44,6 +44,10 @@ rendered = frame.format_transform(
 跨格式转换时应显式提供 Gaussian `route_section`。writer 不会验证计算方法、基组、
 任务与 Gaussian 版本之间的兼容性。
 
+从含坐标的 Gaussian 日志或 FCHK 生成 GJF 时，MolOP 会移除继承的
+`Geom=AllCheck` 等检查点几何选项，以写入所选帧的坐标。`Guess=Read` 等其他选项仍可能
+需要检查点文件。直接转换 GJF 或显式传入 `route_section` 时，保留指定的检查点行为。
+
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
 | <!-- feature-area:Fixture parse/render inventory -->输入结构与写出 | 部分支持 | 读取和规范化写出 Link0、Route、标题、分子规格及附加区段。 | 未识别的选项可保留原文，但不保证所有 Gaussian 输入语法及版本兼容性。 |
@@ -69,16 +73,17 @@ rendered = frame.format_transform(
 | TD、SCRF、Pop、Geom 选项 | 部分 | 部分 | 支持 | 不适用 | 已识别选项进入对应语义容器；未识别参数仍在 raw route 中。 |
 | title card | 支持 | 支持 | 支持 | 不支持 | 最多五行；模型会清理规定的非法字符，空标题渲染时使用文件名或 `title`。 |
 | 电荷与自旋多重度 | 支持 | 支持 | 支持 | 不支持 | 单 fragment 和多 fragment charge/multiplicity 均有结构化模型，输出统一使用规范空白。 |
-| Cartesian 坐标 | 支持 | 支持 | 支持 | 不支持 | 整数和浮点坐标均可解析；writer 固定为六位小数，不保留原有效数字和分隔符。 |
+| 笛卡尔坐标 | 支持 | 支持 | 支持 | 不支持 | 支持整数、小数、科学计数法和冻结标记 `-1`、`0`。写出时保留六位小数。 |
+| [坐标单位](https://theochem.mercer.edu/chm295/g09ur/k_units.htm) | 支持 | 支持 | 支持 | 不支持 | 模型用 Å 和度表示分子几何。写出时按目标 Route 的 `Units` 换算距离和角度，例如 `Units=(AU,Rad)` 使用 bohr 和弧度。附加输入区的数值不会随 Route 自动换算。 |
 | atom label、atom type、原子电荷和参数 | 部分 | 部分 | 部分 | 不支持 | 保存 Gaussian atom specification 的 label、type、charge、`(...)` 参数和 frozen tag；未覆盖所有 ONIOM/MM 扩展语法。 |
 | dummy atom 和 ghost atom | 部分 | 部分 | 部分 | 不支持 | `X` 和 `Bq` 形式可投影；包含 dummy/ghost 时拒绝 Cartesian 与 internal 的隐式互转。 |
 | 数值 Z-matrix | 支持 | 支持 | 支持 | 不支持 | 支持普通 dihedral 和尾部 `0/1` alternate-angle 标记，并校验长度、角度和引用 domain。 |
 | Z-matrix 变量 | 部分 | 部分 | 部分 | 不支持 | 支持已覆盖的 labeled/unlabeled 变量区段；解析时变量被数值替换，writer 不恢复原变量名。 |
 | free-format 坐标分隔符 | 部分 | 部分 | 支持 | 不支持 | 已覆盖逗号、tab 和 `/` 等形式；输出统一为空格分隔。 |
-| Cartesian/internal 坐标互转 | 不适用 | 支持 | 部分 | 不适用 | `coords_type` 支持普通真实原子 fragment 双向转换；dummy/ghost 或无法安全对齐时抛出 `ValueError`。 |
-| fragment molecule specification | 部分 | 支持 | 支持 | 不支持 | 要求每个原子声明连续的 `Fragment=n`，并校验声明的 fragment charge/multiplicity 数量。 |
-| `Geom=AllCheck` / `Geom=Checkpoint` | 支持 | 部分 | 部分 | 不支持 | parser 允许缺少 title 或 molecule block；canonical writer 仍按模型字段和默认标题重新组装。 |
-| connectivity section | 部分 | 不支持 | 部分 | 不支持 | 原始 connectivity 没有专用字段；`add_gjf_connectivity=True` 会从恢复的分子图重新生成连接表。 |
+| 笛卡尔坐标与内坐标互转 | 不适用 | 支持 | 部分 | 不适用 | 转换含虚原子或幽灵原子的结构会抛出 `ValueError`。生成 Z 矩阵时，若坐标被冻结或参考原子共线，请保留笛卡尔坐标。 |
+| 多片段分子 | 部分 | 支持 | 支持 | 不支持 | 每个原子须声明 `Fragment=n`，片段编号从 1 开始且连续。片段交错时保留原子顺序，Z 矩阵可以跨片段引用原子。 |
+| [检查点几何](https://thiele.ruc.dk/~spanget/help/k_geom.htm) | 支持 | 部分 | 部分 | 不支持 | `Geom=AllCheck` 省略标题、电荷、多重度和坐标。`Geom=Check` 或 `Geom=Checkpoint` 保留标题、电荷和多重度，省略坐标。MolOP 不读取外部二进制检查点。 |
+| connectivity section | 部分 | 不支持 | 部分 | 不支持 | `add_gjf_connectivity=True` 会按输出几何结构重新生成连接表。分子图缺失或有疑问时，写入前会抛出 `ValueError`。仅导出坐标时不需要分子图。 |
 | ModRedundant | 部分 | 部分 | 支持 | 不支持 | 支持已识别的行结构；复杂或未知命令可能作为 unknown/raw additional section。 |
 | GIC | 部分 | 部分 | 支持 | 不支持 | 解析 label、options、function、arguments 和 standalone action；不声明完整 Gaussian GIC grammar。 |
 | `$NBO ... $END` | 部分 | 部分 | 支持 | 不支持 | 保存 header、commands 和 footer；NBO 命令内容不做进一步语义验证。 |

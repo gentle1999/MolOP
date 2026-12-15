@@ -19,7 +19,9 @@ from molop.io.logic.coords.frame_parsers.SMIFileFrameParser import (
     SMIFileFrameParserMemory,
 )
 from molop.io.logic.coords.models.SMIFile import SMIFileDisk, SMIFileMemory
-from molop.io.logic.coords.parsers._coords_file_extractors import locate_smi_frames
+from molop.io.logic.coords.parsers._coords_file_extractors import (
+    locate_smi_frames,
+)
 
 
 if TYPE_CHECKING:
@@ -76,7 +78,8 @@ def register(registry: Registry) -> None:
     )
 
     extensions = frozenset(extensions_for_parser(SMIFileParserDisk))
-    priority = 100
+    # Prefer readers with explicit document structure during memory detection.
+    priority = 50
 
     @registry.reader_factory(
         format_id=SMIFileParserDisk.format_id,

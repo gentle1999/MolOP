@@ -28,12 +28,16 @@ print(len(batch), len(normal), len(optimized), len(transition_states))
 
 | 状态 | 保留条件 |
 | --- | --- |
-| `normal` | 文件中的 frame 均未显示错误，且格式提供正常状态证据 |
-| `error` | 至少一个 frame 显示错误 |
-| `opt` | 各帧均为正常状态，且最接近优化完成的帧满足 `is_optimized`；可包含 TS 或缺少频率的帧 |
+| `normal` | 文件正常结束，且文件和所选帧均未报告失败 |
+| `error` | 文件或任一所选帧报告 SCF 失败或异常终止 |
+| `opt` | 文件符合 `normal`，且最接近优化完成的帧满足 `is_optimized`，可包含 TS 或缺少频率的帧 |
 | `ts` | 至少一个 frame 的 `is_TS` 为真 |
 | `thermal` | 至少一个 frame 有热化学结果 |
 | `no-img` | 有频率结果，且所有相关 frame 都没有虚频 |
+
+仅缺少能量不会触发错误。若没有终止信息，也未报告失败，计算状态为未知，
+`normal` 和 `error` 都不会选中该文件。对 `normal` 取反会包含这些文件。
+按优化状态排序时，已收敛的结构优先于未收敛的结构。
 
 反向选择：
 

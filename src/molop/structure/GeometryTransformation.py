@@ -10,7 +10,6 @@ from typing import Literal, Protocol, overload
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import rdMolTransforms
-from rdkit.Chem.rdDistGeom import EmbedMolecule
 from rdkit.Geometry import Point3D
 from scipy.spatial.transform import Rotation as R
 
@@ -61,19 +60,36 @@ def merge_mols(
     """
     if not mols:
         return Chem.Mol()
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError("scale must be finite and positive")
+    if not np.isfinite(overlap_threshold) or overlap_threshold < 0:
+        raise ValueError("overlap_threshold must be finite and non-negative")
+    for index, mol in enumerate(mols):
+        if not mol.GetNumConformers():
+            raise ValueError(f"Molecule {index} has no conformer")
+        if is_overlap(mol, threshold=overlap_threshold):
+            raise ValueError(f"Molecule {index} contains overlapping fragments that move together")
+
     rng = np.random.RandomState(random_state)
-    mols_copy = deepcopy(mols)
-    points = fibonacci_sphere(len(mols_copy), rng.randint(0, min(random_state * 100, 65535)))
-    for mol, point in zip(mols_copy, points, strict=True):
-        translate_mol(mol, xyz_to_point(point) * scale)
-    merged_mols = merge_mols_directly(mols_copy)
-    while is_overlap(merged_mols, threshold=overlap_threshold):
+    # A repeated input object still represents distinct molecules to place.
+    mols_copy = [deepcopy(mol) for mol in mols]
+    seed = rng.randint(0, min(random_state * 100, 65535) or 65535)
+    points = fibonacci_sphere(len(mols_copy), seed)
+    # Increase the translation step for very small starting distances. Never
+    # scale intramolecular coordinates or loop indefinitely on bad inputs.
+    step = scale
+    for attempt in range(64):
         for mol, point in zip(mols_copy, points, strict=True):
-            translate_mol(mol, xyz_to_point(point) * scale)
+            for conformer in mol.GetConformers():
+                translate_mol(mol, xyz_to_point(point) * step, conformer.GetId())
         merged_mols = mols_copy[0]
         for mol in mols_copy[1:]:
             merged_mols = Chem.CombineMols(merged_mols, mol)
-    return merged_mols
+        if not is_overlap(merged_mols, threshold=overlap_threshold):
+            return merged_mols
+        if attempt:
+            step *= 2
+    raise ValueError("Could not separate the input molecules with finite translations")
 
 
 def is_overlap(mol: RdMol | RWMol, threshold=0.9) -> bool:
@@ -114,7 +130,8 @@ def xyz_to_point(xyz: Sequence | np.ndarray) -> Point3D:
     Returns:
         rdkit.Geometry.Point3D: A Point3D object representing the given XYZ coordinate.
     """
-    assert len(xyz) == 3, "xyz must have length 3"
+    if np.shape(xyz) != (3,):
+        raise AssertionError("xyz must have length 3")
     return Point3D(*map(float, xyz))
 
 
@@ -130,13 +147,16 @@ def set_conformer_position(mol: RdMol, positions: np.ndarray, conformer_id=0):
         conformer_id (int):
             conformer id
     """
-    if mol.GetNumConformers() == 0:
-        EmbedMolecule(mol)
-    for atom in mol.GetAtoms():
-        mol.GetConformer(conformer_id).SetAtomPosition(
-            atom.GetIdx(), xyz_to_point(positions[atom.GetIdx()])
-        )
-    Chem.SanitizeMol(mol)
+    positions = np.asarray(positions, dtype=float)
+    if positions.shape != (mol.GetNumAtoms(), 3) or not np.isfinite(positions).all():
+        raise ValueError("positions must contain one finite xyz vector per atom")
+    if not mol.GetNumConformers():
+        conformer = Chem.Conformer(mol.GetNumAtoms())
+        conformer.SetId(max(0, conformer_id))
+        mol.AddConformer(conformer)
+    target = mol.GetConformer(conformer_id)
+    for index, position in enumerate(positions):
+        target.SetAtomPosition(index, xyz_to_point(position))
 
 
 def get_random_vector(scale=5.0, random_state=3407) -> Point3D:
@@ -170,6 +190,10 @@ def fibonacci_sphere(samples=1, random_state=3407) -> list[tuple[float, float, f
         List[Tuple[float, float, float]]:
             list of points in format (x, y, z)
     """
+    if samples < 0:
+        raise ValueError("samples must be non-negative")
+    if samples == 0:
+        return []
     rng = np.random.RandomState(random_state)
     rnd = rng.random() * samples
 
@@ -230,19 +254,28 @@ def translate_sub_mol(mol: RdMol, vector: Point3D, idx: Iterable[int], conformer
     return mol_copy
 
 
+def _anchor_point(pos: np.ndarray, idx: int | Sequence[int]) -> np.ndarray:
+    if pos.ndim != 2 or pos.shape[1] != 3:
+        raise ValueError("pos must have shape (atom, 3)")
+    if isinstance(idx, (int, np.integer)) and not isinstance(idx, bool):
+        return pos[int(idx)]
+    message = "idx must be int or sequence of int"
+    if not isinstance(idx, (Sequence, np.ndarray)) or isinstance(idx, (str, bytes, bytearray)):
+        raise TypeError(message)
+    if not len(idx):
+        raise ValueError("The anchor must contain at least one atom")
+    if any(isinstance(i, bool) or not isinstance(i, (int, np.integer)) for i in idx):
+        raise AssertionError(message)
+    # A tuple indexes multiple array dimensions unless converted to a list.
+    return np.mean(pos[list(idx)], axis=0)
+
+
 @overload
 def translate_anchor(pos: np.ndarray, idx: int) -> np.ndarray: ...
 @overload
 def translate_anchor(pos: np.ndarray, idx: Sequence[int]) -> np.ndarray: ...
 def translate_anchor(pos: np.ndarray, idx: int | Sequence[int]) -> np.ndarray:
-    if isinstance(idx, (int, np.integer)):
-        return pos - pos[idx]
-    elif isinstance(idx, Sequence):
-        for i in idx:
-            assert isinstance(i, (int, np.integer)), "idx must be int or sequence of int"
-        return pos - np.mean(pos[idx], axis=0)
-    else:
-        raise TypeError("idx must be int or sequence of int")
+    return pos - _anchor_point(pos, idx)
 
 
 def translate_mol_anchor(mol: RdMol, idx: int | Sequence[int], conformer_id=0):
@@ -275,32 +308,19 @@ def rotate_anchor_to_axis(
 def rotate_anchor_to_axis(
     pos: np.ndarray, idx: int | Sequence[int], axis: Literal["x", "y", "z"]
 ) -> np.ndarray:
-    if isinstance(idx, (int, np.integer)):
-        point = pos[idx]
-    elif isinstance(idx, Sequence):
-        for i in idx:
-            assert isinstance(i, (int, np.integer)), "idx must be int or sequence of int"
-        point = np.mean(pos[idx], axis=0)
-    else:
-        raise TypeError("idx must be int or sequence of int")
+    point = _anchor_point(pos, idx)
     if axis == "x":
         r1 = R.from_euler("z", -np.arctan2(point[1], point[0]))
-        positions = r1.apply(pos)
-        r2 = R.from_euler("y", np.arctan2(positions[idx][2], positions[idx][0]))
-        positions = r2.apply(positions)
+        r2 = R.from_euler("y", np.arctan2(point[2], np.hypot(point[0], point[1])))
     elif axis == "y":
         r1 = R.from_euler("x", -np.arctan2(point[2], point[1]))
-        positions = r1.apply(pos)
-        r2 = R.from_euler("z", np.arctan2(positions[idx][0], positions[idx][1]))
-        positions = r2.apply(positions)
+        r2 = R.from_euler("z", np.arctan2(point[0], np.hypot(point[1], point[2])))
     elif axis == "z":
         r1 = R.from_euler("x", np.arctan2(point[1], point[2]))
-        positions = r1.apply(pos)
-        r2 = R.from_euler("y", -np.arctan2(positions[idx][0], positions[idx][2]))
-        positions = r2.apply(positions)
+        r2 = R.from_euler("y", -np.arctan2(point[0], np.hypot(point[1], point[2])))
     else:
         raise ValueError("axis must be one of 'x', 'y', or 'z'")
-    return positions
+    return (r2 * r1).apply(pos)
 
 
 def rotate_mol_anchor_to_axis(
@@ -344,18 +364,11 @@ def rotate_anchor_to_plane(
     idx: int | Sequence[int],
     plane: Literal["xy", "yz", "zx", "yx", "zy", "xz"],
 ):
-    if isinstance(idx, (int, np.integer)):
-        point = pos[idx]
-    elif isinstance(idx, Sequence):
-        for i in idx:
-            assert isinstance(i, (int, np.integer)), "idx must be int or sequence of int"
-        point = np.mean(pos[idx], axis=0)
-    else:
-        raise TypeError("idx must be int or sequence of int")
+    point = _anchor_point(pos, idx)
     if plane == "xy":
         r = R.from_euler("x", -np.arctan2(point[2], point[1]))
     elif plane == "yx":
-        r = R.from_euler("y", -np.arctan2(point[2], point[0]))
+        r = R.from_euler("y", np.arctan2(point[2], point[0]))
     elif plane == "yz":
         r = R.from_euler("y", -np.arctan2(point[0], point[2]))
     elif plane == "zy":
@@ -363,7 +376,7 @@ def rotate_anchor_to_plane(
     elif plane == "zx":
         r = R.from_euler("z", -np.arctan2(point[1], point[0]))
     elif plane == "xz":
-        r = R.from_euler("x", -np.arctan2(point[1], point[2]))
+        r = R.from_euler("x", np.arctan2(point[1], point[2]))
     else:
         raise ValueError("plane must be one of 'xy', 'yz', 'zx', 'yx', 'zy', or 'xz'")
     positions = r.apply(pos)
@@ -462,13 +475,12 @@ def unique_conformer(mol: RdMol, idx: int) -> RdMol:
     return temp_mol
 
 
-def get_geometry_info(mol: RdMol, atom_idxs: Sequence[int]) -> float:
+def get_geometry_info(mol: RdMol | Chem.Conformer, atom_idxs: Sequence[int]) -> float:
     """
     Get the geometry infos among the atoms
 
     Parameters:
-        mol (RdMol):
-            Molecule to be oriented
+        mol: Molecule or coordinate-only conformer to measure.
         atom_idxs (Sequence[int]):
             A Sequence of index of the atoms, starts from 0
 
@@ -478,11 +490,12 @@ def get_geometry_info(mol: RdMol, atom_idxs: Sequence[int]) -> float:
             - If the length of atom_idxs is 3, the angle with unit degree between  the three atoms will be returned.
             - If the length of atom_idxs is 4, the dihedral angle with unit degree between the four atoms will be returned.
     """
+    conformer = mol if isinstance(mol, Chem.Conformer) else mol.GetConformer()
     if len(atom_idxs) == 2:
-        return rdMolTransforms.GetBondLength(mol.GetConformer(), *atom_idxs)
+        return rdMolTransforms.GetBondLength(conformer, *atom_idxs)
     elif len(atom_idxs) == 3:
-        return rdMolTransforms.GetAngleRad(mol.GetConformer(), *atom_idxs) / np.pi * 180
+        return rdMolTransforms.GetAngleRad(conformer, *atom_idxs) / np.pi * 180
     elif len(atom_idxs) == 4:
-        return rdMolTransforms.GetDihedralRad(mol.GetConformer(), *atom_idxs) / np.pi * 180
+        return rdMolTransforms.GetDihedralRad(conformer, *atom_idxs) / np.pi * 180
     else:
         raise ValueError("The length of atom_idxs must be 2, 3, or 4")

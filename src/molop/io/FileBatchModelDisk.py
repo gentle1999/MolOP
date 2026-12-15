@@ -21,15 +21,22 @@ from typing import (
     overload,
 )
 
+import numpy as np
 import pandas as pd
 from molgr import ReconstructionBatchResult
 
 from molop.config import molopconfig, moloplogger
 from molop.io._batch_format_transform import BatchFormatTransformMixin
+from molop.io._output_paths import check_output_paths
 from molop.io.base_models.ChemFileFrame import VibrationSamplingMethod
 from molop.io.base_models.summary import build_summary_df
-from molop.io.frame_selection import FrameSelector, normalize_frame_selector
-from molop.io.protocols import DiskFileLike
+from molop.io.frame_selection import (
+    FrameSelector,
+    integer_index,
+    normalize_frame_selector,
+    validate_frame_selector,
+)
+from molop.io.protocols import DiskFileLike, PathInput, PathSpec
 from molop.utils.progressbar import parallel_map
 
 
@@ -37,6 +44,17 @@ if TYPE_CHECKING:
     from molop.io._typing_catalog import FileDiskObj
 else:
     FileDiskObj: TypeAlias = Any
+
+
+def _text_path(path: PathSpec) -> str:
+    key = os.fspath(path)
+    if not isinstance(key, str):
+        raise TypeError("Batch keys must resolve to text paths")
+    return key
+
+
+def _path_key(path: PathSpec) -> str:
+    return os.path.normcase(os.path.abspath(_text_path(path)))
 
 
 def _looks_like_disk_file(obj: object) -> TypeGuard[DiskFileLike]:
@@ -55,7 +73,7 @@ def _endpoint_output_directories(
     output_directories: dict[str, Path] = {}
 
     for source_path, stem in zip(source_paths, stems, strict=True):
-        directory_name = stem
+        directory_name = stem if stem not in {".", ".."} else "source"
         if stem_counts[stem.casefold()] > 1 or directory_name.casefold() in used_names:
             path_digest = sha256(os.fsencode(os.path.abspath(source_path))).hexdigest()[:12]
             directory_name = f"{stem}-{path_digest}"
@@ -75,6 +93,17 @@ def _endpoint_output_directories(
 R = TypeVar("R")
 TFile = TypeVar("TFile")
 TFileDisk = TypeVar("TFileDisk", bound=FileDiskObj)
+
+
+def calculation_error_state(diskfile: Any) -> bool | None:
+    """Combine job termination with explicit failures in any selected frame."""
+    if any(getattr(frame, "is_error", None) is True for frame in diskfile):
+        return True
+    if hasattr(diskfile, "is_error"):
+        return diskfile.is_error
+    if len(diskfile) and all(getattr(frame, "is_normal", None) for frame in diskfile):
+        return False
+    return None
 
 
 class HasNumImaginary(Protocol):
@@ -216,6 +245,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                     frame,
                     len(file_frames),
                     parameter_name="frame",
+                    validate_range=True,
                 )
                 yield from (file_frames[frame_id] for frame_id in frame_ids)
 
@@ -237,7 +267,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
     def _filter_diskfiles(
         self, diskfiles: Sequence[TFileDisk], keep_flags: Iterable[bool]
     ) -> FileBatchModelDisk[TFileDisk]:
-        return self.new_batch(
+        return self._new_batch_from_sorted_diskfiles(
             diskfile for diskfile, keep in zip(diskfiles, keep_flags, strict=True) if keep
         )
 
@@ -278,37 +308,43 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}({len(self)})"
 
+    def _stored_key(self, path: PathSpec) -> str:
+        key = _text_path(path)
+        if key in self.__diskfiles:
+            return key
+        return os.path.abspath(key)
+
     def __contains__(self, key: object) -> bool:
-        if isinstance(key, str):
-            return key in self.__diskfiles
-        else:
-            return key in self.__diskfiles.values()
+        if isinstance(key, (str, os.PathLike)):
+            return self._stored_key(key) in self.__diskfiles
+        return _looks_like_disk_file(key) and key in self.__diskfiles.values()
 
     @overload
-    def __getitem__(self, key: int | str) -> TFileDisk: ...
+    def __getitem__(self, key: int | PathSpec) -> TFileDisk: ...
     @overload
-    def __getitem__(self, key: slice | Sequence[int | str]) -> FileBatchModelDisk[TFileDisk]: ...
+    def __getitem__(
+        self, key: slice | Sequence[int | PathSpec]
+    ) -> FileBatchModelDisk[TFileDisk]: ...
     def __getitem__(
         self,
-        key: int | str | slice | Sequence[int | str],
+        key: int | PathSpec | slice | Sequence[int | PathSpec],
     ) -> TFileDisk | FileBatchModelDisk[TFileDisk]:
-        if isinstance(key, int):
-            return list(self.__diskfiles.values())[key]
-        if isinstance(key, str):
-            return self.__diskfiles[key]
+        if isinstance(key, (str, os.PathLike)):
+            return self.__diskfiles[self._stored_key(key)]
         if isinstance(key, slice):
-            return self.new_batch(list(self.__diskfiles.values())[key])
-        if isinstance(key, Sequence):
-            return self.new_batch([self[k] for k in key])
-        raise TypeError(f"Invalid key type: {type(key)}")
+            return self._new_batch_from_sorted_diskfiles(self._snapshot_diskfiles()[key])
+        if isinstance(key, (Sequence, np.ndarray)) and not isinstance(key, (bytes, bytearray)):
+            files = self._snapshot_diskfiles()
+            return self._new_batch_from_sorted_diskfiles(
+                self.__diskfiles[self._stored_key(k)]
+                if isinstance(k, (str, os.PathLike))
+                else files[integer_index(k, message=f"Invalid key type: {type(k)}")]
+                for k in key
+            )
+        index = integer_index(key, message=f"Invalid key type: {type(key)}")
+        return self._snapshot_diskfiles()[index]
 
-    @overload
-    def require(self, key: int, expected_cls: type[TFile]) -> TFile: ...
-
-    @overload
-    def require(self, key: str, expected_cls: type[TFile]) -> TFile: ...
-
-    def require(self, key: int | str, expected_cls: type[TFile]) -> TFile:
+    def require(self, key: int | PathSpec, expected_cls: type[TFile]) -> TFile:
         """Return a file with precise type hints, validating at runtime.
 
         This avoids hardcoding a global list of concrete file classes while still
@@ -322,9 +358,10 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             )
         return value
 
-    def __setitem__(self, key: str, value: FileDiskObj) -> None:
-        if not isinstance(key, str):
-            raise TypeError(f"Key should be a string, got {type(key)}")
+    def __setitem__(self, key: PathSpec, value: FileDiskObj) -> None:
+        key = _text_path(key)
+        if key not in self.__diskfiles and os.path.abspath(key) in self.__diskfiles:
+            key = os.path.abspath(key)
         if not _looks_like_disk_file(value):
             raise TypeError(f"Value must be a MolOP file-like object, got {type(value)}")
         if key in self.__diskfiles:
@@ -333,10 +370,23 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             )
         self.__diskfiles[key] = cast(TFileDisk, value)
 
-    def __delitem__(self, key: str | int) -> None:
-        if isinstance(key, int):
-            key = list(self.__diskfiles.keys())[key]
+    def __delitem__(self, key: PathSpec | int) -> None:
+        if isinstance(key, (str, os.PathLike)):
+            key = self._stored_key(key)
+        else:
+            index = integer_index(key, message=f"Invalid key type: {type(key)}")
+            key = list(self.__diskfiles)[index]
         del self.__diskfiles[key]
+
+    # MutableMapping's implementations assume iteration yields keys.
+    def popitem(self) -> tuple[str, TFileDisk]:
+        return self.__diskfiles.popitem()
+
+    def clear(self) -> None:
+        self.__diskfiles.clear()
+
+    def __reversed__(self) -> Iterator[TFileDisk]:
+        return reversed(self.__diskfiles.values())
 
     def __len__(self) -> int:
         return len(self.__diskfiles)
@@ -367,12 +417,20 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         """
         if not isinstance(other, FileBatchModelDisk):
             return NotImplemented
-        new_batch = self.new_batch(self.__diskfiles.values())
-        new_batch.add_diskfiles(other.__diskfiles.values())
+        new_batch = self._new_batch_from_sorted_diskfiles(self)
+        new_batch._add_sorted_diskfiles(other)
         return new_batch
 
+    @staticmethod
+    def _operand_paths(other: FileBatchModelDisk[TFileDisk] | PathInput) -> set[str]:
+        if isinstance(other, FileBatchModelDisk):
+            return {_path_key(f.file_path) for f in other}
+        if isinstance(other, (str, os.PathLike)):
+            return {_path_key(other)}
+        return {_path_key(path) for path in other}
+
     def __sub__(
-        self, other: FileBatchModelDisk[TFileDisk] | Iterable[str]
+        self, other: FileBatchModelDisk[TFileDisk] | PathInput
     ) -> FileBatchModelDisk[TFileDisk]:
         """
         Operator -: Remove files from the batch (Difference).
@@ -386,21 +444,13 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         Returns:
             FileBatchModelDisk: A new batch containing files not present in the other batch.
         """
-        other_paths: set[str]
-
-        if isinstance(other, FileBatchModelDisk):
-            other_paths = set(other.file_paths)
-        elif isinstance(other, str):
-            other_paths = {other}
-        elif isinstance(other, Iterable):
-            other_paths = set(other)
-        else:
-            return NotImplemented
-        filtered_files = [f for f in self.__diskfiles.values() if f.file_path not in other_paths]
-        return self.new_batch(filtered_files)
+        other_paths = self._operand_paths(other)
+        return self._new_batch_from_sorted_diskfiles(
+            f for f in self if _path_key(f.file_path) not in other_paths
+        )
 
     def __and__(
-        self, other: FileBatchModelDisk[TFileDisk] | Iterable[str]
+        self, other: FileBatchModelDisk[TFileDisk] | PathInput
     ) -> FileBatchModelDisk[TFileDisk]:
         """
         Operator &: Keep only files present in both (Intersection).
@@ -413,18 +463,10 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         Returns:
             FileBatchModelDisk: A new batch containing files present in both batches.
         """
-        other_paths: set[str]
-
-        if isinstance(other, FileBatchModelDisk):
-            other_paths = set(other.file_paths)
-        elif isinstance(other, str):
-            other_paths = {other}
-        elif isinstance(other, Iterable):
-            other_paths = set(other)
-        else:
-            return NotImplemented
-        common_files = [f for f in self.__diskfiles.values() if f.file_path in other_paths]
-        return self.new_batch(common_files)
+        other_paths = self._operand_paths(other)
+        return self._new_batch_from_sorted_diskfiles(
+            f for f in self if _path_key(f.file_path) in other_paths
+        )
 
     @property
     def file_paths(self) -> list[str]:
@@ -464,6 +506,9 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             FileBatchModelDisk: The filtered batch.
         """
 
+        if state not in {"ts", "error", "opt", "normal", "thermal", "no-img"}:
+            raise ValueError(f"Invalid state: {state}")
+
         def has_frequency_data(vibrations: Any) -> bool:
             try:
                 return len(vibrations) > 0
@@ -481,7 +526,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             if state == "ts":
                 res = any(getattr(frame, "is_TS", None) for frame in diskfile)
             elif state == "error":
-                res = any(getattr(frame, "is_error", None) for frame in diskfile)
+                res = calculation_error_state(diskfile) is True
             elif state == "opt":
                 if (
                     any(
@@ -491,14 +536,11 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                     and (opt_frame := getattr(diskfile, "closest_optimized_frame", None))
                     is not None
                 ):
-                    res = (
-                        all(getattr(frame, "is_normal", None) for frame in diskfile)
-                        and opt_frame.is_optimized
-                    )
+                    res = calculation_error_state(diskfile) is False and opt_frame.is_optimized
                 else:
                     res = False
             elif state == "normal":
-                res = all(getattr(frame, "is_normal", None) for frame in diskfile)
+                res = calculation_error_state(diskfile) is False
             elif state == "thermal":
                 res = any(
                     getattr(frame, "thermal_informations", None) is not None for frame in diskfile
@@ -513,8 +555,6 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                 res = bool(vibration_frames) and all(
                     frame.vibrations.num_imaginary == 0 for frame in vibration_frames
                 )
-            else:
-                raise ValueError(f"Invalid state: {state}")
             return res != negate
 
         desc = f"Filtering {state} files{' negated' if negate else ''} with {molopconfig.set_n_jobs(n_jobs)} jobs"
@@ -558,16 +598,20 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             ">=": operator.ge,
             "<=": operator.le,
         }
+        if target not in {"charge", "multiplicity", "format"}:
+            raise ValueError(f"Invalid target: {target}")
+        if compare not in compare_ops:
+            raise ValueError(f"Invalid comparison: {compare}")
         op_func = compare_ops[compare]
 
         def judge_func(diskfile: TFileDisk) -> bool:
+            if target == "format":
+                return op_func(diskfile.file_format, value)
+            if not len(diskfile):
+                return False
             if target == "charge":
                 return op_func(diskfile[-1].charge, value)
-            elif target == "multiplicity":
-                return op_func(diskfile[-1].multiplicity, value)
-            elif target == "format":
-                return op_func(diskfile.file_format, value)
-            return False
+            return op_func(diskfile[-1].multiplicity, value)
 
         desc = f"Filtering files with {target} {compare} {value} with {molopconfig.set_n_jobs(n_jobs)} jobs"
         diskfiles = self._snapshot_diskfiles()
@@ -660,7 +704,10 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             if key not in temp_groups:
                 temp_groups[key] = []
             temp_groups[key].append(diskfile)
-        return {group_key: self.new_batch(files) for group_key, files in temp_groups.items()}
+        return {
+            group_key: self._new_batch_from_sorted_diskfiles(files)
+            for group_key, files in temp_groups.items()
+        }
 
     def filter_by_codec_id(
         self,
@@ -685,6 +732,8 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                 - "error": raise ValueError
         """
 
+        if on_missing not in {"keep", "drop", "error"}:
+            raise ValueError(f"Invalid on_missing: {on_missing}")
         wanted = codec_id.strip().lower()
         if not wanted:
             raise ValueError("codec_id must be non-empty")
@@ -750,6 +799,9 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             raise ValueError(f"Invalid mode: {mode}")
         if on_missing_frame not in ["skip", "error"]:
             raise ValueError(f"Invalid on_missing_frame: {on_missing_frame}")
+
+        if mode == "frame":
+            frame = validate_frame_selector(frame)
 
         def selected_frame_ids(diskfile: FileDiskObj) -> Sequence[int]:
             try:
@@ -874,6 +926,14 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             for diskfile in exportable_diskfiles
         ]
 
+        outputs: list[str] = []
+        for diskfile, directory in endpoint_tasks:
+            planner = getattr(diskfile, "_ts_output_paths", None)
+            if callable(planner):
+                paths = cast(Iterable[Path], planner(directory, format))
+                outputs.extend(str(path) for path in paths)
+        check_output_paths(self.file_paths, outputs)
+
         def export_file(
             task: tuple[TFileDisk, Path],
         ) -> tuple[str, dict[int, tuple[Path, Path]]]:
@@ -994,15 +1054,20 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         Returns:
             FileBatchModelDisk: A new batch containing the sampled files.
         """
-        if seed is not None:
-            random.seed(seed)
-        n = min(n, len(self))
-        sampled_files = random.sample(list(self.__diskfiles.values()), n)
+        sample = random.sample if seed is None else random.Random(seed).sample
+        sampled_files = sample(self._snapshot_diskfiles(), min(n, len(self)))
         return self.new_batch(sampled_files)
 
+    def _prepare_destination(self, output_dir: str) -> None:
+        sources = self.file_paths
+        check_output_paths(
+            sources,
+            (os.path.join(output_dir, os.path.basename(path)) for path in sources),
+        )
+        os.makedirs(output_dir, exist_ok=True)
+
     def copy_to(self, output_dir: str, n_jobs: int = -1):
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir, exist_ok=True)
+        self._prepare_destination(output_dir)
 
         def copy(diskfile: TFileDisk):
             """
@@ -1018,8 +1083,8 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         return self.parallel_execute(copy, desc, n_jobs, return_as="list", return_results=True)
 
     def move_to(self, output_dir: str, n_jobs: int = -1):
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir, exist_ok=True)
+        self._prepare_destination(output_dir)
+        diskfiles = self._snapshot_diskfiles()
 
         def move(diskfile: TFileDisk):
             """
@@ -1032,4 +1097,20 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             return f"successfully moved {diskfile.file_path} to {output_dir}"
 
         desc = f"Moving files to {output_dir} with {molopconfig.set_n_jobs(n_jobs)} jobs"
-        return self.parallel_execute(move, desc, n_jobs, return_as="list", return_results=True)
+        results = self.parallel_execute(
+            move, desc, n_jobs, return_as="list", return_results=True, _diskfiles_snapshot=diskfiles
+        )
+        # Workers may own separate copies. Refresh only the successful moves in
+        # the parent, keeping failed entries reachable by their original paths.
+        updated: OrderedDict[str, TFileDisk] = OrderedDict()
+        for (key, diskfile), result in zip(self.__diskfiles.items(), results, strict=True):
+            if not isinstance(result, Exception):
+                destination = os.path.abspath(os.path.join(output_dir, diskfile.filename))
+                if key == diskfile.file_path:
+                    key = destination
+                diskfile.file_path = destination
+                for frame in diskfile:
+                    frame.file_path = destination
+            updated[key] = diskfile
+        self.__diskfiles = updated
+        return results
