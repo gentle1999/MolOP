@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/developer/contributing/quality/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/developer/contributing/quality/">
       
       
         <link rel="prev" href="../documentation/">
@@ -3366,6 +3366,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#benchmark_parsing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Benchmark parsing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#documentation_checks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3592,6 +3603,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#benchmark_parsing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Benchmark parsing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#documentation_checks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3674,11 +3696,26 @@
 <p>Run the repository aggregate gate with:</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>make<span class="w"> </span>check
 </span></code></pre></div>
+<h2 id="benchmark_parsing">Benchmark parsing<a class="headerlink" href="#benchmark_parsing" title="Permanent link">&para;</a></h2>
+<p>Run the benchmark from the repository root. Omit <code>--case</code> to run every case or use <code>--help</code> to list them.</p>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a><span class="nv">PYTHONPATH</span><span class="o">=</span>src<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/benchmark_parsing.py<span class="w"> </span>--case<span class="w"> </span>orca<span class="w"> </span>--case<span class="w"> </span>orca-input<span class="w"> </span>--repeat<span class="w"> </span><span class="m">3</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a><span class="nv">PYTHONPATH</span><span class="o">=</span>src<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/benchmark_parsing.py<span class="w"> </span>--case<span class="w"> </span>gaussian<span class="w"> </span>--repeat<span class="w"> </span><span class="m">1</span>
+</span></code></pre></div>
+<p>The script warms up each case before timing it and prints one JSON record per case. Disk cases time
+<code>AutoParser</code> reading files and building models. The <code>gaussian-bytes-lf</code> and <code>gaussian-bytes-crlf</code> cases
+time <code>AutoBytesParser</code> detecting the format and extracting the last frame from bytes already in memory.
+Timings exclude summaries, graph reconstruction and format conversion.</p>
+<p>To compare versions, alternate runs of the same script in the same environment, pointing <code>PYTHONPATH</code>
+at each source tree in turn. Verify the imported version in <code>source</code> and compare <code>counts_sha256</code>.
+Matching digests confirm the same file names and frame counts per file. Use numerical tests to verify
+the scientific results. Inspect individual readings in <code>seconds</code> and compare <code>median_seconds</code> across
+versions. On Linux, running one single-process case with <code>--repeat 1</code> also reports the process peak
+RSS in KiB, including imports and warmup, in <code>peak_rss_kib</code>.</p>
 <h2 id="documentation_checks">Documentation checks<a class="headerlink" href="#documentation_checks" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>rumdl<span class="w"> </span>check<span class="w"> </span>README.md<span class="w"> </span>README.zh.md<span class="w"> </span><span class="k">$(</span>rg<span class="w"> </span>--files<span class="w"> </span>docs<span class="w"> </span>-g<span class="w"> </span><span class="s1">&#39;*.md&#39;</span><span class="k">)</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_documentation_examples.py<span class="w"> </span>--no-cov
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos="3 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/format_feature_coverage<span class="w"> </span>--no-cov
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4"></a><a href="#__codelineno-3-4"><span class="linenos" data-linenos="4 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>docs<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>rumdl<span class="w"> </span>check<span class="w"> </span>README.md<span class="w"> </span>README.zh.md<span class="w"> </span><span class="k">$(</span>rg<span class="w"> </span>--files<span class="w"> </span>docs<span class="w"> </span>-g<span class="w"> </span><span class="s1">&#39;*.md&#39;</span><span class="k">)</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_documentation_examples.py<span class="w"> </span>--no-cov
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos="3 "></span></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/format_feature_coverage<span class="w"> </span>--no-cov
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4"></a><a href="#__codelineno-4-4"><span class="linenos" data-linenos="4 "></span></a><span class="nv">NO_MKDOCS_2_WARNING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>docs<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
 </span></code></pre></div>
 <p>Hooks and tests maintain format capability pages. Reader/writer changes require format coverage tests,
 not only a site build.</p>
@@ -3692,8 +3729,8 @@ uploads the distributions to the existing GitHub Release and publishes them to P
 publishing. The documentation workflow publishes the versioned documentation and updates the <code>latest</code>
 alias. Verify both workflow runs before announcing the version.</p>
 <h2 id="before_committing">Before committing<a class="headerlink" href="#before_committing" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>git<span class="w"> </span>diff<span class="w"> </span>--check
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a>git<span class="w"> </span>status<span class="w"> </span>--short
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>git<span class="w"> </span>diff<span class="w"> </span>--check
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a>git<span class="w"> </span>status<span class="w"> </span>--short
 </span></code></pre></div>
 <p>Confirm that local logs, build directories, and unrelated user changes are not staged.</p>
 

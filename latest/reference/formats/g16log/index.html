@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/reference/formats/g16log/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/g16log/">
       
       
         <link rel="prev" href="../gjf/">
@@ -3659,6 +3659,12 @@
 轨道、布居、梯度、NMR、响应性质、archive 和终止状态信息。覆盖范围按计算化学用户熟悉的
 Gaussian 输出内容组织；“部分支持”表示只提取已识别打印形式中的属性，但不等价于完整
 Gaussian 输出语法。</p>
+<p>日志缺少开头的版本信息时，前 20,000 个字符内需要同时有 Gaussian 坐标表头和
+<code>SCF Done</code> 能量记录。若任务开头缺失，MolOP 可从同一计算段的归档记录中恢复
+关键词、电荷和多重度。<code>only_extract_structure=True</code> 也会使用这些信息。
+若某帧只有标准方向的坐标表，两种读取模式都优先用该帧归档中原子顺序一致的坐标
+填充 <code>coords</code>，并将标准方向的坐标保存在 <code>standard_coords</code> 中。
+完整坐标表中存在无法解析的原子行，或两张坐标表的原子序列不一致时，解析会报错。</p>
 <table>
 <thead>
 <tr>
@@ -3811,10 +3817,10 @@ Gaussian 输出语法。</p>
 <tr>
 <td>Link0/options</td>
 <td>部分</td>
-<td>file/frame <code>options</code> 文本</td>
+<td>文件和帧的 <code>options</code>、<code>resource_request.num_cpu</code>、<code>resource_request.memory</code></td>
 <td>支持</td>
 <td>不支持</td>
-<td>保存已打印的 Link0 选项；fakeG 可从 <code>%nprocshared</code> 生成 CPU 说明，但不承诺完整资源请求结构化。</td>
+<td>MolOP 读取 <code>%nproc</code>、<code>%nprocshared</code>、<code>%nprocs</code>、<code>%cpu</code> 和 <code>%mem</code>，并将请求值同步到兼容字段 <code>request_num_cpu</code> 和 <code>request_memory</code>。缺失的值保留为 <code>None</code>。</td>
 </tr>
 <tr>
 <td>route 和 title</td>
@@ -3905,12 +3911,12 @@ Gaussian 输出语法。</p>
 <td>读取已支持的总能量行；其他 coupled-cluster 变体和 correction table 不保证。</td>
 </tr>
 <tr>
-<td>archive energy fallback</td>
+<td>归档能量补全</td>
 <td>部分</td>
 <td>合并后的 <code>energies</code></td>
 <td>间接</td>
 <td>不支持</td>
-<td>主 log observation 优先，archive 只补充缺失/重复能量，不覆盖更强的 live 证据。</td>
+<td>优先使用日志正文中直接输出的能量。若 <code>Scan</code> 归档列出多个扫描点的能量，MolOP 取最后一个值补全末帧。其他任务类型的多值能量列表会跳过。</td>
 </tr>
 <tr>
 <td>总自旋</td>

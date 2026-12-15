@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/data_model/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/data_model/">
       
       
         <link rel="prev" href="../format_support/">
@@ -4422,9 +4422,24 @@ the correction identifier, for example <code>functional="B3LYP-GD3BJ"</code> and
 <code>dispersion_correction="GD3BJ"</code>.</p>
 <p>Frequency, NMR, excited-state and explicit-solvent requests describe intended
 tasks. Results require corresponding output data. Basis comparisons should
-include roles and scopes in <code>basis_sets</code>, not just the main basis string.
-ORCA <code>%maxcore</code> is memory per process; matching MB values alone do not establish
-equivalent resource requests across programs.</p>
+include roles and scopes in <code>basis_sets</code>, not just the main basis string.</p>
+<p><code>resource_request.memory</code> and <code>request_memory</code> both give the total requested memory
+for the job. MolOP selects binary units (B, KiB, MiB, GiB, …) to keep the magnitude
+in <code>[0, 1024)</code> and retains fractional values. Use <code>memory.m_as("byte")</code> to compare
+sizes and <code>to_unitless_dump_with_unit_keys()</code> to keep units in exported keys.</p>
+<ul>
+<li>Gaussian <code>%mem=96GB</code> requests 96 GiB (98,304 MiB) for the job.
+  Without a suffix, Gaussian counts <a href="https://www.cenapad.unicamp.br/parque/manuais/Gaussian/00000483.htm">8-byte words</a>.
+  For example, <code>%mem=131072</code> requests 1 MiB.
+  <code>%mem=96 GB</code> and <code>%mem=96GB</code> are equivalent. MolOP defaults to one CPU and
+  800 MiB for omitted GJF input directives. Unprinted log requests and explicit
+  values that cannot be parsed stay <code>None</code>.</li>
+<li>ORCA <code>%maxcore 4000</code> sets a <a href="https://www.faccts.de/docs/orca/6.0/manual/contents/structure.html">per-process budget</a>
+  of 4000 MB, available as <code>resource_request.memory_per_process</code>. With <code>! PAL8</code>,
+  the total is 32,000 MB (about 29.8023 GiB). Without a parallel directive,
+  ORCA defaults to one process and the total is 4000 MB. If the output omits
+  the input echo, the request stays unknown. Runtime MPI counts only affect timing estimates.</li>
+</ul>
 <h3 id="units_atom_order_and_orientation">Units, atom order and orientation<a class="headerlink" href="#units_atom_order_and_orientation" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/cli/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/cli/">
       
       
         <link rel="prev" href="../config/">
@@ -3902,6 +3902,10 @@ parse mode and cannot be combined with operation commands.</p>
 A missing literal path contributes one <code>missing</code> row. The <code>summary</code> counts and <code>input_index</code> refer to this normalized list. Each outcome includes the
 input index, absolute path, status, detected format, parser warnings, and a serializable failure when
 applicable. The default text output is a tab-separated diagnostic table.</p>
+<p>Progress goes to standard error, so JSON on standard output can be piped to another program.
+An operation chain uses the successfully parsed inputs. It exits with a nonzero status if no input
+parses or a conversion, copy, or move fails. Use <code>--report</code> separately to identify partial parse failures.
+File outputs are checked against the original inputs, including paths excluded by filters.</p>
 <h2 id="chainable_operations">Chainable operations<a class="headerlink" href="#chainable_operations" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -4011,7 +4015,7 @@ applicable. The default text output is a tab-separated diagnostic table.</p>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span><span class="p">{</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">    </span><span class="nt">&quot;Calc Parameter.Software&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ORCA&quot;</span><span class="p">,</span>
 </span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4"></a><a href="#__codelineno-8-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">    </span><span class="nt">&quot;Status.IsNormal&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="w">    </span><span class="nt">&quot;Energy.total_energy.hartree&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-74.9993745981</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="w">    </span><span class="nt">&quot;Energy.total_energy.hartree&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-74.999374598107</span>
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6"></a><a href="#__codelineno-8-6"><span class="linenos" data-linenos="6 "></span></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7"></a><a href="#__codelineno-8-7"><span class="linenos" data-linenos="7 "></span></a><span class="p">]</span>
 </span></code></pre></div>
@@ -4037,7 +4041,7 @@ applicable. The default text output is a tab-separated diagnostic table.</p>
 <li><code>--write</code> writes beside the source when no output directory is given.</li>
 <li><code>--no-write</code> returns rendered output even when an output directory is present.</li>
 </ul>
-<p>Writer-specific options follow static options:</p>
+<p>Writer-specific options follow static options and accept both <code>--key value</code> and <code>--key=value</code>.</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;input.out&quot;</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>orcainp<span class="w"> </span>--output-dir<span class="w"> </span>next<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3"></a><a href="#__codelineno-11-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>--keywords<span class="w"> </span><span class="s2">&quot;B3LYP def2-SVP Opt&quot;</span><span class="w"> </span>--nprocs<span class="w"> </span><span class="m">8</span><span class="w"> </span>--maxcore<span class="w"> </span><span class="m">2000</span>

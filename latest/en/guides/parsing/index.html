@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/guides/parsing/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/guides/parsing/">
       
       
         <link rel="prev" href="../">
@@ -3732,6 +3732,9 @@ not as a path; use <code>AutoFileParser</code> for paths.</p>
 </span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7"></a><a href="#__codelineno-4-7"><span class="linenos" data-linenos="7 "></span></a><span class="p">])</span>
 </span></code></pre></div>
 <p>MolOP expands globs itself. Inputs are converted to absolute paths, deduplicated, and sorted.</p>
+<p>Use a string or <code>pathlib.Path</code> to look up a file or select paths with <code>&amp;</code> and <code>-</code>.
+For example, <code>batch[::-1] - Path("results/skipped.log")</code> keeps the remaining files in reverse
+order. Intersections and groups also preserve the selected order.</p>
 <h2 id="select_frames">Select frames<a class="headerlink" href="#select_frames" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">parsed_file</span> <span class="o">=</span> <span class="n">batch</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">first</span> <span class="o">=</span> <span class="n">parsed_file</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
@@ -3747,11 +3750,18 @@ not as a path; use <code>AutoFileParser</code> for paths.</p>
 <p>When only final results matter and memory use is important:</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;results/*.log&quot;</span><span class="p">,</span> <span class="n">only_last_frame</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span></code></pre></div>
-<p><code>only_last_frame=True</code> changes which frames the parser retains. It is not equivalent to parsing the
-full trajectory and then indexing <code>[-1]</code>; leave it off when you need the optimization history.</p>
+<p>With <code>only_last_frame=True</code>, MolOP identifies the format from the document and retains the
+last frame. Its <code>frame_id</code> is 0. For formats with source locators, set
+<code>capture_source_evidence=True</code> to read the original zero-based position from <code>file_frame_index</code>.
+Use integer indices, including NumPy integers, to select frames. Boolean masks raise <code>TypeError</code>.</p>
+<p><code>parsed_file.file_size</code> reports the original byte count, even after MolOP releases the text.
+For a text stream or string, MolOP counts the bytes in the selected encoding.
+MolOP detects a leading UTF-8 byte order mark (BOM) automatically. The file size and artifact
+hash include the BOM. The decoded text and frame spans start after it.</p>
 <h2 id="automatic_and_explicit_format_detection">Automatic and explicit format detection<a class="headerlink" href="#automatic_and_explicit_format_detection" title="Permanent link">&para;</a></h2>
 <p>The default <code>parser_detection="auto"</code> chooses reader candidates from the extension and probes the
-content. For ambiguous extensions, provide a format ID:</p>
+content. Extensions and format IDs are case-insensitive. An unknown explicit ID is unsupported
+and disables automatic detection. Use a format ID to resolve ambiguous extensions.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">orca</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;job.out&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;orcaout&quot;</span><span class="p">)</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">xtb</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;xtb.out&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;xtbout&quot;</span><span class="p">)</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">fchk</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;molecule.fchk&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;g16fchk&quot;</span><span class="p">)</span>

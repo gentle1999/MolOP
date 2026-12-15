@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/config/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/config/">
       
       
         <link rel="prev" href="../comparison/">
@@ -4036,7 +4036,7 @@ settings during construction.</p>
 <td><code>reconstruction_failure_policy</code></td>
 <td><code>"raise" \| "return_suspicious"</code></td>
 <td><code>"raise"</code></td>
-<td>Raise on reconstruction failure, or retain a fallback graph marked suspicious.</td>
+<td>Record a failure and return <code>None</code> from <code>frame.rdmol</code> by default, or retain a candidate flagged for review.</td>
 </tr>
 <tr>
 <td><code>prewarm_topologies</code></td>
@@ -4150,8 +4150,8 @@ the deterministic parent-side cache:</p>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3"></a><a href="#__codelineno-3-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">molopconfig</span><span class="o">.</span><span class="n">prewarm_topologies</span> <span class="o">=</span> <span class="kc">True</span>
 </span></code></pre></div>
-<p>MolGR reconstruction failures are strict by default. Enable raw fallback retention when the
-workflow must preserve invalid structures for review:</p>
+<p>By default, a failed frame keeps its coordinates and diagnostics while other frames continue.
+To retain a candidate for inspection when available, enable the following option.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">molopconfig</span><span class="o">.</span><span class="n">reconstruction_failure_policy</span> <span class="o">=</span> <span class="s2">&quot;return_suspicious&quot;</span>
 </span></code></pre></div>
 <p>Retained graphs are marked with <code>topology_reconstruction_status == "suspicious_fallback"</code>; they

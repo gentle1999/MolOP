@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/guides/parsing/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/guides/parsing/">
       
       
         <link rel="prev" href="../">
@@ -3727,6 +3727,9 @@
 </span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7"></a><a href="#__codelineno-4-7"><span class="linenos" data-linenos="7 "></span></a><span class="p">])</span>
 </span></code></pre></div>
 <p>glob 由 MolOP 展开，不需要在 shell 中预先展开。输入会转成绝对路径、去重并排序。</p>
+<p>用字符串或 <code>pathlib.Path</code> 可以查询单个文件，也可以用 <code>&amp;</code> 取交集、用 <code>-</code> 取差集。
+例如，<code>batch[::-1] - Path("results/skipped.log")</code> 会保留其余文件的倒序。
+取交集和分组时，各组内的文件也会保留选定顺序。</p>
 <h2 id="frame">选择 frame<a class="headerlink" href="#frame" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">parsed_file</span> <span class="o">=</span> <span class="n">batch</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">first</span> <span class="o">=</span> <span class="n">parsed_file</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
@@ -3742,11 +3745,17 @@
 <p>只关心最终结果且希望降低内存占用时：</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;results/*.log&quot;</span><span class="p">,</span> <span class="n">only_last_frame</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span></code></pre></div>
-<p><code>only_last_frame=True</code> 改变解析结果中保留的 frame，不等同于解析全部 frame 后再取 <code>[-1]</code>；
-需要完整优化轨迹时不要开启。</p>
+<p>设置 <code>only_last_frame=True</code> 时，MolOP 先识别文件格式，再保留最后一帧。这一帧的
+<code>frame_id</code> 为 0。对于支持来源定位的格式，开启 <code>capture_source_evidence=True</code> 后，
+可以用 <code>file_frame_index</code> 查看它在原文件中的序号，从 0 开始。
+选择帧时可以使用 Python 或 NumPy 整数，传入布尔掩码会触发 <code>TypeError</code>。</p>
+<p><code>parsed_file.file_size</code> 返回原始字节数，释放文本后仍可查询。对于字符串或文本流，
+MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头的字节顺序标记（BOM）。
+文件大小和整份文件的哈希值包含 BOM，解码后的文本和帧范围从 BOM 之后开始。</p>
 <h2 id="_4">自动与显式格式检测<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
 <p>默认 <code>parser_detection="auto"</code> 根据扩展名选择候选 reader，并用内容探测排除不匹配项。
-扩展名含义不明确时显式指定格式 ID：</p>
+扩展名和格式 ID 均不区分大小写。若显式指定了未知 ID，解析器会报告不支持该格式，
+不会再按扩展名自动选择。扩展名含义不明确时，可以指定格式 ID。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">orca</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;job.out&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;orcaout&quot;</span><span class="p">)</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">xtb</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;xtb.out&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;xtbout&quot;</span><span class="p">)</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">fchk</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;molecule.fchk&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;g16fchk&quot;</span><span class="p">)</span>

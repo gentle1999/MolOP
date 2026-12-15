@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/reference/formats/xtbout/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/xtbout/">
       
       
         <link rel="prev" href="../orcaout/">
@@ -3869,7 +3869,7 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 <td>部分</td>
 <td>支持</td>
 <td><code>status.scf_converged</code>、<code>status.normal_terminated</code></td>
-<td>SCC 成功可由收敛行或最终能量推断；正常终止依赖 <code>finished run</code> 标记。</td>
+<td>SCC 成功可由收敛行或最终能量推断；出现 <code>finished run</code> 或正常终止标记时判为正常结束。异常终止或错误停止标记优先，缺少终止证据时状态为未知。</td>
 </tr>
 <tr>
 <td>CPU 与墙钟时间</td>

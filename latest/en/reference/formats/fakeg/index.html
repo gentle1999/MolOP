@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/formats/fakeg/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/fakeg/">
       
       
         <link rel="prev" href="../cml/">
@@ -3643,6 +3643,11 @@ pass <code>frame="all"</code> when full-file Gaussian-like rendering is required
 </span></code></pre></div>
 </details>
 <p><code>G16LogFile.render_fakeg()</code> defaults to <code>frame="all"</code>, unlike <code>format_transform()</code>.</p>
+<p>For coordinate-only files, each selected frame becomes a separate Link1 job
+in selection order, with its own charge and multiplicity. Frames with different
+atom sequences, charges, multiplicities or Link0 directives also become separate jobs. Each frame
+requires coordinates. Optimization and frequency frames for the same system
+follow the grouping rules below.</p>
 <table>
 <thead>
 <tr>
@@ -3739,7 +3744,7 @@ Gaussian log.</p>
 <td>Supported</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td><code>render_fakeg()</code> can return one string per frame; registry disk output still follows the common file-writer contract.</td>
+<td><code>format_transform("fakeg")</code> returns standalone files with individual headers for the <code>g16log</code> reader. Direct <code>render_fakeg()</code> returns body fragments for inspection.</td>
 </tr>
 <tr>
 <td>File header</td>
@@ -3771,7 +3776,7 @@ Gaussian log.</p>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Standard orientation takes priority; center/type fields and precision use a fixed template.</td>
+<td>Writes each available orientation from its own field in Å with six decimal places.</td>
 </tr>
 <tr>
 <td>SCF energy</td>
@@ -3835,7 +3840,7 @@ Gaussian log.</p>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Full frequency blocks render per-atom vectors; a single child-node renderer provides only a limited preview.</td>
+<td>Full frequency blocks write per-atom vectors to six decimal places. If a transformation is available, the writer rotates input-oriented vectors to the standard axes. The reader reverses the rotation without translating vectors.</td>
 </tr>
 <tr>
 <td>Raman / VCD / ROA</td>

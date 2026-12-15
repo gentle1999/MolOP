@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/formats/orcaout/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/orcaout/">
       
       
         <link rel="prev" href="../orcainp/">
@@ -3636,6 +3636,13 @@
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2"></a><a href="#__codelineno-1-2"><span class="linenos" data-linenos="2 "></span></a>-74.999374598107
 </span></code></pre></div>
 </details>
+<p>The echoed input in this example requests 4 processes and 700 MB per process.
+On both the file and its frames, <code>resource_request.num_cpu</code> and <code>request_num_cpu</code>
+give the process count from <code>%pal nprocs</code> or <code>! PAL4</code>. With <code>%MaxCore 700</code>,
+<code>resource_request.memory_per_process.m_as("MB")</code> gives 700. The total in
+<code>resource_request.memory</code> and <code>request_memory</code> is 2800 MB (about 2.608 GiB).
+If the echoed input omits parallel directives, MolOP uses one process.
+If the input echo or <code>%MaxCore</code> is missing, the total stays <code>None</code>.</p>
 <p>ORCA output parsing for user-facing result attributes such as energies, forces,
 vibrations, populations, solvation, excited states, and response properties.</p>
 <table>

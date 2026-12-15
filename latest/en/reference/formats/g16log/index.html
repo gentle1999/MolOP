@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/formats/g16log/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/g16log/">
       
       
         <link rel="prev" href="../gjf/">
@@ -3665,6 +3665,14 @@ records, and termination status. Coverage is described using Gaussian output
 concepts familiar to computational chemists. “Partial” means common or tested
 print forms are structured; it is not a claim of complete Gaussian grammar
 coverage.</p>
+<p>For logs missing the opening banner, the first 20,000 characters must contain both
+a Gaussian orientation table heading and an <code>SCF Done</code> energy record. If the job
+header is missing, MolOP can recover the route, charge and multiplicity from
+the same section&rsquo;s archive, including with <code>only_extract_structure=True</code>.
+If a frame has only a standard orientation table, both modes use its archive
+coordinates for <code>coords</code> when the atom sequence matches. The printed standard
+orientation remains in <code>standard_coords</code>. Malformed rows in a complete table
+and conflicting atom sequences between orientation tables raise an error.</p>
 <table>
 <thead>
 <tr>
@@ -3818,10 +3826,10 @@ matrix, fakeG indicates whether the field can participate in the
 <tr>
 <td>Link0/options</td>
 <td>Partial</td>
-<td>File/frame <code>options</code> text</td>
+<td>File and frame <code>options</code>, <code>resource_request.num_cpu</code>, <code>resource_request.memory</code></td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Printed Link0 options are stored; fakeG can derive a CPU line from <code>%nprocshared</code>, but complete structured resource projection is not guaranteed.</td>
+<td>MolOP reads <code>%nproc</code>, <code>%nprocshared</code>, <code>%nprocs</code>, <code>%cpu</code> and <code>%mem</code>. The compatibility fields <code>request_num_cpu</code> and <code>request_memory</code> mirror these requests. Missing values stay <code>None</code>.</td>
 </tr>
 <tr>
 <td>Route and title</td>
@@ -3917,7 +3925,7 @@ matrix, fakeG indicates whether the field can participate in the
 <td>Merged <code>energies</code></td>
 <td>Indirect</td>
 <td>Unsupported</td>
-<td>Main-log observations take priority; archive values augment missing or duplicate fields without overriding stronger live evidence.</td>
+<td>Directly printed energies take priority. When a <code>Scan</code> archive lists energies for several points, MolOP uses the last value for the final geometry. It skips energy lists for other job types.</td>
 </tr>
 <tr>
 <td>Total spin</td>

@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/guides/filtering/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/guides/filtering/">
       
       
         <link rel="prev" href="../batch/">
@@ -3738,15 +3738,15 @@ with your own glob for a real batch; filtering returns a new batch and does not 
 <tbody>
 <tr>
 <td><code>normal</code></td>
-<td>All frames show no error and the format provides normal-status evidence</td>
+<td>The file reports normal termination and neither the file nor any selected frame reports failure</td>
 </tr>
 <tr>
 <td><code>error</code></td>
-<td>At least one frame shows an error</td>
+<td>The file or a selected frame reports SCF failure or abnormal termination</td>
 </tr>
 <tr>
 <td><code>opt</code></td>
-<td>Every frame is normal and the closest optimized frame satisfies <code>is_optimized</code>; it can be a TS or lack frequencies</td>
+<td>The file matches <code>normal</code> and its closest optimized frame satisfies <code>is_optimized</code>. This can include a TS or a frame without frequencies</td>
 </tr>
 <tr>
 <td><code>ts</code></td>
@@ -3762,6 +3762,9 @@ with your own glob for a real batch; filtering returns a new batch and does not 
 </tr>
 </tbody>
 </table>
+<p>A missing energy alone does not indicate failure. Without termination evidence or an explicit
+failure, a calculation matches neither <code>normal</code> nor <code>error</code>. Negating <code>normal</code> includes these
+unknown cases. When ranking frames, a converged geometry takes precedence over an unconverged one.</p>
 <p>Invert a selection with:</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">not_normal</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;normal&quot;</span><span class="p">,</span> <span class="n">negate</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span></code></pre></div>

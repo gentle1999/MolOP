@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/formats/sdf/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/sdf/">
       
       
         <link rel="prev" href="../xyz/">
@@ -3610,7 +3610,15 @@
 <summary>Output</summary>
 <p>Output is atom and bond counts, for example <code>3 2</code> for water.</p>
 </details>
-<p>Arbitrary SD data fields are not guaranteed to round-trip.</p>
+<p>Direct conversions retain the input RDKit graph, including isotopes and stereochemistry.
+The RDKit writer carries over the molecule title and ordinary SD data fields. Check these
+fields again after editing the structure and rebuilding the graph or changing backends.
+Each SDF record ends with one <code>$$</code> delimiter.</p>
+<p>When RDKit writes a MolGR reconstruction, MolOP keeps its bond orders. For atoms whose stereo
+could be inferred again from 3D coordinates, <code>atom.prop.MolOP_ATOM_STEREO</code> records the assignment
+and ligand order. MolOP restores the assignment only if that order matches. MolGR atom properties
+supply the metal contribution to <code>formal_num_radicals</code>. Other tools that drop these properties
+may change stereochemistry or multiplicity.</p>
 <table>
 <thead>
 <tr>
@@ -3663,7 +3671,7 @@ semantics</a> for shared units, indices and missing values.</p>
 </tr>
 <tr>
 <td><!-- parsing-basis:Writer graph policy -->Molecular graph and writing</td>
-<td><code>RDKit MolToMolBlock / Open Babel sdf writer</code>; <code>recovered graph</code></td>
+<td><code>RDKit SDWriter.GetText / Open Babel sdf writer</code>; <code>recovered graph</code></td>
 <td>Serialize a graph-capable molecule; RDKit/Open Babel backends determine atom/bond encoding. A coordinates-only graph reconstruction is a separate MolOP operation.</td>
 </tr>
 <tr>

@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/guides/filtering/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/guides/filtering/">
       
       
         <link rel="prev" href="../batch/">
@@ -3736,15 +3736,15 @@
 <tbody>
 <tr>
 <td><code>normal</code></td>
-<td>文件中的 frame 均未显示错误，且格式提供正常状态证据</td>
+<td>文件正常结束，且文件和所选帧均未报告失败</td>
 </tr>
 <tr>
 <td><code>error</code></td>
-<td>至少一个 frame 显示错误</td>
+<td>文件或任一所选帧报告 SCF 失败或异常终止</td>
 </tr>
 <tr>
 <td><code>opt</code></td>
-<td>各帧均为正常状态，且最接近优化完成的帧满足 <code>is_optimized</code>；可包含 TS 或缺少频率的帧</td>
+<td>文件符合 <code>normal</code>，且最接近优化完成的帧满足 <code>is_optimized</code>，可包含 TS 或缺少频率的帧</td>
 </tr>
 <tr>
 <td><code>ts</code></td>
@@ -3760,6 +3760,9 @@
 </tr>
 </tbody>
 </table>
+<p>仅缺少能量不会触发错误。若没有终止信息，也未报告失败，计算状态为未知，
+<code>normal</code> 和 <code>error</code> 都不会选中该文件。对 <code>normal</code> 取反会包含这些文件。
+按优化状态排序时，已收敛的结构优先于未收敛的结构。</p>
 <p>反向选择：</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">not_normal</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">filter_state</span><span class="p">(</span><span class="s2">&quot;normal&quot;</span><span class="p">,</span> <span class="n">negate</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span></code></pre></div>

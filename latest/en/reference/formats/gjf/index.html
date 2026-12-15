@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/en/reference/formats/gjf/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/gjf/">
       
       
         <link rel="prev" href="../smi/">
@@ -3649,6 +3649,11 @@ existing GJF frame or construct Gaussian input from another coordinate-bearing f
 </details>
 <p>Provide an explicit Gaussian <code>route_section</code> for cross-format conversion. The writer
 does not validate compatibility among methods, basis sets, tasks, and Gaussian versions.</p>
+<p>When generating a GJF from a Gaussian log or FCHK with coordinates, MolOP removes
+inherited checkpoint geometry selectors such as <code>Geom=AllCheck</code> so the selected
+frame appears in the output. Other instructions such as <code>Guess=Read</code> may still
+require a checkpoint. An explicit <code>route_section</code> or a GJF source keeps the
+requested checkpoint behavior.</p>
 <table>
 <thead>
 <tr>
@@ -3793,7 +3798,15 @@ same calculation meaning in structured fields.</p>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Integer and floating-point coordinates parse; the writer uses six decimal places and does not retain original delimiters or precision.</td>
+<td>Supports integers, decimals, scientific notation, and freeze codes <code>-1</code> and <code>0</code>. The writer uses six decimal places.</td>
+</tr>
+<tr>
+<td><a href="https://theochem.mercer.edu/chm295/g09ur/k_units.htm">Coordinate units</a></td>
+<td>Supported</td>
+<td>Supported</td>
+<td>Supported</td>
+<td>Unsupported</td>
+<td>The model stores molecular geometry in Å and degrees. The writer follows the output route, using bohr and radians for <code>Units=(AU,Rad)</code>. Changing the route leaves numbers in additional input sections unchanged.</td>
 </tr>
 <tr>
 <td>Atom label, atom type, atomic charge, and parameters</td>
@@ -3841,7 +3854,7 @@ same calculation meaning in structured fields.</p>
 <td>Supported</td>
 <td>Partial</td>
 <td>Not applicable</td>
-<td><code>coords_type</code> converts ordinary real-atom fragments both ways; dummy/ghost or unsafe alignment raises <code>ValueError</code>.</td>
+<td>Conversion with dummy or ghost atoms raises <code>ValueError</code>. Keep Cartesian coordinates when atoms are frozen or the generated Z-matrix would use collinear references.</td>
 </tr>
 <tr>
 <td>Fragment molecule specification</td>
@@ -3849,15 +3862,15 @@ same calculation meaning in structured fields.</p>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Every atom must declare contiguous <code>Fragment=n</code>; declared fragment charge/multiplicity counts are validated.</td>
+<td>Each atom declares <code>Fragment=n</code> with consecutive fragment IDs starting at 1. Interleaved fragments retain their atom order and Z-matrix references can span fragments.</td>
 </tr>
 <tr>
-<td><code>Geom=AllCheck</code> / <code>Geom=Checkpoint</code></td>
+<td><a href="https://thiele.ruc.dk/~spanget/help/k_geom.htm">Checkpoint geometry</a></td>
 <td>Supported</td>
 <td>Partial</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td>Parsing allows missing title or molecule blocks; canonical rendering reassembles from model fields and default-title rules.</td>
+<td><code>Geom=AllCheck</code> omits the title, charge, multiplicity and coordinates. <code>Geom=Check</code> and <code>Geom=Checkpoint</code> retain the title, charge and multiplicity but omit coordinates. MolOP does not read external binary checkpoints.</td>
 </tr>
 <tr>
 <td>Connectivity section</td>
@@ -3865,7 +3878,7 @@ same calculation meaning in structured fields.</p>
 <td>Unsupported</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td>Original connectivity has no dedicated field; <code>add_gjf_connectivity=True</code> regenerates connectivity from the recovered molecular graph.</td>
+<td><code>add_gjf_connectivity=True</code> regenerates bonds from the output geometry. Missing or unverified graphs raise <code>ValueError</code> before writing. Coordinate-only output remains available.</td>
 </tr>
 <tr>
 <td>ModRedundant</td>

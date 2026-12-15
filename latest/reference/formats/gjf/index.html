@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.22/reference/formats/gjf/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/gjf/">
       
       
         <link rel="prev" href="../smi/">
@@ -3646,6 +3646,9 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 </details>
 <p>跨格式转换时应显式提供 Gaussian <code>route_section</code>。writer 不会验证计算方法、基组、
 任务与 Gaussian 版本之间的兼容性。</p>
+<p>从含坐标的 Gaussian 日志或 FCHK 生成 GJF 时，MolOP 会移除继承的
+<code>Geom=AllCheck</code> 等检查点几何选项，以写入所选帧的坐标。<code>Guess=Read</code> 等其他选项仍可能
+需要检查点文件。直接转换 GJF 或显式传入 <code>route_section</code> 时，保留指定的检查点行为。</p>
 <table>
 <thead>
 <tr>
@@ -3784,12 +3787,20 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 <td>单 fragment 和多 fragment charge/multiplicity 均有结构化模型，输出统一使用规范空白。</td>
 </tr>
 <tr>
-<td>Cartesian 坐标</td>
+<td>笛卡尔坐标</td>
 <td>支持</td>
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>整数和浮点坐标均可解析；writer 固定为六位小数，不保留原有效数字和分隔符。</td>
+<td>支持整数、小数、科学计数法和冻结标记 <code>-1</code>、<code>0</code>。写出时保留六位小数。</td>
+</tr>
+<tr>
+<td><a href="https://theochem.mercer.edu/chm295/g09ur/k_units.htm">坐标单位</a></td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>不支持</td>
+<td>模型用 Å 和度表示分子几何。写出时按目标 Route 的 <code>Units</code> 换算距离和角度，例如 <code>Units=(AU,Rad)</code> 使用 bohr 和弧度。附加输入区的数值不会随 Route 自动换算。</td>
 </tr>
 <tr>
 <td>atom label、atom type、原子电荷和参数</td>
@@ -3832,28 +3843,28 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 <td>已覆盖逗号、tab 和 <code>/</code> 等形式；输出统一为空格分隔。</td>
 </tr>
 <tr>
-<td>Cartesian/internal 坐标互转</td>
+<td>笛卡尔坐标与内坐标互转</td>
 <td>不适用</td>
 <td>支持</td>
 <td>部分</td>
 <td>不适用</td>
-<td><code>coords_type</code> 支持普通真实原子 fragment 双向转换；dummy/ghost 或无法安全对齐时抛出 <code>ValueError</code>。</td>
+<td>转换含虚原子或幽灵原子的结构会抛出 <code>ValueError</code>。生成 Z 矩阵时，若坐标被冻结或参考原子共线，请保留笛卡尔坐标。</td>
 </tr>
 <tr>
-<td>fragment molecule specification</td>
+<td>多片段分子</td>
 <td>部分</td>
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>要求每个原子声明连续的 <code>Fragment=n</code>，并校验声明的 fragment charge/multiplicity 数量。</td>
+<td>每个原子须声明 <code>Fragment=n</code>，片段编号从 1 开始且连续。片段交错时保留原子顺序，Z 矩阵可以跨片段引用原子。</td>
 </tr>
 <tr>
-<td><code>Geom=AllCheck</code> / <code>Geom=Checkpoint</code></td>
+<td><a href="https://thiele.ruc.dk/~spanget/help/k_geom.htm">检查点几何</a></td>
 <td>支持</td>
 <td>部分</td>
 <td>部分</td>
 <td>不支持</td>
-<td>parser 允许缺少 title 或 molecule block；canonical writer 仍按模型字段和默认标题重新组装。</td>
+<td><code>Geom=AllCheck</code> 省略标题、电荷、多重度和坐标。<code>Geom=Check</code> 或 <code>Geom=Checkpoint</code> 保留标题、电荷和多重度，省略坐标。MolOP 不读取外部二进制检查点。</td>
 </tr>
 <tr>
 <td>connectivity section</td>
@@ -3861,7 +3872,7 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 <td>不支持</td>
 <td>部分</td>
 <td>不支持</td>
-<td>原始 connectivity 没有专用字段；<code>add_gjf_connectivity=True</code> 会从恢复的分子图重新生成连接表。</td>
+<td><code>add_gjf_connectivity=True</code> 会按输出几何结构重新生成连接表。分子图缺失或有疑问时，写入前会抛出 <code>ValueError</code>。仅导出坐标时不需要分子图。</td>
 </tr>
 <tr>
 <td>ModRedundant</td>
