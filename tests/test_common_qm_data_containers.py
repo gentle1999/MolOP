@@ -222,13 +222,38 @@ def test_polarizability_accepts_supported_packed_and_tensor_shapes() -> None:
         Polarizability(quadrupole=np.zeros(5) * atom_ureg.debye * atom_ureg.angstrom)
 
 
-def test_resource_request_normalizes_memory_unit() -> None:
-    request = QMResourceRequest(num_cpu=8, memory=1 * atom_ureg.gigabyte)
+@pytest.mark.parametrize(
+    ("source", "magnitude", "unit"),
+    [
+        ("0 MiB", 0, "B"),
+        ("1023 B", 1023, "B"),
+        ("1024 B", 1, "KiB"),
+        ("1536 KiB", 1.5, "MiB"),
+        ("1024 MiB", 1, "GiB"),
+        ("0.5 GiB", 512, "MiB"),
+        ("1024 GiB", 1, "TiB"),
+        ("1 GB", 1_000_000_000 / 2**20, "MiB"),
+        ("4000 MB", 4_000_000_000 / 2**30, "GiB"),
+    ],
+)
+def test_resource_request_normalizes_memory_unit(source: str, magnitude: float, unit: str) -> None:
+    original = atom_ureg.Quantity(source)
+    request = QMResourceRequest(num_cpu=8, memory=original)
 
     assert request.num_cpu == 8
     assert request.memory is not None
-    assert request.memory.units == atom_ureg.megabyte
-    assert request.memory.magnitude == pytest.approx(1000.0)
+    assert request.memory.units == atom_ureg.Unit(unit)
+    assert request.memory.magnitude == pytest.approx(magnitude)
+    assert request.memory.m_as("byte") == pytest.approx(original.m_as("byte"))
+
+
+def test_resource_request_normalizes_memory_on_assignment() -> None:
+    request = QMResourceRequest()
+    request.memory = 98304 * atom_ureg.mebibyte
+    assert request.memory.units == atom_ureg.gibibyte
+    assert request.memory.magnitude == 96
+    with pytest.raises(ValidationError, match="non-negative"):
+        request.memory = -1 * atom_ureg.byte
 
 
 def test_nmr_shielding_tensor_derives_serializable_scalar_properties() -> None:
@@ -476,7 +501,8 @@ def test_structured_qm_input_projection_is_authoritative() -> None:
     assert frame.basis_set == "def2-SVP"
     assert frame.request_num_cpu == 8
     assert frame.request_memory is not None
-    assert frame.request_memory.magnitude == pytest.approx(1000.0)
+    assert frame.request_memory.units == atom_ureg.mebibyte
+    assert frame.request_memory.m_as("GB") == pytest.approx(1.0)
     assert frame.resources_raw == "%pal nprocs 8 end"
 
 
@@ -1169,3 +1195,79 @@ def test_orca_model_preserves_raw_input_without_model_side_semantic_parsing() ->
     assert frame.model_chemistry.raw_keywords == ""
     assert frame.atoms == [1]
     assert tuple(frame.coords.shape) == (1, 3)
+
+
+def test_geometry_optimization_explicit_result_precedes_mixed_metrics():
+    converged = GeometryOptimizationStatus(geometry_optimized=True, max_force=1, rms_force=0.5)
+    failed = GeometryOptimizationStatus(
+        geometry_optimized=False, max_force=2, max_force_threshold=3, rms_force=0.25
+    )
+    assert failed.geometry_optimized is False
+    for order in ([converged, failed], [failed, converged]):
+        assert min(order) is converged
+        assert sorted(order)[0] is converged
+
+
+def test_geometry_optimization_conflicting_metrics_do_not_imply_strict_order():
+    first = GeometryOptimizationStatus(max_force=1, rms_force=0.5)
+    second = GeometryOptimizationStatus(max_force=2, rms_force=0.25)
+    assert not first > second
+    assert not second > first
+    assert min(first, second) is first
+
+
+def test_scalar_quantity_table_column_behaves_as_one_row() -> None:
+    energy = -2 * atom_ureg.hartree
+    table = PropertyTable(columns={"energy": energy, "state": ["ground"]})
+    assert len(table) == 1
+    assert table.row(0) == table.row(-1) == {"energy": energy, "state": "ground"}
+    with pytest.raises(IndexError):
+        table.row(1)
+
+
+def test_orbital_and_vibration_indices_respect_python_bounds() -> None:
+    orbitals = MolecularOrbitals.from_spatial_orbitals(
+        np.array([-0.4, 0.3]) * atom_ureg.hartree, [2, 0], closed_shell=True
+    )
+    assert orbitals.LUMO_id == orbitals.beta_LUMO_id == 1
+    assert orbitals.SLUMO_id is None and orbitals.beta_SLUMO_id is None
+    assert orbitals[-2].alpha_energy == orbitals[0].alpha_energy
+    vibrations = Vibrations(frequencies=np.array([-100, 200]) / atom_ureg.cm)
+    for values in (orbitals, vibrations):
+        assert values[np.int64(-1)] == values[1]
+        assert values[np.array([1, -2])] == values[::-1]
+        for index in (-3, 2):
+            with pytest.raises(IndexError):
+                _ = values[index]
+        for invalid in ("1", ["2"], True, [False], [0, 1.1]):
+            with pytest.raises(TypeError):
+                _ = values[invalid]
+
+
+def test_frontier_orbital_indices_do_not_point_to_padding() -> None:
+    orbitals = MolecularOrbitals(
+        alpha_energies=np.array([-1, 1, 2]) * atom_ureg.hartree,
+        beta_energies=np.array([-1, 1]) * atom_ureg.hartree,
+        alpha_occupancies=[1, 0, 0],
+        beta_occupancies=[1, 0],
+    )
+    assert orbitals.SLUMO_id == 2
+    assert orbitals.beta_LUMO_id == 1
+    assert orbitals.beta_SLUMO_id is None
+    assert orbitals[-1].beta_energy is None
+
+
+def test_array_backed_models_compare_shapes_quantities_masks_and_missing_data() -> None:
+    assert Vibration() == Vibration()
+    displacement = np.ones((2, 3)) * atom_ureg.angstrom
+    first = Vibration(vibration_mode=displacement)
+    assert first == Vibration(vibration_mode=displacement.copy())
+    assert first != Vibration(vibration_mode=displacement[:1])
+    assert first != Vibration(vibration_mode=displacement * 2)
+    assert first != Vibration(vibration_mode=displacement.magnitude * atom_ureg.bohr)
+    assert first != 1
+    assert PropertyBundle(metadata={"values": [np.array([np.nan])]}) == PropertyBundle(
+        metadata={"values": [np.array([np.nan])]}
+    )
+    masked = np.ma.array([1.0, 2.0], mask=[True, False])
+    assert PropertyBundle(metadata={"v": masked}) != PropertyBundle(metadata={"v": masked.data})

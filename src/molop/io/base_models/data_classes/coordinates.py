@@ -164,6 +164,10 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
             )
 
         xyz = coords.to(atom_ureg.angstrom).magnitude
+        if not np.isfinite(xyz).all():
+            raise ValueError("Internal coordinates require finite Cartesian coordinates")
+        if len(xyz) > 1 and np.any(np.linalg.norm(np.diff(xyz, axis=0), axis=1) == 0):
+            raise ValueError("Cannot define a Z-matrix bond between coincident atoms")
         atoms: list[AtomInInternalCoords] = []
 
         for i, symbol in enumerate(symbols):
@@ -187,7 +191,8 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
             if i > 2:
                 p0, p1, p2, p3 = xyz[i - 3], xyz[i - 2], xyz[i - 1], xyz[i]
 
-                b0 = p1 - p0
+                # The torsion is measured from the first bond pointing out of p1.
+                b0 = p0 - p1
                 b1 = p2 - p1
                 b2 = p3 - p2
 
@@ -214,15 +219,11 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
         coords = np.zeros((n, 3), dtype=float)
         coords[0] = np.array([0.0, 0.0, 0.0])
 
-        if n == 1:
-            return coords * atom_ureg.angstrom
-
-        atom = self.atoms[1]
-        r = atom.distance.to(atom_ureg.angstrom).magnitude
-        coords[1] = np.array([r, 0.0, 0.0])
-
-        if n == 2:
-            return coords * atom_ureg.angstrom
+        real_atoms = [not (atom.is_dummy or atom.is_ghost) for atom in self.atoms]
+        if n >= 2:
+            coords[1, 0] = self.atoms[1].distance.m_as("angstrom")
+        if n <= 2:
+            return coords[real_atoms] * atom_ureg.angstrom
 
         atom = self.atoms[2]
         r = atom.distance.to(atom_ureg.angstrom).magnitude
@@ -299,11 +300,17 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
                 cos_ref = float(np.clip(np.dot(uc, ua), -1.0, 1.0))
                 sin_ref = float(np.sqrt(max(0.0, 1.0 - cos_ref**2)))
 
+                # A real direction with both prescribed angles exists only if
+                # the second cosine lies in the range swept by the first cone.
+                # Allow for rounding angles to six decimals during rendering.
+                off_axis = cos_alpha - cos_ref * cos_theta
+                if abs(off_axis) > abs(np.sin(theta)) * sin_ref + 1e-7:
+                    raise ValueError(f"Incompatible Z-matrix angles on atom {i + 1}")
                 if np.isclose(sin_ref, 0.0):
                     y = 0.0
                     z_sq = max(0.0, 1.0 - cos_theta**2)
                 else:
-                    y = (cos_alpha - cos_ref * cos_theta) / sin_ref
+                    y = off_axis / sin_ref
                     z_sq = max(0.0, 1.0 - cos_theta**2 - y**2)
                 z = float(np.sqrt(z_sq))
 
@@ -322,8 +329,7 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
                     + np.sin(theta) * np.sin(phi) * e3
                 )
 
-        coords = coords[~np.array([atom.is_dummy or atom.is_ghost for atom in self.atoms])]
-        return coords * atom_ureg.angstrom
+        return coords[real_atoms] * atom_ureg.angstrom
 
     def to_XYZ_block(self) -> str:
         symbols = self.get_symbols()

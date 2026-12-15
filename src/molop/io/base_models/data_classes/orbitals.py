@@ -19,6 +19,7 @@ from molop.io.base_models.Bases import (
     mask_missing_values,
 )
 from molop.io.base_models.summary import SummaryDict, summary_dict_from_fields, summary_item
+from molop.io.frame_selection import integer_indices
 from molop.unit import atom_ureg
 from molop.utils.types import ArrayN, PintArrayN
 
@@ -233,9 +234,13 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     def SLUMO_id(self) -> int | None:
         if self.LUMO_id is None:
             return None
-        if self.LUMO_id == len(self.alpha_occupancies):
+        index = self.LUMO_id + 1
+        if (
+            index >= len(self.alpha_energies)
+            or self._observed_energy(self.alpha_energies, index) is None
+        ):
             return None
-        return self.LUMO_id + 1
+        return index
 
     @computed_field(description="HOMO energy")  # type: ignore[prop-decorator]
     @property
@@ -332,9 +337,13 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     def beta_SLUMO_id(self) -> int | None:
         if self.beta_LUMO_id is None:
             return None
-        if self.beta_LUMO_id == len(self.beta_occupancies):
+        index = self.beta_LUMO_id + 1
+        if (
+            index >= len(self.beta_energies)
+            or self._observed_energy(self.beta_energies, index) is None
+        ):
             return None
-        return self.beta_LUMO_id + 1
+        return index
 
     @computed_field(description="beta SLUMO energy")  # type: ignore[prop-decorator]
     @property
@@ -354,45 +363,26 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     def __getitem__(
         self, orbitalIDX: int | slice | Sequence
     ) -> MoleculeOrbital | list[MoleculeOrbital]:
-        def get_item(seq: Any, idx: int):
-            if len(seq) > abs(idx):
-                if isinstance(seq, PlainQuantity):
-                    return self._observed_energy(cast(PintArrayN, seq), idx)
-                return seq[idx]
-            else:
-                return None
-
-        if isinstance(orbitalIDX, int):
-            assert max(
-                (
-                    len(self.alpha_energies),
-                    len(self.beta_energies),
-                    len(self.alpha_occupancies),
-                    len(self.beta_occupancies),
-                    len(self.alpha_symmetries),
-                    len(self.beta_symmetries),
-                    len(self.coefficients),
-                )
-            ) > abs(orbitalIDX), f"orbital index {orbitalIDX} out of range"
-            return MoleculeOrbital.model_validate(
-                {
-                    "alpha_energy": get_item(cast(Sequence[Any], self.alpha_energies), orbitalIDX),
-                    "beta_energy": get_item(cast(Sequence[Any], self.beta_energies), orbitalIDX),
-                    "alpha_occupancy": get_item(self.alpha_occupancies, orbitalIDX),
-                    "beta_occupancy": get_item(self.beta_occupancies, orbitalIDX),
-                    "alpha_symmetry": get_item(self.alpha_symmetries, orbitalIDX),
-                    "beta_symmetry": get_item(self.beta_symmetries, orbitalIDX),
-                    "coefficient": get_item(self.coefficients, orbitalIDX),
-                    "total_occupancy": get_item(self.total_occupancies, orbitalIDX),
-                }
-            )
         if isinstance(orbitalIDX, slice):
-            return [
-                self[orbital_id]
-                for orbital_id in range(*orbitalIDX.indices(len(self.alpha_energies)))
-            ]
-        else:
-            return [self[orbital_id] for orbital_id in orbitalIDX]
+            return [self[i] for i in range(*orbitalIDX.indices(len(self)))]
+        selected = integer_indices(orbitalIDX, parameter_name="orbital index")
+        if isinstance(selected, list):
+            return [self[i] for i in selected]
+        index = range(len(self))[selected]
+
+        def optional_value(values: Sequence[Any]) -> Any:
+            return values[index] if index < len(values) else None
+
+        return MoleculeOrbital(
+            alpha_energy=self._observed_energy(self.alpha_energies, index),
+            beta_energy=self._observed_energy(self.beta_energies, index),
+            alpha_occupancy=self.alpha_occupancies[index],
+            beta_occupancy=self.beta_occupancies[index],
+            alpha_symmetry=optional_value(self.alpha_symmetries),
+            beta_symmetry=optional_value(self.beta_symmetries),
+            coefficient=optional_value(self.coefficients),
+            total_occupancy=optional_value(self.total_occupancies),
+        )
 
     def __len__(self) -> int:
         return len(self.alpha_energies)
@@ -514,16 +504,19 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
 
     @model_validator(mode="after")
     def validate_molecular_orbitals(self) -> Self:
-        assert len(self.alpha_energies) == len(self.alpha_occupancies), (
-            "alpha orbital energies and occupancies must have the same length"
-        )
-        assert len(self.beta_energies) == len(self.beta_occupancies), (
-            "beta orbital energies and occupancies must have the same length"
-        )
         count = max(len(self.alpha_energies), len(self.beta_energies))
         for spin in ("alpha", "beta"):
             energies = getattr(self, f"{spin}_energies")
             occupancies = getattr(self, f"{spin}_occupancies")
+            symmetries = getattr(self, f"{spin}_symmetries")
+            if len(energies) != len(occupancies):
+                raise ValueError(
+                    f"{spin} orbital energies and occupancies must have the same length"
+                )
+            if symmetries and len(symmetries) != len(energies):
+                raise ValueError(
+                    f"{spin} orbital symmetries and energies must have the same length"
+                )
             missing = count - len(energies)
             if missing:
                 setattr(
@@ -533,7 +526,6 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
                     * atom_ureg.hartree,
                 )
                 setattr(self, f"{spin}_occupancies", [*occupancies, *([None] * missing)])
-                symmetries = getattr(self, f"{spin}_symmetries")
                 if symmetries:
                     setattr(self, f"{spin}_symmetries", [*symmetries, *([None] * missing)])
         if self.total_occupancies and len(self.total_occupancies) != count:
@@ -543,14 +535,6 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
                 index >= count or self._observed_energy(self.alpha_energies, index) is None
             ):
                 raise ValueError("Reported frontier indices must refer to observed orbitals")
-        if self.alpha_symmetries:
-            assert len(self.alpha_symmetries) == len(self.alpha_energies), (
-                "alpha orbital symmetries and energies must have the same length"
-            )
-        if self.beta_symmetries:
-            assert len(self.beta_symmetries) == len(self.beta_energies), (
-                "beta orbital symmetries and energies must have the same length"
-            )
         return self
 
     def to_summary_dict(self, **kwargs) -> SummaryDict:
