@@ -90,10 +90,10 @@ def extract_input_coords_from_state(
     focus_content, next_cursor = _focus_from_state(INPUT_COORDS, state)
     if focus_content == "":
         return None, None
-    if coords_match := g16_log_patterns.INPUT_COORDS.find_matches(focus_content):
+    atoms, coords = extract_coords(focus_content, INPUT_COORDS)
+    if atoms is not None:
         state.advance_to(next_cursor)
-        return extract_coords(coords_match)
-    return None, None
+    return atoms, coords
 
 
 def extract_standard_coords_from_state(
@@ -102,11 +102,8 @@ def extract_standard_coords_from_state(
     focus_content, next_cursor = _focus_from_state(STANDARD_COORDS, state)
     if focus_content == "":
         return None, None
-    if coords_match := g16_log_patterns.STANDARD_COORDS.find_matches(focus_content):
-        state.advance_to(next_cursor)
-        return extract_coords(coords_match)
     state.advance_to(next_cursor)
-    return None, None
+    return extract_coords(focus_content, STANDARD_COORDS)
 
 
 def extract_energies_and_total_spin_from_state(
@@ -526,6 +523,11 @@ def extract_bond_orders_from_state(state: ParseState, num_atoms: int) -> BondOrd
     return BondOrders(bond_orders=records) if records else None
 
 
+def _parse_number_row(values: str) -> list[float]:
+    """Convert an already validated, whitespace-separated Gaussian number row."""
+    return list(map(float, values.replace("D", "E").replace("d", "e").split()))
+
+
 def extract_vibrations_from_state(
     state: ParseState, atoms: Sequence[int] | None = None
 ) -> dict[str, Any] | None:
@@ -550,13 +552,14 @@ def extract_vibrations_from_state(
     state.advance_to(next_cursor)
     vib_dict: dict[str, Any] = {"source_program": "Gaussian"}
     length = 0
-    if matches := g16_log_patterns.FREQUENCIES.find_matches(focus_content):
+    frequency_groups = g16_log_patterns.FREQUENCIES.find_matches(focus_content)
+    if frequency_groups:
         vib_dict["frequencies"] = (
             np.array(
                 [
                     value
-                    for matched in matches
-                    for value in _extract_float_tokens(matched.group("values"))
+                    for matched in frequency_groups
+                    for value in _parse_number_row(matched.group("values"))
                 ]
             )
             * atom_ureg.cm_1
@@ -579,7 +582,7 @@ def extract_vibrations_from_state(
                 [
                     value
                     for matched in matches
-                    for value in _extract_float_tokens(matched.group("values"))
+                    for value in _parse_number_row(matched.group("values"))
                 ]
             )
             * atom_ureg.amu
@@ -590,7 +593,7 @@ def extract_vibrations_from_state(
                 [
                     value
                     for matched in matches
-                    for value in _extract_float_tokens(matched.group("values"))
+                    for value in _parse_number_row(matched.group("values"))
                 ]
             )
             * atom_ureg.mdyne
@@ -602,7 +605,7 @@ def extract_vibrations_from_state(
                 [
                     value
                     for matched in matches
-                    for value in _extract_float_tokens(matched.group("values"))
+                    for value in _parse_number_row(matched.group("values"))
                 ]
             )
             * atom_ureg.km
@@ -613,7 +616,7 @@ def extract_vibrations_from_state(
             del vib_dict[field]
     if matches := g16_log_patterns.RAMAN_ACTIVITIES.find_matches(focus_content):
         activities = [
-            value for matched in matches for value in _extract_float_tokens(matched.group("values"))
+            value for matched in matches for value in _parse_number_row(matched.group("values"))
         ]
         if len(activities) == length:
             vib_dict["raman_activities"] = np.asarray(activities) * atom_ureg.Unit(
@@ -624,25 +627,24 @@ def extract_vibrations_from_state(
             value
             for matched in g16_log_patterns.RAMAN_DEPOLARIZATION.find_matches(focus_content)
             if matched.group("polarization") == polarization
-            for value in _extract_float_tokens(matched.group("values"))
+            for value in _parse_number_row(matched.group("values"))
         ]
         if values and len(values) == length:
             vib_dict[f"raman_depolarization_ratios_{field}"] = (
                 np.asarray(values) * atom_ureg.dimensionless
             )
     modes: list[NumpyQuantity] = []
-    frequency_groups = g16_log_patterns.FREQUENCIES.find_matches(focus_content)
     for index, group in enumerate(frequency_groups):
         end = (
             frequency_groups[index + 1].start()
             if index + 1 < len(frequency_groups)
             else len(focus_content)
         )
-        group_size = len(_extract_float_tokens(group.group("values")))
+        group_size = len(group.group("values").split())
         mode_rows = g16_log_patterns.FREQUENCIES_MODE.find_matches(focus_content[group.end() : end])
         atom_indices = [int(row.group("atom_index")) for row in mode_rows]
         atomic_numbers = [int(row.group("atomic_number")) for row in mode_rows]
-        rows = [_extract_float_tokens(row.group("values")) for row in mode_rows]
+        rows = [_parse_number_row(row.group("values")) for row in mode_rows]
         if (
             not rows
             or atom_indices != list(range(1, len(rows) + 1))
@@ -697,24 +699,26 @@ def extract_thermal_infos_from_state(state: ParseState) -> dict[str, Any] | None
             )
             * atom_ureg.gigahertz
         )
-    if matches := g16_log_patterns.VIBRATIONAL_TEMPERATURE.find_matches(source_content):
-        numeric_tokens = [
-            value for matched in matches for value in _extract_float_tokens(matched.group("values"))
+    # Only contiguous rows after the temperature label belong to this table.
+    if header := g16_log_patterns.VIBRATIONAL_TEMPERATURE.search(source_content):
+        numeric_tokens = _parse_number_row(header.group("values"))
+        position = header.end() + 1
+        while row := g16_log_patterns.VIBRATIONAL_TEMPERATURE_ROW.match(source_content, position):
+            numeric_tokens.extend(_parse_number_row(row.group("values")))
+            position = row.end() + 1
+        thermal_dict["vibrational_temperatures"] = np.array(numeric_tokens) * atom_ureg.K
+        frequencies = [
+            value
+            for matched in g16_log_patterns.FREQUENCIES.find_matches(source_content)
+            for value in _parse_number_row(matched.group("values"))
         ]
-        if numeric_tokens:
-            thermal_dict["vibrational_temperatures"] = np.array(numeric_tokens) * atom_ureg.K
-            frequencies = [
-                value
-                for matched in g16_log_patterns.FREQUENCIES.find_matches(source_content)
-                for value in _extract_float_tokens(matched.group("values"))
-            ]
-            positive_mode_indices = [
-                mode_index for mode_index, frequency in enumerate(frequencies) if frequency > 0
-            ]
-            if len(positive_mode_indices) == len(numeric_tokens):
-                thermal_dict["vibrational_temperature_mode_indices"] = positive_mode_indices
-            elif len(frequencies) == len(numeric_tokens):
-                thermal_dict["vibrational_temperature_mode_indices"] = list(range(len(frequencies)))
+        positive_mode_indices = [
+            mode_index for mode_index, frequency in enumerate(frequencies) if frequency > 0
+        ]
+        if len(positive_mode_indices) == len(numeric_tokens):
+            thermal_dict["vibrational_temperature_mode_indices"] = positive_mode_indices
+        elif len(frequencies) == len(numeric_tokens):
+            thermal_dict["vibrational_temperature_mode_indices"] = list(range(len(frequencies)))
     if matches := g16_log_patterns.THERMOCHEMISTRY_CORRECTION.find_matches(focus_content):
         correction_mapping: dict[tuple[str, str], str] = {
             ("Zero-point", ""): "ZPVE",
@@ -841,9 +845,10 @@ def extract_berny_from_state(
         if capture_source_evidence:
             source_converged["energy_change"] = None
             source_labels["energy_change"] = "Predicted change in Energy"
-    berny_dict["geometry_optimized"] = bool(
-        g16_log_patterns.BERNY_CONCLUSION.find_matches(focus_content)
-    )
+    if g16_log_patterns.BERNY_CONCLUSION.find_matches(focus_content):
+        berny_dict["geometry_optimized"] = True
+    elif "Optimization stopped." in focus_content:
+        berny_dict["geometry_optimized"] = False
     if source_converged:
         berny_dict["source_converged"] = source_converged
     if source_labels:

@@ -20,6 +20,14 @@ LOG_DIR = ROOT / "tests" / "test_files" / "g16log"
 # to the test data without requiring another hard-coded list.
 LOG_PATHS = tuple(path.relative_to(ROOT).as_posix() for path in sorted(LOG_DIR.glob("*.log")))
 EXPECTED_FILE_COUNT = len(LOG_PATHS)
+# MolGR 0.1.12 rejects these geometries. A future solver may be able to
+# reconstruct them, but failures must never shift later frame positions.
+KNOWN_MISSING = {
+    "000000000000_000016928457_00_conf_01_ts.107c60f3cfcb.log": set(range(28)),
+    "dsgdb9nsd_042726-4+.log": {0},
+    "dsgdb9nsd_126081-4.log": {0},
+    "dsgdb9nsd_128888-1.log": {0},
+}
 EXPECTED_FRAME_COUNT = sum(
     len(
         locate_g16_section_frames(
@@ -33,8 +41,10 @@ EXPECTED_FRAME_COUNT = sum(
 
 _STRESS_WORKER = textwrap.dedent(
     """
+    import hashlib
     import json
     import sys
+    from pathlib import Path
 
     from molop import AutoParser, molopconfig
     from molop.io.codec_types import ParseOptions
@@ -49,17 +59,16 @@ _STRESS_WORKER = textwrap.dedent(
         only_last_frame=False, source_decode_errors="surrogateescape",
     ))
     summary = batch.to_summary_df(frame="all", n_jobs=n_jobs)
-    rendered = batch.format_transform("smi", frame="all", n_jobs=n_jobs)
+    rendered = batch.format_transform("smi", frame="all", embed_in_one_file=False, n_jobs=n_jobs)
     frame_count = sum(len(file_model) for file_model in batch)
     assert frame_count == %d
     assert len(summary) == frame_count
     assert len(rendered) == len(paths)
-    # A source log can be valid while its coordinates do not yield a chemical
-    # graph (for example, a metal-containing or otherwise incomplete result).
-    # Keep those empty strings in the result and only require complete output
-    # coverage here; the subprocess exit status is the crash sentinel.
-    assert all(value is not None for value in rendered.values())
-    nonempty_rendered = sum(bool(value) for value in rendered.values())
+    # Keep the per-frame count as well as checking for empty placeholders.
+    assert all(isinstance(rows, list) for rows in rendered.values())
+    assert sum(len(rows) for rows in rendered.values()) == frame_count
+    assert all(len(rendered[str(file.file_path)]) == len(file) for file in batch)
+    nonempty_rendered = sum(all(rows) for rows in rendered.values())
     print(json.dumps({
         "files": len(batch),
         "frames": frame_count,
@@ -67,6 +76,11 @@ _STRESS_WORKER = textwrap.dedent(
         "rendered_files": len(rendered),
         "nonempty_rendered": nonempty_rendered,
         "empty_rendered": len(rendered) - nonempty_rendered,
+        "missing": {
+            Path(path).name: [i for i, text in enumerate(rows) if not text]
+            for path, rows in rendered.items() if not all(rows)
+        },
+        "smiles_digest": hashlib.sha256(json.dumps(rendered, sort_keys=True).encode()).hexdigest(),
         "n_jobs": n_jobs,
     }))
     """
@@ -90,7 +104,7 @@ def test_gaussian_log_lazy_reconstruction_stress() -> None:
     # capacity up to four processes. A one-CPU runner falls back to serial mode.
     n_jobs = max(1, min(4, available_cpu_count(), EXPECTED_FILE_COUNT))
 
-    observed_counts: list[tuple[int, int, int]] = []
+    observed_results: set[tuple[int, int, str]] = set()
     worker_counts = tuple(sorted({1, n_jobs}))
     for worker_count in worker_counts:
         for iteration in range(2):
@@ -117,11 +131,12 @@ def test_gaussian_log_lazy_reconstruction_stress() -> None:
             assert result["summary_rows"] == EXPECTED_FRAME_COUNT
             assert result["rendered_files"] == EXPECTED_FILE_COUNT
             assert result["nonempty_rendered"] + result["empty_rendered"] == EXPECTED_FILE_COUNT
+            for name, indices in result["missing"].items():
+                assert set(indices) <= KNOWN_MISSING.get(name, set()), (name, indices)
             assert result["n_jobs"] == worker_count
-            observed_counts.append(
-                (worker_count, result["nonempty_rendered"], result["empty_rendered"])
+            observed_results.add(
+                (result["nonempty_rendered"], result["empty_rendered"], result["smiles_digest"])
             )
 
-    # Repeated isolated workers must produce the same success/failure split;
-    # otherwise the stress run is exposing nondeterministic native behavior.
-    assert len({counts[1:] for counts in observed_counts}) == 1
+    # Equal counts can still hide lost stereochemistry on prewarmed graphs.
+    assert len(observed_results) == 1

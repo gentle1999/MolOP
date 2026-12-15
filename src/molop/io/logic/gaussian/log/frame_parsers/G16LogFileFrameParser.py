@@ -38,6 +38,7 @@ from molop.io.logic.gaussian.log.parsers._g16_log_file_extractors import (
 )
 from molop.io.logic.gaussian.log.parsers._g16_log_patterns import g16_log_patterns
 from molop.io.logic.gaussian.log.parsers._g16_timing import extract_g16_timings
+from molop.io.logic.gaussian.log.parsers._g16log_archive_tail import parse_archive_tail_for_frame
 
 
 class G16ParsePhase(Enum):
@@ -124,6 +125,8 @@ class G16LogFileFrameParserMixin:
 
         atoms, standard_coords = extract_standard_coords_from_state(state)
         if atoms and standard_coords is not None:
+            if result.has_value("atoms") and result.fields["atoms"] != atoms:
+                raise ValueError("Gaussian input and standard orientation atom sequences differ")
             result.set("atoms", atoms)
             result.set("standard_coords", standard_coords)
 
@@ -139,13 +142,31 @@ class G16LogFileFrameParserMixin:
 
         return G16ParsePhase.STRUCTURE_ONLY_CHECK
 
-    def _run_structure_only_check(self) -> G16ParsePhase:
-        """Stop early for structure-only mode before any expensive electronic parsing."""
-        return (
-            G16ParsePhase.DONE
-            if cast(_HasParseMethod, self).only_extract_structure
-            else G16ParsePhase.ROTATION
-        )
+    @staticmethod
+    def _merge_archive_metadata(result: ModelParseResult, metadata: Mapping[str, Any]) -> None:
+        # A partially recognized archive must not pair a subset of coordinates
+        # with a complete orientation table, or override its atom order.
+        if result.has_value("atoms") and metadata.get("atoms") != result.fields["atoms"]:
+            metadata = {k: v for k, v in metadata.items() if k not in {"atoms", "coords"}}
+        result.set_missing_from(metadata)
+
+    def _run_structure_only_check(
+        self, state: ParseState, result: ModelParseResult
+    ) -> G16ParsePhase:
+        """Retain the same source geometry without parsing electronic results."""
+        if not cast(_HasParseMethod, self).only_extract_structure:
+            return G16ParsePhase.ROTATION
+        if not result.has_value("coords") or not result.has_value("charge"):
+            metadata, _ = parse_archive_tail_for_frame(state.content, include_coords=True)
+            self._merge_archive_metadata(
+                result,
+                {
+                    k: v
+                    for k, v in metadata.items()
+                    if k in {"atoms", "coords", "charge", "multiplicity"}
+                },
+            )
+        return G16ParsePhase.DONE
 
     def _run_rotation_phase(self, state: ParseState, result: ModelParseResult) -> G16ParsePhase:
         """Parse lightweight rotational metadata that may appear before SCF/population sections."""
@@ -266,7 +287,7 @@ class G16LogFileFrameParserMixin:
             capture_source_evidence=cast(_HasParseMethod, self).capture_source_evidence,
         )
         if tail := archive_payload.get("metadata"):
-            result.set_missing_from(tail)
+            self._merge_archive_metadata(result, tail)
 
         if tail_energies := archive_payload.get("energies"):
             live_energies = result.fields.get("energies")
@@ -306,7 +327,7 @@ class G16LogFileFrameParserMixin:
             elif phase is G16ParsePhase.ORIENTATION:
                 phase = self._run_orientation_phase(state, result)
             elif phase is G16ParsePhase.STRUCTURE_ONLY_CHECK:
-                phase = self._run_structure_only_check()
+                phase = self._run_structure_only_check(state, result)
             elif phase is G16ParsePhase.ROTATION:
                 phase = self._run_rotation_phase(state, result)
             elif phase is G16ParsePhase.SCF:

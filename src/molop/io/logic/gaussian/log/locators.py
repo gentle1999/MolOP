@@ -20,8 +20,9 @@ def locate_g16_sections(file_content: str) -> tuple[LocatedTextBlock, ...]:
         label = matched.group().strip()
         if match_index == 0 and label.startswith("Entering Link 1"):
             continue
-        if matched.start() > starts[-1]:
-            starts.append(matched.start())
+        start = matched.start("leading")
+        if start > starts[-1]:
+            starts.append(start)
 
     return tuple(
         LocatedTextBlock(start, starts[index + 1] if index + 1 < len(starts) else len(file_content))

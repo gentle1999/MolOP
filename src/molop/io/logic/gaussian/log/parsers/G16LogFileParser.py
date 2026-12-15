@@ -21,6 +21,7 @@ from molop.io.base_models.FileParser import (
 from molop.io.base_models.ParseContainers import ModelParseResult, TextParseContext
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.base_models.timing import accumulate_calculation_timings
+from molop.io.logic.gaussian.input.GaussianLink0 import GaussianLink0Commands
 from molop.io.logic.gaussian.input.GaussianRoute import (
     _with_dispersion_suffix,
     build_gaussian_model_chemistry,
@@ -47,6 +48,7 @@ from molop.io.logic.gaussian.log.parsers._g16_log_file_extractors import (
     extract_g16_charge_multiplicity,
     extract_g16_keywords,
     extract_g16_options,
+    extract_g16_resource_request,
     extract_g16_running_time,
     extract_g16_solvent,
     extract_g16_standard_orientation_transformation_matrix,
@@ -111,13 +113,14 @@ class G16LogFileParserMixin:
             result.set("qm_software_version", version)
         if options := extract_g16_options(context):
             result.set("options", options)
+            result.set("resource_request", extract_g16_resource_request(options))
         if route := extract_g16_keywords(context):
             result.set("keywords", route)
             result.set("semantic_route", parse_gaussian_route_semantic(route))
-        if title := extract_g16_title(context):
-            result.set("title_card", title)
-        if charge_multiplicity := extract_g16_charge_multiplicity(context):
-            charge, multiplicity = charge_multiplicity
+            if title := extract_g16_title(context):
+                result.set("title_card", title)
+        charge, multiplicity = extract_g16_charge_multiplicity(context)
+        if charge is not None and multiplicity is not None:
             result.set("charge", charge)
             result.set("multiplicity", multiplicity)
         return G16MetadataParsePhase.STRUCTURE
@@ -138,9 +141,9 @@ class G16LogFileParserMixin:
         if solvent := extract_g16_solvent(context):
             result.set("solvent", solvent)
         temperature, pressure = extract_g16_temperature_and_pressure(file_content)
-        if temperature:
+        if temperature is not None:
             result.set("temperature", temperature)
-        if pressure:
+        if pressure is not None:
             result.set("pressure", pressure)
         return G16MetadataParsePhase.ARCHIVE
 
@@ -184,6 +187,15 @@ class G16LogFileParserMixin:
                 phase = self._run_timing_status_metadata_phase(segment_content, result)
             else:
                 raise AssertionError(f"Unexpected G16 metadata parse phase: {phase!r}")
+        if cast(_HasFileParseMethod, self).only_extract_structure and (
+            not result.has_value("charge") or not result.has_value("keywords")
+        ):
+            # Recover the electronic state of a section with a missing header
+            # without parsing energies, vibrations or timing in structure mode.
+            metadata, _ = parse_archive_tail(segment_content)
+            result.set_missing_from(metadata)
+            if not result.has_value("semantic_route") and (route := metadata.get("keywords")):
+                result.set("semantic_route", parse_gaussian_route_semantic(route))
         return result
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
@@ -454,14 +466,39 @@ class G16LogFileParserMixin:
     ) -> Sequence[Mapping[str, Any]]:
         _ = artifact_metadata
         resolved_metadata = [dict(metadata) for metadata in segment_metadata]
-        for segment_index in range(1, len(resolved_metadata)):
-            current = resolved_metadata[segment_index]
-            if not self._is_frequency_only_segment(current):
+        checkpoint_bases: dict[str, str] = {}
+        for index, current in enumerate(resolved_metadata):
+            if index and self._is_frequency_only_segment(current):
+                self._inherit_frequency_segment_configuration(current, resolved_metadata[index - 1])
+
+            # Resolve ChkBasis from the referenced checkpoint before selecting
+            # frames. An independent /Gen job can define an entirely new basis.
+            options = current.get("options")
+            if not options:
                 continue
-            self._inherit_frequency_segment_configuration(
-                current,
-                resolved_metadata[segment_index - 1],
-            )
+            links = {
+                command.key.lower(): command.value.strip("\"'")
+                for command in GaussianLink0Commands.from_str(options).link0_keywords
+                if command.value
+            }
+            destination = links.get("chk")
+            source = links.get("oldchk") or destination
+            basis = current.get("basis_set") or ""
+            if (
+                source
+                and source in checkpoint_bases
+                and basis.lower() in {"", "gen", "chkbas", "chkbasis"}
+                and (route := current.get("semantic_route")) is not None
+                and route.model_chemistry.basis_family == "checkpoint"
+            ):
+                current["basis_set"] = basis = checkpoint_bases[source]
+                if (model := current.get("model_chemistry")) is not None:
+                    current["model_chemistry"] = model.model_copy(update={"basis_set": basis})
+            if destination:
+                if basis and basis.lower() not in {"gen", "chkbas", "chkbasis"}:
+                    checkpoint_bases[destination] = basis
+                else:
+                    checkpoint_bases.pop(destination, None)
         return resolved_metadata
 
     def _prepare_file_metadata(
@@ -475,29 +512,10 @@ class G16LogFileParserMixin:
         metadata.pop("atomic_masses", None)
         metadata.pop("atomic_masses_source", None)
         metadata.update(accumulate_calculation_timings(segment_metadata))
-        for segment in reversed(segment_metadata):
-            if (status := segment.get("status")) is not None:
-                metadata["status"] = status
-                break
+        if segment_metadata:
+            # An unfinished final job cannot inherit an earlier job's termination.
+            metadata["status"] = segment_metadata[-1].get("status") or {}
         return metadata
-
-    def _postprocess_parsed_frame(
-        self,
-        frame: G16LogFileFrameDisk | G16LogFileFrameMemory,
-        chem_file: Any,
-        *,
-        segment_index: int | None,
-        segment_frame_index: int,
-        segment_frame_count: int,
-    ) -> None:
-        _ = segment_index, segment_frame_index, segment_frame_count
-        if (
-            frame.basis_set.lower() == "gen"
-            and chem_file
-            and chem_file[-1].basis_set.lower() != "gen"
-        ):
-            frame.basis_set = chem_file[-1].basis_set
-            frame.model_chemistry.basis_set = frame.basis_set
 
     def _postprocess_frame_configuration(
         self,
@@ -544,19 +562,19 @@ class G16LogFileParserMixin:
             value = first_frame_value(frames, field)
             if value is not None:
                 metadata[field] = value
-                setattr(chem_file, field, value)
+                setattr(chem_file, field, deepcopy(value))
 
         if metadata.get("status") is None:
             value = last_frame_value(frames, "status")
             if value is not None:
                 metadata["status"] = value
-                chem_file.status = value
+                chem_file.status = deepcopy(value)
 
         for field in ("geometry_optimization_status",):
             value = last_frame_value(frames, field)
             if value is not None:
                 metadata[field] = value
-                setattr(chem_file, field, value)
+                setattr(chem_file, field, deepcopy(value))
 
         mass_source_priority = {
             "gaussian_thermochemistry": 1,
@@ -597,7 +615,7 @@ class G16LogFileParserMixin:
             if atom_key in ambiguous_mass_keys or atom_key not in mass_references:
                 continue
             atomic_masses, atomic_masses_source = mass_references[atom_key]
-            frame.atomic_masses = atomic_masses
+            frame.atomic_masses = atomic_masses.copy()
             frame.atomic_masses_source = atomic_masses_source
 
 
@@ -634,7 +652,8 @@ def register(registry: Registry) -> None:
     )
 
     extensions = frozenset(extensions_for_parser(G16LogFileParserDisk))
-    priority = 100
+    # A Gaussian output also contains echoed input routes and charge lines.
+    priority = 130
 
     @registry.reader_factory(
         format_id=G16LogFileParserDisk.format_id,

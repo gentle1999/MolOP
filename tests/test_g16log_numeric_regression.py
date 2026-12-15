@@ -7,6 +7,8 @@ from molop import AutoParser
 from molop.io.logic.gaussian.log.frame_parsers._g16_extractors import (
     ParseState,
     extract_archive_tail_payload_from_state,
+    extract_thermal_infos_from_state,
+    extract_vibrations_from_state,
 )
 from molop.io.logic.gaussian.log.frame_parsers._g16_shared import _extract_labeled_float_tokens
 from molop.io.logic.gaussian.log.locators import (
@@ -14,6 +16,7 @@ from molop.io.logic.gaussian.log.locators import (
     locate_g16_sections,
 )
 from molop.io.logic.gaussian.log.parsers._g16_log_patterns import g16_log_patterns
+from molop.io.logic.gaussian.log.parsers._g16log_archive_tail import parse_archive_tail_energies
 from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParserMemory
 
 
@@ -61,6 +64,34 @@ def test_g16log_patterns_expose_named_groups_for_parser_fields() -> None:
     assert before_force_match.group("value").strip() == "1.00000000D+00"
 
 
+@pytest.mark.parametrize("only_last_frame", [False, True])
+def test_scan_archive_energy_matches_final_geometry(only_last_frame: bool) -> None:
+    path = MERGED_FREQUENCY_FIXTURE.with_name("TEST-2H2O-SCAN.log")
+    frames = G16LogFileParserMemory(
+        only_last_frame=only_last_frame, capture_source_evidence=True
+    ).parse(path.read_text(encoding="utf-8"))
+    frame = frames[-1]
+    coords = frame.coords.m_as("angstrom")
+    assert np.linalg.norm(coords[1] - coords[0]) == pytest.approx(1.036634, abs=1e-6)
+    assert frame.energies.reference_energy.m_as("hartree") == pytest.approx(-176.6835373, abs=1e-9)
+    assert frame.energies.total_energy.m_as("hartree") == pytest.approx(-176.6835373, abs=1e-9)
+    if not only_last_frame:
+        np.testing.assert_allclose(frames[-2].coords.m_as("angstrom"), coords, atol=1e-6)
+        assert frames[-2].energies.reference_energy.m_as("hartree") == pytest.approx(
+            -176.6835373, abs=1e-7
+        )
+
+
+def test_archive_energy_vectors_require_a_recognized_job_type_and_complete_values() -> None:
+    fields = "HF=-2.1,\r\n -2.2D+00\\MP2=-2.20, -2.31\\"
+    energies = parse_archive_tail_energies("1\\1\\GINC-TEST\\Scan\\" + fields)
+    assert energies is not None
+    assert energies["reference_energy"].m_as("hartree") == pytest.approx(-2.2)
+    assert energies["mp2_energy"].m_as("hartree") == pytest.approx(-2.31)
+    assert parse_archive_tail_energies("1\\1\\GINC-TEST\\Other\\" + fields) is None
+    assert parse_archive_tail_energies("1\\1\\GINC-TEST\\Scan\\HF=-2.1,****\\") is None
+
+
 def test_default_g16log_parser_handles_concatenated_frequency_values() -> None:
     batch = AutoParser(str(MERGED_FREQUENCY_FIXTURE), n_jobs=1)
     frame = batch[0][-1]
@@ -93,6 +124,16 @@ def test_linear_rotational_constant_overflow_marker_maps_to_infinity() -> None:
     constants = marked_frame.rotation_constants.to("GHz").magnitude
 
     assert constants.tolist() == pytest.approx([np.inf, 19.4684817, 19.4684613])
+    dump = marked_frame.to_unitless_dump_with_unit_keys(include={"rotation_constants"})
+    values = dump["rotation_constants (gigahertz)"]
+    assert values[0] is None
+    assert values[1:] == pytest.approx([19.4684817, 19.4684613])
+    array = marked_frame.to_unitless_dump_with_unit_keys(
+        include={"rotation_constants"}, array_mode="ndarray"
+    )["rotation_constants (gigahertz)"]
+    assert np.isnan(array[0])
+    assert array[1:].tolist() == pytest.approx(values[1:])
+    assert np.isposinf(marked_frame.rotation_constants.magnitude[0])
 
 
 def test_thermochemistry_rotational_constant_overflow_marker_maps_to_infinity() -> None:
@@ -110,6 +151,11 @@ def test_thermochemistry_rotational_constant_overflow_marker_maps_to_infinity() 
 
     constants = thermal.rotational_constants.to("GHz").magnitude
     assert constants.tolist() == pytest.approx([np.inf, 1.38922, 1.38922])
+    dumped = thermal.to_unitless_dump_with_unit_keys()
+    values = dumped["rotational_constants (gigahertz)"]
+    assert values[0] is None
+    assert values[1:] == pytest.approx([1.38922, 1.38922])
+    assert np.isposinf(thermal.rotational_constants.magnitude[0])
 
 
 def test_g16log_vibrational_temperatures_reference_frequency_mode_indices() -> None:
@@ -214,3 +260,44 @@ def test_g16log_archive_tail_payload_extracts_thermal_and_polar_fields() -> None
     assert frequency_polar["polarizability_tensor"].to("bohr ** 3").magnitude.tolist() == (
         pytest.approx([127.3525155, -2.1083289, 150.7303896, -6.5742126, 3.3900566, 119.0969191])
     )
+
+
+def test_mode_rows_preserve_integer_zeroes_and_fortran_exponents():
+    block = (
+        " Harmonic frequencies (cm**-1), IR intensities (KM/Mole), Raman scattering\n"
+        "                      1\n"
+        " Frequencies -- 1.25D+02\n"
+        " Red. masses -- 2\n"
+        " Frc consts  -- .5\n"
+        " IR Inten    -- 0\n"
+        " Atom  AN      X      Y      Z\n"
+        "   1   1   0     .1  -1D-1\n"
+        "   2   1   0    -.1   1d-1\n"
+        " -------------------\n"
+    )
+    result = extract_vibrations_from_state(ParseState(block), atoms=[1, 1])
+    assert result is not None
+    assert result["frequencies"].magnitude.tolist() == [125.0]
+    assert result["IR_intensities"].magnitude.tolist() == [0.0]
+    np.testing.assert_allclose(
+        result["vibration_modes"][0].magnitude, [[0, 0.1, -0.1], [0, -0.1, 0.1]]
+    )
+
+
+@pytest.mark.parametrize("with_header", [True, False])
+def test_vibrational_temperatures_only_include_contiguous_labeled_rows(with_header):
+    text = MERGED_FREQUENCY_FIXTURE.with_name("H2O.log").read_text(encoding="utf-8")
+    end = text[text.index("Zero-point correction=") :]
+    header = " Vibrational temperatures:    1.00   2.00\n" if with_header else ""
+    block = (
+        " 1234.56\n" + header + " (Kelvin)     3.0D+00  4.00\n"
+        "              5.00  6.00\n"
+        " \n"
+        " 9876.54\n" + end
+    )
+    result = extract_thermal_infos_from_state(ParseState(block))
+    assert result is not None
+    if with_header:
+        assert result["vibrational_temperatures"].magnitude.tolist() == [1, 2, 3, 4, 5, 6]
+    else:
+        assert "vibrational_temperatures" not in result
