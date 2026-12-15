@@ -6,6 +6,7 @@ from typing import Any, Protocol, cast
 
 from molop.config import molopconfig
 from molop.io import codec_registry
+from molop.io._output_paths import check_output_paths, frame_output_paths
 from molop.io.codec_types import GraphPolicy
 from molop.io.frame_selection import FrameSelector, normalize_frame_selector
 from molop.utils.progressbar import is_loky_worker
@@ -35,7 +36,8 @@ def _resolve_format_output_path(
     source_path = os.fspath(file_path) if file_path is not None else _source_file_path(value)
     if source_path is None:
         raise ValueError("file_path is required when writing a memory-only object to disk")
-    assert not os.path.isdir(source_path), "file_path should be a file path or None"
+    if os.path.isdir(source_path):
+        raise IsADirectoryError(source_path)
     dir_path = os.path.dirname(source_path)
     base = os.path.splitext(os.path.basename(source_path))[0]
     extension = codec_registry.get_writer_output_extension(format)
@@ -65,8 +67,8 @@ class FrameFormatTransformMixin:
         )
         if write_to_disk:
             output_path = cast(str, writer_file_path)
-            with open(output_path, "w", encoding="utf-8") as f:
-                f.write(rendered)
+            check_output_paths([_source_file_path(self) or ""], [output_path])
+            _write_rendered(output_path, rendered)
         return rendered
 
     def _render_frame_format(
@@ -91,6 +93,18 @@ class FrameFormatTransformMixin:
         return rendered
 
 
+def _encode_rendered(path: str, text: str) -> bytes:
+    if not text.strip():
+        raise ValueError(f"Refusing to write empty output to {path}")
+    return text.encode("utf-8")
+
+
+def _write_rendered(path: str, text: str) -> None:
+    data = _encode_rendered(path, text)
+    with open(path, "wb") as handle:
+        handle.write(data)
+
+
 class FormatTransformMixin:
     def format_transform(
         self,
@@ -106,6 +120,7 @@ class FormatTransformMixin:
             frame,
             len(typed_self.frames),
             parameter_name="frame",
+            validate_range=True,
         )
 
         graph_policy = kwargs.pop("graph_policy", None)
@@ -134,19 +149,17 @@ class FormatTransformMixin:
                 **write_kwargs,
             ),
         )
-        if write_to_disk:
-            output_file_path = cast(str, writer_file_path)
-            dir_path = os.path.dirname(output_file_path)
-            base = os.path.splitext(os.path.basename(output_file_path))[0]
-            extension = codec_registry.get_writer_output_extension(format)
-            if isinstance(rendered, str):
-                output_path = os.path.join(dir_path, f"{base}.{extension}")
-                with open(output_path, "w", encoding="utf-8") as f:
-                    f.write(rendered)
-            elif isinstance(rendered, list):
-                for idx, frame_content in zip(frame_ids, rendered, strict=True):
-                    filename = base + f"{idx:03d}.{extension}"
-                    output_path = os.path.join(dir_path, filename)
-                    with open(output_path, "w", encoding="utf-8") as f:
-                        f.write(frame_content)
+        if writer_file_path is not None:
+            paths = frame_output_paths(writer_file_path, frame_ids, embed_in_one_file)
+            check_output_paths([_source_file_path(self) or ""], paths)
+            blocks = [rendered] if isinstance(rendered, str) else rendered
+            if len(blocks) != len(paths):
+                raise ValueError(f"Expected {len(paths)} outputs, got {len(blocks)}")
+            # Validate every selected frame before truncating even the first output.
+            encoded = [
+                _encode_rendered(path, block) for path, block in zip(paths, blocks, strict=True)
+            ]
+            for path, data in zip(paths, encoded, strict=True):
+                with open(path, "wb") as handle:
+                    handle.write(data)
         return rendered

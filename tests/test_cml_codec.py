@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from typing import Any
+from xml.etree import ElementTree as ET
 
 import pytest
 
+from molop import AutoTextParser
 from molop.io.codec_types import StructureLevel
 from molop.io.codecs.cml_codec import CMLFrameWriter, CMLWriter
 
@@ -20,17 +22,31 @@ class DummyFile:
         self.frames = frames
 
 
-def test_cml_writer_renders_selected_frames_in_one_file(monkeypatch: pytest.MonkeyPatch) -> None:
-    writer = CMLWriter(format_id="cml", required_level=StructureLevel.GRAPH, priority=100)
-    monkeypatch.setattr("molop.io.codecs.cml_codec.Chem.MolToMrvBlock", lambda mol: f"cml:{mol}")
-
-    rendered = writer.write(
-        DummyFile([DummyFrame(0, rdmol="a"), DummyFrame(1, rdmol="b")]),
-        frame="all",
-        embed_in_one_file=True,
+@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+def test_cml_writer_renders_selected_frames_in_one_file(engine) -> None:
+    source = AutoTextParser("F[C@](Cl)(Br)I\nN", parser_detection="smi")
+    rendered = source.format_transform("cml", frame=[1, 0, 1], engine=engine)
+    document = ET.fromstring(rendered)
+    molecules = document.findall(".//{*}molecule")
+    assert [len(m.findall(".//{*}atom")) for m in molecules] == [1, 5, 1]
+    ids = [
+        node.attrib[key]
+        for node in document.iter()
+        for key in ("id", "molID")
+        if key in node.attrib
+    ]
+    assert len(ids) == len(set(ids))
+    for molecule in molecules:
+        atom_ids = {node.attrib["id"] for node in molecule.findall(".//{*}atom")}
+        for node in molecule.iter():
+            for key, value in node.attrib.items():
+                if key.startswith("atomRefs"):
+                    assert set(value.split()) <= atom_ids
+    assert len(molecules[1].findall(".//{*}bond")) == 4
+    assert (
+        molecules[1].find(".//{*}bondStereo" if engine == "rdkit" else ".//{*}atomParity")
+        is not None
     )
-
-    assert rendered == "cml:a\ncml:b"
 
 
 def test_cml_writer_supports_negative_frame_id(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -59,11 +75,11 @@ def test_cml_writer_can_return_selected_frames_as_separate_blocks(
                 DummyFrame(2, rdmol="c"),
             ]
         ),
-        frame=[0, 2],
+        frame=[2, 0, 2],
         embed_in_one_file=False,
     )
 
-    assert rendered == ["cml:a", "cml:c"]
+    assert rendered == ["cml:c", "cml:a", "cml:c"]
 
 
 def test_cml_writer_supports_openbabel_engine() -> None:

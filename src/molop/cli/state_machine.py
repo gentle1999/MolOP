@@ -11,8 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from molop.cli.shared.frames import parse_frame_selection
 from molop.io import AutoParser
+from molop.io._output_paths import check_output_paths, protect_input_paths
 from molop.io.codec_types import ParseOptions
-from molop.io.FileBatchModelDisk import FileBatchModelDisk
+from molop.io.FileBatchModelDisk import FileBatchModelDisk, calculation_error_state
 from molop.io.frame_selection import FrameSelector
 from molop.io.parse_outcomes import BatchParseResult, FileParseOutcome
 
@@ -145,6 +146,17 @@ class FormatTransformParams(OperationParams):
         should_write = (
             self.write_to_disk if self.write_to_disk is not None else self.output_dir is not None
         )
+        reserved = {
+            "format",
+            "output_dir",
+            "file_path",
+            "frame",
+            "embed_in_one_file",
+            "write_to_disk",
+            "n_jobs",
+        }
+        if conflicts := reserved.intersection(self.format_options):
+            raise CliUsageError(f"Reserved format arguments: {', '.join(sorted(conflicts))}")
         kwargs: dict[str, Any] = {
             "format": self.format,
             "output_dir": str(self.output_dir) if self.output_dir is not None else None,
@@ -279,17 +291,31 @@ def build_plan(input_config: BatchInputConfig, operations: Sequence[OperationCal
 
 
 def execute_plan(plan: BatchPlan) -> object:
+    protected_paths: tuple[str, ...] = ()
+    last = plan.operations[-1].params if plan.operations else None
+    out = last.out if isinstance(last, (ToSummaryDfParams, DrawGridImageParams)) else None
     state: object = AutoParser(
         plan.input.parser_input(),
         n_jobs=plan.input.n_jobs,
         parser_detection=plan.input.parser_detection,
         parse_options=plan.input.parse_options(),
-        return_report=plan.input.report,
+        return_report=plan.input.report or bool(plan.operations),
     )
-    for operation in plan.operations:
-        if not isinstance(state, FileBatchModelDisk):
-            raise CliRuntimeError("Invalid state transition: current state is not a batch.")
-        state = _execute_operation(state, operation, plan.input)
+    if isinstance(state, BatchParseResult) and not plan.input.report:
+        if not state.batch:
+            raise CliRuntimeError("No input files parsed successfully. Use --report for details.")
+        # Keep even inputs that failed parsing or will be removed by a filter.
+        protected_paths = tuple(
+            item.file_path for item in state.outcomes if item.status != "missing"
+        )
+        state = state.batch
+    with protect_input_paths(protected_paths):
+        if out is not None:
+            check_output_paths((), [str(out)])
+        for operation in plan.operations:
+            if not isinstance(state, FileBatchModelDisk):
+                raise CliRuntimeError("Invalid state transition: current state is not a batch.")
+            state = _execute_operation(state, operation, plan.input)
     return state
 
 
@@ -363,7 +389,26 @@ def _execute_operation(
     if operation.spec.handler is not None:
         return operation.spec.handler(batch, operation.params, input_config)
     method = getattr(batch, operation.spec.method_name)
-    return method(**operation.params.method_kwargs(input_config))
+    result = method(**operation.params.method_kwargs(input_config))
+    if isinstance(operation.params, FormatTransformParams):
+        failed = [
+            path
+            for path, blocks in result.items()
+            if not blocks or (isinstance(blocks, list) and not all(blocks))
+        ]
+        if failed:
+            raise CliRuntimeError(
+                f"Conversion failed for {len(failed)} input(s): {', '.join(failed)}"
+            )
+    if isinstance(operation.params, CopyToParams):
+        failures = [
+            f"{path}: {outcome}"
+            for path, outcome in zip(batch.file_paths, result, strict=True)
+            if isinstance(outcome, Exception)
+        ]
+        if failures:
+            raise CliRuntimeError(f"{operation.spec.cli_name} failed: " + "\n".join(failures))
+    return result
 
 
 def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
@@ -376,11 +421,15 @@ def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
                 f"Unexpected dynamic format argument: {token}. Use --option value or --flag syntax."
             )
 
-        key = token[2:].replace("-", "_")
+        name, separator, inline = token[2:].partition("=")
+        key = name.replace("-", "_")
         if not key:
             raise CliUsageError("Dynamic format option name cannot be empty.")
         index += 1
 
+        if separator:
+            options[key] = _coerce_dynamic_value(key, inline)
+            continue
         if key.startswith("no_"):
             options[key[3:]] = False
             continue
@@ -389,13 +438,22 @@ def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
             options[key] = True
             continue
 
-        options[key] = _coerce_dynamic_value(tokens[index])
+        options[key] = _coerce_dynamic_value(key, tokens[index])
         index += 1
 
     return options
 
 
-def _coerce_dynamic_value(value: str) -> object:
+def _coerce_dynamic_value(key: str, value: str) -> object:
+    if key in {
+        "comment",
+        "title_card",
+        "keywords",
+        "route_section",
+        "additional_sections",
+        "suffix",
+    }:
+        return value
     lowered = value.lower()
     if lowered == "true":
         return True
@@ -502,13 +560,15 @@ def _render_summary_df(
     if params.out is not None:
         params.out.parent.mkdir(parents=True, exist_ok=True)
         if params.format == "json":
-            df.to_json(params.out, orient="records", force_ascii=True, indent=2)
+            df.to_json(
+                params.out, orient="records", force_ascii=True, indent=2, double_precision=15
+            )
         else:
             df.to_csv(params.out, index=False)
         click.echo(f"Summary written to {params.out}", err=True)
         return
     if output_format == "json" or params.format == "json":
-        click.echo(df.to_json(orient="records", force_ascii=True, indent=2))
+        click.echo(df.to_json(orient="records", force_ascii=True, indent=2, double_precision=15))
     else:
         click.echo(df.to_csv(index=False))
 
@@ -540,12 +600,12 @@ def _group_key(diskfile: Any, key: str) -> str:
     if key == "state":
         if not diskfile:
             return "unknown"
-        last_frame = diskfile[-1]
-        if getattr(last_frame, "is_TS", False):
-            return "ts"
-        if getattr(last_frame, "is_error", False):
+        error = calculation_error_state(diskfile)
+        if error is True:
             return "error"
-        if getattr(last_frame, "is_normal", False):
+        if any(getattr(frame, "is_TS", False) for frame in diskfile):
+            return "ts"
+        if error is False:
             return "normal"
         return "unknown"
     return "unknown"

@@ -69,7 +69,7 @@ class FrameFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/codecs/cml_codec.py:74
+        src/molop/io/codecs/cml_codec.py:120
         """
         ...
     @overload
@@ -640,7 +640,7 @@ class FrameFormatTransformMixin:
 
         Source
         ------
-        cml : src/molop/io/codecs/cml_codec.py:74
+        cml : src/molop/io/codecs/cml_codec.py:120
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:105
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:59
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:17
@@ -700,7 +700,7 @@ class FormatTransformMixin:
 
         Source
         ------
-        src/molop/io/codecs/cml_codec.py:43
+        src/molop/io/codecs/cml_codec.py:90
         """
         ...
     @overload
@@ -1362,7 +1362,7 @@ class FormatTransformMixin:
 
         Source
         ------
-        cml : src/molop/io/codecs/cml_codec.py:43
+        cml : src/molop/io/codecs/cml_codec.py:90
         fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:105
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:59

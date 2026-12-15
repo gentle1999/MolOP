@@ -671,3 +671,102 @@ def test_batch_endpoint_export_skips_unsupported_files(tmp_path: Path) -> None:
 
     assert set(exports) == {str(ts_copy)}
     assert exports[str(ts_copy)]
+
+
+def test_vibration_uses_common_distance_units_and_preserves_source_coordinates() -> None:
+    frame = BaseCalcFrame.model_validate(
+        {
+            "atoms": [1, 1],
+            "coords": np.array([[0.0, 0, 0], [2, 0, 0]]) * atom_ureg.bohr,
+            "vibrations": Vibrations(
+                frequencies=np.array([-50.0]) / atom_ureg.cm,
+                vibration_modes=[np.array([[0.0, 0, 0], [0.1, 0, 0]]) * atom_ureg.angstrom],
+            ),
+        },
+        context={"force_unit_transform": False},
+    )
+    same = frame.model_copy(deep=True)
+    same.coords = same.coords.to("angstrom")
+    displaced = frame.vibrate(ratio=1, steps=3)
+    expected = same.vibrate(ratio=1, steps=3)
+    assert len(displaced) == len(expected) == 3
+    for actual, reference in zip(displaced, expected, strict=True):
+        np.testing.assert_allclose(
+            actual.coords.m_as("angstrom"), reference.coords.m_as("angstrom")
+        )
+    assert displaced[1].coords.m_as("bohr")[1, 0] == pytest.approx(2.0)
+    assert frame.coords.units == atom_ureg.bohr
+    assert frame.coords.magnitude[1, 0] == 2.0
+    with pytest.raises(ValueError, match="steps"):
+        frame.vibrate(steps=0)
+    with pytest.raises(ValueError, match="finite"):
+        frame.vibrate(ratio=float("inf"))
+
+
+def test_unobserved_modes_and_reordered_endpoints_fail_before_sampling() -> None:
+    frame = BaseCalcFrame(
+        atoms=[6, 8],
+        coords=np.array([[0.0, 0, 0], [1.4, 0, 0]]) * atom_ureg.angstrom,
+        vibrations=Vibrations(frequencies=np.array([50.0]) / atom_ureg.cm),
+    )
+    with pytest.raises(ValueError, match="matching"):
+        frame.vibrate()
+    with pytest.raises(ValueError, match="imaginary"):
+        frame.get_QRC()
+    with pytest.raises(ValueError, match="source order"):
+        frame.additional_pre_post_ts(Chem.MolFromSmiles("CO"), Chem.MolFromSmiles("OC"))
+
+
+def test_alternate_exports_protect_input_aliases_before_rendering(tmp_path: Path) -> None:
+    source = tmp_path / "sample.log"
+    original = TS_LOG.read_bytes()
+    source.write_bytes(original)
+    parsed = AutoParser(source, n_jobs=1)[0]
+    frame = parsed[-1]
+    linked = tmp_path / "linked.sdf"
+    linked.hardlink_to(source)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        frame.to_population_embedded_SDF_file(linked)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        parsed.draw_animation(file_path=source)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        frame.draw_vibration_animation(file_path=source)
+    (tmp_path / "candidate_post.xyz").symlink_to(source)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        frame.save_pre_post_ts(tmp_path, prefix="candidate")
+    assert not (tmp_path / "candidate_pre.xyz").exists()
+    assert source.read_bytes() == original
+    with pytest.raises(ValueError, match="prefix"):
+        frame.save_pre_post_ts(tmp_path, prefix="../outside")
+
+
+def test_batch_endpoint_export_checks_other_inputs_before_writing(tmp_path):
+    source = tmp_path / "sample.log"
+    source.write_bytes(TS_LOG.read_bytes())
+    other = tmp_path / "other.xyz"
+    other.write_text("1\noriginal\nHe 0 0 0\n", encoding="utf-8")
+    batch = AutoParser([source, other], n_jobs=1)
+    ts_frame = next(frame for frame in batch[source] if frame.is_TS)
+    subdirectory = tmp_path / "sample"
+    subdirectory.mkdir()
+    post = subdirectory / f"sample_frame_{ts_frame.frame_id:03d}_post.xyz"
+    post.hardlink_to(other)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        batch.save_pre_post_ts(tmp_path, n_jobs=2)
+    assert list(subdirectory.iterdir()) == [post]
+    assert other.read_text(encoding="utf-8") == "1\noriginal\nHe 0 0 0\n"
+
+
+def test_endpoint_pair_is_serialized_before_either_file_is_opened(tmp_path):
+    from molop.structure.ts_export import export_ts_endpoints
+
+    original = tmp_path / "example_pre.xyz"
+    original.write_text("existing", encoding="utf-8")
+    molecule = Chem.MolFromSmiles("C")
+    blocks = iter(["first", ""])
+    with pytest.raises(ValueError, match="empty post"):
+        export_ts_endpoints(
+            tmp_path, molecule, molecule, prefix="example", xyz_serializer=lambda mol: next(blocks)
+        )
+    assert original.read_text(encoding="utf-8") == "existing"
+    assert not (tmp_path / "example_post.xyz").exists()

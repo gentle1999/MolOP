@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Literal, cast
+from xml.etree import ElementTree as ET
 
 from rdkit import Chem
 
@@ -12,7 +13,9 @@ from molop.io.frame_selection import FrameSelector, normalize_frame_selector
 
 def _normalize_frame_ids(value: object, frame: FrameSelector) -> list[int]:
     typed_value = cast(Any, value)
-    return normalize_frame_selector(frame, len(typed_value.frames), parameter_name="frame")
+    return normalize_frame_selector(
+        frame, len(typed_value.frames), parameter_name="frame", validate_range=True
+    )
 
 
 def _render_cml_frame(frame: object, *, engine: Literal["rdkit", "openbabel"] = "rdkit") -> str:
@@ -20,7 +23,10 @@ def _render_cml_frame(frame: object, *, engine: Literal["rdkit", "openbabel"] = 
     if engine == "rdkit":
         rdmol_factory = getattr(typed_frame, "qm_embedded_rdmol", None)
         rdmol = rdmol_factory() if callable(rdmol_factory) else getattr(typed_frame, "rdmol", None)
-        if rdmol is None:
+        if (
+            rdmol is None
+            or getattr(typed_frame, "topology_reconstruction_status", None) == "suspicious_fallback"
+        ):
             raise ValueError("CML building failed. No RDKit molecule recovered.")
         return Chem.MolToMrvBlock(rdmol)
     if engine == "openbabel":
@@ -32,6 +38,47 @@ def _render_cml_frame(frame: object, *, engine: Literal["rdkit", "openbabel"] = 
             raise ValueError("CML building failed. No CML text recovered.")
         return cml_text
     raise ValueError(f"Unsupported engine: {engine}")
+
+
+def _combine_cml_frames(blocks: list[str], engine: str) -> str:
+    """Keep one XML document, with separate molecules in selection order."""
+    if len(blocks) <= 1:
+        return "".join(blocks)
+
+    if engine == "rdkit":
+        document = ET.fromstring(blocks[0])
+        container = document.find("./{*}MDocument/{*}MChemicalStruct")
+        if container is None:
+            raise ValueError("Missing chemical structure in RDKit Marvin XML")
+        container.clear()
+    else:
+        document = container = ET.Element("{http://www.xml-cml.org/schema}cml")
+
+    for number, block in enumerate(blocks, 1):
+        root = ET.fromstring(block)
+        molecule = (
+            root.find("./{*}MDocument/{*}MChemicalStruct/{*}molecule")
+            if engine == "rdkit"
+            else root
+        )
+        if molecule is None or molecule.tag.rsplit("}", 1)[-1] != "molecule":
+            raise ValueError(f"Missing molecule in XML frame {number}")
+        molecule.set("molID" if engine == "rdkit" else "id", f"m{number}")
+        # Each backend starts its atom and bond IDs over for each frame.
+        for element in molecule.iter():
+            if element is not molecule and "id" in element.attrib:
+                element.set("id", f"m{number}_{element.attrib['id']}")
+            for key, value in element.attrib.items():
+                if key.startswith(("atomRef", "bondRef")):
+                    element.set(key, " ".join(f"m{number}_{ref}" for ref in value.split()))
+        container.append(molecule)
+
+    # Keep the default namespace. RDKit does not recognize prefixed MRV tags.
+    namespace = document.tag.partition("}")[0].lstrip("{")
+    document.set("xmlns", namespace)
+    for element in document.iter():
+        element.tag = element.tag.removeprefix(f"{{{namespace}}}")
+    return ET.tostring(document, encoding="utf-8", xml_declaration=True).decode()
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,12 +103,11 @@ class CMLWriter:
         typed_value = cast(Any, value)
         selected_frame_ids = _normalize_frame_ids(value, frame)
         rendered_frames = [
-            _render_cml_frame(frame, engine=engine)
-            for frame in typed_value.frames
-            if getattr(frame, "frame_id", None) in selected_frame_ids
+            _render_cml_frame(typed_value.frames[index], engine=engine)
+            for index in selected_frame_ids
         ]
         if embed_in_one_file:
-            return "\n".join(rendered_frames)
+            return _combine_cml_frames(rendered_frames, engine)
         return rendered_frames
 
 

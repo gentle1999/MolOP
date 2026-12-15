@@ -9,15 +9,23 @@ Description: 请填写简介
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from typing import Any, Protocol, cast
 
 from molop.config import molopconfig, moloplogger
 from molop.io import codec_registry
-from molop.io.frame_selection import FrameSelector
+from molop.io._output_paths import check_output_paths, frame_output_paths
+from molop.io.frame_selection import (
+    FrameSelector,
+    normalize_frame_selector,
+    validate_frame_selector,
+)
 from molop.utils.progressbar import NativeReconstructionConcurrencyError
 
 
 class _HasParallelExecute(Protocol):
+    def __iter__(self) -> Iterator[Any]: ...
+
     def parallel_execute(
         self,
         func: Any,
@@ -39,11 +47,30 @@ class BatchFormatTransformMixin:
         n_jobs: int = -1,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
-        if write_to_disk and output_dir is not None:
-            assert os.path.isdir(output_dir), f"{output_dir} is not a directory"
+        if write_to_disk and output_dir is not None and not os.path.isdir(output_dir):
+            raise NotADirectoryError(output_dir)
 
+        frame = validate_frame_selector(frame)
         typed_self = cast(_HasParallelExecute, self)
         output_extension = codec_registry.get_writer_output_extension(format)
+
+        def output_path(diskfile: Any) -> str:
+            directory = output_dir or os.path.dirname(diskfile.file_path)
+            return os.path.join(
+                directory, f"{os.path.splitext(diskfile.filename)[0]}.{output_extension}"
+            )
+
+        if write_to_disk:
+            sources: list[str] = []
+            outputs: list[str] = []
+            for diskfile in typed_self:
+                sources.append(diskfile.file_path)
+                indices = normalize_frame_selector(frame, len(diskfile), validate_range=True)
+                outputs.extend(
+                    frame_output_paths(output_path(diskfile), indices, embed_in_one_file)
+                )
+            check_output_paths(sources, outputs)
+
         graph_policy = kwargs.get("graph_policy")
         needs_graph = codec_registry.writer_requires_graph(
             format,
@@ -68,12 +95,7 @@ class BatchFormatTransformMixin:
                     frame=frame,
                     embed_in_one_file=embed_in_one_file,
                     write_to_disk=write_to_disk,
-                    file_path=os.path.join(
-                        output_dir,
-                        f"{os.path.splitext(diskfile.filename)[0]}.{output_extension}",
-                    )
-                    if write_to_disk and output_dir
-                    else None,
+                    file_path=output_path(diskfile) if write_to_disk else None,
                     **transform_kwargs,
                 )
                 return diskfile.file_path, res
