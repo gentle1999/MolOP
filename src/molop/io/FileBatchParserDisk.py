@@ -331,6 +331,24 @@ def _filter_readers_by_probe(
     return probed or readers
 
 
+def _select_disk_readers(file_path: str, parser_detection: str) -> tuple[_FileReaderCodec, ...]:
+    """A caller-specified parser is a requirement, not a registry hint."""
+    requested = parser_detection.strip().lower()
+    hint = None if requested == "auto" else requested
+    readers = cast(
+        tuple[_FileReaderCodec, ...],
+        codec_registry.select_reader(file_path, hint_format=hint),
+    )
+    if hint is None:
+        return _filter_readers_by_probe(file_path, readers)
+    selected = tuple(r for r in readers if r.format_id == requested)
+    if not selected:
+        raise codec_registry.UnsupportedFormatError(
+            f"No reader codec is registered for format {parser_detection!r}."
+        )
+    return selected
+
+
 def _task_sort_size(task: dict[str, Any]) -> int:
     file_path = task.get("file_path")
     if not isinstance(file_path, str):
@@ -475,7 +493,6 @@ class FileBatchParserDisk:
         active result generator.
         """
 
-        hint_format = None if parser_detection == "auto" else parser_detection
         path_count = _length_or_none(file_paths)
         resolved_options = (
             parse_options
@@ -504,7 +521,10 @@ class FileBatchParserDisk:
                     ),
                     input_index=input_index,
                 )
-            if file_path.endswith("molop.log"):
+            abs_path = os.path.abspath(file_path)
+            if os.path.normcase(abs_path) == os.path.normcase(
+                os.path.abspath(molopconfig.log_file_path)
+            ):
                 return FileParseOutcome(
                     file_path=os.path.abspath(file_path),
                     status="skipped",
@@ -514,12 +534,8 @@ class FileBatchParserDisk:
                     ),
                     input_index=input_index,
                 )
-            abs_path = os.path.abspath(file_path)
             try:
-                possible_readers = cast(
-                    tuple[_FileReaderCodec, ...],
-                    codec_registry.select_reader(abs_path, hint_format=hint_format),
-                )
+                possible_readers = _select_disk_readers(abs_path, parser_detection)
             except codec_registry.UnsupportedFormatError:
                 if parser_detection == "auto":
                     moloplogger.warning(f"Unsupported input file format: {abs_path}")
@@ -542,8 +558,6 @@ class FileBatchParserDisk:
                     ),
                     input_index=input_index,
                 )
-            if parser_detection == "auto":
-                possible_readers = _filter_readers_by_probe(abs_path, possible_readers)
             return {
                 "file_path": abs_path,
                 "possible_readers": possible_readers,
@@ -613,7 +627,7 @@ class FileBatchParserDisk:
             try:
                 with loky_parallel_guard():
                     result_stream = Parallel(
-                        n_jobs=effective_jobs,
+                        n_jobs=min(effective_jobs, len(ordered_tasks)),
                         backend=DEFAULT_JOBLIB_BACKEND,
                         maxtasks_per_child=50,
                         return_as="generator_unordered",

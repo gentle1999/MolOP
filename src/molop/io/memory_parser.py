@@ -7,6 +7,7 @@ from typing import Any, BinaryIO, TextIO, TypeAlias, cast, overload
 from molop.config import moloplogger
 from molop.io import codec_registry
 from molop.io.base_models.ChemFile import BaseChemFile
+from molop.io.base_models.source import normalize_parser_line_endings
 from molop.io.codec_exceptions import FormatMismatchError, ParseError, UnsupportedFormatError
 from molop.io.codec_types import MemoryReaderCodec, ParseOptions, ParseResult
 
@@ -107,6 +108,7 @@ def _parse_with_readers(
     attempted = 0
     unsupported = 0
     mismatches: list[str] = []
+    parse_failure: ParseError | None = None
     for reader in readers:
         reader_name = _reader_name(reader)
         read = getattr(reader, f"read_{source_kind}", None)
@@ -124,6 +126,14 @@ def _parse_with_readers(
             continue
         except FormatMismatchError as exc:
             mismatches.append(f"{reader_name}: {exc}")
+            continue
+        except ParseError as exc:
+            if not allow_parse_fallback:
+                raise
+            # Overlapping probes can select an input reader for a log that
+            # echoes its input. Keep the first real error if none succeeds.
+            if parse_failure is None:
+                parse_failure = exc
             continue
         except StopIteration as exc:
             # Open Babel-backed coordinate readers use StopIteration when a
@@ -163,6 +173,8 @@ def _parse_with_readers(
             value.source_format = result.detected_format
         return value
 
+    if parse_failure is not None:
+        raise parse_failure
     if attempted == 0 and unsupported:
         raise UnsupportedFormatError(
             "No selected reader supports parsing the loaded source in memory."
@@ -179,8 +191,15 @@ def _parse_loaded_source(
     parser_detection: str,
     options: ParseOptions,
 ) -> BaseChemFile[Any]:
+    parser_detection = parser_detection.strip().lower()
     hint_format = None if parser_detection == "auto" else parser_detection
     readers = codec_registry.select_memory_reader(hint_format=hint_format)
+    if hint_format is not None:
+        readers = tuple(reader for reader in readers if reader.format_id == hint_format)
+        if not readers:
+            raise UnsupportedFormatError(
+                f"No reader codec is registered for format {hint_format!r}."
+            )
     if parser_detection == "auto":
         probe_text = (
             source
@@ -190,7 +209,12 @@ def _parse_loaded_source(
                 errors=options.source_decode_errors,
             )
         )
-        readers = _filter_readers_by_text(probe_text, readers)
+        # Share a single normalized view across probes. Only the original
+        # source is passed to readers for decoding, hashing and byte offsets.
+        readers = _filter_readers_by_text(
+            normalize_parser_line_endings(probe_text.removeprefix("\ufeff")), readers
+        )
+        del probe_text
     return _parse_with_readers(
         source,
         source_kind=source_kind,

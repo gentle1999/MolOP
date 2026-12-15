@@ -133,3 +133,25 @@ def test_parser_provenance_is_a_snapshot_of_global_configuration() -> None:
         molopconfig.graph_reconstruction_backend = original_graph_backend
         molopconfig.make_dative_bonds = original_make_dative_bonds
         MOLGR_CONFIG.resonance.max_depth = original_molgr_config.resonance.max_depth
+
+
+def test_version_lookups_are_shared_but_effective_configs_are_independent(monkeypatch):
+    from molop.io.base_models import FileParser
+
+    calls = []
+
+    def version(name):
+        calls.append(name)
+        return distribution_version(name)
+
+    monkeypatch.setattr(FileParser, "distribution_version", version)
+    FileParser.BaseFileParser._distribution_version.cache_clear()
+    try:
+        first = XYZFileParserMemory().parse(_XYZ_TEXT).parser_provenance
+        second = XYZFileParserMemory(only_last_frame=True).parse(_TWO_XYZ_TEXT).parser_provenance
+        assert sorted(calls) == ["molgr", "molop", "rdkit"]
+        assert first.effective_config["parser"]["only_last_frame"] is False
+        assert second.effective_config["parser"]["only_last_frame"] is True
+        assert first.effective_config_sha256 != second.effective_config_sha256
+    finally:
+        FileParser.BaseFileParser._distribution_version.cache_clear()

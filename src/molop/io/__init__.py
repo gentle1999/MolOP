@@ -8,18 +8,16 @@ Description: 请填写简介
 
 import glob
 import os
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TypeAlias, cast, overload
+from typing import TYPE_CHECKING, Literal, overload
 
-from molop.io import codec_registry
 from molop.io.codec_exceptions import FormatMismatchError, ParseError, UnsupportedFormatError
 from molop.io.codec_types import ParseOptions
 from molop.io.FileBatchModelDisk import FileBatchModelDisk
 from molop.io.FileBatchParserDisk import (
     FileBatchParserDisk,
-    _FileReaderCodec,
-    _filter_readers_by_probe,
+    _select_disk_readers,
 )
 from molop.io.FileBatchParserDisk import (
     single_file_parser as _single_file_parser,
@@ -36,14 +34,11 @@ from molop.io.parse_outcomes import (
     FileParseOutcome,
     ParseFailure,
 )
+from molop.io.protocols import PathInput, PathSpec
 
 
 if TYPE_CHECKING:
     from molop.io.FileBatchModelDisk import FileDiskObj
-
-
-PathSpec: TypeAlias = str | os.PathLike[str]
-PathInput: TypeAlias = PathSpec | Iterable[PathSpec]
 
 
 def AutoFileParser(
@@ -89,14 +84,7 @@ def AutoFileParser(
     if not path.is_file():
         raise ValueError(f"File {path} does not exist or is not a regular file.")
 
-    hint_format = None if parser_detection == "auto" else parser_detection
-    possible_readers = cast(
-        tuple[_FileReaderCodec, ...],
-        codec_registry.select_reader(path, hint_format=hint_format),
-    )
-    if parser_detection == "auto":
-        possible_readers = _filter_readers_by_probe(str(path), possible_readers)
-
+    possible_readers = _select_disk_readers(str(path), parser_detection)
     outcome = _single_file_parser(
         file_path=str(path),
         possible_readers=possible_readers,
@@ -150,37 +138,15 @@ def _expand_path_spec(path_spec: PathSpec) -> list[Path]:
 
 
 def _normalize_file_paths(file_path: PathInput) -> list[Path]:
-    if isinstance(file_path, (str, os.PathLike)):
-        path_specs: Iterable[PathSpec] = (file_path,)
-    else:
-        try:
-            path_specs = iter(file_path)
-        except TypeError as exc:
-            raise TypeError(
-                "file_path must be a path-like object or an iterable of path-like objects"
-            ) from exc
-
     paths_by_key: dict[str, Path] = {}
-    for index, path_spec in enumerate(path_specs):
-        if not isinstance(path_spec, (str, os.PathLike)):
-            raise TypeError(
-                f"file_path[{index}] must be a path-like object, got {type(path_spec).__name__}"
-            )
-        try:
-            expanded_paths = _expand_path_spec(path_spec)
-        except TypeError as exc:
-            raise TypeError(
-                f"file_path[{index}] must resolve to a text path, got {type(path_spec).__name__}"
-            ) from exc
-        for path in expanded_paths:
-            absolute_path = Path(os.path.abspath(path))
-            key = os.path.normcase(os.fspath(absolute_path))
-            paths_by_key.setdefault(key, absolute_path)
+    for absolute_path in _expand_file_paths_preserving_duplicates(file_path):
+        key = os.path.normcase(os.fspath(absolute_path))
+        paths_by_key.setdefault(key, absolute_path)
 
     return [paths_by_key[key] for key in sorted(paths_by_key)]
 
 
-def _expand_file_paths_preserving_duplicates(file_path: PathInput) -> list[Path]:
+def _expand_file_paths_preserving_duplicates(file_path: PathInput) -> Iterator[Path]:
     """Expand iterator inputs in caller order without applying batch deduplication."""
 
     if isinstance(file_path, (str, os.PathLike)):
@@ -193,7 +159,6 @@ def _expand_file_paths_preserving_duplicates(file_path: PathInput) -> list[Path]
                 "file_path must be a path-like object or an iterable of path-like objects"
             ) from exc
 
-    paths: list[Path] = []
     for index, path_spec in enumerate(path_specs):
         if not isinstance(path_spec, (str, os.PathLike)):
             raise TypeError(
@@ -205,8 +170,7 @@ def _expand_file_paths_preserving_duplicates(file_path: PathInput) -> list[Path]
             raise TypeError(
                 f"file_path[{index}] must resolve to a text path, got {type(path_spec).__name__}"
             ) from exc
-        paths.extend(Path(os.path.abspath(path)) for path in expanded_paths)
-    return paths
+        yield from (Path(os.path.abspath(path)) for path in expanded_paths)
 
 
 @overload
@@ -361,7 +325,10 @@ def iter_parse_outcomes(
     input raises :class:`BatchParseError` after cancelling active work.
     """
 
-    files = _expand_file_paths_preserving_duplicates(file_path)
+    expanded = _expand_file_paths_preserving_duplicates(file_path)
+    # Keep known-size inputs eligible for the small-batch scheduler, but never
+    # exhaust an input stream before its first outcome.
+    files = list(expanded) if isinstance(file_path, (os.PathLike, Sequence)) else expanded
     return FileBatchParserDisk(n_jobs=n_jobs).iter_outcomes(
         files,
         total_charge=total_charge,

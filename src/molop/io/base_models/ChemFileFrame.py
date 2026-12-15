@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator, Sequence
-from io import StringIO
 from pathlib import Path
 from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar
 
@@ -24,6 +23,8 @@ from rdkit.Chem import rdChemReactions
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
+from molop.io._output_paths import check_model_output_paths
+from molop.io.base_models.data_classes.thermochemistry import RotationalConstants
 from molop.io.base_models.DataClasses import (
     NMR,
     BondOrders,
@@ -58,7 +59,7 @@ from molop.io.base_models.source import (
 )
 from molop.io.base_models.summary import SummaryDict, summary_column, summary_item
 from molop.io.base_models.timing import resolve_wall_time
-from molop.structure.serialization import rdmol_to_xyz
+from molop.structure.serialization import rdmol_to_xyz, sdf_block
 from molop.structure.ts_analysis import (
     VibrationSamplingMethod,
     generate_vibration_geometries,
@@ -69,7 +70,7 @@ from molop.structure.ts_analysis import (
 from molop.structure.ts_analysis import (
     bond_change_pairs as _bond_change_pairs,
 )
-from molop.structure.ts_export import export_ts_endpoints
+from molop.structure.ts_export import endpoint_paths, export_ts_endpoints
 from molop.structure.validation import check_crowding
 from molop.unit import atom_ureg
 from molop.utils.progressbar import NativeReconstructionConcurrencyError
@@ -318,8 +319,10 @@ class BaseChemFileFrame(Molecule, Generic[ChemFileFrame]):
         exclude_if=lambda value: value is ParseCompleteness.NOT_ASSESSED,
     )
     _frame_type: str = PrivateAttr(default="")
+    _source_frame_index: int | None = PrivateAttr(default=None)
     _next_frame: ChemFileFrame | None = PrivateAttr(default=None)
     _prev_frame: ChemFileFrame | None = PrivateAttr(default=None)
+    _attached_to_file: bool = PrivateAttr(default=False)
 
     @property
     def next(self) -> ChemFileFrame | None:
@@ -338,8 +341,15 @@ class BaseChemFileFrame(Molecule, Generic[ChemFileFrame]):
             private = dict(private)
             private.pop("_next_frame", None)
             private.pop("_prev_frame", None)
+            private.pop("_attached_to_file", None)
             state["__pydantic_private__"] = private
         return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        super().__setstate__(state)
+        self._prev_frame = None
+        self._next_frame = None
+        self._attached_to_file = False
 
     @property
     def is_error(self) -> bool | None:
@@ -406,6 +416,28 @@ class BaseQMInputFrame(BaseCoordsFrame[ChemFileFrame]):
     - Does NOT imply that QM output properties (energies/forces/vibrations/...) exist
     """
 
+    # Keep the original projection separate from topology cache invalidation.
+    # A writer must preserve edits to the structured input when the common
+    # fields have not changed, and honor overrides made after parsing.
+    _input_projection: tuple[Any, ...] | None = PrivateAttr(default=None)
+
+    def _remember_input_projection(self) -> None:
+        self._input_projection = self._structure_state()[0]
+
+    def _input_geometry_edits(self) -> dict[str, Any]:
+        if self._input_projection is None:
+            return {}
+        return {
+            name: getattr(self, name)
+            for name, original, current in zip(
+                ("atoms", "coords", "charge", "multiplicity"),
+                self._input_projection,
+                self._structure_state()[0],
+                strict=True,
+            )
+            if original != current
+        }
+
     # QM software
     qm_software: str = Field(
         default="",
@@ -457,11 +489,11 @@ class BaseQMInputFrame(BaseCoordsFrame[ChemFileFrame]):
     )
     request_num_cpu: int | None = Field(
         default=None,
-        description="Number of CPUs used for the QM calculation",
+        description="Number of CPUs requested for the QM calculation",
     )
     request_memory: PlainQuantity | None = Field(
         default=None,
-        description="Memory used for the QM calculation",
+        description="Total memory requested for the job, projected from resource_request.memory",
     )
     resource_request: QMResourceRequest = Field(
         default_factory=QMResourceRequest,
@@ -570,7 +602,7 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         description="Cartesian orientation used by the Hessian",
         exclude_if=lambda value: value is None,
     )
-    rotation_constants: PintArrayN | None = Field(
+    rotation_constants: RotationalConstants | None = Field(
         default=np.array([]) * atom_ureg.gigahertz,
         description="Rotational constants, unit is `gigahertz`",
     )
@@ -751,9 +783,10 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         Returns:
             Optional[RdMol]: The population embedded rdkit molecule object.
         """
-        if self.rdmol is None:
+        graph = self._usable_rdmol()
+        if graph is None:
             return None
-        rwmol = Chem.RWMol(self.rdmol)
+        rwmol = Chem.RWMol(graph)
         if embed_populations and self.charge_spin_populations is not None:
             for population, series in self.charge_spin_populations.population_items():
                 for atom_idx, pop in enumerate(series.values):
@@ -858,10 +891,10 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         Returns:
             str: The SDF block with population embedded properties.
         """
-        sio = StringIO()
-        with Chem.SDWriter(sio) as w:
-            w.write(self.qm_embedded_rdmol(embed_populations, embed_bond_orders, embed_nmr))
-        return sio.getvalue()
+        graph = self.qm_embedded_rdmol(embed_populations, embed_bond_orders, embed_nmr)
+        if graph is None:
+            return ""
+        return sdf_block(graph, reconstructed=self.topology_reconstruction_status == "succeeded")
 
     def to_population_embedded_SDF_file(
         self,
@@ -881,12 +914,14 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
             embed_bond_orders (bool): If True, embed the bond order properties. Defaults to True.
             embed_nmr (bool): If True, embed per-atom NMR shielding properties. Defaults to True.
         """
+        check_model_output_paths(self, [filepath])
+        block = self.to_population_embedded_SDF_block(
+            embed_populations, embed_bond_orders, embed_nmr
+        )
+        if not block:
+            raise ValueError("Cannot write an SDF without a molecular graph.")
         with open(filepath, "w", encoding="utf-8") as f:
-            f.write(
-                self.to_population_embedded_SDF_block(
-                    embed_populations, embed_bond_orders, embed_nmr
-                )
-            )
+            f.write(block)
 
     def vibrate(
         self,
@@ -938,6 +973,8 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         **kwargs: Any,
     ) -> Any:
         """Render structures displaced along one normal mode as an animation."""
+        if file_path is not None:
+            check_model_output_paths(self, [file_path])
         return render_vibration_animation(
             self.vibrate,
             vibration_id=vibration_id,
@@ -971,9 +1008,8 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         )
 
     def get_QRC(self, ratio: float = 1.75, vibration_id: int = 0) -> list[Molecule]:
-        assert self.vibrations is not None and self.vibrations[vibration_id].is_imaginary, (
-            "Must be an imaginary vibration"
-        )
+        if self.vibrations is None or not self.vibrations[vibration_id].is_imaginary:
+            raise ValueError("Must be an imaginary vibration")
         res = []
         for r in (-ratio, ratio):
             temp_moleculues = self.vibrate(vibration_id=vibration_id, ratio=r, steps=1)
@@ -1212,6 +1248,22 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         )
         return rdChemReactions.ReactionToSmiles(reaction, canonical=False)
 
+    def _ts_endpoint_prefix(self) -> str:
+        source_prefix = getattr(self, "pure_filename", None)
+        if not source_prefix:
+            filename = getattr(self, "filename", None)
+            if filename:
+                source_prefix = Path(str(filename)).stem
+        if not source_prefix:
+            file_path = getattr(self, "file_path", None)
+            if file_path:
+                source_prefix = Path(str(file_path)).stem
+        return (
+            f"{source_prefix}_frame_{self.frame_id:03d}"
+            if source_prefix
+            else f"ts_frame_{self.frame_id:03d}"
+        )
+
     def save_pre_post_ts(
         self,
         output_dir: os.PathLike[str] | str,
@@ -1241,26 +1293,14 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 :meth:`possible_pre_post_ts`.
         """
 
+        name_prefix = prefix or self._ts_endpoint_prefix()
+        check_model_output_paths(self, endpoint_paths(output_dir, name_prefix, format))
         pre_rdmol, post_rdmol = self.possible_pre_post_ts(
             show_3D=True,
             min_ratio=min_ratio,
             max_ratio=max_ratio,
             steps=steps,
             sampling_method=sampling_method,
-        )
-        source_prefix = getattr(self, "pure_filename", None)
-        if not source_prefix:
-            filename = getattr(self, "filename", None)
-            if filename:
-                source_prefix = Path(str(filename)).stem
-        if not source_prefix:
-            file_path = getattr(self, "file_path", None)
-            if file_path:
-                source_prefix = Path(str(file_path)).stem
-        name_prefix = prefix or (
-            f"{source_prefix}_frame_{self.frame_id:03d}"
-            if source_prefix
-            else f"ts_frame_{self.frame_id:03d}"
         )
         return export_ts_endpoints(
             output_dir,
@@ -1296,7 +1336,8 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
             Optional[RdMol]: The rdkit molecule object for the transition state with bond-breaking.
         """
         try:
-            assert self.is_TS, "Must be a TS frame"
+            if not self.is_TS:
+                raise ValueError("Must be a TS frame")
 
             reactant_rdmol, product_rdmol = self.possible_pre_post_ts(
                 show_3D=True,
@@ -1305,12 +1346,12 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 steps=steps,
                 sampling_method=sampling_method,
             )
-            assert not (
-                reactant_rdmol.HasSubstructMatch(product_rdmol)
-                or product_rdmol.HasSubstructMatch(reactant_rdmol)
-            ), (
-                "The inferred reactant and product rdmol objects are consistent, thus it is not a bond-breaking transition state."
-            )
+            if reactant_rdmol.HasSubstructMatch(product_rdmol) or product_rdmol.HasSubstructMatch(
+                reactant_rdmol
+            ):
+                raise ValueError(
+                    "The inferred endpoints do not identify a bond-breaking transition state"
+                )
 
             rwmol = Chem.RWMol(reactant_rdmol)
             for start_atom_idx, end_atom_idx in sorted(
@@ -1328,23 +1369,14 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 atom.SetNumExplicitHs(0)
             return rwmol.GetMol()
 
-        except AssertionError as e:
-            moloplogger.error(f"Assertion failed: {e}")
-            return None
         except Exception as e:
-            moloplogger.error(f"Unexpected error occurred: {e}")
+            moloplogger.error(f"TS bond inference failed: {e}")
             return None
 
     @computed_field()  # type: ignore[prop-decorator]
     @property
     def is_error(self) -> bool | None:
-        """
-        Abstrcact method to check if the current frame is an error. The details are implemented in the derived classes.
-        """
-        if self.energies is None:
-            return True
-        if self.energies.total_energy is None:
-            return True
+        """Use frame-local status evidence. A skipped energy is not a failure."""
         if self.status is None:
             return None
         if self.status.scf_converged is False or self.status.normal_terminated is False:
@@ -1418,12 +1450,12 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 summary_column("General", "PreCanonicalSMILES"): pre_smiles,
                 summary_column("General", "PostCanonicalSMILES"): post_smiles,
             }
-        if self.temperature:
+        if self.temperature is not None:
             item = summary_item("Environment", "Temperature", self.temperature)
             if item is not None:
                 column, value = item
                 brief_dict[column] = value
-        if self.pressure:
+        if self.pressure is not None:
             item = summary_item("Environment", "Pressure", self.pressure)
             if item is not None:
                 column, value = item
@@ -1452,7 +1484,7 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
             num_atoms * 3 - 3,
         ):
             raise ValueError(
-                f"Invalid vibrationa mode count: {len(self.vibrations)} for {num_atoms} atoms"
+                f"Invalid vibrational mode count: {len(self.vibrations)} for {num_atoms} atoms"
             )
         return self
 

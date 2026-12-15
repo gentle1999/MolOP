@@ -11,6 +11,7 @@ from abc import abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from enum import Enum
+from functools import cache
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as distribution_version
@@ -35,6 +36,7 @@ from molop.io.base_models.source import (
     SourceSegmentEvidence,
     SourceSpan,
     canonical_json_sha256,
+    normalize_locator_line_endings,
     normalize_parser_line_endings,
 )
 from molop.io.base_models.summary import SummaryDict, summary_column
@@ -92,7 +94,9 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
     parse_options: ParseOptions | None = Field(default=None, exclude=True, repr=False)
 
     @staticmethod
+    @cache
     def _distribution_version(distribution: str) -> str:
+        """Read package metadata once for each dependency in this process."""
         try:
             return distribution_version(distribution)
         except PackageNotFoundError:
@@ -231,7 +235,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
     ) -> tuple[LocatedSourceSegment, ...]:
         """Validate the format locator contract before any source slice is parsed."""
 
-        located = self._locate_segments(file_content)
+        located = self._locate_segments(normalize_locator_line_endings(file_content))
         if located is None:
             raise TypeError(
                 f"{type(self).__name__}._locate_segments() must return a non-empty sequence, "
@@ -702,9 +706,9 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         charge: int | None,
         multiplicity: int | None,
     ) -> None:
-        if charge is not None:
+        if charge is not None and frame.charge != charge:
             frame.charge = charge
-        if multiplicity is not None:
+        if multiplicity is not None and frame.multiplicity != multiplicity:
             frame.multiplicity = multiplicity
 
     def _attach_artifact_identity(self, source: DecodedSource, chem_file: FileT) -> None:
@@ -844,6 +848,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             context_metadata["multiplicity"] = final_multiplicity
 
         artifact_metadata = dict(self._parse_artifact_metadata(parser_file_content) or {})
+        del parser_file_content
         located_segments = self._validated_located_segments(file_content)
         segment_layouts = [
             (
@@ -873,6 +878,10 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             else:
                 segment_index, segment, located_frame_blocks = last_layout_with_frames
                 selected_source_layouts = [(segment_index, segment, located_frame_blocks[-1:])]
+                # A later job can fail before printing a geometry. Its status
+                # still belongs to the file, even when only one frame is kept.
+                if self._assess_segment_calculation_status:
+                    selected_source_layouts.extend(segment_layouts[segment_index + 1 :])
         else:
             selected_source_layouts = segment_layouts
 
@@ -943,6 +952,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             metadata,
             context={"force_unit_transform": self.parse_options.force_unit_transform},
         )
+        _chem_file._source_size_bytes = len(decoded_source.raw_bytes)
         if self.capture_source_evidence:
             decoded_source.prepare_blocks(
                 tuple(
@@ -1011,6 +1021,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
                     additional_data=frame_metadata,
                 )
                 frame.frame_content = exact_frame_content
+                frame._source_frame_index = file_frame_indices[(segment_index, segment_frame_index)]
                 self._apply_forced_charge_and_multiplicity(
                     frame,
                     charge=final_charge,
@@ -1040,8 +1051,12 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
                         file_frame_index=file_frame_indices[(segment_index, segment_frame_index)],
                         segment_frame_count=all_frame_count,
                     )
-                _chem_file.append(frame)
+                _chem_file._attach_frame(frame)
 
+        # Only the final frame contributes the file's projected QM fields.
+        # Copying earlier frames' nested metadata here would discard it again.
+        if _chem_file.frames:
+            _chem_file._sync_file_metadata_from_frame(_chem_file.frames[-1])
         self._update_file_metadata_from_frames(_chem_file, metadata)
         if self.capture_source_evidence:
             self._update_file_parse_completeness(_chem_file)
@@ -1137,8 +1152,9 @@ class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
             raise ValueError(f"File {file_path} does not exist.")
         if not os.path.isfile(file_path):
             raise ValueError(f"Path {file_path} is not a file.")
+        suffix = Path(file_path).suffix.lower()
         for fmt in cls.allowed_formats:
-            if file_path.endswith(fmt):
+            if suffix == "." + fmt.lstrip(".").lower():
                 return file_path
         raise ValueError(
             f"File {file_path} has an invalid format. Allowed formats: {cls.allowed_formats}."
@@ -1208,13 +1224,22 @@ class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
         return _chem_file
 
     @classmethod
+    def _quick_check_file_prefix(cls, prefix: str) -> None:
+        """Check a truncated prefix when the full file exceeds the probe window."""
+        cls._quick_check_file_format(prefix)
+
+    @classmethod
     def probe_file_format(cls, file_path: str | Path) -> bool:
         """Return whether the file prefix matches this parser's own quick check."""
 
         try:
             with open(file_path, encoding="utf-8", errors="ignore") as f:
                 file_content = f.read(cls.probe_bytes)
-            cls._quick_check_file_format(file_content)
+                truncated = len(file_content) == cls.probe_bytes and bool(f.read(1))
+            if truncated:
+                cls._quick_check_file_prefix(file_content)
+            else:
+                cls._quick_check_file_format(file_content)
         except FormatMismatchError:
             return False
         return True
