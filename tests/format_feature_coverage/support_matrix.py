@@ -712,10 +712,12 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
             FeatureSupport(
                 area="Writer availability",
                 support="partial",
-                scope="Canonical file/frame rendering from coordinate-bearing models with explicit keywords, PAL, maxcore, arbitrary percent blocks, Cartesian geometry, and .inp output paths.",
-                limitations="Non-Cartesian inline geometry and arbitrary source-statement ordering are not canonicalized; cross-format conversion requires explicit ORCA keywords.",
+                scope="Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references.",
+                limitations="Cross-format conversion requires ORCA keywords. Statement order and whitespace can change.",
                 tests=(
                     "tests/test_autoparser_orcainp_tmpfile.py::test_orcainp_writer_builds_common_sp_input",
+                    "tests/test_autoparser_orcainp_tmpfile.py::test_orca_internal_coordinate_layouts_preserve_distances_and_torsion",
+                    "tests/test_autoparser_orcainp_tmpfile.py::test_orca_inline_coords_header_retains_units_and_point_charge_expressions",
                     "tests/test_autoparser_orcainp_tmpfile.py::test_orcainp_writer_uses_inp_output_extension",
                 ),
             ),

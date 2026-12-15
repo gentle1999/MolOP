@@ -29,12 +29,12 @@ from molop.io.logic.orca.common import (
     ORCAMultiReferenceNewBlock,
     ORCAMultiReferenceSemantic,
 )
-from molop.io.logic.orca.input.frame_parsers._orca_inp_patterns import orca_inp_patterns
-from molop.io.logic.orca.input.frame_parsers._orca_inp_tokens import (
+from molop.io.logic.orca.input._orca_inp_tokens import (
     parse_orca_float,
     parse_orca_int,
     strip_orca_inline_comment,
 )
+from molop.io.logic.orca.input.frame_parsers._orca_inp_patterns import orca_inp_patterns
 
 
 _KNOWN_BASIS_PREFIXES = ("def2-", "ma-", "cc-", "aug-", "sto-", "pc-", "ano-", "minix")

@@ -188,6 +188,11 @@ class ORCAGeometryAtom(BaseModel):
         default=None, description="Atom-level auxiliary basis override"
     )
     basis_overrides: list[ORCAAtomBasisOverride] = Field(default_factory=list)
+    coordinate_expressions: dict[str, str] = Field(
+        default_factory=dict,
+        description="ORCA coordinate expressions retained for parameter scans",
+        exclude_if=lambda value: not value,
+    )
     internal_coord: AtomInInternalCoords | None = Field(
         default=None,
         description="Internal-coordinate row for non-Cartesian ORCA geometry",
@@ -205,6 +210,9 @@ class ORCAGeometry(CoordinateContainer[ORCAGeometryAtom]):
     internal_coords: InternalCoords | None = None
     coordinate_parameters: CoordinateParameters | None = None
     point_charges: list[dict[str, float]] = Field(default_factory=list)
+    point_charge_expressions: dict[int, dict[str, str]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
     source: Literal["star", "percent_coords", "unknown"] = "unknown"
 
 

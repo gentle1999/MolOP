@@ -10,13 +10,16 @@ from __future__ import annotations
 
 from molop.io.base_models.source import LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.logic.orca.input._orca_inp_tokens import (
+    GEOMETRY_CLOSE_TOKENS,
+    GEOMETRY_TYPES,
+    INLINE_TYPES,
+    is_coords_open_line,
+    parse_percent_header,
+    strip_orca_inline_comment,
+)
 
 
-_CARTESIAN_TYPES = {"xyz", "cart", "cartesian"}
-_NON_CARTESIAN_TYPES = {"int", "internal", "gzmt"}
-_INLINE_STAR_GEOMETRY_TYPES = _CARTESIAN_TYPES | _NON_CARTESIAN_TYPES
-_EXTERNAL_STAR_GEOMETRY_TYPES = {"xyzfile", "gzmtfile", "pdbfile"}
-_STAR_GEOMETRY_TYPES = _INLINE_STAR_GEOMETRY_TYPES | _EXTERNAL_STAR_GEOMETRY_TYPES
 _ORCA_INPUT_PROBE_CHARS = 20000
 
 
@@ -28,21 +31,21 @@ def is_orca_star_geometry_header(line: str) -> bool:
     if not header:
         return False
     ctype = header.split(maxsplit=1)[0].lower()
-    return ctype in _STAR_GEOMETRY_TYPES
-
-
-def is_orca_coords_open_line(line: str) -> bool:
-    lower = line.lower()
-    return lower.startswith("coords") and (len(lower) == 6 or lower[6].isspace())
+    return ctype in GEOMETRY_TYPES
 
 
 def ensure_orca_input_content(file_content: str) -> None:
-    text = file_content[:_ORCA_INPUT_PROBE_CHARS]
-    lowered = text.lower()
-    has_simple_input = any(line.lstrip().startswith("!") for line in text.splitlines())
-    has_orca_block = any(line.lstrip().startswith("%") for line in text.splitlines())
-    has_geometry = any(is_orca_star_geometry_header(line) for line in text.splitlines())
-    has_geometry = has_geometry or "%coords" in lowered
+    lines = [
+        strip_orca_inline_comment(line).lstrip()
+        for line in file_content[:_ORCA_INPUT_PROBE_CHARS].splitlines()
+    ]
+    has_simple_input = any(line.startswith("!") for line in lines)
+    has_orca_block = any(line.startswith("%") for line in lines)
+    has_geometry = any(
+        is_orca_star_geometry_header(line)
+        or ((header := parse_percent_header(line)) is not None and header[0] == "coords")
+        for line in lines
+    )
     if not (has_simple_input or has_orca_block):
         raise FormatMismatchError("Not an ORCA input file: missing ORCA command or block.")
     if not has_geometry:
@@ -50,8 +53,7 @@ def ensure_orca_input_content(file_content: str) -> None:
 
 
 def is_orca_new_job_delimiter(line: str) -> bool:
-    lowered = line.strip().lower()
-    return lowered == "$new_job" or lowered.startswith("$new_job ")
+    return line.lower().split(maxsplit=1)[:1] == ["$new_job"]
 
 
 def locate_orca_input_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
@@ -69,7 +71,8 @@ def locate_orca_input_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
     nested_coords_depth = 0
 
     for line_index, line in enumerate(lines):
-        stripped = line.strip()
+        # Keep offsets in the original source, even when a delimiter carries a comment.
+        stripped = strip_orca_inline_comment(line).strip()
         lowered = stripped.lower()
         if not in_star_geometry and not in_percent_coords and is_orca_new_job_delimiter(stripped):
             end_char = offsets[line_index]
@@ -80,22 +83,23 @@ def locate_orca_input_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
 
         if not in_percent_coords:
             if in_star_geometry:
-                if stripped == "*":
+                if lowered in GEOMETRY_CLOSE_TOKENS:
                     in_star_geometry = False
             elif stripped.startswith("*"):
                 header = stripped[1:].strip()
                 if header:
                     ctype = header.split(maxsplit=1)[0].lower()
-                    if ctype in _INLINE_STAR_GEOMETRY_TYPES:
+                    if ctype in INLINE_TYPES:
                         in_star_geometry = True
 
         if not in_star_geometry:
             if not in_percent_coords:
-                if lowered.startswith(r"%coords"):
+                percent = parse_percent_header(stripped)
+                if percent is not None and percent[0] == "coords":
                     in_percent_coords = True
-                    nested_coords_depth = 0
+                    nested_coords_depth = int(is_coords_open_line(percent[1]))
             else:
-                if is_orca_coords_open_line(lowered):
+                if is_coords_open_line(lowered):
                     nested_coords_depth += 1
                 elif lowered == "end":
                     if nested_coords_depth > 0:

@@ -1079,9 +1079,13 @@ def extract_orca_geometry_optimization_status(
     """
     geometry_optimized = "THE OPTIMIZATION HAS CONVERGED" in text or "OPTIMIZATION RUN DONE" in text
     metric_matches = orca_log_patterns.OPTIMIZATION_CONVERGENCE_METRIC.find_matches(text)
-    if not geometry_optimized and "GEOMETRY OPTIMIZATION CYCLE" not in text and not metric_matches:
+    status_dict: dict[str, Any] = {}
+    if "THE OPTIMIZATION DID NOT CONVERGE" in text:
+        status_dict["geometry_optimized"] = False
+    elif geometry_optimized:
+        status_dict["geometry_optimized"] = True
+    elif "GEOMETRY OPTIMIZATION CYCLE" not in text and not metric_matches:
         return None
-    status_dict: dict[str, Any] = {"geometry_optimized": geometry_optimized}
     source_converged: dict[str, bool | None] = {}
     source_labels: dict[str, str] = {}
     metric_map = {

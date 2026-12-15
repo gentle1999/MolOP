@@ -57,7 +57,8 @@ H 0.7 0.0 0.0
     metadata = parse_orca_input_metadata(block)
     assert metadata["functional"] == "B3LYP-D3BJ"
     assert metadata["request_num_cpu"] == 4
-    assert metadata["request_memory"].magnitude == pytest.approx(2000.0)
+    assert metadata["resource_request"].memory_per_process.m_as("MB") == 2000
+    assert metadata["request_memory"].m_as("MB") == 8000
     payload = parser._parse_frame(block, context=FrameParseContext(additional_data={}))
 
     assert payload["keywords"] == "B3LYP D3BJ def2-TZVP"
@@ -65,10 +66,45 @@ H 0.7 0.0 0.0
     assert payload["functional"] == "B3LYP-D3BJ"
     assert payload["basis_set"] == "def2-TZVP"
     assert payload["request_num_cpu"] == 4
-    assert payload["request_memory"].magnitude == pytest.approx(2000.0)
+    assert payload["request_memory"].m_as("MB") == 8000
     assert payload["model_chemistry"].functional == "B3LYP-D3BJ"
     assert payload["task_requests"][0].task_type == "sp"
     assert payload["output_print_settings"][0].target == "P_UNO_OccNum"
+
+
+@pytest.mark.parametrize(
+    ("directives", "expected_cpu"),
+    [
+        ("! pAl8 # PAL16", 8),
+        ("! PAL8\n%pal nprocs 4 end", 4),
+        ("%pal nprocs 8 nprocs_group 2 end", 8),
+        ("%pal nprocs_world 8 end", 8),
+        ("! PAL8(2x4)", 8),
+        ("%pal nprocs 1 end", 1),
+        ("", 1),
+        ("! TightSCF # PAL8", 1),
+        ("%pal nprocs invalid end", None),
+        ("! PAL0", None),
+    ],
+)
+def test_orcainp_parallel_requests_on_file_and_frame(
+    directives: str, expected_cpu: int | None
+) -> None:
+    parsed = ORCAInpFileParserMemory().parse(
+        f"! SP HF def2-SVP\n{directives}\n%MaxCore 2000\n* xyz 0 1\nHe 0 0 0\n*\n"
+    )
+
+    for model in (parsed, parsed[-1]):
+        assert model.resource_request.num_cpu == model.request_num_cpu == expected_cpu
+        assert model.resource_request.memory == model.request_memory
+        assert model.resource_request.memory_per_process.m_as("MB") == 2000
+        if expected_cpu is None:
+            assert model.request_memory is None
+        else:
+            assert model.request_memory.units == atom_ureg.gibibyte
+            assert model.request_memory.magnitude == pytest.approx(
+                2_000_000_000 * expected_cpu / 2**30
+            )
 
 
 def test_autoparser_orcainp_minimal_xyz_parses_atoms_and_coords(tmp_path: Path) -> None:
@@ -491,3 +527,227 @@ H  0 0 {R}
     assert typed_frame.atoms == [9, 1]
     assert tuple(typed_frame.coords.shape) == (2, 3)
     assert typed_frame.coords.magnitude[1, 2] == pytest.approx(0.85)
+
+
+@pytest.mark.parametrize("fixture", ["122", "125"])
+def test_multiline_orca_scan_list_keeps_both_atoms_and_expression(fixture):
+    path = next(
+        (Path(__file__).parent / "test_files/orca/single_point_inputs").glob(
+            f"orca6_energygradients_{fixture}_*.inp"
+        )
+    )
+    model = ORCAInpFileParserMemory().parse(path.read_text())
+    rendered = model.format_transform("orcainp")
+    assert "{R}" in rendered
+    for frame in (model[0], ORCAInpFileParserMemory().parse(rendered)[0]):
+        assert frame.atoms == [1, 1]
+        assert frame.coords.m[1, 2] == pytest.approx(4.1)
+        param = frame.geometry.coordinate_parameters[0]
+        assert (param.name, param.start, param.stop, param.steps) == ("R", 4.1, 0.6, 20)
+        assert "0.65" in param.raw_value
+    model[0].coords.m[1, 2] = 0.72
+    with pytest.raises(ValueError, match="bound coordinate"):
+        model.format_transform("orcainp")
+
+
+def test_orca_percent_coords_pardef_expressions_survive_write_and_job_boundary():
+    source = """! HF
+%coords
+ CTyp internal
+ Charge 0
+ Mult 1
+ pardef
+  half = 0.6; R = { 2 * half };
+  theta [90 95 100];
+ end
+ coords
+ C 0 0 0 0 0 0
+ O 1 0 0 {R} 0 0
+ H 1 2 0 1.1 {theta} 0
+ H 1 2 3 1.1 {theta} {theta+90}
+ end
+end
+$new_job
+! HF
+* xyzfile 0 1
+"""
+    model = ORCAInpFileParserMemory().parse(source)
+    assert len(model) == 2
+    rendered = model.format_transform("orcainp", frame="all")
+    assert "{theta+90}" in rendered
+    for parsed in (model, ORCAInpFileParserMemory().parse(rendered)):
+        assert parsed[1].geometry.external_path is None
+        assert parsed[0].atoms == [6, 8, 1, 1]
+        assert parsed[0].geometry.coordinate_parameters[2].steps == 3
+        distances = np.linalg.norm(parsed[0].coords.m[1:], axis=1)
+        np.testing.assert_allclose(distances, [1.2, 1.1, 1.1])
+        assert np.linalg.norm(parsed[0].coords.m[2] - parsed[0].coords.m[3]) == pytest.approx(2.2)
+
+
+@pytest.mark.parametrize(
+    "ctype,rows",
+    [
+        ("gzmt", "C\nO 1 1.4\nN 1 2.0 2 90\nH 1 1.0 2 90 3 -60"),
+        ("int", "C 0 0 0 0 0 0\nO 1 0 0 1.4 0 0\nN 1 2 0 2.0 90 0\nH 1 2 3 1.0 90 -60"),
+    ],
+)
+def test_orca_internal_coordinate_layouts_preserve_distances_and_torsion(ctype, rows):
+    parser = ORCAInpFileParserMemory()
+    source = parser.parse(f"! HF Bohrs\n* {ctype} 0 1\n{rows}\n*\n")
+    for frame in (source[0], parser.parse(source.format_transform("orcainp"))[0]):
+        assert frame.geometry.ctype == ctype
+        xyz = frame.coords.m_as("bohr")
+        np.testing.assert_allclose(np.linalg.norm(xyz[1:], axis=1), [1.4, 2.0, 1.0])
+        assert np.dot(xyz[2], xyz[3]) == pytest.approx(1.0)
+        assert np.linalg.det(xyz[1:]) == pytest.approx(1.4 * np.sqrt(3))
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "xyz 0 1\nH 0 0 0\nH 1 0 {missing}",
+        "xyz 0 1\nH 0 0 0\nH 1 0",
+        "xyz 0 1\nH 0 0 0\nH 1 0 nan",
+        "xyz 0 1\nH 0 0 0\nQ -1 0 0",
+        "int 0 1\nC 0 0 0 0 0 0\nH 2 0 0 1 0 0",
+        "gzmt 0 1\nC\nH 1 1\nH 1 1 1 120",
+    ],
+)
+def test_malformed_orca_rows_cannot_silently_drop_an_atom(section):
+    with pytest.raises(ValueError, match="ORCA"):
+        ORCAInpFileParserMemory().parse(f"! HF\n* {section}\n*\n")
+
+
+def test_orca_write_respects_common_fields_preserving_ghost_and_isotope():
+    text = "! HF\n* xyz 0 2\nC:(2) 1 2 3\nH 0 0 0 M=2.014\n*"
+    model = ORCAInpFileParserMemory().parse(text, total_charge=1, total_multiplicity=1)
+    model[0].coords.m[0, 1] = 0.35
+    for target in (model, model[0]):
+        copy = ORCAInpFileParserMemory().parse(target.format_transform("orcainp"))[0]
+        assert (copy.charge, copy.multiplicity) == (1, 1)
+        assert copy.geometry[0].is_ghost and copy.geometry[0].fragment_id == 2
+        assert copy.geometry[1].isotope == "2.014"
+        assert copy.coords.m[0, 1] == pytest.approx(0.35)
+        assert copy.geometry[0].y == 2
+    assert model[0].geometry[1].y == 0
+
+
+def test_orca_inline_coords_header_retains_units_and_point_charge_expressions():
+    text = """! HF
+% coords Charge -1 Mult=1 Units Bohrs
+ CTyp xyz
+ pardef
+ R = 3,4,10
+ q = 0.123456789
+ end
+ coords
+ Cl 0 1 {R}
+ Q {q} {R} 1 0
+ Q -0.123456789 1 0 R+1
+ end
+end
+$new_job
+! HF
+* xyzfile -1 1
+"""
+    parser = ORCAInpFileParserMemory()
+    model = parser.parse(text)
+    assert len(model) == 2
+    assert model[0].charge == -1
+    np.testing.assert_allclose(model[0].coords.m_as("bohr"), [[0, 1, 3]])
+    for keywords in (None, "SP HF"):
+        rendered = model.format_transform("orcainp", frame=0, keywords=keywords)
+        assert "! Bohrs" in rendered
+        assert "{q} {R}" in rendered
+        frame = parser.parse(rendered)[0]
+        assert frame.charge == -1
+        np.testing.assert_allclose(frame.coords.m, model[0].coords.m)
+        assert frame.geometry.point_charge_expressions == {
+            0: {"charge": "{q}", "x": "{R}"},
+            1: {"z": "R+1"},
+        }
+        assert frame.geometry.point_charges == model[0].geometry.point_charges
+        assert frame.geometry.point_charges[1]["charge"] == -0.123456789
+    with pytest.raises(ValueError, match="length units"):
+        model[0].format_transform("orcainp", keywords="HF Angs")
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "* xyz 0 abc\nH 0 0 0\n*",
+        "* xyz bad 1\nH 0 0 0\n*",
+        "* xyz 0 0\nH 0 0 0\n*",
+        "* xyz\nH 0 0 0\n*",
+        "* xyz 0 2\nH 0 0 0",
+        "* xyz 0 2\nH 1,9 0 0\n*",
+        "%coords CTyp nonsense\n coords\n H 0 0 0\n end\nend",
+        "%coords Charge bad\n coords\n H 0 0 0\n end\nend",
+        "%coords Units nm\n coords\n H 0 0 0\n end\nend",
+        "%coords CTyp xyz\n coords\n H 0 0 0\n end",
+    ],
+)
+def test_invalid_orca_geometry_is_not_converted_into_default_values(section):
+    with pytest.raises(ValueError, match="ORCA"):
+        ORCAInpFileParserMemory().parse(f"! HF\n{section}\n")
+
+
+@pytest.mark.parametrize(
+    "directive", ["%maxcore=2048", "%MaxCore =2048", "% maxcore 2048;", "%MaxCore\n  2048"]
+)
+def test_orca_maxcore_spacing_and_override_use_same_resource_block(directive):
+    parser = ORCAInpFileParserMemory()
+    model = parser.parse(f"! HF PAL4\n{directive}\n* xyz 0 1\nHe 0 0 0\n*\n")
+    assert model.request_num_cpu == 4
+    assert model.resource_request.memory_per_process.m_as("MB") == 2048
+    assert model.request_memory.m_as("MB") == 8192
+    rendered = model.format_transform("orcainp", maxcore=1536)
+    assert rendered.lower().count("maxcore") == 1
+    assert parser.parse(rendered).request_memory.m_as("MB") == 6144
+
+
+def test_orca_mapping_resource_overrides_emit_single_line_directives():
+    parser = ORCAInpFileParserMemory()
+    source = parser.parse("! HF PAL4\n%maxcore 500\n* xyz 0 1\nHe 0 0 0\n*\n")
+    rendered = source.format_transform(
+        "orcainp",
+        blocks={"%MaxCore": 4096, "PAL": {"nprocs": 3}, "base": '"demo"', "MOINP": '"a b.gbw"'},
+    )
+    assert "%MaxCore 4096" in rendered and "500" not in rendered
+    assert '%base "demo"' in rendered and '%MOINP "a b.gbw"' in rendered
+    assert rendered.splitlines().count("end") == 1
+    assert "PAL4" not in rendered
+    record = parser.parse(rendered)[0]
+    assert record.request_num_cpu == 3
+    assert record.request_memory.m_as("MB") == 3 * 4096
+    assert source.request_memory.m_as("MB") == 4 * 500
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"charge": False},
+        {"nprocs": 1.5},
+        {"nprocs": 0},
+        {"maxcore": True},
+        {"multiplicity": 0.5},
+        {"coordinate_decimal_places": 1.5},
+        {"blocks": {"maxcore": -1}},
+        {"blocks": {"pal": {"nprocs": False}}},
+        {"blocks": {"maxcore": "1024\n4096"}},
+        {"keywords": "!"},
+    ],
+)
+def test_orca_writer_rejects_invalid_numeric_or_empty_keyword_overrides(overrides):
+    source = ORCAInpFileParserMemory().parse("! HF\n* xyz 0 1\nHe 0 0 0\n*\n")
+    with pytest.raises(ValueError):
+        source.format_transform("orcainp", **overrides)
+
+
+def test_orca_process_only_override_can_be_rendered_again():
+    parser = ORCAInpFileParserMemory()
+    source = parser.parse("! PAL4\n%maxcore 500\n* xyz 0 1\nHe 0 0 0\n*\n")
+    first = parser.parse(source.format_transform("orcainp", nprocs=2))
+    second = parser.parse(first.format_transform("orcainp"))
+    assert second.request_num_cpu == 2
+    assert second.request_memory.m_as("MB") == 1000

@@ -163,3 +163,19 @@ def test_xyz_does_not_silently_discard_atoms_beyond_declared_count(suffix):
 def test_invalid_xyz_state_or_element_is_reported_as_format_mismatch(text):
     with pytest.raises(FormatMismatchError):
         XYZFileParserMemory().parse(text)
+
+
+def test_wildcard_attachment_atoms_roundtrip_through_xyz_but_require_substitution_for_qm():
+    from pathlib import Path
+
+    from molop import AutoFileParser
+
+    template = Path(__file__).parent / "test_files/substitution/four_anchor_replacement.mol"
+    model = AutoFileParser(template)
+    copy = XYZFileParserMemory().parse(model.format_transform("xyz"))[0]
+    assert copy.atoms == model[0].atoms
+    assert copy.atoms.count(0) == 4
+    np.testing.assert_allclose(copy.coords.m, model[0].coords.m)
+    for target, options in [("gjf", {}), ("orcainp", {"keywords": "HF"})]:
+        with pytest.raises(ValueError, match="wildcard"):
+            model.format_transform(target, **options)

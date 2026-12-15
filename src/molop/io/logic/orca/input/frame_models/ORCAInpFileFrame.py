@@ -29,8 +29,10 @@ from molop.io.logic.orca.input._orca_inp_renderer import (
 
 class ORCAInpFileFrameMixin(ORCACommonQMFieldsMixin):
     @classmethod
-    def adapt_writer_payload(cls, data: dict[str, Any]) -> dict[str, Any]:
-        return adapt_orca_writer_payload(data)
+    def adapt_writer_payload(
+        cls, data: dict[str, Any], *, geometry_edits: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return adapt_orca_writer_payload(data, geometry_edits=geometry_edits)
 
     comment_lines: list[ORCACommentLine] = Field(default_factory=list)
     keyword_lines: list[ORCAKeywordLine] = Field(default_factory=list)
@@ -105,6 +107,7 @@ class ORCAInpFileFrameMixin(ORCACommonQMFieldsMixin):
             self.geometry,
             default_version="Any",
         )
+        typed_self._remember_input_projection()
         return self
 
     @model_validator(mode="after")

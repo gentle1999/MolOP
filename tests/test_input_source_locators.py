@@ -208,6 +208,30 @@ def test_gjf_include_is_rejected_until_multi_artifact_spans_are_supported(
         GJFFileParserDisk(capture_source_evidence=True).parse(str(parent))
 
 
+@pytest.mark.parametrize(
+    "geometry",
+    [
+        "* xyz 0 1\nHe 0 0 0\n* # 结束",
+        "%coords\n CTyp xyz\n coords\n He 0 0 0\n end # atoms\nend # 结束",
+    ],
+)
+def test_orca_commented_geometry_end_separates_jobs_and_resources(geometry: str) -> None:
+    first = f"! HF PAL8\n%maxcore 4000\n{geometry}\n"
+    second = "! HF PAL2\n%maxcore 500\n* xyz 0 1\nNe 0 0 0\n*\n"
+    source = first + "$new_job\t# second\n" + second
+    blocks = locate_orca_input_frames(source)
+    assert [block.text(source) for block in blocks] == [first, second]
+
+    parsed = ORCAInpFileParserMemory(capture_source_evidence=True).parse(source)
+    _assert_exact_frame_blocks(parsed, source, blocks)
+    assert [frame.atoms for frame in parsed] == [[2], [10]]
+    assert [frame.request_num_cpu for frame in parsed] == [8, 2]
+    assert [frame.request_memory.m_as("MB") for frame in parsed] == [32000, 1000]
+    last = ORCAInpFileParserMemory(only_last_frame=True).parse(source)
+    _assert_basic_frame_parity(last[-1], parsed[-1])
+    assert last.request_memory.m_as("MB") == parsed.request_memory.m_as("MB") == 1000
+
+
 def test_orca_new_job_inside_geometry_is_not_a_delimiter() -> None:
     source = (
         "! SP\n* xyz 0 1\nH 0.0 0.0 0.0\n$new_job\n*\n$new_job\n! SP\n* xyz 0 1\nH 0.0 0.0 0.0\n*\n"

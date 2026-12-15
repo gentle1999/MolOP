@@ -12,13 +12,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from molop.io.logic.orca.common import ORCABlock, ORCABlockLine
-from molop.io.logic.orca.input.frame_parsers._orca_inp_tokens import (
+from molop.io.logic.orca.input._orca_inp_tokens import (
+    parse_percent_header,
     strip_orca_inline_comment,
 )
 
 
 _NESTED_BLOCK_KEYWORDS_BY_BLOCK = {
     "compound": {"new_step"},
+    "coords": {"coords", "pardef"},
     "geom": {
         "connectfragments",
         "constraints",
@@ -48,6 +50,7 @@ class ORCABlockSpan:
     block: ORCABlock
     line_start: int
     line_end: int
+    closed: bool
 
 
 def build_line_spans(block: str) -> list[LineSpan]:
@@ -60,22 +63,6 @@ def build_line_spans(block: str) -> list[LineSpan]:
     if not spans and block:
         spans.append(LineSpan(start=0, end=len(block), line=block))
     return spans
-
-
-def is_coords_open_line(line: str) -> bool:
-    lower = line.lower()
-    return lower.startswith("coords") and (len(lower) == 6 or lower[6].isspace())
-
-
-def _parse_percent_header(line: str) -> tuple[str, str] | None:
-    stripped = strip_orca_inline_comment(line).strip()
-    if not stripped.startswith("%"):
-        return None
-    rest = stripped[1:].strip()
-    if not rest:
-        return None
-    tokens = rest.split(maxsplit=1)
-    return tokens[0].lower(), tokens[1].strip() if len(tokens) > 1 else ""
 
 
 def _is_top_level_directive(line: str) -> bool:
@@ -126,13 +113,14 @@ def extract_block_spans(block: str) -> list[ORCABlockSpan]:
     result: list[ORCABlockSpan] = []
     idx = 0
     while idx < len(spans):
-        header = _parse_percent_header(spans[idx].line)
+        header = parse_percent_header(spans[idx].line)
         if header is None:
             idx += 1
             continue
 
         name, inline = header
         body_lines, inline_closed = _block_body_from_inline(inline)
+        closed = inline_closed
         end_idx = idx + 1
 
         nested_depth = (
@@ -143,11 +131,6 @@ def extract_block_spans(block: str) -> list[ORCABlockSpan]:
             while scan_idx < len(spans):
                 candidate = strip_orca_inline_comment(spans[scan_idx].line).strip()
                 lowered = candidate.lower()
-                if is_coords_open_line(lowered):
-                    nested_depth += 1
-                    body_lines.append(ORCABlockLine(text=spans[scan_idx].line.rstrip("\r\n")))
-                    scan_idx += 1
-                    continue
                 if _opens_nested_block(name, candidate):
                     nested_depth += 1
                     body_lines.append(ORCABlockLine(text=spans[scan_idx].line.rstrip("\r\n")))
@@ -165,6 +148,7 @@ def extract_block_spans(block: str) -> list[ORCABlockSpan]:
                         scan_idx += 1
                         continue
                     end_idx = scan_idx + 1
+                    closed = True
                     break
                 if nested_depth == 0 and _is_top_level_directive(candidate):
                     end_idx = scan_idx
@@ -184,6 +168,7 @@ def extract_block_spans(block: str) -> list[ORCABlockSpan]:
                 ),
                 line_start=idx,
                 line_end=end_idx,
+                closed=closed,
             )
         )
         idx = max(end_idx, idx + 1)

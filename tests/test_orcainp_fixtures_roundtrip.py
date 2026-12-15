@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from molop.io import AutoParser  # type: ignore[reportMissingImports]
+from molop.io.logic.orca.input._orca_inp_tokens import strip_orca_inline_comment
 from molop.io.logic.orca.input.frame_models.ORCAInpFileFrame import ORCAInpFileFrameDisk
-from molop.io.logic.orca.input.frame_parsers._orca_inp_tokens import strip_orca_inline_comment
 from molop.io.logic.orca.input.parsers.ORCAInpFileParser import ORCAInpFileParserMemory
 
 
@@ -27,6 +27,95 @@ MANUAL_INPUT_INVENTORY = {
     ORCA_MRCI_INPUT_DIR: ("*.inp", 7),
     ORCA_SOLVATOR_INPUT_DIR: ("*.inp", 1),
 }
+
+
+def test_counterpoise_fixture_preserves_spaced_ghost_centers() -> None:
+    path = next(ORCA_SINGLE_POINT_INPUT_DIR.glob("orca6_energygradients_083_*.inp"))
+    parsed = ORCAInpFileParserMemory().parse(path.read_text(encoding="utf-8"))
+    for frame, indices in zip(parsed[-2:], ([1, 4, 5], [0, 2, 3]), strict=True):
+        assert len(frame.geometry) == 6
+        assert len(frame.atoms) == 3
+        assert [i for i, atom in enumerate(frame.geometry) if atom.is_ghost] == indices
+        rendered = frame.format_transform("orcainp")
+        assert ORCAInpFileParserMemory().parse(rendered)[-1].geometry == frame.geometry
+
+
+@pytest.mark.parametrize("marker", ["C:(2)", "C(2):", "C(2) :"])
+def test_orca_ghost_fragment_and_atomic_properties_round_trip(marker: str) -> None:
+    source = f"! HF\n* xyz 0 2\n{marker} 1 2 3\nH 0 0 0 M = 2.014 Z=1.5\n*"
+    frame = ORCAInpFileParserMemory().parse(source)[-1]
+    ghost, hydrogen = frame.geometry
+    assert ghost.is_ghost and ghost.fragment_id == 2
+    assert frame.atoms == [1]
+    assert hydrogen.isotope == "2.014"
+    assert hydrogen.nuclear_charge == "1.5"
+    rendered = frame.format_transform("orcainp")
+    assert ORCAInpFileParserMemory().parse(rendered)[-1].geometry == frame.geometry
+
+
+@pytest.mark.parametrize("ctype", ["xyzfile", "gzmtfile", "pdbfile"])
+def test_orca_external_geometry_path_preserves_spaces_and_hash(ctype: str) -> None:
+    path = "work  dir/H#1.xyz"
+    source = f'! HF\n* {ctype} 0 1 "{path}" # note\n'
+    frame = ORCAInpFileParserMemory().parse(source)[-1]
+    assert frame.geometry.external_path == path
+    rendered = frame.format_transform("orcainp")
+    assert ORCAInpFileParserMemory().parse(rendered)[-1].geometry.external_path == path
+
+
+def test_orca_overriding_process_count_replaces_simple_pal_only() -> None:
+    source = "! HF # PAL2 # PAL8(2x4) def2-SVP\n%maxcore 700\n* xyz 0 1\nH 0 0 0\nH 0 0 1\n*"
+    frame = ORCAInpFileParserMemory().parse(source)[-1]
+    rendered = frame.format_transform("orcainp", nprocs=3)
+    assert "! HF # PAL2 # def2-SVP" in rendered
+    assert "PAL8" not in rendered
+    reparsed = ORCAInpFileParserMemory().parse(rendered)[-1]
+    assert reparsed.request_num_cpu == 3
+    assert reparsed.request_memory.m_as("MB") == 2100
+
+    grouped = frame.format_transform("orcainp", blocks={"pal": {"nprocs_group": 2}})
+    assert "PAL8(2x4)" in grouped
+    assert ORCAInpFileParserMemory().parse(grouped).request_num_cpu == 8
+
+
+def test_orca_bohrs_keyword_applies_to_manual_internal_coordinates() -> None:
+    path = next(ORCA_SINGLE_POINT_INPUT_DIR.glob("orca6_energygradients_044_*bohrs.inp"))
+    frame = ORCAInpFileParserMemory().parse(path.read_text(encoding="utf-8"))[-1]
+    assert frame.geometry.internal_coords[1].distance.m_as("bohr") == pytest.approx(1.81975)
+
+
+@pytest.mark.parametrize("keywords", [None, "HF Angs # Bohrs"])
+def test_orca_bohrs_cartesian_and_point_charges_round_trip(keywords: str | None) -> None:
+    source = "! HF bOhRs # Angs\n* xyz 0 1 # H2\nH 0 0 0\nH 0 0 2\nQ 0.5 2 0 0\n* # end"
+    frame = ORCAInpFileParserMemory().parse(source)[-1]
+    length = 2 * 0.529177210903
+    assert frame.coords[1, 2].m_as("angstrom") == pytest.approx(length)
+    assert frame.geometry.point_charges[0]["x"] == pytest.approx(length)
+
+    rendered = frame.format_transform("orcainp", keywords=keywords)
+    reparsed = ORCAInpFileParserMemory().parse(rendered)[-1]
+    assert reparsed.coords.m_as("angstrom") == pytest.approx(frame.coords.m_as("angstrom"))
+    assert reparsed.geometry.point_charges[0]["x"] == pytest.approx(length)
+
+
+def test_orca_coords_block_units_override_simple_input() -> None:
+    source = """! HF Bohrs
+%coords
+  CTyp xyz
+  Units Angs
+  coords
+    H 0 0 0
+    H 0 0 1
+  end # coordinates
+end # block
+! TightSCF
+"""
+    frame = ORCAInpFileParserMemory().parse(source)[-1]
+    assert frame.coords[1, 2].m_as("angstrom") == pytest.approx(1)
+    assert "TightSCF" in frame.keywords
+    rendered = frame.format_transform("orcainp")
+    reparsed = ORCAInpFileParserMemory().parse(rendered)[-1]
+    assert reparsed.coords[1, 2].m_as("angstrom") == pytest.approx(1)
 
 
 def test_orca_closed_comments_keep_following_code_and_quoted_hashes():
@@ -59,7 +148,8 @@ H 0 0 1
 """
     frame = ORCAInpFileParserMemory().parse(text)[-1]
     assert frame.resource_request.num_cpu == 4
-    assert frame.resource_request.memory.m_as("MB") == 2000
+    assert frame.resource_request.memory_per_process.m_as("MB") == 2000
+    assert frame.resource_request.memory.m_as("MB") == 8000
     assert frame.method == "HF"
     assert frame.basis_set == "def2-SVP"
     assert frame.output_print_settings[0].target == "P_Basis"
