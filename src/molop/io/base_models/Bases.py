@@ -272,7 +272,7 @@ class BaseDataClassWithUnit(BaseModel):
         """
         return self.__unitless_dump__(self.model_dump(**kwargs), **kwargs)
 
-    def _materialize_unitless_dump_with_unit_keys(self) -> None:
+    def _materialize_unitless_dump_with_unit_keys(self, **kwargs: Any) -> None:
         """Materialize lazy public fields needed by the export dump."""
 
     def to_unitless_dump_with_unit_keys(
@@ -295,7 +295,7 @@ class BaseDataClassWithUnit(BaseModel):
 
         if array_mode not in {"list", "ndarray"}:
             raise ValueError("array_mode must be 'list' or 'ndarray'")
-        self._materialize_unitless_dump_with_unit_keys()
+        self._materialize_unitless_dump_with_unit_keys(**kwargs)
         return BaseDataClassWithUnit.__unitless_dump__(
             self.model_dump(**kwargs),
             _include_units_in_keys=True,

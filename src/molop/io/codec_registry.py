@@ -18,7 +18,6 @@ from types import UnionType
 from typing import Any, Literal, Union, cast, get_args, get_origin, get_type_hints
 
 from molgr.config import CONFIG as MOLGR_CONFIG
-from molgr.interface import xyz_to_rdmol
 
 from molop.config import molopconfig
 from molop.io.codec_exceptions import (
@@ -35,7 +34,11 @@ from molop.io.codec_types import (
     WriterCodec,
     WriterDomain,
 )
-from molop.utils.progressbar import native_reconstruction_guard
+from molop.structure.topology_reconstruction import (
+    config_for_policy,
+    reconstruct_single_topology,
+    xyz_to_rdmol,
+)
 
 
 ReaderFactory = Callable[[], ReaderCodec]
@@ -669,18 +672,16 @@ def upgrade_coords_to_graph(
         total_radical_electrons=total_radical_electrons,
     )
 
-    with native_reconstruction_guard():
-        molopconfig.apply_molgr_reconstruction_policy()
-        graph_value = xyz_to_rdmol(
-            xyz_block,
-            total_charge=charge,
-            spin_multiplicity=radical_electrons + 1,
-            backend=molopconfig.graph_reconstruction_backend,
-            make_dative_bonds=molopconfig.make_dative_bonds,
-            make_stereochemistry=molopconfig.make_stereochemistry,
-            kekulize=False,
-            config=MOLGR_CONFIG,
-        )
+    graph_value = reconstruct_single_topology(
+        xyz_block,
+        total_charge=charge,
+        spin_multiplicity=radical_electrons + 1,
+        backend=molopconfig.graph_reconstruction_backend,
+        make_dative_bonds=molopconfig.make_dative_bonds,
+        make_stereochemistry=molopconfig.make_stereochemistry,
+        config=config_for_policy(MOLGR_CONFIG, molopconfig.reconstruction_failure_policy),
+        reconstructor=xyz_to_rdmol,
+    )
     if graph_value is None:
         raise ConversionError("Graph reconstruction failed from coordinates.")
     return graph_value
@@ -695,9 +696,7 @@ def _coerce_graph_value(value: object, level: StructureLevel | None) -> object:
 
 
 def _is_structured_render_value(value: object) -> bool:
-    return hasattr(value, "model_dump") and (
-        hasattr(value, "frames") or (hasattr(value, "frame_id") and hasattr(value, "_render"))
-    )
+    return hasattr(value, "model_dump") and (hasattr(value, "frames") or hasattr(value, "_render"))
 
 
 def _write_with_domain_specs(

@@ -1,8 +1,10 @@
+from molgr.utils.converter import METAL_UNPAIRED_ELECTRONS_PROP
 from openbabel import openbabel as ob
 from openbabel import pybel
 from rdkit import Chem
 
 from molop.config import moloplogger
+from molop.structure.topology import get_formal_num_radicals
 from molop.structure.utils import bond_list, bond_type_mapping
 
 
@@ -46,6 +48,17 @@ def omol_to_rdmol_by_graph(omol: pybel.Molecule) -> Chem.rdchem.Mol | None:
     return Chem.MolFromMolBlock(Chem.MolToMolBlock(rwmol), removeHs=False)
 
 
+def _radical_count(rdmol: Chem.rdchem.Mol, target: int) -> int:
+    counts = get_formal_num_radicals(rdmol)
+    # The legacy singlet-carbene convention only concerns RDKit radicals.
+    # A recorded high-spin metal assignment must never be paired away.
+    paired = sum(
+        count if atom.HasProp(METAL_UNPAIRED_ELECTRONS_PROP) else count % 2
+        for atom, count in zip(rdmol.GetAtoms(), counts, strict=True)
+    )
+    return paired if paired == target else sum(counts)
+
+
 def validate_rdmol(rdmol: Chem.rdchem.Mol, total_charge=0, total_radical=0) -> bool:
     """
     Check whether the rdmol is valid or not.
@@ -59,11 +72,7 @@ def validate_rdmol(rdmol: Chem.rdchem.Mol, total_charge=0, total_radical=0) -> b
     if Chem.SanitizeMol(rdmol, catchErrors=True) != 0:
         return False
     charge = sum(atom.GetFormalCharge() for atom in rdmol.GetAtoms())
-    radical = sum(atom.GetNumRadicalElectrons() for atom in rdmol.GetAtoms())
-    # singlet state
-    radical_in_singlet = sum(atom.GetNumRadicalElectrons() % 2 for atom in rdmol.GetAtoms())
-    if total_radical == radical_in_singlet:
-        radical = radical_in_singlet
+    radical = _radical_count(rdmol, total_radical)
     moloplogger.debug(
         f"{DEBUG_TAG} | check rdmol, target charge: {total_charge} charge: {charge}, "
         f"target radical: {total_radical} radical: {radical}"
@@ -108,11 +117,7 @@ def rdmol_to_gjf_geom(rdmol: Chem.rdchem.Mol, total_radical=0) -> str:
         str: The gjf geometry block.
     """
     charge = sum(atom.GetFormalCharge() for atom in rdmol.GetAtoms())
-    radical = sum(atom.GetNumRadicalElectrons() for atom in rdmol.GetAtoms())
-    # singlet state
-    radical_in_singlet = sum(atom.GetNumRadicalElectrons() % 2 for atom in rdmol.GetAtoms())
-    if total_radical == radical_in_singlet:
-        radical = radical_in_singlet
+    radical = _radical_count(rdmol, total_radical)
     spin_multiplicity = radical + 1
     return f"{charge} {spin_multiplicity}\n" + "\n".join(
         [
@@ -144,6 +149,9 @@ def rdmol_to_gjf_connectivity(rdmol: Chem.rdchem.Mol) -> str:
             begin_idx = bond.GetBeginAtomIdx()
             end_idx = bond.GetEndAtomIdx()
             neighbor_idx = end_idx if begin_idx == atom_idx else begin_idx
+            # Gaussian lists each bond once, on the lower-numbered atom.
+            if neighbor_idx < atom_idx:
+                continue
             gjf_neighbor_idx = neighbor_idx + 1
             btype = bond.GetBondType()
             order = bond_type_mapping.get(btype, "1.0")
