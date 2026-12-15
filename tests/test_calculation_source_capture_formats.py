@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from molop import AutoBytesParser
 from molop.io.base_models.source import SourceSpan
 from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParserMemory
 from molop.io.logic.orca.log.parsers.ORCALogFileParser import ORCALogFileParserMemory
@@ -200,3 +201,31 @@ def test_only_last_frame_retains_true_source_indices(
     )
     assert partial.file_content == ""
     assert actual.frame_content == ""
+
+
+@pytest.mark.parametrize("relative", ["g16log/H2O.log", "orca/opt_orca.out", "xtbout/6-6-1.out"])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_cr_line_endings_keep_source_spans_and_scientific_data(relative, mixed):
+    text = (FIXTURE_ROOT / relative).read_text(encoding="utf-8")
+    source = "".join(
+        line + ("\r\n" if mixed and index % 2 else "\r")
+        for index, line in enumerate(text.splitlines())
+    )
+    options = {"capture_source_evidence": True, "release_file_content": False}
+    parsed = AutoBytesParser(source.encode(), **options)
+    reference = AutoBytesParser(text.encode(), **options)
+    assert parsed.source_format == reference.source_format
+    assert len(parsed.source_segments) == len(reference.source_segments)
+    assert parsed.file_content == source
+    assert len(parsed) == len(reference) > 0
+    for actual, expected in zip(parsed, reference, strict=True):
+        span = actual.source_span
+        assert (span.start_line, span.end_line) == (
+            expected.source_span.start_line,
+            expected.source_span.end_line,
+        )
+        _assert_hashed_span(source.encode(), span, actual.source_block_sha256)
+        assert actual.frame_content == source[span.start_char : span.end_char]
+        assert actual.atoms == expected.atoms
+        assert (actual.coords == expected.coords).all()
+        assert actual.energies == expected.energies

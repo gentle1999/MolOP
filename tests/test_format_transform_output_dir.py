@@ -379,3 +379,150 @@ def test_batch_format_transform_output_dir_is_ignored_when_not_writing(tmp_path)
 
     assert result
     assert not list(out_dir.iterdir())
+
+
+def _two_frame_file(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("1\nfirst\nHe 0 0 0\n1\nlast\nNe 0 0 1\n", encoding="utf-8")
+    return path
+
+
+def test_export_uses_selected_order_and_matches_frame_filenames(tmp_path):
+    source = _two_frame_file(tmp_path / "input.xyz")
+    parsed = AutoParser(source, n_jobs=1)[0]
+    blocks = parsed.format_transform("xyz", frame=[-1, 0, 1], embed_in_one_file=False)
+    assert [block.splitlines()[1] for block in blocks] == [
+        "comment last",
+        "comment first",
+        "comment last",
+    ]
+    assert parsed.format_transform("xyz", frame=[1, 0, 1]) == "\n".join(blocks)
+    rendered = parsed.format_transform(
+        "xyz", frame=[1, 0], embed_in_one_file=False, write_to_disk=True
+    )
+    assert rendered == blocks[:2]
+    for index, expected in enumerate(reversed(rendered)):
+        assert (tmp_path / f"input{index:03d}.xyz").read_text(encoding="utf-8") == expected
+
+
+@pytest.mark.parametrize("selector", [-3, 2, [0, 2]])
+def test_invalid_export_index_cannot_wrap_or_truncate_output(tmp_path, selector):
+    parsed = AutoParser(_two_frame_file(tmp_path / "input.xyz"), n_jobs=1)[0]
+    target = tmp_path / "output.xyz"
+    target.write_text("keep", encoding="utf-8")
+    with pytest.raises(IndexError, match="out of range"):
+        parsed.format_transform("xyz", frame=selector, file_path=target, write_to_disk=True)
+    assert target.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("scope", ["batch", "file", "frame", "alias"])
+def test_export_cannot_truncate_its_own_source(tmp_path, scope):
+    source = _two_frame_file(tmp_path / "input.xyz")
+    data = source.read_bytes()
+    batch = AutoParser(source, n_jobs=1)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        if scope == "alias":
+            alias = tmp_path / "alias.xyz"
+            alias.hardlink_to(source)
+            batch[0].format_transform("xyz", file_path=alias, write_to_disk=True)
+        else:
+            target = {"batch": batch, "file": batch[0], "frame": batch[0][0]}[scope]
+            target.format_transform("xyz", write_to_disk=True)
+    assert source.read_bytes() == data
+
+
+@pytest.mark.parametrize("operation", ["copy_to", "move_to", "single", "separate"])
+def test_batch_rejects_duplicate_destinations_before_writing(tmp_path, operation):
+    files = [_two_frame_file(tmp_path / name / "a.xyz") for name in ("a", "b")]
+    files.insert(0, _two_frame_file(tmp_path / "0.xyz"))
+    dest = tmp_path / "out"
+    dest.mkdir()
+    batch = AutoParser(files, n_jobs=1)
+    with pytest.raises(FileExistsError, match="same file"):
+        if operation in {"copy_to", "move_to"}:
+            getattr(batch, operation)(str(dest), n_jobs=2)
+        else:
+            batch.format_transform(
+                "xyz",
+                output_dir=str(dest),
+                write_to_disk=True,
+                n_jobs=2,
+                embed_in_one_file=operation == "single",
+            )
+    assert not list(dest.iterdir())
+    assert all(path.exists() for path in files)
+
+
+def test_batch_move_updates_paths_and_preserves_requested_order(tmp_path):
+    files = [_two_frame_file(tmp_path / f"{index}.xyz") for index in range(3)]
+    batch = AutoParser(files, n_jobs=1)
+    assert batch[::-1].file_paths == [str(path) for path in reversed(files)]
+    assert batch[[2, 0]].file_paths == [str(files[2]), str(files[0])]
+    out = tmp_path / "out"
+    batch.move_to(str(out), n_jobs=2)
+    for source in files:
+        moved = str(out / source.name)
+        assert str(source) not in batch
+        assert batch[moved].file_path == moved
+        assert all(frame.file_path == moved for frame in batch[moved])
+        assert Path(moved).exists()
+
+
+def test_cross_format_output_uses_destination_separators(tmp_path):
+    from molop.io.logic.gaussian.input.parsers.GJFFileParser import GJFFileParserMemory
+    from molop.io.logic.orca.input.parsers.ORCAInpFileParser import ORCAInpFileParserMemory
+
+    source = AutoParser(_two_frame_file(tmp_path / "input.xyz"), n_jobs=1)[0]
+    gjf = source.format_transform("gjf", frame=[1, 0])
+    assert gjf.count("--Link1--") == 1
+    parsed = GJFFileParserMemory().parse(gjf)
+    assert [frame.atoms for frame in parsed] == [[10], [2]]
+    inp = parsed.format_transform("orcainp", frame="all", keywords="HF STO-3G")
+    assert inp.count("$new_job") == 1 and "--Link1--" not in inp
+    orca = ORCAInpFileParserMemory().parse(inp)
+    assert [frame.atoms for frame in orca] == [[10], [2]]
+    xyz = orca.format_transform("xyz", frame="all")
+    assert "$new_job" not in xyz
+    assert len(xyz.splitlines()) == 6
+
+
+def test_legacy_gjf_render_arguments_reach_the_output(tmp_path):
+    source = AutoParser(_two_frame_file(tmp_path / "input.xyz"), n_jobs=1)[0]
+    result = source.format_transform("gjf", options="%mem=1GB", route="#p hf/3-21g", suffix="end")
+    assert result.startswith("%mem=1GB\n#p hf/3-21g")
+    assert result.rstrip().endswith("end")
+
+
+@pytest.mark.parametrize("embed", [True, False])
+def test_missing_later_graph_does_not_truncate_earlier_output(tmp_path, embed):
+    from molop import AutoTextParser
+
+    model = AutoTextParser("1\na\nHe 0 0 0\n1\nb\nHe 0 0 0\n", parser_detection="xyz")
+    assert "He" in model[0].format_transform("smi")
+    model[1].topology_reconstruction_status = "failed"
+    first = tmp_path / ("out.smi" if embed else "out000.smi")
+    first.write_text("original", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing output|empty output"):
+        model.format_transform(
+            "smi",
+            frame="all",
+            file_path=tmp_path / "out.smi",
+            write_to_disk=True,
+            embed_in_one_file=embed,
+        )
+    assert first.read_text(encoding="utf-8") == "original"
+    assert list(tmp_path.iterdir()) == [first]
+
+
+def test_external_coordinates_are_not_exported_as_empty_geometry():
+    from molop import AutoTextParser
+
+    source = AutoTextParser("! HF\n* xyzfile 0 1 water.xyz\n", parser_detection="orcainp")
+    assert "water.xyz" in source.format_transform("orcainp")
+    for target in ("xyz", "gjf"):
+        with pytest.raises(ValueError, match="coordinates"):
+            source.format_transform(target)
+    checkpoint = AutoTextParser("%chk=test.chk\n#p geom=allcheck\n\n", parser_detection="gjf")
+    assert "allcheck" in checkpoint.format_transform("gjf").lower()
+    with pytest.raises(ValueError, match="coordinates"):
+        checkpoint.format_transform("xyz")
