@@ -57,6 +57,12 @@ metal spin counts. Readers that discard it can lose unpaired electrons on high-s
 metals. Direct RDKit and Open Babel conversions preserve coordinate precision.
 The file format determines the precision after writing.
 
+Some Open Babel builds return an SDF record with invalid bond indices or missing
+charges. MolOP reads the record back and checks the atom identities, formal charges,
+connectivity and spin counts. If the record fails these checks, MolOP issues a
+`UserWarning` and writes that molecule with RDKit. Errors raised by the Open Babel
+writer still propagate to the caller.
+
 When RDKit writes a MolGR reconstruction, MolOP keeps its bond orders.
 On subsequent SDF or V3000 topology exports, MolOP refreshes coordination stereo and
 unpaired electron counts from the current graph.

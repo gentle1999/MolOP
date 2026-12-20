@@ -420,6 +420,19 @@ def rdmol_to_xyz(rdmol: RdMol) -> str:
     )
 
 
+def read_sdf_graph(block: str) -> RdMol | None:
+    """Read a single SD record with the same property handling used for export checks."""
+    supplier = Chem.SDMolSupplier()
+    supplier.SetData(block, removeHs=False, sanitize=False)
+    # SetData resets the options. Read raw fields first so an oversized
+    # property list cannot consume all subsequent SD fields.
+    supplier.SetProcessPropertyLists(False)
+    graph = next(supplier, None)
+    if graph is not None:
+        restore_topology_annotations(graph)
+    return graph
+
+
 def sdf_block(mol: RdMol, *, reconstructed: bool) -> str:
     """Preserve stereo and radical assignments that CTAB alone can lose."""
     preserve_all_stereo = (
@@ -556,6 +569,7 @@ def topology_from_v3000_block(
 __all__ = [
     "create_bond_double_property_list",
     "rdmol_to_xyz",
+    "read_sdf_graph",
     "restore_topology_annotations",
     "sdf_block",
     "topology_from_v3000_block",

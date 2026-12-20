@@ -16,7 +16,7 @@ from molop.io.base_models.DataClasses import Comment, CommentContainer
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.coords._xyz_comment import CHARGE_MULTIPLICITY, STATE_PREFIX
 from molop.io.logic.coords.frame_parsers._xyz_patterns import xyz_patterns
-from molop.structure.serialization import restore_topology_annotations
+from molop.structure.serialization import read_sdf_graph
 from molop.structure.topology import (
     coupled_multiplicity,
     get_bond_pairs,
@@ -113,15 +113,9 @@ def _single_mol_record(block: str) -> str:
 
 
 def extract_sdf_frame_payload(block: str) -> dict[str, Any]:
-    suppl = Chem.SDMolSupplier()
-    suppl.SetData(_single_mol_record(block), removeHs=False, sanitize=False)
-    # SetData resets the supplier options. Read raw fields first so an
-    # oversized property list cannot consume all subsequent SD fields.
-    suppl.SetProcessPropertyLists(False)
-    fake_mol: Chem.Mol | None = next(suppl, None)
+    fake_mol = read_sdf_graph(_single_mol_record(block))
     if fake_mol is None:
         raise FormatMismatchError("Not an SDF/MOL frame: invalid mol block.")
-    restore_topology_annotations(fake_mol)
     formal_charges = get_formal_charges(fake_mol)
     formal_num_radicals = get_formal_num_radicals(fake_mol)
     unpaired = sum(formal_num_radicals)

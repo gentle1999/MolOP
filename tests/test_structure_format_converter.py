@@ -54,6 +54,15 @@ def test_validate_rdmol_singlet_normalization_rule() -> None:
 def test_omol_to_rdmol_uses_molblock_path_when_valid(monkeypatch: pytest.MonkeyPatch) -> None:
     source = build_water_rdmol()
     omol = fc.rdmol_to_omol(source)
+    # Supply a known valid record. Some native Open Babel writers emit
+    # bonds with zero endpoints, which correctly triggers the graph path.
+    block = Chem.MolToMolBlock(source)
+
+    def write_valid_record(self, fmt):
+        assert fmt == "mol"
+        return block
+
+    monkeypatch.setattr(type(omol), "write", write_valid_record)
 
     def fail_if_called(_omol: object) -> None:
         raise AssertionError("graph fallback should not be called for valid molblock path")
