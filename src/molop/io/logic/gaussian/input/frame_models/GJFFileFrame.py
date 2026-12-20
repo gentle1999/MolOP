@@ -342,6 +342,10 @@ class GJFFileFrameMixin:
             additional_sections_to_use = self.additional_sections
         else:
             additional_sections_to_use = ""
+        # Whitespace after a blank section terminator is not an additional section.
+        additional_sections_to_use = additional_sections_to_use.rstrip("\r\n")
+        if additional_sections_to_use:
+            additional_sections_to_use += "\n\n"
 
         chk_basename = getattr(self, "pure_filename", None) or title_card_to_use.title_card
 
@@ -362,7 +366,7 @@ class GJFFileFrameMixin:
         )
         geom = route_section_to_use.effective_semantic.geom_options
         if geom.allcheck:
-            return preamble + additional_sections_to_use + "\n\n"
+            return preamble + additional_sections_to_use
         preamble += title_card_to_use._render(**render_kwargs)
         if geom.check or geom.checkpoint:
             return (
@@ -370,7 +374,6 @@ class GJFFileFrameMixin:
                 + molecule_specifications_to_use.charge_multiplicity_line()
                 + "\n\n"
                 + additional_sections_to_use
-                + "\n\n"
             )
         # A bare section model can still be used to render additional input in isolation.
         if (route_section_to_use.route or not additional_sections_to_use.strip()) and not any(
@@ -395,7 +398,6 @@ class GJFFileFrameMixin:
                 **render_kwargs,
             )
             + additional_sections_to_use
-            + "\n\n"
         )
 
     @model_validator(mode="after")
@@ -413,7 +415,9 @@ class GJFFileFrameMixin:
         typed_self.atoms = self.molecule_specifications.atomic_numbers()
         typed_self.coords = self.molecule_specifications.coords()
         typed_self._remember_input_projection()
-        populate_gaussian_legacy_qm_fields_from_semantic(typed_self, semantic_route)
+        populate_gaussian_legacy_qm_fields_from_semantic(
+            typed_self, semantic_route, from_input=True
+        )
         title_text = self.title_card.title_card
         if title_text:
             typed_self.comments.ensure(

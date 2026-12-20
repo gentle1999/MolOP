@@ -7,13 +7,13 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, field_serializer, model_validator
+from pydantic import Field, SerializationInfo, field_serializer, model_validator
 from typing_extensions import Self
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit, mask_missing_values
 from molop.io.base_models.summary import SummaryDict, summary_dict_from_fields
 from molop.unit import atom_ureg
-from molop.utils.types import PintArray3, PintArray3x3, PintSquareMatrix
+from molop.utils.types import Integer, PintArray3, PintArray3x3, PintSquareMatrix
 
 
 class ShieldingTensor(BaseDataClassWithUnit):
@@ -27,7 +27,7 @@ class ShieldingTensor(BaseDataClassWithUnit):
     }
     set_default_units: ClassVar[bool] = True
 
-    atom_index: int = Field(ge=0, description="Zero-based atom index in source atom order")
+    atom_index: Integer = Field(ge=0, description="Zero-based atom index in source atom order")
     atom_symbol: str = Field(min_length=1, description="Atom element symbol")
     shielding_tensor: PintArray3x3 = Field(
         description="Full 3 x 3 magnetic shielding tensor, unit is `ppm`",
@@ -55,9 +55,16 @@ class ShieldingTensor(BaseDataClassWithUnit):
 
     @model_validator(mode="after")
     def validate_shielding_tensor(self) -> Self:
+        for name in ("shielding_tensor", "isotropic", "anisotropy", "principal_values"):
+            quantity = getattr(self, name)
+            if quantity is None:
+                continue
+            values = np.asarray(quantity.magnitude)
+            if values.dtype.kind not in "iuf" or not np.isfinite(values).all():
+                raise ValueError(f"{name} must contain only finite values")
+            if name in {"isotropic", "anisotropy"} and values.ndim:
+                raise ValueError(f"{name} must be scalar")
         tensor_magnitude = np.asarray(self.shielding_tensor.magnitude, dtype=float)
-        if not np.isfinite(tensor_magnitude).all():
-            raise ValueError("shielding_tensor must contain only finite values")
 
         if self.isotropic is None:
             self.isotropic = float(np.trace(tensor_magnitude) / 3.0) * self.shielding_tensor.units
@@ -104,7 +111,7 @@ class NMR(BaseDataClassWithUnit):
     shielding_tensors: list[ShieldingTensor] = Field(
         default_factory=list, description="NMR shielding tensors"
     )
-    coupling_atom_indices: list[int] = Field(
+    coupling_atom_indices: list[Integer] = Field(
         default_factory=list,
         description="Source-order atom indices corresponding to coupling matrix axes",
     )
@@ -135,8 +142,8 @@ class NMR(BaseDataClassWithUnit):
         "spin_spin_coupling_k_components",
         "spin_spin_coupling_j_components",
     )
-    def serialize_couplings(self, value: Any) -> Any:
-        return mask_missing_values(value)
+    def serialize_couplings(self, value: Any, info: SerializationInfo) -> Any:
+        return value if info.round_trip else mask_missing_values(value)
 
     @model_validator(mode="after")
     def validate_nmr(self) -> Self:
@@ -149,7 +156,7 @@ class NMR(BaseDataClassWithUnit):
             value = getattr(self, field_name)
             if value is None:
                 continue
-            matrix_sizes.add(int(value.shape[0]))
+            matrix_sizes.add(self._matrix_size(value))
         for field_name in (
             "spin_spin_coupling_k_components",
             "spin_spin_coupling_j_components",
@@ -158,17 +165,26 @@ class NMR(BaseDataClassWithUnit):
             for component_name, value in components.items():
                 normalized = value.to(atom_ureg.Hz)
                 components[component_name] = normalized
-                matrix_sizes.add(int(normalized.shape[0]))
+                matrix_sizes.add(self._matrix_size(normalized))
         if len(matrix_sizes) > 1:
             raise ValueError(
                 "spin-spin coupling total and component matrices must have matching shapes"
             )
         if self.coupling_atom_indices:
+            if min(self.coupling_atom_indices) < 0:
+                raise ValueError("coupling_atom_indices must be non-negative")
             if len(self.coupling_atom_indices) != len(set(self.coupling_atom_indices)):
                 raise ValueError("coupling_atom_indices must be unique")
             if matrix_sizes and len(self.coupling_atom_indices) != next(iter(matrix_sizes)):
                 raise ValueError("coupling_atom_indices length must match coupling matrix size")
         return self
+
+    @staticmethod
+    def _matrix_size(matrix: PintSquareMatrix) -> int:
+        values = np.asarray(matrix.magnitude)
+        if values.dtype.kind not in "iuf" or np.isinf(values).any():
+            raise ValueError("Couplings must be finite real values or NaN for missing entries")
+        return int(values.shape[0])
 
     def to_summary_dict(self, **kwargs) -> SummaryDict:
         return summary_dict_from_fields(self, "NMR", **kwargs)

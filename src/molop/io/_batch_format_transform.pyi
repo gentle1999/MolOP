@@ -530,7 +530,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/coords/frame_models/SDFFileFrame.py:17
+        src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
         """
         ...
     @overload
@@ -584,7 +584,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/coords/frame_models/SMIFileFrame.py:17
+        src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
         """
         ...
     @overload
@@ -646,7 +646,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/coords/frame_models/XYZFileFrame.py:37
+        src/molop/io/logic/coords/frame_models/XYZFileFrame.py:38
         """
         ...
     @overload
@@ -763,8 +763,8 @@ class BatchFormatTransformMixin:
         fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61
-        sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:17
-        smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:17
-        xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:37
+        sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
+        smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
+        xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:38
         """
         ...

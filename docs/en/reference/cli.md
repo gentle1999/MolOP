@@ -113,6 +113,7 @@ File outputs are checked against the original inputs, including paths excluded b
 | `sample` | `--n N [--seed SEED]` | New batch |
 
 Another filter or one terminal operation can follow these operations.
+For `filter-value`, `charge` and `multiplicity` require a finite number. `format` compares text.
 
 ## Terminal operations
 
@@ -126,6 +127,11 @@ Another filter or one terminal operation can follow these operations.
 | `move-to` | destination | Moved source files |
 
 A terminal operation must end the operation chain.
+
+`draw-grid-image` selects SVG for `.svg` paths and raster output for `.png` paths.
+If supplied, `--use-svg` or `--no-use-svg` must agree with the extension.
+Grid dimensions and molecule counts must be positive. An empty selection returns an error
+and leaves an existing output file unchanged.
 
 ## Summary options
 

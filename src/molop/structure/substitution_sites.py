@@ -6,6 +6,7 @@ from collections.abc import Iterable
 
 from rdkit import Chem
 
+from molop.utils.functions import integer_index
 from molop.utils.types import RdMol
 
 from .substitution_models import ReplacementAnchor, ReplacementSite, ReplacementSiteSet
@@ -51,9 +52,11 @@ def normalize_replacement(replacement: str | RdMol) -> RdMol:
     return replacement_mol
 
 
-def _validate_atom_idx(mol: RdMol, atom_idx: int, name: str) -> None:
+def _validate_atom_idx(mol: RdMol, atom_idx: int, name: str) -> int:
+    atom_idx = integer_index(atom_idx, message=f"{name} must be an integer atom index")
     if not 0 <= atom_idx < mol.GetNumAtoms():
         raise ValueError(f"{name} is outside the molecule atom range")
+    return atom_idx
 
 
 def _site_from_bond(
@@ -64,8 +67,8 @@ def _site_from_bond(
     query_match: Iterable[int] = (),
     allow_ring: bool = False,
 ) -> ReplacementSite:
-    _validate_atom_idx(mol, scaffold_atom, "scaffold_atom")
-    _validate_atom_idx(mol, substituent_atom, "substituent_atom")
+    scaffold_atom = _validate_atom_idx(mol, scaffold_atom, "scaffold_atom")
+    substituent_atom = _validate_atom_idx(mol, substituent_atom, "substituent_atom")
     bond = mol.GetBondBetweenAtoms(scaffold_atom, substituent_atom)
     if bond is None:
         raise ValueError("the replacement site atoms must be bonded")
@@ -106,6 +109,8 @@ def find_sites(
     the molecule.  This is the defining restriction of substituent replacement:
     the query must represent a pendant fragment, not an arbitrary subgraph.
     """
+    if bind_idx is not None:
+        bind_idx = _validate_atom_idx(mol, bind_idx, "bind_idx")
     sites: dict[tuple[int, int], ReplacementSite] = {}
     for match in mol.GetSubstructMatches(query_mol, uniquify=True):
         match_set = set(match)

@@ -46,12 +46,21 @@ summary.to_csv("normal.csv", index=False)
 
 <!-- notebook-output: summary dataframe written to normal.csv -->
 
-`n_jobs=-1` follows the process-aware CPU limit. Parsing and operations that do not enter MolGR use
-the full `effective_max_jobs` value. Graph-dependent operations, including `to_summary_df`, graph
-format transforms, TS endpoint export, grouping, and `filter_custom`, use the stricter
-`floor(2 * available_cpu_count / 3)` MolGR budget, also capped by `molopconfig.max_jobs`. Use
-`n_jobs=1` while diagnosing a parser or a native-library failure. CLI parse and operation commands
-have the same independent default.
+Automatic parallelism (`n_jobs <= 0`) limits the worker count to the files in the operation.
+For one file, filtering, summaries, and conversions run in the calling process, including custom
+callbacks. A multi-frame file still counts as one file task. Topology prewarming distributes work
+by frame and can process several frames in parallel.
+
+Parsing and general batch operations use at most `effective_max_jobs` workers. Frame summaries,
+graph-dependent conversions, TS endpoint export, grouping, and `filter_custom` also respect the
+MolGR limit of `max(1, floor(2 * available_cpu_count / 3))`. These caps apply to explicit positive
+values too. Use `n_jobs=1` when diagnosing a parser or native-library failure. CLI parsing and
+subsequent operations each default to `-1`.
+
+`filter_value` compares the final frame's charge or multiplicity with a finite number.
+For example, `batch.filter_value("charge", "0")` selects the same files as
+`batch.filter_value("charge", 0)`. The `format` target compares the filename extension
+as text, including its leading dot.
 
 For a custom per-file operation, use `parallel_execute` and return explicit values:
 
@@ -107,7 +116,9 @@ print(final_rows.shape, all_rows.shape, selected_rows.shape)
     (1, 19) (1, 19) (2, 19)
     ```
 
-The default `on_missing_frame="skip"` omits unavailable indices. Use
+The default `on_missing_frame="skip"` omits unavailable indices. Frame summaries send only the
+selected frames to workers and skip files with no matches. The order and repetitions in your
+selection are preserved, so `[0, -1]` returns two rows for a one-frame file. Use
 `on_missing_frame="error"` when a missing frame should fail the operation.
 
 ## Brief and full fields
@@ -130,6 +141,9 @@ columns for the shared sample are:
     ```
 
 The full summary adds available `Energy.*`, `Thermal.*`, and `Vibration.*` columns.
+With `capture_source_evidence=True`, the `Energy.observations` column keeps the source
+records. Each record stores its value under `value (hartree)` so the unit survives
+`to_json(orient="records")`.
 
 ## Flat and MultiIndex columns
 
@@ -156,6 +170,8 @@ three-level group, field, and unit meaning matters.
 These operations keep the batch model and are useful before committing to a full export:
 
 ```python
+from xml.etree import ElementTree
+
 groups = batch.groupby(lambda parsed_file: parsed_file.detected_format_id, n_jobs=-1)
 print({key: len(group) for key, group in groups.items()})
 
@@ -163,7 +179,7 @@ sample = batch.sample(n=1, seed=1)
 print(sample.file_names)
 
 grid = batch.draw_grid_image(maxMols=16, useSVG=True, n_jobs=1)
-print(type(grid).__name__, grid.lstrip()[:4])
+print(type(grid).__name__, ElementTree.fromstring(grid).tag.rsplit("}", 1)[-1])
 ```
 
 For the bundled sample, the textual output is:
@@ -173,14 +189,54 @@ For the bundled sample, the textual output is:
     ```text
     {'orcaout': 1}
     ['water_mp2.out']
-    str <svg
+    str svg
     ```
 
-With `useSVG=True`, `grid` is an SVG string that can be embedded in a notebook or written to an
-`.svg` file. MolOP uses `rdkit-dof` by default for depth-aware drawing; set
-`molopconfig.use_dof_effect_drawer = False` to use the standard RDKit drawer. Set `useSVG=False`
-for a raster image. The CLI equivalent is `draw-grid-image --out structures.svg` or
+With `useSVG=True`, the default return value is an SVG string. The example reads the
+root element so it works with or without an XML declaration. Set `useSVG=False` for
+a raster image. In IPython the standard RDKit drawer respects `maxMols` even when
+it exceeds the notebook preview's default limit of 50 molecules.
+The CLI equivalents are `draw-grid-image --out structures.svg` and
 `draw-grid-image --out structures.png`.
+Both drawers accept `filename` and infer the output format from its extension.
+An explicit `useSVG` must agree with that extension. For a raster grid,
+`return_image=False` returns PNG bytes even when the file is saved as JPEG.
+The grid cannot overwrite any input in the batch, even through a link or when
+the preview shows only a subset. Grid images and CLI summaries replace existing
+files only after encoding succeeds.
+
+`copy_to()` and `move_to()` pass only paths to worker processes. Copies, including
+those required for moves between filesystems, finish before the destination appears.
+Before creating parent directories, MolOP checks whether the resulting path would
+overwrite an input, including through `..`, a symbolic link or a hard link.
+Slices, samples, filters, groups and `copy.copy(batch)` preserve explicit aliases.
+Each batch owns its keys and shares the original file objects.
+`batch.update(other_batch)` updates entries by key, replacing values for matching keys.
+`left + right` keeps the first entry for each file path. If two files share an alias
+or an alias matches another file's path, conflicting aliases revert to file paths.
+After `move_to()`, all batches that share those objects update the path keys of
+successfully moved files.
+Explicit aliases stay unchanged. Files that failed to move retain their original paths.
+
+`move_to()` adjusts relative symbolic links so they still point to the same file.
+Select both the link and its target to move them together. If a destination name
+in that group is already in use, the group stays in place. Check each returned
+result for exceptions. Unrelated files may still move. Links outside the selection
+are left untouched and can break if you move their target.
+
+Paths containing a directory link followed by `..` follow the host filesystem's
+rules. On POSIX, `link/../file.xyz` uses the parent of the linked directory.
+Windows normally resolves `..` before following the link. For portable batches,
+use the intended directory directly.
+
+MolOP uses `rdkit-dof` by default. Pass `render_mode="publication"` and `hydrogen_mode="polar"`
+to `draw_grid_image()` to style a single grid without changing the defaults.
+The grid uses the final frame's RDKit graph and preserves its conformer and atom order.
+Supply `legends`, `highlightAtomLists` and `highlightBondLists` in batch order.
+MolOP applies `maxMols` first, then skips files with no usable graph and the corresponding
+labels and highlights. Indices refer to the graph, including any explicit hydrogen atoms.
+Set `molopconfig.use_dof_effect_drawer = False` to use the standard RDKit drawer for grids.
+To change the IPython display of RDKit molecules as well, call `molopconfig.set_dof_effect_drawer(False)`.
 
 ## Export JSON
 

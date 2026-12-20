@@ -6,13 +6,16 @@ LastEditTime: 2025-11-26 13:47:31
 Description: 请填写简介
 """
 
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Mapping
 from itertools import islice
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 import regex
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 from typing_extensions import Self
+
+from molop.utils.functions import integer_index
+from molop.utils.types import Integer
 
 
 MolOPMatch: TypeAlias = regex.Match[str]
@@ -42,6 +45,8 @@ def find_no_regex(
 ) -> tuple[int, int] | None:
     if end_idx is None:
         end_idx = len(content)
+    if not pattern:
+        raise ValueError("literal search pattern must not be empty")
     match_start = content.find(pattern, start_idx, end_idx)
     if match_start == -1:
         return None
@@ -52,13 +57,13 @@ def find_no_regex(
 class MolOPPattern(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     start_pattern: str | None = Field(default=None, description="The start pattern of the pattern.")
-    start_offset: int = Field(default=0, ge=0, description="The start offset of the pattern.")
+    start_offset: Integer = Field(default=0, ge=0, description="The start offset of the pattern.")
     start_regex: bool = Field(
         default=True,
         description="Whether the start pattern should be treated as a regex pattern.",
     )
     end_pattern: str | None = Field(default=None, description="The end pattern of the pattern.")
-    end_offset: int = Field(default=0, ge=0, description="The end offset of the pattern.")
+    end_offset: Integer = Field(default=0, ge=0, description="The end offset of the pattern.")
     end_regex: bool = Field(
         default=True,
         description="Whether the end pattern should be treated as a regex pattern.",
@@ -66,7 +71,7 @@ class MolOPPattern(BaseModel):
     content_pattern: str | None = Field(
         default=None, description="The content pattern of the pattern."
     )
-    content_repeat: int = Field(
+    content_repeat: Integer = Field(
         default=1,
         description="Whether the content pattern should be repeated. 0 means unlimited. "
         "Non-zero values cap the number of matches by abs(value); regex flags such "
@@ -84,13 +89,36 @@ class MolOPPattern(BaseModel):
 
     @model_validator(mode="after")
     def validate_pattern(self) -> Self:
-        if self.start_pattern and self.start_regex:
-            self._start_pattern_compiled = regex.compile(self.start_pattern, regex.MULTILINE)
-        if self.end_pattern and self.end_regex:
-            self._end_pattern_compiled = regex.compile(self.end_pattern, regex.MULTILINE)
-        if self.content_pattern:
-            self._content_pattern_compiled = regex.compile(self.content_pattern, regex.MULTILINE)
+        self._start_pattern_compiled = (
+            regex.compile(self.start_pattern, regex.MULTILINE)
+            if self.start_pattern and self.start_regex
+            else None
+        )
+        self._end_pattern_compiled = (
+            regex.compile(self.end_pattern, regex.MULTILINE)
+            if self.end_pattern and self.end_regex
+            else None
+        )
+        self._content_pattern_compiled = (
+            regex.compile(self.content_pattern, regex.MULTILINE) if self.content_pattern else None
+        )
         return self
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name not in type(self).model_fields:
+            super().__setattr__(name, value)
+            return
+        # Validate and compile before replacing a working configuration.
+        candidate = self.model_copy(update={name: value})
+        super().__setattr__(name, getattr(candidate, name))
+        self._start_pattern_compiled = candidate.start_pattern_compiled
+        self._end_pattern_compiled = candidate.end_pattern_compiled
+        self._content_pattern_compiled = candidate.content_pattern_compiled
+
+    def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
+        if update:
+            return type(self).model_validate({**self.model_dump(exclude_unset=True), **update})
+        return super().model_copy(deep=deep)
 
     @property
     def start_pattern_compiled(self) -> regex.Pattern[str] | None:
@@ -140,47 +168,7 @@ class MolOPPattern(BaseModel):
         Returns:
             (None | tuple[int, int, int, int]): The start, end pos of start_pattern and start, end pos of end_pattern.
         """
-        if self.start_pattern_compiled:
-            for idx, match in enumerate(self.start_pattern_compiled.finditer(content)):
-                if idx >= self.start_offset:
-                    start_index, start_pos = match.start(), match.end()
-                    break
-            else:
-                return None
-        elif self.start_pattern:
-            for idx, match in enumerate(find_iter_no_regex(self.start_pattern, content)):
-                if idx >= self.start_offset:
-                    start_index, start_pos = match
-                    break
-            else:
-                return None
-        else:
-            start_index, start_pos = 0, 0
-        if self.end_pattern_compiled:
-            for idx, match in enumerate(
-                self.end_pattern_compiled.finditer(content, pos=start_index)
-            ):
-                if idx >= self.end_offset:
-                    end_index, end_pos = match.start(), match.end()
-                    break
-            else:
-                return None
-        elif self.end_pattern:
-            for idx, match in enumerate(find_iter_no_regex(self.end_pattern, content, start_index)):
-                if idx >= self.end_offset:
-                    end_index, end_pos = match
-                    break
-            else:
-                return None
-        else:
-            end_index, end_pos = start_pos, len(content)
-        assert end_index >= start_index, (
-            f"end_index should be greater than or equal to start_index, but got {end_index} < {start_index}"
-        )
-        assert end_pos >= start_pos, (
-            f"end_pos should be greater than or equal to start_pos, but got {end_pos} < {start_pos}"
-        )
-        return start_index, start_pos, end_index, end_pos
+        return self.locate_content_from(content)
 
     def match_content(self, content: str) -> None | list[MolOPMatch]:
         """
@@ -281,68 +269,67 @@ class MolOPPattern(BaseModel):
             return content[start_start:end_end], content[end_start:]
         return "", content
 
-    def _locate_nth_start(self, content: str, start_pos: int) -> tuple[int, int] | None:
-        if self.start_pattern_compiled:
-            current_pos = start_pos
-            start_index = start_end = current_pos
-            for _ in range(self.start_offset + 1):
-                match = self.start_pattern_compiled.search(content, pos=current_pos)
-                if match is None:
-                    return None
-                start_index, start_end = match.start(), match.end()
-                current_pos = match.end()
-            return start_index, start_end
-        if self.start_pattern:
-            current_pos = start_pos
-            start_index = start_end = current_pos
-            for _ in range(self.start_offset + 1):
-                match = find_no_regex(self.start_pattern, content, start_idx=current_pos)
-                if match is None:
-                    return None
-                start_index, start_end = match
-                current_pos = start_end
-            return start_index, start_end
-        return start_pos, start_pos
-
-    def _locate_nth_end(self, content: str, start_index: int) -> tuple[int, int] | None:
-        if self.end_pattern_compiled:
-            current_pos = start_index
-            end_index = end_end = current_pos
-            for _ in range(self.end_offset + 1):
-                match = self.end_pattern_compiled.search(content, pos=current_pos)
-                if match is None:
-                    return None
-                end_index, end_end = match.start(), match.end()
-                current_pos = match.end()
-            return end_index, end_end
-        if self.end_pattern:
-            current_pos = start_index
-            end_index = end_end = current_pos
-            for _ in range(self.end_offset + 1):
-                match = find_no_regex(self.end_pattern, content, start_idx=current_pos)
-                if match is None:
-                    return None
-                end_index, end_end = match
-                current_pos = end_end
-            return end_index, end_end
-        return start_index, len(content)
+    @staticmethod
+    def _delimiter(
+        content: str,
+        position: int,
+        literal: str,
+        compiled: regex.Pattern[str] | None,
+        offset: int,
+        minimum_end: int,
+    ) -> tuple[int, int] | None:
+        # finditer knows how to advance past zero-width matches and how to
+        # walk a reverse pattern. Repeated search(pos=last.end()) does neither.
+        spans = (
+            (match.span() for match in compiled.finditer(content, pos=position))
+            if compiled is not None
+            else find_iter_no_regex(literal, content, position)
+        )
+        return next(
+            (span for i, span in enumerate(spans) if i >= offset and span[1] >= minimum_end), None
+        )
 
     def locate_content_from(
         self, content: str, start_pos: int = 0
     ) -> tuple[int, int, int, int] | None:
-        if (start_match := self._locate_nth_start(content, start_pos)) is None:
+        """Locate both delimiters in original-text coordinates.
+
+        Delimiter offsets count from the start of the opening delimiter.
+        Several Gaussian sections use the same line as an opening and closing
+        boundary. With no closing delimiter the body extends to EOF and the
+        next scan resumes immediately after the opening delimiter.
+        """
+        position = integer_index(start_pos, message="start_pos must be an integer")
+        if position < 0:
+            position = max(0, len(content) + position)
+        if position > len(content):
             return None
-        start_index, start_end = start_match
-        if (end_match := self._locate_nth_end(content, start_index)) is None:
+        start_index = start_end = position
+        if self.start_pattern:
+            start = self._delimiter(
+                content,
+                position,
+                self.start_pattern,
+                self.start_pattern_compiled,
+                self.start_offset,
+                position,
+            )
+            if start is None:
+                return None
+            start_index, start_end = start
+        if not self.end_pattern:
+            return start_index, start_end, start_end, len(content)
+        end = self._delimiter(
+            content,
+            start_index,
+            self.end_pattern,
+            self.end_pattern_compiled,
+            self.end_offset,
+            start_end,
+        )
+        if end is None:
             return None
-        end_index, end_end = end_match
-        assert end_index >= start_index, (
-            f"end_index should be greater than or equal to start_index, but got {end_index} < {start_index}"
-        )
-        assert end_end >= start_end, (
-            f"end_pos should be greater than or equal to start_pos, but got {end_end} < {start_end}"
-        )
-        return start_index, start_end, end_index, end_end
+        return start_index, start_end, end[0], end[1]
 
     def match_content_from(self, content: str, start_pos: int = 0) -> None | list[MolOPMatch]:
         if located_content_index := self.locate_content_from(content, start_pos):

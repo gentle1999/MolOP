@@ -23,8 +23,9 @@ from rdkit.Chem import rdChemReactions
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
-from molop.io._output_paths import check_model_output_paths
+from molop.io._output_paths import check_model_output_paths, write_rendered_files
 from molop.io.base_models.data_classes.thermochemistry import RotationalConstants
+from molop.io.base_models.data_classes.vibrations import compatible_mode_count
 from molop.io.base_models.DataClasses import (
     NMR,
     BondOrders,
@@ -58,8 +59,8 @@ from molop.io.base_models.source import (
     SourceSpan,
 )
 from molop.io.base_models.summary import SummaryDict, summary_column, summary_item
-from molop.io.base_models.timing import resolve_wall_time
-from molop.structure.serialization import rdmol_to_xyz, sdf_block
+from molop.io.base_models.timing import WallTimeAliasMixin, resolve_wall_time
+from molop.structure.serialization import create_bond_double_property_list, rdmol_to_xyz, sdf_block
 from molop.structure.ts_analysis import (
     VibrationSamplingMethod,
     generate_vibration_geometries,
@@ -239,33 +240,6 @@ def _project_common_qm_fields(target: Any) -> None:
     target.resources_raw = resource.raw or ""
 
 
-def _process_bond_helper(
-    rwmol: Chem.RWMol,
-    start_atom_idx: int,
-    end_atom_idx: int,
-    other_rdmol: RdMol,
-) -> None:
-    """
-    Helper function to process bonds and set bond types to zero if necessary.
-
-    Parameters:
-        rwmol (Chem.RWMol):
-            The RDKit molecule to modify.
-        start_atom_idx (int):
-            The index of the start atom in the bond.
-        end_atom_idx (int):
-            The index of the end atom in the bond.
-        other_rdmol (RdMol):
-            The other RDKit molecule to compare against.
-    """
-    bond_1 = rwmol.GetBondBetweenAtoms(start_atom_idx, end_atom_idx)
-    bond_2 = other_rdmol.GetBondBetweenAtoms(start_atom_idx, end_atom_idx)
-    if bond_1 is None:
-        rwmol.AddBond(start_atom_idx, end_atom_idx, Chem.BondType.ZERO)
-    elif bond_2 is None or bond_1.GetBondType() != bond_2.GetBondType():
-        bond_1.SetBondType(Chem.BondType.ZERO)
-
-
 ChemFileFrame = TypeVar("ChemFileFrame", bound="BaseChemFileFrame")
 
 
@@ -427,16 +401,7 @@ class BaseQMInputFrame(BaseCoordsFrame[ChemFileFrame]):
     def _input_geometry_edits(self) -> dict[str, Any]:
         if self._input_projection is None:
             return {}
-        return {
-            name: getattr(self, name)
-            for name, original, current in zip(
-                ("atoms", "coords", "charge", "multiplicity"),
-                self._input_projection,
-                self._structure_state()[0],
-                strict=True,
-            )
-            if original != current
-        }
+        return self._geometry_edits(self._input_projection, self._structure_state()[0])
 
     # QM software
     qm_software: str = Field(
@@ -521,7 +486,7 @@ class BaseQMInputFrame(BaseCoordsFrame[ChemFileFrame]):
         self.project_common_qm_fields()
 
 
-class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
+class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
     default_units: ClassVar[dict[str, UnitLike]] = {
         "coords": atom_ureg.angstrom,
         "forces": atom_ureg.Unit("hartree / bohr"),
@@ -677,10 +642,10 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
     force_source_field: str | None = Field(default=None, exclude_if=lambda value: value is None)
     force_transformation: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
-    @model_validator(mode="after")
-    def validate_calculation_timings(self) -> Self:
-        self.running_time = self.wall_time = resolve_wall_time(self.running_time, self.wall_time)
-        return self
+    def model_post_init(self, __context: Any) -> None:
+        super().model_post_init(__context)
+        # Resolve conflicting inputs before default unit conversion assigns either alias.
+        self.wall_time = resolve_wall_time(self.running_time, self.wall_time)
 
     @model_validator(mode="after")
     def validate_cartesian_array_conventions(self) -> Self:
@@ -735,6 +700,11 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 if len(series.values) != atom_count:
                     raise ValueError(f"Population {name!r} must match the frame atom count")
 
+        if self.single_point_properties is not None and atom_count:
+            for name in self.single_point_properties.atomic_property_names:
+                if len(getattr(self.single_point_properties, name)) != atom_count:
+                    raise ValueError(f"Atomic property {name!r} must match the frame atom count")
+
         if (
             self.vibrations is not None
             and atom_count
@@ -754,6 +724,15 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
             for atom_index in self.nmr.coupling_atom_indices:
                 if atom_index < 0 or atom_index >= atom_count:
                     raise ValueError("NMR coupling atom index is outside the frame atom range")
+            if atom_count and not self.nmr.coupling_atom_indices:
+                for matrix in (
+                    self.nmr.spin_spin_coupling_k,
+                    self.nmr.spin_spin_coupling_j,
+                    *self.nmr.spin_spin_coupling_k_components.values(),
+                    *self.nmr.spin_spin_coupling_j_components.values(),
+                ):
+                    if matrix is not None and matrix.shape[0] != atom_count:
+                        raise ValueError("NMR submatrices require explicit coupling_atom_indices")
         return self
 
     def qm_embedded_rdmol(
@@ -782,10 +761,19 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
 
         Returns:
             Optional[RdMol]: The population embedded rdkit molecule object.
+
+        Raises:
+            ValueError: If source atom order cannot be verified for the requested properties.
         """
         graph = self._usable_rdmol()
         if graph is None:
             return None
+        if self.source_to_topology_atom_permutation != list(range(len(self.atoms))) and (
+            (embed_populations and self.charge_spin_populations)
+            or (embed_bond_orders and self.bond_orders)
+            or (embed_nmr and self.nmr is not None and self.nmr.shielding_tensors)
+        ):
+            raise ValueError("Embedding QM properties requires verified source atom order")
         rwmol = Chem.RWMol(graph)
         if embed_populations and self.charge_spin_populations is not None:
             for population, series in self.charge_spin_populations.population_items():
@@ -798,13 +786,14 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 )
         if embed_bond_orders and self.bond_orders is not None:
             for bond_order, record in self.bond_orders.bond_order_items():
+                name = f"{bond_order}_by_{self.qm_software}".upper()
                 for bond in rwmol.GetBonds():
                     val = float(record.values[bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()])
                     if np.isfinite(val):
-                        bond.SetDoubleProp(f"{bond_order}_by_{self.qm_software}".upper(), val)
-                Chem.CreateBondDoublePropertyList(
-                    rwmol, f"{bond_order}_by_{self.qm_software}".upper()
-                )
+                        bond.SetDoubleProp(name, val)
+                    elif bond.HasProp(name):
+                        bond.ClearProp(name)
+                create_bond_double_property_list(rwmol, name)
         if embed_nmr and self.nmr is not None and self.nmr.shielding_tensors:
             software_label = self.qm_software or "UNKNOWN"
             property_suffix = f"BY_{software_label}".upper()
@@ -920,8 +909,7 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         )
         if not block:
             raise ValueError("Cannot write an SDF without a molecular graph.")
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(block)
+        write_rendered_files([(Path(filepath), block.encode("utf-8"))])
 
     def vibrate(
         self,
@@ -1007,14 +995,27 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
             vibrations=self.vibrations,
         )
 
-    def get_QRC(self, ratio: float = 1.75, vibration_id: int = 0) -> list[Molecule]:
-        if self.vibrations is None or not self.vibrations[vibration_id].is_imaginary:
+    def get_QRC(self, ratio: float = 1.75, vibration_id: int | None = None) -> list[Molecule]:
+        """Displace by minus and plus the given ratio along an imaginary mode.
+
+        Without a zero-based index, the frame must have exactly one imaginary
+        mode. Both endpoints must survive the crowding check.
+        """
+        if self.vibrations is None:
             raise ValueError("Must be an imaginary vibration")
-        res = []
-        for r in (-ratio, ratio):
-            temp_moleculues = self.vibrate(vibration_id=vibration_id, ratio=r, steps=1)
-            res.extend(temp_moleculues)
-        return res
+        if vibration_id is None:
+            indices = self.vibrations.imaginary_idxs
+            if len(indices) != 1:
+                raise ValueError("Expected one imaginary vibration or an explicit vibration_id")
+            vibration_id = indices[0]
+        if not self.vibrations[vibration_id].is_imaginary:
+            raise ValueError("Must be an imaginary vibration")
+        # vibrate normalizes the scale to float before sampling from +ratio
+        # to -ratio. Negating an unsigned NumPy scalar first would wrap.
+        ends = self.vibrate(vibration_id=vibration_id, ratio=ratio, steps=2)
+        if len(ends) != 2 or np.array_equal(ends[0].coords.magnitude, ends[1].coords.magnitude):
+            raise ValueError("QRC requires two distinct geometries that pass the crowding check")
+        return ends[::-1]
 
     def ts_vibration(self, ratio: float = 1.75, steps: int = 7) -> list[Molecule]:
         """
@@ -1161,6 +1162,20 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
             side_sampler=self._additional_pre_post_ts_side,
         )
 
+    def _validate_endpoint_order(self, reactant_rdmol: RdMol, product_rdmol: RdMol) -> None:
+        endpoint_atom_count = reactant_rdmol.GetNumAtoms()
+        if endpoint_atom_count == 0:
+            raise ValueError("TS endpoints must contain at least one atom")
+        if product_rdmol.GetNumAtoms() != endpoint_atom_count:
+            raise ValueError("TS endpoints must contain the same number of atoms")
+
+        reactant_atomic_numbers = [atom.GetAtomicNum() for atom in reactant_rdmol.GetAtoms()]
+        product_atomic_numbers = [atom.GetAtomicNum() for atom in product_rdmol.GetAtoms()]
+        if reactant_atomic_numbers != product_atomic_numbers:
+            raise ValueError("TS endpoints must preserve the same atom order")
+        if self.atoms and reactant_atomic_numbers != self.atoms:
+            raise ValueError("TS endpoints must preserve the source frame atom order")
+
     def to_reaction(
         self,
         *,
@@ -1205,18 +1220,7 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
             )
 
         reactant_rdmol, product_rdmol = endpoints
-        endpoint_atom_count = reactant_rdmol.GetNumAtoms()
-        if endpoint_atom_count == 0:
-            raise ValueError("TS endpoints must contain at least one atom")
-        if product_rdmol.GetNumAtoms() != endpoint_atom_count:
-            raise ValueError("TS endpoints must contain the same number of atoms")
-
-        reactant_atomic_numbers = [atom.GetAtomicNum() for atom in reactant_rdmol.GetAtoms()]
-        product_atomic_numbers = [atom.GetAtomicNum() for atom in product_rdmol.GetAtoms()]
-        if reactant_atomic_numbers != product_atomic_numbers:
-            raise ValueError("TS endpoints must preserve the same atom order")
-        if self.atoms and reactant_atomic_numbers != self.atoms:
-            raise ValueError("TS endpoints must preserve the source frame atom order")
+        self._validate_endpoint_order(reactant_rdmol, product_rdmol)
 
         reaction = rdChemReactions.ChemicalReaction()
         mapped_reactant = _mapped_rdmol_from_rdmol(reactant_rdmol)
@@ -1320,7 +1324,7 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
         sampling_method: VibrationSamplingMethod = "harmonic_potential",
     ) -> RdMol | None:
         """
-        Generate a rdkit molecule object for the transition state with bond-breaking.
+        Mark changed bond pairs on a copy of the first endpoint using zero-order bonds.
 
         Parameters:
             min_ratio (float):
@@ -1333,7 +1337,7 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 Amplitude sampling strategy. See :meth:`possible_pre_post_ts`.
 
         Returns:
-            Optional[RdMol]: The rdkit molecule object for the transition state with bond-breaking.
+            Optional[RdMol]: The difference graph, or None if there is no supported change.
         """
         try:
             if not self.is_TS:
@@ -1346,23 +1350,22 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
                 steps=steps,
                 sampling_method=sampling_method,
             )
-            if reactant_rdmol.HasSubstructMatch(product_rdmol) or product_rdmol.HasSubstructMatch(
-                reactant_rdmol
-            ):
-                raise ValueError(
-                    "The inferred endpoints do not identify a bond-breaking transition state"
-                )
-
+            self._validate_endpoint_order(reactant_rdmol, product_rdmol)
+            # A graph can be a substructure of the other after a single bond
+            # forms or breaks. Compare pairs at their source atom indices.
+            changes = _bond_change_pairs(reactant_rdmol, product_rdmol)
+            if not changes:
+                return None
             rwmol = Chem.RWMol(reactant_rdmol)
-            for start_atom_idx, end_atom_idx in sorted(
-                _bond_change_pairs(reactant_rdmol, product_rdmol)
-            ):
-                _process_bond_helper(
-                    rwmol,
-                    start_atom_idx,
-                    end_atom_idx,
-                    product_rdmol,
-                )
+            for start, end in sorted(changes):
+                bond = rwmol.GetBondBetweenAtoms(start, end)
+                if bond is None:
+                    rwmol.AddBond(start, end, Chem.BondType.ZERO)
+                else:
+                    bond.SetBondType(Chem.BondType.ZERO)
+                    bond.SetIsAromatic(False)
+                    bond.SetStereo(Chem.BondStereo.STEREONONE)
+                    bond.SetBondDir(Chem.BondDir.NONE)
             for atom_idx in range(rwmol.GetNumAtoms()):
                 atom = rwmol.GetAtomWithIdx(atom_idx)
                 atom.SetNoImplicit(True)
@@ -1478,11 +1481,7 @@ class BaseCalcFrame(BaseQMInputFrame[ChemFileFrame]):
     @model_validator(mode="after")
     def physical_check(self) -> Self:
         num_atoms = len(self.atoms)
-        if self.vibrations and len(self.vibrations) not in (
-            num_atoms * 3 - 6,
-            num_atoms * 3 - 5,
-            num_atoms * 3 - 3,
-        ):
+        if self.vibrations and not compatible_mode_count(num_atoms, len(self.vibrations)):
             raise ValueError(
                 f"Invalid vibrational mode count: {len(self.vibrations)} for {num_atoms} atoms"
             )

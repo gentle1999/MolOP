@@ -7,6 +7,17 @@ from typing import Any
 from pint.facets.plain import PlainQuantity
 
 
+class WallTimeAliasMixin:
+    """Keep both serialized names current when a parsed duration is edited."""
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        super().__setattr__(name, value)
+        if name == "wall_time":
+            super().__setattr__("running_time", value)
+        elif name == "running_time":
+            super().__setattr__("wall_time", value)
+
+
 def resolve_wall_time(
     running_time: PlainQuantity | None, wall_time: PlainQuantity | None
 ) -> PlainQuantity | None:

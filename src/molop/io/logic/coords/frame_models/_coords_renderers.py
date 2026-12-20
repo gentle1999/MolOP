@@ -1,9 +1,11 @@
+import warnings
 from typing import Any, Literal, cast
 
 import numpy as np
 
 from molop.io.logic.coords._xyz_comment import CHARGE_MULTIPLICITY
-from molop.structure.serialization import sdf_block
+from molop.structure.serialization import read_sdf_graph, sdf_block
+from molop.structure.topology import coupled_multiplicity, get_formal_num_radicals
 from molop.utils.types import RdMol
 
 
@@ -36,6 +38,37 @@ def render_xyz_frame(target: Any, *, comment: str | None = None, stored_comment:
     )
 
 
+def _sdf_matches_graph(block: str, graph: RdMol) -> bool:
+    """Detect broken CTAB output, including valid-looking empty V3000 records."""
+    if not block.rstrip().endswith("$$$$") or block.splitlines().count("$$$$") != 1:
+        return False
+    restored = read_sdf_graph(block)
+    if (
+        restored is None
+        or restored.GetNumAtoms() != graph.GetNumAtoms()
+        or restored.GetNumBonds() != graph.GetNumBonds()
+    ):
+        return False
+    for src, dst in zip(graph.GetAtoms(), restored.GetAtoms(), strict=True):
+        if (src.GetAtomicNum(), src.GetIsotope(), src.GetFormalCharge()) != (
+            dst.GetAtomicNum(),
+            dst.GetIsotope(),
+            dst.GetFormalCharge(),
+        ):
+            return False
+    for bond in graph.GetBonds():
+        other = restored.GetBondBetweenAtoms(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())
+        # The two writers can choose different Kekulé forms.
+        if other is None or (
+            not bond.GetIsAromatic() and bond.GetBondType() != other.GetBondType()
+        ):
+            return False
+    radicals = get_formal_num_radicals(graph)
+    return get_formal_num_radicals(restored) == radicals and coupled_multiplicity(
+        restored, sum(radicals)
+    ) == coupled_multiplicity(graph, sum(radicals))
+
+
 def render_sdf_frame(target: Any, *, engine: Literal["rdkit", "openbabel"] = "rdkit") -> str:
     if engine == "rdkit":
         factory = getattr(target, "qm_embedded_rdmol", None)
@@ -46,8 +79,35 @@ def render_sdf_frame(target: Any, *, engine: Literal["rdkit", "openbabel"] = "rd
             cast(RdMol, rdmol), reconstructed=target.topology_reconstruction_status == "succeeded"
         )
     if engine == "openbabel":
+        from openbabel import openbabel as ob
+        from openbabel import pybel
+
         omol = target.omol
-        return str(omol.write("sdf")) if omol else ""
+        if not omol:
+            return ""
+        # The graph converter keeps RDKit's drawing for file export only.
+        # Open Babel needs a 2D flag to write wedge bonds from that drawing.
+        if not omol.dim and omol.OBMol.Has2D():
+            omol = pybel.Molecule(ob.OBMol(omol.OBMol))
+            omol.OBMol.SetDimension(2)
+        # Open Babel adds MDL's dative bond code 9 to the donor's V2000
+        # valence, so an ammonia ligand can be read back as NH12.
+        if any(b.GetBondOrder() == 9 for b in ob.OBMolBondIter(omol.OBMol)):
+            block = omol.write("sdf", opt={"3": None})
+        else:
+            block = omol.write("sdf")
+        # Some Open Babel builds return zero bond indices or omit charges
+        # without raising. Never publish such a record as a successful export.
+        graph = target.rdmol
+        if graph is None or not isinstance(block, str) or not block.strip():
+            raise ValueError("Open Babel did not produce a usable SDF record.")
+        if _sdf_matches_graph(block, graph):
+            return block
+        warnings.warn(
+            "Open Babel returned an inconsistent SDF record. Using RDKit for this molecule.",
+            stacklevel=2,
+        )
+        return sdf_block(graph, reconstructed=target.topology_reconstruction_status == "succeeded")
     raise ValueError(f"Unsupported engine: {engine}")
 
 

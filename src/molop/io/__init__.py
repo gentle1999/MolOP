@@ -12,6 +12,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload
 
+from molop.io._output_paths import absolute_path as _absolute_path
 from molop.io.codec_exceptions import FormatMismatchError, ParseError, UnsupportedFormatError
 from molop.io.codec_types import ParseOptions
 from molop.io.FileBatchModelDisk import FileBatchModelDisk
@@ -69,7 +70,7 @@ def AutoFileParser(
     Raises:
         TypeError: If ``file_path`` is not a text path-like object.
         ValueError: If ``file_path`` is not an existing regular file.
-        UnsupportedFormatError: If no reader is registered for the input.
+        UnsupportedFormatError: If no reader is registered or the input version is unsupported.
         FormatMismatchError: If all candidate readers reject the input format.
         ParseError: If a selected reader fails during parsing.
     """
@@ -80,7 +81,7 @@ def AutoFileParser(
     if not isinstance(path_value, str):
         raise TypeError("file_path must resolve to a text path, not bytes")
 
-    path = Path(os.path.abspath(path_value))
+    path = Path(_absolute_path(path_value))
     if not path.is_file():
         raise ValueError(f"File {path} does not exist or is not a regular file.")
 
@@ -170,7 +171,7 @@ def _expand_file_paths_preserving_duplicates(file_path: PathInput) -> Iterator[P
             raise TypeError(
                 f"file_path[{index}] must resolve to a text path, got {type(path_spec).__name__}"
             ) from exc
-        yield from (Path(os.path.abspath(path)) for path in expanded_paths)
+        yield from (Path(_absolute_path(path)) for path in expanded_paths)
 
 
 @overload

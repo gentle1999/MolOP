@@ -136,6 +136,9 @@ def adapt_orca_writer_payload(
     # callers must provide them explicitly to the renderer.
     qm_software = str(payload.get("qm_software", "")).strip().lower()
     if qm_software != "orca":
+        # Common QM validation reprojects raw_keywords from this container
+        # onto the compatibility field during construction of the writer frame.
+        payload.pop("model_chemistry", None)
         payload["keywords"] = ""
         payload["comment_lines"] = []
         payload["keyword_lines"] = []
@@ -212,7 +215,7 @@ def render_orca_input_frame(
         units = "bohrs" if is_bohr_unit(geometry.units) else "angs"
         keyword_lines.append(units.capitalize())
     parts: list[str] = []
-    parts.extend(f"# {line.text}" for line in fallback_comments if line.text.strip())
+    parts.extend(f"# {line.text}" if line.text.strip() else "#" for line in fallback_comments)
     parts.extend(f"! {line}" for line in keyword_lines)
     if nprocs is not None:
         parts.append(f"%pal\n  nprocs {nprocs}\nend")

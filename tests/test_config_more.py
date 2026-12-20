@@ -1,6 +1,7 @@
 import importlib.metadata
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
@@ -43,6 +44,11 @@ def test_config_init_false_branches(monkeypatch):
     assert config_module.stream_handler not in logger.handlers
     assert config_module.file_handler in logger.handlers
     assert dof_calls == [False]
+    config.set_dof_effect_drawer(True)
+    assert config.use_dof_effect_drawer is True
+    config.set_dof_effect_drawer(False)
+    assert config.use_dof_effect_drawer is False
+    assert dof_calls == [False, True, False]
 
     _remove_all(logger, config_module.stream_handler)
     _remove_all(logger, config_module.file_handler)
@@ -136,6 +142,21 @@ def test_set_n_jobs_boundaries(monkeypatch):
     assert config.set_n_jobs(99) == 6
     assert config.set_n_jobs(0) == 6
     assert config.set_n_jobs(-4) == 6
+    for fn in (config.set_n_jobs, config.set_molgr_n_jobs):
+        assert type(fn(np.int32(1))) is int
+        assert fn(-1, task_count=np.int32(3)) == 3
+        assert fn(0, task_count=0) == 1
+        assert fn(2, task_count=1) == 2
+        assert fn(-1, task_count=100) == fn(-1)
+        with pytest.raises(ValueError, match="task_count"):
+            fn(-1, task_count=-1)
+        for invalid in (True, np.bool_(True), 1.0, -0.75):
+            with pytest.raises(TypeError, match="n_jobs"):
+                fn(invalid)
+            with pytest.raises(TypeError, match="task_count"):
+                fn(-1, task_count=invalid)
+    with pytest.raises(ValidationError):
+        config.max_jobs = True
 
     _remove_all(logger, config_module.stream_handler)
     _remove_all(logger, config_module.file_handler)

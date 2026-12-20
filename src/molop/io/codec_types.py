@@ -5,6 +5,10 @@ from enum import Enum
 from pathlib import Path
 from typing import Generic, Literal, Protocol, TypeVar
 
+import numpy as np
+
+from molop.utils.functions import integer_index
+
 
 class StructureLevel(str, Enum):
     GRAPH = "graph"
@@ -46,6 +50,38 @@ class ParseOptions:
     source_decode_errors: Literal["strict", "surrogateescape"] = "strict"
 
     def __post_init__(self) -> None:
+        # Normalize integer scalars once so the immutable options and the
+        # JSON provenance record describe the same electronic state.
+        for name in ("total_charge", "total_multiplicity"):
+            value = getattr(self, name)
+            if value is not None:
+                number = integer_index(value, message=f"{name} must be an integer")
+                if name == "total_multiplicity" and number < 1:
+                    raise ValueError("total_multiplicity must be positive")
+                object.__setattr__(self, name, number)
+        for name in (
+            "only_extract_structure",
+            "only_last_frame",
+            "capture_source_evidence",
+            "release_file_content",
+            "force_unit_transform",
+            "make_dative_bonds",
+            "make_stereochemistry",
+        ):
+            value = getattr(self, name)
+            if value is None and name in (
+                "force_unit_transform",
+                "make_dative_bonds",
+                "make_stereochemistry",
+            ):
+                continue
+            if not isinstance(value, (bool, np.bool_)):
+                raise TypeError(f"{name} must be a boolean")
+            object.__setattr__(self, name, bool(value))
+        if self.graph_reconstruction_backend not in (None, "cpp", "python"):
+            raise ValueError("graph_reconstruction_backend must be 'cpp' or 'python'")
+        if self.reconstruction_failure_policy not in (None, "raise", "return_suspicious"):
+            raise ValueError("reconstruction_failure_policy must be 'raise' or 'return_suspicious'")
         if self.source_decode_errors not in {"strict", "surrogateescape"}:
             raise ValueError("source_decode_errors must be 'strict' or 'surrogateescape'")
 

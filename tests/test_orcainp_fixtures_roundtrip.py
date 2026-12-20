@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from molop.io import AutoParser  # type: ignore[reportMissingImports]
@@ -197,6 +198,23 @@ def test_orcainp_fixture_parse_structured_frame(fixture_path: Path) -> None:
             assert tuple(frame.coords.shape) == (len(frame.atoms), 3)
     else:
         assert frame.geometry.external_path
+
+    rendered = file_model.format_transform("orcainp", frame="all")
+    assert isinstance(rendered, str)
+    reparsed = ORCAInpFileParserMemory().parse(rendered)
+    assert reparsed.format_transform("orcainp", frame="all") == rendered
+    for before, after in zip(file_model, reparsed, strict=True):
+        assert before.atoms == after.atoms
+        assert before.charge == after.charge
+        assert before.multiplicity == after.multiplicity
+        assert before.comment_lines == after.comment_lines
+        assert before.keyword_lines == after.keyword_lines
+        assert before.blocks == after.blocks
+        assert before.task_requests == after.task_requests
+        assert before.resource_request == after.resource_request
+        np.testing.assert_allclose(
+            before.coords.m_as("angstrom"), after.coords.m_as("angstrom"), rtol=0, atol=1e-8
+        )
 
 
 def test_orcainp_manual_fixture_inventory() -> None:

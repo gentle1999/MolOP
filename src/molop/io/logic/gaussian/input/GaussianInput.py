@@ -31,6 +31,7 @@ from molop.structure.topology_reconstruction import (
     is_suspicious_graph,
     reconstruct_single_topology,
 )
+from molop.structure.utils import atomic_number
 from molop.unit import atom_ureg
 from molop.utils.types import PintArrayNx3
 
@@ -39,16 +40,24 @@ pt = Chem.GetPeriodicTable()
 
 
 def _gaussian_element_symbol_from_label(element_label: str) -> str:
-    if len(element_label) >= 2 and element_label[0].isupper() and element_label[1].isdigit():
-        return element_label[0]
-    if (
-        len(element_label) >= 3
-        and element_label[0].isupper()
-        and element_label[1].islower()
-        and element_label[2].isdigit()
-    ):
-        return element_label[:2]
-    return element_label
+    if element_label.isdecimal():
+        number = atomic_number(int(element_label))
+        if not number:
+            raise ValueError("Gaussian atomic numbers must be positive")
+        return pt.GetElementSymbol(number)
+    # Gaussian labels can append a number to the element, e.g. CL12.
+    for index in (1, 2):
+        if element_label[index : index + 1].isdigit():
+            return element_label[:index].capitalize()
+    return element_label.capitalize()
+
+
+def _coordinate_text(value: float) -> str:
+    """Keep the usual six decimals unless that would change the coordinate."""
+    if not isfinite(value):
+        raise ValueError("Gaussian coordinates must be finite")
+    short = f"{value:.6f}"
+    return short if float(short) == value else f"{value:.15g}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,7 +211,7 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
         )
         if self.is_cartesian_coords():
             coord_part = "".join(
-                f" {float(coord) / coordinate_units.length:14.6f}"
+                f" {_coordinate_text(float(coord) / coordinate_units.length):>14}"
                 for coord in self.coords_part.split()
             )
         elif self.is_internal_coords():
@@ -220,7 +229,7 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
                 factor = coordinate_units.length if pair_idx == 0 else coordinate_units.angle
                 pairs.append((idx_val, number_val / factor))
 
-            coord_part = "".join(f" {idx:4d} {value:14.6f}" for idx, value in pairs)
+            coord_part = "".join(f" {idx:4d} {_coordinate_text(value):>14}" for idx, value in pairs)
             if format_flag is not None:
                 coord_part += f"{format_flag:5d}"
         else:
@@ -283,13 +292,11 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
 
     @property
     def is_dummy(self) -> bool:
-        return self.element_label.upper() == "X"
+        return self.symbol == "X"
 
     @property
     def is_ghost(self) -> bool:
-        if self.atom_type is None:
-            return False
-        return self.atom_type.upper() == "BQ"
+        return self.symbol == "Bq" or (self.atom_type or "").upper() == "BQ"
 
     def to_atom_in_internal_coordinates_coords(self) -> AtomInInternalCoords:
         if not self.coords_part.strip():
@@ -321,7 +328,7 @@ class GJFAtomSpecification(BaseDataClassWithUnit):
 
     @property
     def atomic_number(self) -> int:
-        return pt.GetAtomicNumber(self.symbol)
+        return atomic_number(self.symbol)
 
 
 class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
@@ -355,7 +362,9 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
         rendered_lines: list[str] = []
         # The first Z-matrix row has no references but still represents an atom.
         for atom_spec, (x, y, z) in zip(self.atom_specifications, coords, strict=True):
-            rendered_atom = atom_spec.model_copy(update={"coords_part": f"{x:.6f} {y:.6f} {z:.6f}"})
+            rendered_atom = atom_spec.model_copy(
+                update={"coords_part": " ".join(map(_coordinate_text, (x, y, z)))}
+            )
             rendered_lines.append(rendered_atom._render(**kwargs))
         return "".join(rendered_lines)
 
@@ -384,7 +393,7 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
                 tokens.extend(
                     [
                         str(atom_internal.distance_to_index + 1),
-                        f"{distance:.6f}",
+                        _coordinate_text(distance),
                     ]
                 )
             if internal_idx >= 3:
@@ -396,14 +405,14 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
                 tokens.extend(
                     [
                         str(atom_internal.angle_to_index + 1),
-                        f"{angle:.6f}",
+                        _coordinate_text(angle),
                     ]
                 )
             if internal_idx >= 4:
                 tokens.extend(
                     [
                         str(atom_internal.dihedral_to_index + 1),
-                        f"{atom_internal.dihedral.to(atom_ureg.degree).magnitude:.6f}",
+                        _coordinate_text(atom_internal.dihedral.m_as("degree")),
                     ]
                 )
                 if atom_internal.zmat_format in {0, 1}:
@@ -476,7 +485,7 @@ class GJFMoleculeSpecificationsFragment(BaseDataClassWithUnit):
                         for atom_spec in self.atom_specifications
                         if not atom_spec.is_dummy and not atom_spec.is_ghost
                     ]
-                )
+                ).reshape(-1, 3)
                 * atom_ureg.angstrom
             )
         else:
@@ -673,7 +682,7 @@ def build_gjf_molecule_specifications_from_frame_payload(
         atom_specifications.append(
             GJFAtomSpecification(
                 element_label=symbol,
-                coords_part=f"{x:.6f} {y:.6f} {z:.6f}",
+                coords_part=" ".join(map(_coordinate_text, (x, y, z))),
             )
         )
 

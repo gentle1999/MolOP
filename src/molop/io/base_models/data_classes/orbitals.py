@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Literal, cast, overload
 import numpy as np
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, computed_field, field_serializer, model_validator
+from pydantic import Field, SerializationInfo, computed_field, field_serializer, model_validator
 from typing_extensions import Self
 
 from molop.io.base_models.Bases import (
@@ -21,7 +21,7 @@ from molop.io.base_models.Bases import (
 from molop.io.base_models.summary import SummaryDict, summary_dict_from_fields, summary_item
 from molop.io.frame_selection import integer_indices
 from molop.unit import atom_ureg
-from molop.utils.types import ArrayN, PintArrayN
+from molop.utils.types import ArrayN, Integer, PintArrayN
 
 
 class MoleculeOrbital(BaseDataClassWithUnit):
@@ -67,10 +67,10 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
         default_factory=list,
         description="Source total occupations for shared spatial orbitals only",
     )
-    reported_homo_index: int | None = Field(
+    reported_homo_index: Integer | None = Field(
         default=None, ge=0, description="Source-labeled HOMO, converted to 0-based index"
     )
-    reported_lumo_index: int | None = Field(
+    reported_lumo_index: Integer | None = Field(
         default=None, ge=0, description="Source-labeled LUMO, converted to 0-based index"
     )
 
@@ -149,12 +149,9 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     )
 
     @field_serializer("alpha_energies", "beta_energies")
-    def serialize_energy_array(self, energies: PintArrayN) -> PintArrayN:
+    def serialize_energy_array(self, energies: PintArrayN, info: SerializationInfo) -> PintArrayN:
         """Mask unknown energies for JSON-safe exports while retaining units."""
-        return mask_missing_values(energies)
-
-    def to_unitless_dump(self, **kwargs) -> dict[str, Any]:
-        return self.__unitless_dump__(self.model_dump(**kwargs), **kwargs)
+        return energies if info.round_trip else mask_missing_values(energies)
 
     @staticmethod
     def _observed_energy(energies: PintArrayN, index: int) -> PlainQuantity | None:
@@ -223,11 +220,12 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     @computed_field(description="NHOMO orbital idx")  # type: ignore[prop-decorator]
     @property
     def NHOMO_id(self) -> int | None:
-        if self.HOMO_id is None:
+        homo = self.HOMO_id
+        if homo is None or homo == 0:
             return None
-        if self.HOMO_id == 0:
+        if self._observed_energy(self.alpha_energies, homo - 1) is None:
             return None
-        return self.HOMO_id - 1
+        return homo - 1
 
     @computed_field(description="SLUMO orbital idx")  # type: ignore[prop-decorator]
     @property
@@ -317,11 +315,12 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     @computed_field(description="beta NHOMO orbital idx")  # type: ignore[prop-decorator]
     @property
     def beta_NHOMO_id(self) -> int | None:
-        if self.beta_HOMO_id is None:
+        homo = self.beta_HOMO_id
+        if homo is None or homo == 0:
             return None
-        if self.beta_HOMO_id == 0:
+        if self._observed_energy(self.beta_energies, homo - 1) is None:
             return None
-        return self.beta_HOMO_id - 1
+        return homo - 1
 
     @computed_field(description="beta NHOMO energy")  # type: ignore[prop-decorator]
     @property
@@ -400,15 +399,18 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
         last_occupied: int | None = None
         for idx, occupancy in enumerate(occupancies):
             if occupancy is None:
-                return None
+                # A spin channel can be padded after its printed virtual orbitals.
+                if last_occupied is None or idx == last_occupied + 1:
+                    return None
+                continue
             value = cls._occupancy_value(occupancy)
             if value not in (0, 1):
                 return None
             if value > 0.0:
+                if idx and last_occupied != idx - 1:
+                    # Excited or reordered occupations have no single boundary.
+                    return None
                 last_occupied = idx
-                continue
-            if last_occupied is not None:
-                return last_occupied
         return last_occupied
 
     @property
@@ -451,7 +453,7 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
 
         columns = {
             "orbital_index": np.arange(num_orbitals),
-            "energy": self.serialize_energy_array(energies),
+            "energy": mask_missing_values(energies),
         }
         if occupancies:
             columns["occupancy"] = occupancies
@@ -513,6 +515,10 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
                 raise ValueError(
                     f"{spin} orbital energies and occupancies must have the same length"
                 )
+            if np.isinf(energies.magnitude).any():
+                raise ValueError(f"{spin} orbital energies cannot be infinite")
+            if any(value is not None and not 0 <= value <= 1 for value in occupancies):
+                raise ValueError(f"{spin} orbital occupancies must be between 0 and 1")
             if symmetries and len(symmetries) != len(energies):
                 raise ValueError(
                     f"{spin} orbital symmetries and energies must have the same length"
@@ -530,11 +536,19 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
                     setattr(self, f"{spin}_symmetries", [*symmetries, *([None] * missing)])
         if self.total_occupancies and len(self.total_occupancies) != count:
             raise ValueError("total_occupancies must match the shared orbital count")
+        if any(value is not None and not 0 <= value <= 2 for value in self.total_occupancies):
+            raise ValueError("Total orbital occupancies must be between 0 and 2")
         for index in (self.reported_homo_index, self.reported_lumo_index):
             if index is not None and (
                 index >= count or self._observed_energy(self.alpha_energies, index) is None
             ):
                 raise ValueError("Reported frontier indices must refer to observed orbitals")
+        if (
+            self.reported_homo_index is not None
+            and self.reported_lumo_index is not None
+            and self.reported_homo_index >= self.reported_lumo_index
+        ):
+            raise ValueError("Reported HOMO must precede the LUMO")
         return self
 
     def to_summary_dict(self, **kwargs) -> SummaryDict:

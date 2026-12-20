@@ -12,6 +12,7 @@ from molop.io.base_models.SearchPattern import MolOPPattern
 
 
 ORCA_FLOAT_PATTERN = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][-+]?\d+)?"
+_POPULATION_VALUE = rf"(?:{ORCA_FLOAT_PATTERN}|\*+)"
 
 
 class ORCALogPatterns:
@@ -35,7 +36,7 @@ class ORCALogPatterns:
     )
     ORBITAL_ROW = MolOPPattern(
         content_pattern=rf"^[ \t]*(?P<index>\d+)[ \t]+(?P<occupancy>{ORCA_FLOAT_PATTERN})"
-        rf"[ \t]+(?P<energy>{ORCA_FLOAT_PATTERN})[ \t]+{ORCA_FLOAT_PATTERN}"
+        rf"[ \t]+(?P<energy>{ORCA_FLOAT_PATTERN})[ \t]+(?P<ev>{ORCA_FLOAT_PATTERN})"
         r"(?:[ \t]+(?P<symmetry>\S+))?[ \t]*$",
         content_repeat=0,
     )
@@ -45,23 +46,24 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     MAYER_BOND = MolOPPattern(
-        content_pattern=rf"B\(\s*(?P<first>\d+)-[A-Za-z]+\s*,\s*"
-        rf"(?P<second>\d+)-[A-Za-z]+\s*\)\s*:\s*(?P<value>{ORCA_FLOAT_PATTERN})",
+        content_pattern=rf"B\(\s*(?P<first>\d+)-(?P<first_symbol>[A-Za-z]+)\s*,\s*"
+        rf"(?P<second>\d+)-(?P<second_symbol>[A-Za-z]+)\s*\)\s*:\s*"
+        rf"(?P<value>{ORCA_FLOAT_PATTERN})(?=\s|$)",
         content_repeat=0,
     )
     # ORCA-SPIN: observed expectation, not the adjacent ideal S*(S+1) value.
     SPIN_SQUARE = MolOPPattern(
-        content_pattern=rf"Expectation value of <S\*\*2>\s*:\s*"
-        rf"(?P<value>{ORCA_FLOAT_PATTERN})",
+        content_pattern=rf"Expectation value of <S\*\*2>[ \t]*:[ \t]*"
+        rf"(?P<value>{ORCA_FLOAT_PATTERN})(?!\S)",
         content_repeat=0,
     )
     # ORCA-THERMO: printed energy terms (including T*S) retain their labels.
     FREQUENCY_SCALE = MolOPPattern(
-        content_pattern=rf"Scaling factor for frequencies\s*=\s*(?P<value>{ORCA_FLOAT_PATTERN})",
+        content_pattern=rf"Scaling factor for frequencies[ \t]*=[ \t]*(?P<value>{ORCA_FLOAT_PATTERN})(?!\S)",
         content_repeat=0,
     )
     THERMAL_CUTOFF = MolOPPattern(
-        content_pattern=rf"Cut-Off Frequency\s*\.{{3}}\s*(?P<value>{ORCA_FLOAT_PATTERN})\s+cm\^-1",
+        content_pattern=rf"Cut-Off Frequency[ \t]*\.{{3}}[ \t]*(?P<value>{ORCA_FLOAT_PATTERN})[ \t]+cm\^-1",
         content_repeat=0,
     )
     THERMAL_ROW = MolOPPattern(
@@ -71,16 +73,16 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     GIBBS_CORRECTION = MolOPPattern(
-        content_pattern=rf"G-E\(el\)\s*\.{{3}}\s*(?P<value>{ORCA_FLOAT_PATTERN})\s+Eh",
+        content_pattern=rf"G-E\(el\)[ \t]*\.{{3}}[ \t]*(?P<value>{ORCA_FLOAT_PATTERN})[ \t]+Eh\b",
         content_repeat=0,
     )
     ROTATIONAL_CONSTANTS = MolOPPattern(
-        content_pattern=rf"Rotational constants in cm-1:\s*(?P<x>{ORCA_FLOAT_PATTERN})"
-        rf"\s+(?P<y>{ORCA_FLOAT_PATTERN})\s+(?P<z>{ORCA_FLOAT_PATTERN})",
+        content_pattern=rf"Rotational constants in cm-1:[ \t]*(?P<x>{ORCA_FLOAT_PATTERN})(?!\S)"
+        rf"[ \t]+(?P<y>{ORCA_FLOAT_PATTERN})[ \t]+(?P<z>{ORCA_FLOAT_PATTERN})(?!\S)",
         content_repeat=0,
     )
     SYMMETRY_NUMBER = MolOPPattern(
-        content_pattern=r"Symmetry Number:\s*(?P<value>\d+)",
+        content_pattern=r"Symmetry Number:[ \t]*(?P<value>\d+)(?!\S)",
         content_repeat=0,
     )
     # ORCA-VIB: blocked normal modes and source-indexed IR/Raman rows.
@@ -88,6 +90,7 @@ class ORCALogPatterns:
         content_pattern=r"^[ \t]*(?P<indices>\d+(?:[ \t]+\d+)*)[ \t]*$",
         content_repeat=0,
     )
+    MODE_IRREP = MolOPPattern(content_pattern=r"^(?:\d+-)?[A-Za-z]\S*$")
     MODE_ROW = MolOPPattern(
         content_pattern=rf"^[ \t]*(?P<index>\d+)[ \t]+"
         rf"(?P<values>{ORCA_FLOAT_PATTERN}(?:[ \t]+{ORCA_FLOAT_PATTERN})*)[ \t]*$",
@@ -95,7 +98,8 @@ class ORCALogPatterns:
     )
     SPECTRUM_ROW = MolOPPattern(
         content_pattern=rf"^[ \t]*(?P<index>\d+):[ \t]+(?P<frequency>{ORCA_FLOAT_PATTERN})"
-        rf"[ \t]+(?P<values>{ORCA_FLOAT_PATTERN}(?:[ \t]+{ORCA_FLOAT_PATTERN})*)",
+        rf"[ \t]+(?P<values>{ORCA_FLOAT_PATTERN}(?:[ \t]+{ORCA_FLOAT_PATTERN})*)"
+        rf"(?:[ \t]*\([ \t]*{ORCA_FLOAT_PATTERN}(?:[ \t]+{ORCA_FLOAT_PATTERN}){{2}}[ \t]*\))?[ \t]*$",
         content_repeat=0,
     )
     # ORCA-NMR: zero-based output indices; fixtures define exact row spelling.
@@ -111,11 +115,11 @@ class ORCALogPatterns:
     SHIELDING_PRINCIPAL_VALUES = MolOPPattern(
         content_pattern=rf"^[ \t]*Total[ \t]+(?P<x>{ORCA_FLOAT_PATTERN})[ \t]+"
         rf"(?P<y>{ORCA_FLOAT_PATTERN})[ \t]+(?P<z>{ORCA_FLOAT_PATTERN})"
-        rf"[ \t]+iso=\s*(?P<isotropic>{ORCA_FLOAT_PATTERN})",
+        rf"[ \t]+iso=[ \t]*(?P<isotropic>{ORCA_FLOAT_PATTERN})(?=\s|$)",
         content_repeat=0,
     )
     SHIELDING_SUMMARY_ROW = MolOPPattern(
-        content_pattern=rf"^[ \t]*(?P<index>\d+)[ \t]+[A-Z][a-z]?[ \t]+"
+        content_pattern=rf"^[ \t]*(?P<index>\d+)[ \t]+(?P<symbol>[A-Z][a-z]?)[ \t]+"
         rf"(?P<isotropic>{ORCA_FLOAT_PATTERN})[ \t]+(?P<anisotropy>{ORCA_FLOAT_PATTERN})[ \t]*$",
         content_repeat=0,
     )
@@ -126,20 +130,19 @@ class ORCALogPatterns:
     COUPLING_ISOTROPIC = MolOPPattern(
         content_pattern=rf"J\[\s*(?P<first>\d+)\s*,\s*(?P<second>\d+)\s*\]"
         rf"\((?P<component>DSO|PSO|FC|SD|Total)\)[^\r\n]*?"
-        rf"iso=\s*(?P<value>{ORCA_FLOAT_PATTERN})",
+        rf"iso=[ \t]*(?P<value>{ORCA_FLOAT_PATTERN})(?=\s|$)",
         content_repeat=0,
     )
     COUPLING_COLUMNS = MolOPPattern(
-        content_pattern=r"(?P<index>\d+)[ \t]+[A-Z][a-z]?",
+        content_pattern=r"(?P<index>\d+)[ \t]+(?P<symbol>[A-Z][a-z]?)",
         content_repeat=0,
     )
     COUPLING_ROW = MolOPPattern(
-        content_pattern=rf"^[ \t]*(?P<index>\d+)[ \t]+[A-Z][a-z]?[ \t]+"
+        content_pattern=rf"^[ \t]*(?P<index>\d+)[ \t]+(?P<symbol>[A-Z][a-z]?)[ \t]+"
         rf"(?P<values>{ORCA_FLOAT_PATTERN}(?:[ \t]+{ORCA_FLOAT_PATTERN})*)[ \t]*$",
         content_repeat=0,
     )
 
-    FLOAT = MolOPPattern(content_pattern=rf"(?P<value>{ORCA_FLOAT_PATTERN})", content_repeat=0)
     BANNER = MolOPPattern(content_pattern=r"(?i)\*\s+O\s+R\s+C\s+A\s+\*")
     JOB_NUMBER_LINE = MolOPPattern(
         content_pattern=(
@@ -180,71 +183,68 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     # ORCA-ENERGY: totals, references and correlation corrections are distinct.
+    # Retain one complete value token per label. Validate it after selecting
+    # the last occurrence, including when a final row contains overflow stars.
+    NUMBER_TOKEN = MolOPPattern(content_pattern=rf"\A{ORCA_FLOAT_PATTERN}\Z")
     FINAL_ENERGY = MolOPPattern(
-        content_pattern=rf"FINAL SINGLE POINT ENERGY\s+(?P<energy>{ORCA_FLOAT_PATTERN})",
+        content_pattern=r"^[ \t]*FINAL SINGLE POINT ENERGY[ \t]+(?P<energy>\S+)",
         content_repeat=0,
     )
     SCF_ENERGY = MolOPPattern(
-        content_pattern=rf"Total Energy\s*:\s*(?P<energy>{ORCA_FLOAT_PATTERN})\s+Eh",
+        content_pattern=r"^[ \t]*Total Energy[ \t]*:[ \t]*(?P<energy>\S+)[ \t]+Eh\b",
         content_repeat=0,
     )
     MP2_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)(?:MP2 TOTAL ENERGY:\s*(?P<mp2_total>{ORCA_FLOAT_PATTERN})\s*Eh|"
-        rf"E\(MP2\)\s*=\s*(?P<mp2_equation_total>{ORCA_FLOAT_PATTERN}))",
+        content_pattern=r"(?i)(?:\bMP2 TOTAL ENERGY:[ \t]*(?P<mp2_total>\S+)[ \t]*Eh\b|"
+        r"\bE\(MP2\)[ \t]*=[ \t]*(?P<mp2_equation_total>\S+))",
         content_repeat=0,
     )
     MP2_CORRELATION_ENERGY = MolOPPattern(
         content_pattern=(
-            rf"(?i)(?:MP2 CORRELATION ENERGY\s*:\s*"
-            rf"(?P<labeled>{ORCA_FLOAT_PATTERN})\s*Eh|"
-            rf"EC\(MP2\)\s*=\s*(?P<equation>{ORCA_FLOAT_PATTERN})|"
-            rf"E\(MP2\)\s*\.{{3}}\s*(?P<component>{ORCA_FLOAT_PATTERN}))"
+            r"(?i)(?:\bMP2 CORRELATION ENERGY[ \t]*:[ \t]*(?P<labeled>\S+)[ \t]*Eh\b|"
+            r"\bEC\(MP2\)[ \t]*=[ \t]*(?P<equation>\S+)|"
+            r"\bE\(MP2\)[ \t]*\.{3}[ \t]*(?P<component>\S+))"
         ),
         content_repeat=0,
     )
     MP3_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)E\(MP3\)\s*=\s*(?P<energy>{ORCA_FLOAT_PATTERN})",
+        content_pattern=r"(?i)\bE\(MP3\)[ \t]*=[ \t]*(?P<energy>\S+)",
         content_repeat=0,
     )
     MP3_CORRELATION_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)EC\(MP3\)\s*=\s*(?P<energy>{ORCA_FLOAT_PATTERN})",
+        content_pattern=r"(?i)\bEC\(MP3\)[ \t]*=[ \t]*(?P<energy>\S+)",
         content_repeat=0,
     )
     MP3_COMPONENT_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)\bE3\s*=\s*(?P<energy>{ORCA_FLOAT_PATTERN})",
+        content_pattern=r"(?i)\bE3[ \t]*=[ \t]*(?P<energy>\S+)",
         content_repeat=0,
     )
     CCSD_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)E\(CCSD\)\s*(?:=|\.{{3}})\s*(?P<energy>{ORCA_FLOAT_PATTERN})",
+        content_pattern=r"(?i)\bE\(CCSD\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)",
         content_repeat=0,
     )
     CCSD_TOTAL_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)^E\(TOT\)\s*(?:=|\.{{3}})\s*"
-        rf"(?P<energy>{ORCA_FLOAT_PATTERN})\s*$",
+        content_pattern=r"(?i)^[ \t]*E\(TOT\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     CCSD_CORRELATION_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)^E\(CORR\)\s*(?:=|\.{{3}})\s*"
-        rf"(?P<energy>{ORCA_FLOAT_PATTERN})\s*$",
+        content_pattern=r"(?i)^[ \t]*E\(CORR\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     CCSD_T_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)E\(CCSD\(T\)\)\s*(?:=|\.{{3}})\s*(?P<energy>{ORCA_FLOAT_PATTERN})",
+        content_pattern=r"(?i)\bE\(CCSD\(T\)\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)",
         content_repeat=0,
     )
     TRIPLES_CORRECTION = MolOPPattern(
-        content_pattern=rf"(?i)^\s*triples correction \(T\)\s*\.{{3}}\s*"
-        rf"(?P<energy>{ORCA_FLOAT_PATTERN})\s*$",
+        content_pattern=r"(?i)^[ \t]*triples correction \(T\)[ \t]*\.{3}[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     SCALED_TRIPLES_CORRECTION = MolOPPattern(
-        content_pattern=rf"(?i)^\s*scaled triples correction \(T\)\s*\.{{3}}\s*"
-        rf"(?P<energy>{ORCA_FLOAT_PATTERN})\s*$",
+        content_pattern=r"(?i)^[ \t]*scaled triples correction \(T\)[ \t]*\.{3}[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     FINAL_CORRELATION_ENERGY = MolOPPattern(
-        content_pattern=rf"(?i)Final correlation energy\s*\.{{3}}\s*"
-        rf"(?P<energy>{ORCA_FLOAT_PATTERN})",
+        content_pattern=r"(?i)\bFinal correlation energy[ \t]*\.{3}[ \t]*(?P<energy>\S+)",
         content_repeat=0,
     )
     # ORCA-ENERGY / ORCA-OPT: analytic, numerical and MP2 gradient variants.
@@ -296,25 +296,24 @@ class ORCALogPatterns:
     # ORCA-POP: charge-only and open-shell charge/spin tables.
     MULLIKEN_CHARGE_ROW = MolOPPattern(
         content_pattern=(
-            rf"^\s*(?P<index>\d+)\s+(?P<symbol>[A-Z][a-z]?)\s*:\s*(?P<value>{ORCA_FLOAT_PATTERN})"
-            rf"(?:\s+(?P<spin>{ORCA_FLOAT_PATTERN}))?\s*$"
+            rf"^\s*(?P<index>\d+)\s+(?P<symbol>[A-Z][a-z]?)\s*:\s*(?P<charge>{_POPULATION_VALUE})"
+            rf"(?:\s+(?P<spin>{_POPULATION_VALUE}))?\s*$"
         ),
         content_repeat=0,
     )
     HIRSHFELD_ROW = MolOPPattern(
         content_pattern=rf"^\s*(?P<index>\d+)\s+(?P<symbol>[A-Z][a-z]?)\s+"
-        rf"(?P<charge>{ORCA_FLOAT_PATTERN})\s+"
-        rf"(?P<spin>{ORCA_FLOAT_PATTERN})\s*$",
+        rf"(?P<charge>{_POPULATION_VALUE})(?:\s+(?P<spin>{_POPULATION_VALUE}))?\s*$",
         content_repeat=0,
     )
     # ORCA-ELECTRIC: vector in e*bohr; the adjacent magnitude has both au and Debye.
     DIPOLE = MolOPPattern(
-        content_pattern=rf"Total Dipole Moment\s*:\s*(?P<x>{ORCA_FLOAT_PATTERN})\s+"
-        rf"(?P<y>{ORCA_FLOAT_PATTERN})\s+(?P<z>{ORCA_FLOAT_PATTERN})",
+        content_pattern=rf"Total Dipole Moment[ \t]*:[ \t]*(?P<x>{ORCA_FLOAT_PATTERN})[ \t]+"
+        rf"(?P<y>{ORCA_FLOAT_PATTERN})[ \t]+(?P<z>{ORCA_FLOAT_PATTERN})[ \t]*\r?$",
         content_repeat=0,
     )
     POLAR_ISOTROPIC = MolOPPattern(
-        content_pattern=rf"(?i)Isotropic polarizability\s*:\s*(?P<value>{ORCA_FLOAT_PATTERN})",
+        content_pattern=rf"(?i)Isotropic polarizability[ \t]*:[ \t]*(?P<value>{ORCA_FLOAT_PATTERN})(?!\S)",
         content_repeat=0,
     )
     RUNTIME_PROCESS_COUNT = MolOPPattern(
@@ -331,15 +330,17 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     FREQUENCY = MolOPPattern(
-        content_pattern=rf"^\s*(?P<idx>\d+):\s*(?P<frequency>{ORCA_FLOAT_PATTERN})\s+"
-        r"cm\*\*-1(?:\s+(?P<label>\S+))?\s*$",
+        content_pattern=rf"(?i)^[ \t]*(?P<idx>\d+)[ \t]*:[ \t]*(?P<frequency>{ORCA_FLOAT_PATTERN})[ \t]+"
+        r"cm\*\*-1(?:[ \t]+(?P<label>[^\s*]+))?"
+        r"(?:[ \t]*(?P<imaginary>\*{3}[ \t]*imaginary[ \t]+mode[ \t]*\*{3})"
+        r"(?:[ \t]*(?!\*{3})[^\s*]+)?)?[ \t]*\r?$",
         content_repeat=0,
     )
     # ORCA-EXCITED: observed STATE/ROOT/absorption layouts in corpus fixtures.
     STATE = MolOPPattern(
-        content_pattern=rf"(?i)STATE\s+(?P<root>\d+):\s+E=\s*"
-        rf"(?P<au>{ORCA_FLOAT_PATTERN})\s+au\s+"
-        rf"(?P<ev>{ORCA_FLOAT_PATTERN})\s+eV(?P<tail>.*)$",
+        content_pattern=rf"(?i)^[ \t]*STATE[ \t]+(?P<root>\d+):[ \t]+E[ \t]*=[ \t]*"
+        rf"(?P<au>{ORCA_FLOAT_PATTERN})[ \t]+au[ \t]+"
+        rf"(?P<ev>{ORCA_FLOAT_PATTERN})[ \t]+eV\b(?P<tail>.*)$",
         content_repeat=0,
     )
     STATE_MULTIPLICITY = MolOPPattern(content_pattern=r"\bMult\s+(?P<multiplicity>\d+)")
@@ -366,9 +367,13 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     # ORCA-SOLVENT: CPCM/SMD output labels, not inferred solvent defaults.
-    SOLVENT_NAME = MolOPPattern(content_pattern=r"Solvent:\s*\.\.\.\s*(?P<solvent>\S+)")
+    SOLVENT_NAME = MolOPPattern(
+        content_pattern=r"^[ \t]*Solvent:[ \t]*\.\.\.[ \t]*(?P<solvent>\S*)",
+        content_repeat=0,
+    )
     SOLVENT_EPSILON = MolOPPattern(
-        content_pattern=rf"Epsilon\s*\.\.\.\s*(?P<epsilon>{ORCA_FLOAT_PATTERN})"
+        content_pattern=r"^[ \t]*Epsilon[ \t]*\.\.\.[ \t]*(?P<epsilon>\S*)",
+        content_repeat=0,
     )
 
     @staticmethod

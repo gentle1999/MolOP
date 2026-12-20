@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from molop.io import AutoParser
+from molop.io import AutoParser, AutoTextParser
 from molop.io.base_models.ChemFileFrame import BaseCalcFrame
 from molop.io.base_models.DataClasses import Vibrations
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import extract_fchk_vibrations
@@ -24,6 +24,52 @@ from molop.unit import atom_ureg
 
 
 FIXTURES = Path(__file__).parent / "test_files"
+
+
+@pytest.mark.parametrize(
+    "fmt,path,old,replacement",
+    [
+        ("orcaout", "orca/output_files/local/H2O_hess_orca.out", "8:      3651.46 cm**-1", ""),
+        ("orcaout", "orca/output_files/local/H2O_hess_orca.out", "0:         0.00 cm**-1", ""),
+        ("g16log", "g16log/water_raman_hf_sto3g.log", "4392.3985", ""),
+        (
+            "g16fchk",
+            "g16fchk/water_raman_hf_sto3g.fchk",
+            "Number of Normal Modes                     I                3",
+            "Number of Normal Modes                     I                2",
+        ),
+        (
+            "g16fchk",
+            "g16fchk/water_raman_hf_sto3g.fchk",
+            "Number of Normal Modes                     I                3",
+            "Number of Normal Modes                     I                4",
+        ),
+        ("xtbout", "xtbout/water_raman_ptb_6_7_1.out", "3659.41", ""),
+    ],
+)
+def test_incomplete_frequency_tables_do_not_discard_independent_properties(
+    fmt, path, old, replacement
+):
+    content = (FIXTURES / path).read_text(encoding="utf-8")
+    assert old in content
+    original = AutoTextParser(content, parser_detection=fmt)[-1]
+    result = AutoTextParser(content.replace(old, replacement), parser_detection=fmt)[-1]
+    assert original.vibrations is not None and len(original.vibrations) == 3
+    assert result.vibrations is None
+    assert not result.is_TS
+    assert result.atoms == original.atoms
+    np.testing.assert_allclose(result.coords.magnitude, original.coords.magnitude)
+    assert result.energies.total_energy == original.energies.total_energy
+    assert result.temperature == original.temperature
+
+
+def test_explicit_frames_still_reject_incompatible_vibration_counts():
+    with pytest.raises(ValidationError, match="vibrational mode count"):
+        BaseCalcFrame(
+            atoms=[8, 1, 1],
+            coords=np.zeros((3, 3)) * atom_ureg.angstrom,
+            vibrations=Vibrations(frequencies=np.array([-1.0, 2.0]) * atom_ureg.cm_1),
+        )
 
 
 @pytest.fixture(params=["memory", "auto"])
@@ -109,6 +155,25 @@ def test_truncated_nbo_matrix_preserves_unknown_cells_and_printed_zero():
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    "columns,rows",
+    [
+        ("1 1", "1. H 0.0 0.2"),
+        ("1 2", "1. H 0.0 0.2\n 1. H 0.1 0.4"),
+        ("1 2", "1. H 1.0D+999 0.1"),
+    ],
+)
+def test_invalid_nbo_matrices_are_not_silently_overwritten(columns, rows):
+    block = f"Wiberg bond index matrix in the NAO basis:\n Atom {columns}\n {rows}\n"
+    assert extract_bond_orders_from_state(ParseState(block), 2) is None
+
+
+def test_nbo_bond_order_checks_source_atom_symbols():
+    block = "MO bond order:\n Atom 1 2\n 1. O 0.0 0.2\n 2. H 0.2 0.0"
+    assert extract_bond_orders_from_state(ParseState(block), 2, atoms=[8, 1]) is not None
+    assert extract_bond_orders_from_state(ParseState(block), 2, atoms=[1, 8]) is None
 
 
 def test_xtb_legacy_wiberg_neighbors_are_thresholded_not_mayer(parse_fixture):
@@ -334,6 +399,15 @@ def test_vibration_scalar_arrays_cannot_silently_shift_mode_identity(field):
         )
 
 
+def test_single_point_atomic_properties_must_match_the_chemical_frame_atom_count():
+    with pytest.raises(ValidationError, match="frame atom count"):
+        BaseCalcFrame(
+            atoms=[8, 1, 1],
+            coords=np.zeros((3, 3)) * atom_ureg.angstrom,
+            single_point_properties={"fukui_zero": [0.1, 0.2]},
+        )
+
+
 def test_vibration_displacements_must_match_the_chemical_frame_atom_count():
     with pytest.raises(ValidationError, match="frame atom count"):
         BaseCalcFrame(
@@ -376,3 +450,52 @@ def test_polarized_raman_fields_survive_filtering_and_validate_mode_alignment():
             frequencies=np.array([100]) * atom_ureg.cm_1,
             raman_depolarization_ratios_polarized=np.array([0.1, 0.2]) * atom_ureg.dimensionless,
         )
+
+
+_XTB_WBO = """largest (>0.10) Wiberg bond orders for each atom
+ #   Z sym  total        # sym  WBO
+ ----------------------------------
+ 1   8 O    1.840 --     3 H 0.920
+                         2 H 0.920
+ 2   1 H    0.920 --     1 O 0.919
+ 3   1 H    0.920 --     1 O 0.920
+ ----------------------------------
+"""
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("0.10)", "1e999)"),
+        ("8 O", "7 O"),
+        ("8 O", "8 Xx"),
+        ("1.840", "1D999"),
+        ("2   1 H", "1   1 H"),
+        ("3   1 H", "0   1 H"),
+        ("3 H 0.920", "3 N 0.920"),
+        ("3 H 0.920", "3 H 0.920junk"),
+        ("3 H 0.920", "3 H 1D999"),
+        ("3 H 0.920", "3 H 0.920 3 H 0.921"),
+        ("2 H 0.920", "2 H ****"),
+        ("2 H 0.920", "2 H"),
+        ("2 H 0.920", "2 H 0.920 4 H 0.2"),
+        (" 3   1 H    0.920 --     1 O 0.920\n", ""),
+    ],
+)
+def test_xtb_wbo_inconsistent_axis_or_damaged_pair_invalidates_the_matrix(old, new):
+    assert old in _XTB_WBO
+    assert extract_xtb_bond_orders(_XTB_WBO.replace(old, new, 1), 3) is None
+
+
+def test_xtb_wbo_requires_source_atoms_and_ignores_numbers_after_table():
+    assert extract_xtb_bond_orders(_XTB_WBO, 3, atoms=[7, 1, 1]) is None
+    extra = "\n 1 8 O 1.000 -- 2 H 0.900 3 H 0.900 9 H 0.900\n"
+    record = extract_xtb_bond_orders(_XTB_WBO + extra, 0)["wiberg_bond_order"]
+    assert record.values[0, 1] == record.values[1, 0] == 0.920
+    assert np.isnan(record.values[1, 2])
+
+
+@pytest.mark.parametrize("row", ["1 O 0.9 H 2 0.9D-", "1 O 0.9 H 2 0.9bad", "1 O 0.9 N 2 0.9"])
+def test_xtb_wbo_legacy_pairs_must_match_their_columns_and_elements(row):
+    text = _XTB_WBO.splitlines()[0] + "\n" + row + "\n 2 H 0.9 O 1 0.9\n"
+    assert extract_xtb_bond_orders(text, 2) is None

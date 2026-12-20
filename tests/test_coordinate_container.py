@@ -76,3 +76,97 @@ def test_short_internal_coordinates_filter_nonphysical_centers() -> None:
     internal.append(AtomInInternalCoords(symbol="H", distance=1 * atom_ureg.angstrom))
     assert internal.get_symbols() == ["H"]
     assert internal.to_cartesian_coords().m.tolist() == [[1, 0, 0]]
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_internal_coordinates_keep_torsion_across_a_linear_segment(direction):
+    xyz = np.array(
+        [[0, 0, 0], [0, 1, 0], [1, 1, 0], [2, 1, 0], [2, 1, direction], [3, 2, 1]],
+        dtype=float,
+    )
+    # An arbitrary orientation and offset expose rounding in the linear triple.
+    rotation, _ = np.linalg.qr(np.random.default_rng(51).normal(size=(3, 3)))
+    xyz = xyz @ rotation + [13.8, 20.3, -5.5]
+    internal = InternalCoords.from_cartesian_coords(["C"] * len(xyz), xyz * atom_ureg.angstrom)
+    restored = internal.to_cartesian_coords().m_as("angstrom")
+    np.testing.assert_allclose(
+        np.linalg.norm(restored[:, None] - restored, axis=2),
+        np.linalg.norm(xyz[:, None] - xyz, axis=2),
+        atol=1e-10,
+        rtol=0,
+    )
+    assert np.linalg.det(restored[[1, 2, 4]] - restored[0]) == pytest.approx(
+        np.linalg.det(xyz[[1, 2, 4]] - xyz[0])
+    )
+
+
+@pytest.mark.parametrize("shape", [(3,), (3, 2), (3, 4), (3, 3, 1)])
+def test_internal_coordinates_require_xyz_vectors(shape):
+    with pytest.raises(ValueError, match="shape"):
+        InternalCoords.from_cartesian_coords(["H"] * 3, np.ones(shape) * atom_ureg.angstrom)
+
+
+@pytest.mark.parametrize("dtype", [np.int8, np.uint8, np.float32])
+def test_internal_coordinates_promote_before_subtraction_and_cross_products(dtype):
+    xyz = np.array([[0, 3, 62], [55, 82, 9], [0, 41, 1], [94, 2, 17], [5, 3, 42]], dtype=dtype)
+    expected = xyz.astype(float)
+    internal = InternalCoords.from_cartesian_coords(["C"] * len(xyz), xyz * atom_ureg.angstrom)
+    restored = internal.to_cartesian_coords().m_as("angstrom")
+    np.testing.assert_allclose(
+        np.linalg.norm(restored[:, None] - restored, axis=2),
+        np.linalg.norm(expected[:, None] - expected, axis=2),
+        atol=1e-11,
+        rtol=0,
+    )
+    assert np.linalg.det(restored[1:4] - restored[0]) == pytest.approx(
+        np.linalg.det(expected[1:4] - expected[0]), rel=1e-11
+    )
+
+
+def test_internal_coords_keep_a_small_first_bend_and_prefer_stable_references():
+    xyz = np.array([[0, 0, 0], [1, 0, 0], [2, 5e-9, 0], [3, 1, 0], [4, 2, 1e-9], [5, 3, 1]])
+    internal = InternalCoords.from_cartesian_coords(["C"] * len(xyz), xyz * atom_ureg.angstrom)
+    assert internal[5].dihedral_to_index < 2
+    restored = internal.to_cartesian_coords().m_as("angstrom")
+    np.testing.assert_allclose(
+        np.linalg.norm(restored[:, None] - restored, axis=2),
+        np.linalg.norm(xyz[:, None] - xyz, axis=2),
+        atol=1e-12,
+        rtol=0,
+    )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("distance_to_index", True),
+        ("angle_to_index", 1.0),
+        ("dihedral_to_index", -1),
+        ("zmat_format", 2),
+        ("zmat_format", False),
+    ],
+)
+def test_z_matrix_row_rejects_invalid_indices_and_layouts(field, value):
+    with pytest.raises(ValidationError):
+        AtomInInternalCoords(symbol="C", **{field: value})
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("distance_to_index", 3),
+        ("angle_to_index", 2),
+        ("dihedral_to_index", 1),
+        ("distance", 0 * atom_ureg.angstrom),
+        ("distance", np.inf * atom_ureg.angstrom),
+        ("angle", 181 * atom_ureg.degree),
+        ("angle", np.nan * atom_ureg.degree),
+        ("dihedral", np.inf * atom_ureg.degree),
+    ],
+)
+def test_z_matrix_conversion_validates_edited_rows(field, value):
+    xyz = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]])
+    internal = InternalCoords.from_cartesian_coords(["C"] * 4, xyz * atom_ureg.angstrom)
+    setattr(internal[3], field, value)
+    with pytest.raises(ValueError, match="Z-matrix"):
+        internal.to_cartesian_coords()

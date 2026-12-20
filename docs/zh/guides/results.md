@@ -89,6 +89,10 @@ if energies:
 
 不要把 `total_energy` 当作跨方法可直接比较的统一理论水平。
 
+安装 Seaborn 后，在解析得到的文件对象上调用 `job.draw_energy_curve(unit="kcal/mol")`，
+可以按帧绘制绝对总能量。单位还可以选 `kJ/mol`、`hartree` 或 `eV`。
+绘图会跳过总能量缺失或非有限的帧，保留其余帧的原始编号。
+
 ## 热化学
 
 ```python
@@ -263,6 +267,12 @@ if frame.geometry_optimization_status:
     ```
 
 `None` 表示源文件没有足够证据，不应当强制解释为 `False`。
+
+处理优化轨迹时，`job.closest_optimized_frame` 与 `job.sort_by_optimization` 的首帧一致。
+两者都跳过没有优化状态的帧，优先选择已收敛的帧。既未确认收敛又没有可用阈值的帧排在最后。
+同组内依次比较未通过的指标数和有可用阈值的指标数，前者越少越好，后者越多越好。
+若仍相同，MolOP 将各指标的绝对值除以对应的有效阈值，从最大的比值开始逐项比较，
+比值越小越好。最后按默认单位比较各项指标的绝对值。完全相同时保留文件顺序。
 
 ## 下一步
 

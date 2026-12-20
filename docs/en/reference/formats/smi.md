@@ -26,6 +26,11 @@ print(frame.to_canonical_SMILES(), frame.coords.shape)
 
 The trailing name is outside the parsed contract and three-dimensional coordinates are not preserved.
 
+For an isolated atom with zero or one electron, MolOP uses the electron count as the
+number of unpaired electrons. For example, `[Li+2]` has one unpaired electron and
+multiplicity 2. MolOP rejects assignments with more unpaired electrons than the atom
+has after accounting for its formal charge.
+
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
 | <!-- feature-area:Reader -->Reading | Supported | Non-empty SMILES records; first whitespace token parsed; 2D coordinates, graph, formal charge/radical, charge, and multiplicity derived by RDKit. | Trailing record names or columns are not part of the advertised parsed-data contract; input 3D coordinates cannot be preserved. |

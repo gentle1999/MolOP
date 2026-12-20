@@ -15,17 +15,22 @@ from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from dataclasses import asdict
 from itertools import islice
-from typing import Any, ClassVar, Literal, Optional, SupportsIndex, overload
+from numbers import Real
+from typing import Annotated, Any, ClassVar, Literal, Optional, SupportsIndex, overload
 
 import numpy as np
 from molgr.config import CONFIG as MOLGR_CONFIG
 from openbabel import pybel
 from pint._typing import UnitLike
+from pint.facets.numpy.quantity import NumpyQuantity
 from pydantic import (
+    BeforeValidator,
     Field,
     ModelWrapValidatorHandler,
     PrivateAttr,
+    SerializationInfo,
     SerializerFunctionWrapHandler,
+    TypeAdapter,
     computed_field,
     model_serializer,
     model_validator,
@@ -42,15 +47,22 @@ from molop.io.base_models._format_transform import (
 from molop.io.base_models.summary import SummaryDict, summary_column
 from molop.structure.editing import replace_substituent
 from molop.structure.FormatConverter import rdmol_to_omol
-from molop.structure.GeometryTransformation import get_geometry_info, standard_orient
+from molop.structure.GeometryTransformation import (
+    _conformer,
+    get_geometry_info,
+    set_conformer_position,
+    standard_orient,
+)
 from molop.structure.serialization import topology_from_v3000_block, topology_v3000_block, xyz_block
 from molop.structure.substitution_models import StereoPolicy
 from molop.structure.topology import (
+    checked_bond_records,
     get_bond_pairs,
     get_formal_charges,
     get_formal_num_radicals,
     get_total_charge,
     get_total_multiplicity,
+    record_coupled_spin,
     reset_atom_index,
 )
 from molop.structure.topology_reconstruction import (
@@ -71,9 +83,10 @@ from molop.structure.topology_reconstruction import (
     reconstruct_single_topology,
     xyz_to_rdmol,
 )
-from molop.structure.utils import canonical_smiles
+from molop.structure.utils import atomic_number, canonical_smiles
 from molop.unit import atom_ureg
-from molop.utils.types import PintArrayNx3, RdMol
+from molop.utils.functions import integer_index
+from molop.utils.types import Integer, PintArrayNx3, RdMol
 
 from .Bases import BaseDataClassWithUnit
 from .DataClasses import InternalCoords
@@ -83,10 +96,81 @@ from .source import canonical_json_sha256
 pt = Chem.GetPeriodicTable()
 
 
+def _rmsd_atom_maps(
+    mapping: Sequence[tuple[int, int]] | Sequence[Sequence[tuple[int, int]]] | None,
+    probe_size: int,
+    reference_size: int,
+) -> list[list[tuple[int, int]]] | None:
+    """Normalize one mapping or a set of candidate mappings for GetBestRMS."""
+    if mapping is None or len(mapping) == 0:
+        return None
+    # Keep the original scalar types so that a boolean cannot become an atom ID.
+    pairs = np.asarray(mapping, dtype=object)
+    if pairs.ndim == 2:
+        pairs = pairs[None, ...]
+    if pairs.ndim != 3 or pairs.shape[1] == 0 or pairs.shape[2] != 2:
+        raise ValueError("Each RMSD atom map must contain pairs of atom indices")
+    result = []
+    for candidate in pairs:
+        indices = [
+            (
+                integer_index(i, message="Invalid probe atom index"),
+                integer_index(j, message="Invalid reference atom index"),
+            )
+            for i, j in candidate
+        ]
+        if any(not 0 <= i < probe_size or not 0 <= j < reference_size for i, j in indices):
+            raise ValueError("RMSD atom map index is out of range")
+        if any(len(set(column)) != len(indices) for column in zip(*indices, strict=True)):
+            raise ValueError("An RMSD atom map must be one-to-one")
+        result.append(indices)
+    return result
+
+
+_FormalCharge = Annotated[Integer, Field(ge=-128, le=127)]
+_RadicalCount = Annotated[Integer, Field(ge=0, le=255)]
+_ATOM_VALUES = {
+    "formal_charges": TypeAdapter(list[_FormalCharge]),
+    "formal_num_radicals": TypeAdapter(list[_RadicalCount]),
+}
+
+
+def _structure_list(field: str, values: Iterable[Any], owner: "Molecule | None") -> list[Any]:
+    """Normalize a proposed edit before changing any of the stored values."""
+    if field == "atoms":
+        atoms = [atomic_number(atom) for atom in values]
+        if owner is not None:
+            _check_coordinates(owner.coords, len(atoms))
+        return atoms
+    count = len(owner.atoms) if owner is not None else None
+    if field == "bonds" and count is not None:
+        return checked_bond_records(list(values), count)
+    if field in _ATOM_VALUES:
+        normalized = _ATOM_VALUES[field].validate_python(values)
+        if count is not None and normalized and len(normalized) != count:
+            raise ValueError(f"{field} must have the same length as atoms")
+        return normalized
+    return list(values)
+
+
+def _check_coordinates(coords: Any, count: int) -> None:
+    if not isinstance(coords, NumpyQuantity) or not coords.check("[length]"):
+        raise ValueError("Coordinates must carry length units")
+    if coords.shape not in {(count, 3), (0, 3)}:
+        raise ValueError("Coordinates must contain one finite vector per atom")
+    _check_coordinate_values(coords.magnitude)
+
+
+def _check_coordinate_values(values: Any) -> None:
+    array = np.asarray(values)
+    if array.dtype.kind not in "iuf" or not np.isfinite(array).all():
+        raise ValueError("Atom coordinates must be finite real numbers")
+
+
 class _TrackedList(list[Any]):
     """A list field that invalidates its owning molecule after in-place edits.
 
-    Pydantic validates assignment, but it cannot observe ``atoms[0] = ...`` or
+    Pydantic validates construction, but it cannot observe ``atoms[0] = ...`` or
     ``bonds.clear()``.  Keeping the tracking wrapper private preserves the
     existing list-shaped public API while closing that mutation gap.
     """
@@ -112,6 +196,13 @@ class _TrackedList(list[Any]):
         if owner is not None and object.__getattribute__(owner, self._field) is self:
             owner._on_structure_input_mutated(self._field)
 
+    def _replace(self, proposed: list[Any]) -> None:
+        owner = self._owner_ref() if self._owner_ref is not None else None
+        if owner is not None and object.__getattribute__(owner, self._field) is not self:
+            owner = None
+        super().__setitem__(slice(None), _structure_list(self._field, proposed, owner))
+        self._changed()
+
     @overload
     def __setitem__(self, index: SupportsIndex, value: Any) -> None: ...
 
@@ -119,54 +210,57 @@ class _TrackedList(list[Any]):
     def __setitem__(self, index: slice, value: Iterable[Any]) -> None: ...
 
     def __setitem__(self, index: SupportsIndex | slice, value: Any) -> None:
-        super().__setitem__(index, value)
-        self._changed()
+        proposed = list(self)
+        proposed[index] = value
+        self._replace(proposed)
 
     def __delitem__(self, index: SupportsIndex | slice) -> None:
-        super().__delitem__(index)
-        self._changed()
+        proposed = list(self)
+        del proposed[index]
+        self._replace(proposed)
 
     def append(self, value: Any) -> None:
-        super().append(value)
-        self._changed()
+        self._replace([*self, value])
 
     def extend(self, values: Iterable[Any]) -> None:
-        super().extend(values)
-        self._changed()
+        # Resolve the full iterable first so a bad later item cannot leave a
+        # partially changed graph with a still-valid topology cache.
+        self._replace([*self, *values])
 
     def insert(self, index: SupportsIndex, value: Any) -> None:
-        super().insert(index, value)
-        self._changed()
+        proposed = list(self)
+        proposed.insert(index, value)
+        self._replace(proposed)
 
     def pop(self, index: SupportsIndex = -1) -> Any:
-        value = super().pop(index)
-        self._changed()
+        proposed = list(self)
+        value = proposed.pop(index)
+        self._replace(proposed)
         return value
 
     def remove(self, value: Any) -> None:
-        super().remove(value)
-        self._changed()
+        proposed = list(self)
+        proposed.remove(value)
+        self._replace(proposed)
 
     def clear(self) -> None:
-        super().clear()
-        self._changed()
+        self._replace([])
 
     def reverse(self) -> None:
         super().reverse()
         self._changed()
 
     def sort(self, *args: Any, **kwargs: Any) -> None:
-        super().sort(*args, **kwargs)
-        self._changed()
+        proposed = list(self)
+        proposed.sort(*args, **kwargs)
+        self._replace(proposed)
 
     def __iadd__(self, values: Iterable[Any]) -> "_TrackedList":  # type: ignore[misc]
-        super().__iadd__(values)
-        self._changed()
+        self.extend(values)
         return self
 
     def __imul__(self, value: SupportsIndex) -> "_TrackedList":
-        super().__imul__(value)
-        self._changed()
+        self._replace(list(self) * value)
         return self
 
     def __copy__(self) -> "_TrackedList":
@@ -207,19 +301,28 @@ class _TrackedArray(np.ndarray):
         self._owner_ref = getattr(source, "_owner_ref", None)
         self._field = getattr(source, "_field", "coords")
 
-    def _changed(self) -> None:
+    def _owner(self) -> Any | None:
         owner_ref = getattr(self, "_owner_ref", None)
         owner = owner_ref() if owner_ref is not None else None
         # NumPy copies, advanced indexing and unit conversions inherit ndarray
         # subclass attributes too. Only writes into the current storage count.
-        if owner is not None and np.shares_memory(self, owner.coords.m):
-            owner._on_structure_input_mutated(getattr(self, "_field", "coords"))
+        return owner if owner is not None and np.shares_memory(self, owner.coords.m) else None
+
+    def _check_edit(self, values: Any) -> None:
+        if self._owner() is not None:
+            _check_coordinate_values(values)
+
+    def _changed(self) -> None:
+        if (owner := self._owner()) is not None:
+            owner._on_structure_input_mutated("coords")
 
     def __setitem__(self, index: Any, value: Any) -> None:
+        self._check_edit(value)
         super().__setitem__(index, value)
         self._changed()
 
     def fill(self, value: Any) -> None:
+        self._check_edit(value)
         super().fill(value)
         self._changed()
 
@@ -229,7 +332,14 @@ class _TrackedArray(np.ndarray):
         values: Any,
         mode: Literal["raise", "wrap", "clip"] = "raise",
     ) -> None:
-        super().put(indices, values, mode=mode)
+        self._check_edit(values)
+        if mode == "raise" and self._owner() is not None:
+            # NumPy put can modify earlier entries before raising on a bad index.
+            proposed = np.array(self, copy=True)
+            proposed.put(indices, values, mode=mode)
+            super().__setitem__(Ellipsis, proposed)
+        else:
+            super().put(indices, values, mode=mode)
         self._changed()
 
     def __reduce_ex__(self, protocol: SupportsIndex) -> tuple[Any, tuple[Any, ...]]:
@@ -316,14 +426,16 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         }
     )
     default_units: ClassVar[dict[str, UnitLike]] = {"coords": atom_ureg.angstrom}
-    atoms: list[int] = Field(default_factory=list, description="atom numbers", title="Atom numbers")
+    atoms: list[Annotated[int, BeforeValidator(atomic_number)]] = Field(
+        default_factory=list, description="atom numbers", title="Atom numbers"
+    )
     coords: PintArrayNx3 = Field(
         default=np.zeros((0, 3)) * atom_ureg.angstrom,
         description="Atom coordinates, unit is `angstrom`",
         title="Atom coordinates",
     )
-    charge: int = Field(default=0, description="Molecule total charge")
-    multiplicity: int = Field(default=1, description="Molecule total multiplicity")
+    charge: Integer = Field(default=0, description="Molecule total charge")
+    multiplicity: Integer = Field(default=1, ge=1, description="Molecule total multiplicity")
 
     @computed_field()  # type: ignore[prop-decorator]
     @property
@@ -349,22 +461,22 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             return None
         return topology_v3000_block(topology)
 
-    bonds: list[tuple[int, int, int, int]] = Field(
+    bonds: list[tuple[Integer, Integer, Integer, Integer]] = Field(
         default_factory=list,
-        description="Bond information, each bond is represented by a tuple of three integers, "
+        description="Bond information, each bond is represented by a tuple of four integers, "
         "where the first two integers represent the indices of the two atoms involved in the bond, "
         "the third integer represents the bond order (follow the RDKit convention)"
         "the fourth integer represents the stereo configuration (follow the RDKit convention)",
     )
-    formal_charges: list[int] = Field(
+    formal_charges: list[_FormalCharge] = Field(
         default_factory=list,
         description="Formal charges of each atom",
     )
-    formal_num_radicals: list[int] = Field(
+    formal_num_radicals: list[_RadicalCount] = Field(
         default_factory=list,
         description="Unpaired electrons per atom, including MolGR metal spin assignments",
     )
-    source_to_topology_atom_permutation: list[int] | None = Field(
+    source_to_topology_atom_permutation: list[Integer] | None = Field(
         default=None,
         description=(
             "Mapping from each source atom index to its topology atom index; identity is "
@@ -437,7 +549,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
 
     @model_serializer(mode="wrap")
     def _serialize_current_structure(
-        self, handler: SerializerFunctionWrapHandler
+        self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
     ) -> dict[str, Any]:
         # Pydantic can read __dict__ directly, bypassing tracked attributes.
         previous_status = self.topology_reconstruction_status
@@ -446,6 +558,37 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         # the snapshot when this particular selection triggered lazy inference.
         if previous_status is None and self.topology_reconstruction_status is not None:
             return handler(self)
+        # With complete per-atom records, an explicit [] means disconnected
+        # atoms. Do not turn an omitted bond table into that declaration.
+        if (
+            previous_status is None
+            and "bonds" not in self.model_fields_set
+            and dumped.get("formal_charges")
+            and dumped.get("formal_num_radicals")
+        ):
+            dumped.pop("bonds", None)
+        # Pydantic omits computed fields in round-trip mode. Bond tuples
+        # alone cannot restore isotopes, atom chirality or stereo references.
+        # Only carry a trusted graph that is already present.
+        key = "topology_v3000_molblock"
+        if (
+            info.round_trip
+            and not info.exclude_computed_fields
+            and (info.include is None or key in info.include)
+            and (info.exclude is None or key not in info.exclude)
+            and previous_status in {"provided", "succeeded"}
+            and self._rdmol is not None
+            and self.source_to_topology_atom_permutation == list(range(len(self.atoms)))
+        ):
+            dumped[key] = topology_v3000_block(self._rdmol)
+        return dumped
+
+    def model_dump(self, **kwargs: Any) -> dict[str, Any]:
+        pending = kwargs.get("exclude_defaults") and self.topology_reconstruction_status is None
+        dumped = super().model_dump(**kwargs)
+        if pending and self.topology_reconstruction_status is not None:
+            # Computed fields may have populated previously empty bond arrays.
+            return super().model_dump(**kwargs)
         return dumped
 
     @model_validator(mode="wrap")
@@ -517,13 +660,29 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         self._remember_structure_state()
 
     def __setattr__(self, name: str, value: Any) -> None:
+        structural = name in self._STRUCTURE_INPUT_FIELDS and getattr(
+            self, "_structure_tracking_ready", False
+        )
+        track = structural and not self._structure_tracking_suspended
+        if track:
+            if name in self._TOPOLOGY_VIEW_FIELDS:
+                # Flush pending coordinate aliases before accepting *new*
+                # records. Otherwise they get mixed with the old atom data.
+                self._ensure_structure_state_current()
+            if name == "coords":
+                _check_coordinates(value, len(self.atoms))
+            elif name in {"charge", "multiplicity"}:
+                value = integer_index(value, message=f"{name} must be an integer")
+                if name == "multiplicity" and value < 1:
+                    raise ValueError("multiplicity must be positive")
+            else:
+                value = _structure_list(name, value, self)
         super().__setattr__(name, value)
-        if (
-            name in self._STRUCTURE_INPUT_FIELDS
-            and getattr(self, "_structure_tracking_ready", False)
-            and not getattr(self, "_structure_tracking_suspended", 0)
-        ):
+        if structural:
+            # Internally populated bond and charge lists need the same trackers
+            # as user-provided values even while invalidation is suspended.
             self._bind_structure_tracker(name)
+        if track:
             self._on_structure_input_mutated(name)
 
     def __getattribute__(self, name: str) -> Any:
@@ -595,6 +754,40 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         if not getattr(self, "_structure_tracking_ready", False):
             return
         self._structure_state_signature = self._structure_state()
+        # A supplied empty graph has no bond tuples to distinguish it from
+        # lazy geometry. Preserve the intent even in compact model dumps.
+        bonds, charges, radicals = self._structure_state_signature[1]
+        if (
+            not bonds
+            and charges
+            and radicals
+            and "bonds" in self.model_fields_set
+            and self.topology_reconstruction_status is None
+        ):
+            self.topology_reconstruction_status = "provided"
+
+    def _geometry_edits(
+        self, previous: tuple[Any, ...], current: tuple[Any, ...]
+    ) -> dict[str, Any]:
+        """Compare atom identities, physical positions, charge and multiplicity."""
+        edits = {
+            name: getattr(self, name)
+            for name, old, new in zip(
+                ("atoms", "coords", "charge", "multiplicity"), previous, current, strict=True
+            )
+            if old != new
+        }
+        if "coords" in edits and len(previous[1]) == 4:
+            # Pint's in-place conversions bypass __setattr__. A round trip
+            # can also change a few low bits even with the original units.
+            unit, shape, dtype, data = previous[1]
+            if self.coords.shape == shape:
+                original = np.frombuffer(data, dtype=dtype).reshape(shape)
+                if np.allclose(
+                    self.coords.m_as(unit), original, rtol=8 * np.finfo(float).eps, atol=0
+                ):
+                    del edits["coords"]
+        return edits
 
     def _bind_structure_tracker(self, field_name: str) -> None:
         if field_name in {"atoms", "bonds", "formal_charges", "formal_num_radicals"}:
@@ -622,7 +815,9 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
                 return
         # Own both the quantity and its array. Replacing the magnitude on a
         # shared caller quantity would transfer another molecule's tracker.
-        tracked = _TrackedArray(np.array(magnitude, copy=True), self, "coords")
+        if np.asarray(magnitude).dtype.kind not in "iuf":
+            raise ValueError("Atom coordinates must be real numbers")
+        tracked = _TrackedArray(np.array(magnitude, dtype=float, copy=True), self, "coords")
         object.__setattr__(self, "coords", type(coords)(tracked, coords.units))
 
     def _bind_structure_trackers(self) -> None:
@@ -632,6 +827,22 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
     def _on_structure_input_mutated(self, field_name: str) -> None:
         if getattr(self, "_structure_tracking_suspended", 0):
             return
+        # Rebuilding an unchanged graph from coordinates can lose supplied
+        # stereochemistry, isotopes and properties absent from the geometry.
+        previous = self._structure_state_signature
+        geometry_changed = field_name in {"atoms", "coords", "charge", "multiplicity"}
+        if previous is not None:
+            current = self._structure_state()
+            if current == previous:
+                if field_name == "bonds" and not current[1][0]:
+                    self._remember_structure_state()
+                return
+            # A list alias may have been edited after an untracked NumPy
+            # view changed the geometry. Account for both edits together.
+            geometry_changed = bool(self._geometry_edits(previous[0], current[0]))
+            if previous[1] == current[1] and not geometry_changed:
+                self._structure_state_signature = current
+                return
         with self._suspend_structure_tracking():
             self._rdmol = None
             self._smiles_cache = None
@@ -640,11 +851,12 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             self.topology_reconstruction_status = None
             self.topology_reconstruction_diagnostics = None
             self.topology_reconstruction_config_sha256 = None
-            if field_name in {"atoms", "coords", "charge", "multiplicity"}:
+            if geometry_changed:
                 self.bonds = []
+                self.model_fields_set.discard("bonds")
                 self.formal_charges = []
                 self.formal_num_radicals = []
-        self._structure_state_signature = None
+        self._remember_structure_state()
 
     def _ensure_structure_state_current(self) -> None:
         if not getattr(self, "_structure_tracking_ready", False):
@@ -656,18 +868,20 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             return
         if current == previous:
             return
-        field_name = "coords"
-        if current[0] != previous[0]:
-            field_name = "coords"
-        elif current[1] != previous[1]:
-            field_name = "bonds"
-        self._on_structure_input_mutated(field_name)
-        self._structure_state_signature = self._structure_state()
+        self._on_structure_input_mutated("coords" if current[0] != previous[0] else "bonds")
 
     @model_validator(mode="after")
-    def validate_source_to_topology_atom_permutation(self) -> "Molecule":
+    def validate_atom_alignment(self) -> "Molecule":
+        count = len(self.atoms)
+        _check_coordinates(self.coords, count)
+        if self.formal_charges and len(self.formal_charges) != count:
+            raise ValueError("formal_charges must have the same length as atoms")
+        if self.formal_num_radicals and len(self.formal_num_radicals) != count:
+            raise ValueError("formal_num_radicals must contain one non-negative count per atom")
+        if self.bonds:
+            checked_bond_records(self.bonds, count)
         permutation = self.source_to_topology_atom_permutation
-        if permutation is not None and sorted(permutation) != list(range(len(self.atoms))):
+        if permutation is not None and sorted(permutation) != list(range(count)):
             raise ValueError(
                 "source_to_topology_atom_permutation must be a permutation of atom indices"
             )
@@ -691,7 +905,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             int: The total electrons.
         """
-        return sum(Chem.Atom(atom).GetAtomicNum() for atom in self.atoms) - self.charge
+        return sum(self.atoms) - self.charge
 
     @property
     def elements(self) -> list[str]:
@@ -851,7 +1065,7 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             self.bonds,
             self.formal_charges,
             self.formal_num_radicals,
-            coords=self.coords.m_as("angstrom"),
+            coords=self.coords.m_as("angstrom") if len(self.coords) else None,
             perceive_chemistry=status != "succeeded",
         )
         self._rdmol = rdmol
@@ -864,7 +1078,12 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         if self.topology_reconstruction_status == "suspicious_fallback":
             return
         topology_atoms = [atom.GetAtomicNum() for atom in rdmol.GetAtoms()]
-        if topology_atoms != self.atoms or rdmol.GetNumConformers() == 0:
+        if topology_atoms != self.atoms:
+            return
+        if rdmol.GetNumConformers() == 0:
+            # A provided graph without a conformer defines its own atom order.
+            if not len(self.coords) and self.topology_reconstruction_status == "provided":
+                self.source_to_topology_atom_permutation = list(range(len(self.atoms)))
             return
         source_coords = np.asarray(
             self.coords.to(atom_ureg.angstrom).magnitude,
@@ -880,6 +1099,12 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         ):
             return
         self.source_to_topology_atom_permutation = list(range(len(self.atoms)))
+        # A verified reconstruction supplies the bonds. Keep the source
+        # precision in both the returned conformer and its cached snapshot.
+        if self.topology_reconstruction_status == "succeeded" and not np.array_equal(
+            source_coords, topology_coords
+        ):
+            set_conformer_position(rdmol, source_coords, conformer_id=-1)
 
     def __get_topology(self, rdmol: RdMol) -> None:
         self._record_source_to_topology_atom_permutation(rdmol)
@@ -932,23 +1157,29 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         """
         with self._topology_lock:
             self._ensure_structure_state_current()
-            if self._rdmol is not None:
-                return Chem.Mol(self._rdmol)
-            if not self.atoms:
+            graph = self._topology_snapshot()
+            if graph is not None:
+                record_coupled_spin(graph, self.multiplicity, sum(self.formal_num_radicals))
+            return graph
+
+    def _topology_snapshot(self) -> RdMol | None:
+        if self._rdmol is not None:
+            return Chem.Mol(self._rdmol)
+        if not self.atoms:
+            return None
+        status = self.topology_reconstruction_status
+        if status in {"failed", "suspicious_fallback"}:
+            return None
+        if self.bonds and status != "succeeded":
+            return self._materialize_topology_from_fields("provided")
+        if status == "provided" or status == "succeeded":
+            try:
+                # Legacy records can lack the full graph, including for unbonded atoms.
+                return self._materialize_topology_from_fields(status)
+            except Exception as error:
+                self._apply_reconstruction_result(None, error=error)
                 return None
-            status = self.topology_reconstruction_status
-            if status in {"failed", "suspicious_fallback"}:
-                return None
-            if self.bonds and status != "succeeded":
-                return self._materialize_topology_from_fields("provided")
-            if status == "provided" or status == "succeeded":
-                try:
-                    # Legacy records can lack the full graph, including for unbonded atoms.
-                    return self._materialize_topology_from_fields(status)
-                except Exception as error:
-                    self._apply_reconstruction_result(None, error=error)
-                    return None
-            return self._reconstruct_single_topology()
+        return self._reconstruct_single_topology()
 
     def _reconstruct_single_topology(self) -> RdMol | None:
         options = self._resolve_reconstruction_options()
@@ -1076,7 +1307,9 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         return ""
 
     def __hash__(self) -> int:
-        return hash(str(self))
+        # Equal shallow copies share this identity through Pydantic's private
+        # state. It survives edits and hashing never computes SMILES or bonds.
+        return hash(self._topology_lock)
 
     def __len__(self) -> int:
         return len(self.atoms)
@@ -1098,12 +1331,12 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
                 - If the length of atom_idxs is 4, the dihedral angle with unit degree between the four atoms will be returned.
         """
         if one_start:
-            atom_idxs = [atom_idx - 1 for atom_idx in atom_idxs]
+            atom_idxs = [
+                integer_index(i, message="Atom indices must be integers") - 1 for i in atom_idxs
+            ]
         # Distances and angles are properties of the original coordinates.
         # They remain available even when no valid molecular graph exists.
         coords = self.coords.m_as("angstrom")
-        if any(i < 0 or i >= len(coords) for i in atom_idxs):
-            raise IndexError("Geometry atom index is out of range.")
         conformer = Chem.Conformer(len(coords))
         for i, position in enumerate(coords):
             conformer.SetAtomPosition(i, position)
@@ -1116,10 +1349,10 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         ignore_H: bool = False,
         prbId: int = -1,
         refId: int = -1,
-        map: Sequence[tuple[int, int]] | None = None,
+        map: Sequence[tuple[int, int]] | Sequence[Sequence[tuple[int, int]]] | None = None,
         maxMatches: int = 1000000,
         symmetrizeConjugatedTerminalGroups: bool = True,
-        weights: Sequence[float] = [],
+        weights: Sequence[float] = (),
         numThreads: int = 1,
     ) -> float:
         """
@@ -1134,8 +1367,9 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
                 The probe(self) molecule id. Default is -1.
             refId (int):
                 The reference(other) molecule id. Default is -1.
-            map (Optional[Sequence[tuple[int, int]]]):
-                a list of lists of (probeAtomId,refAtomId) tuples with the atom-atom mappings of the two molecules.
+            map:
+                One sequence of (probeAtomId, refAtomId) pairs or several candidate mappings.
+                Indices refer to the graphs after hydrogen removal when ignore_H is true.
                 If not provided, these will be generated using a substructure search.
             maxMatches (int):
                 if map isn't specified, this will be the max number of matches found in a SubstructMatch()
@@ -1148,19 +1382,47 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         Returns:
             float: The RMSD value.
         """
-        assert isinstance(other, Molecule), "The other object is not a BaseMolFrame object."
+        if not isinstance(other, Molecule):
+            raise TypeError("RMSD comparison requires another Molecule")
+
+        if not isinstance(ignore_H, (bool, np.bool_)):
+            raise TypeError("ignore_H must be a boolean")
+        if not isinstance(symmetrizeConjugatedTerminalGroups, (bool, np.bool_)):
+            raise TypeError("symmetrizeConjugatedTerminalGroups must be a boolean")
+        maxMatches = integer_index(maxMatches, message="maxMatches must be an integer")
+        numThreads = integer_index(numThreads, message="numThreads must be an integer")
+        if not 0 <= maxMatches < 2**31:
+            raise ValueError("maxMatches must be a non-negative RDKit integer")
+        if not -(2**31) <= numThreads < 2**31:
+            raise ValueError("numThreads must fit a signed 32-bit integer")
 
         probe = self._require_rdmol()
         reference = other._require_rdmol()
+        prbId = _conformer(probe, prbId).GetId()
+        refId = _conformer(reference, refId).GetId()
+        if ignore_H:
+            probe, reference = Chem.RemoveHs(probe), Chem.RemoveHs(reference)
+        mappings = _rmsd_atom_maps(map, probe.GetNumAtoms(), reference.GetNumAtoms())
+        raw_weights = np.asarray(weights, dtype=object)
+        if any(not isinstance(w, Real) or isinstance(w, bool) for w in raw_weights.flat):
+            raise ValueError("RMSD weights must be real numbers")
+        weight_array = np.asarray(raw_weights, dtype=float)
+        count = len(mappings[0]) if mappings else probe.GetNumAtoms()
+        if (
+            weight_array.shape not in ((0,), (count,))
+            or not np.isfinite(weight_array).all()
+            or np.any(weight_array <= 0)
+        ):
+            raise ValueError("RMSD weights must be finite and positive, one per mapped atom")
         return GetBestRMS(
-            Chem.RemoveHs(probe) if ignore_H else probe,
-            Chem.RemoveHs(reference) if ignore_H else reference,
+            probe,
+            reference,
             prbId=prbId,
             refId=refId,
-            map=map,
+            map=mappings,
             maxMatches=maxMatches,
-            symmetrizeConjugatedTerminalGroups=symmetrizeConjugatedTerminalGroups,
-            weights=weights,
+            symmetrizeConjugatedTerminalGroups=bool(symmetrizeConjugatedTerminalGroups),
+            weights=weight_array.tolist(),
             numThreads=numThreads,
         )
 
@@ -1175,12 +1437,24 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
 
     @staticmethod
     def from_rdmol(rdmol: RdMol) -> "Molecule":
+        """Copy the graph and its first conformer, leaving absent coordinates empty."""
+        return Molecule._from_graph_state(
+            rdmol, get_total_charge(rdmol), get_total_multiplicity(rdmol)
+        )
+
+    @staticmethod
+    def _from_graph_state(rdmol: RdMol, charge: int, multiplicity: int) -> "Molecule":
         molecule = Molecule.model_validate(
             {
                 "atoms": [atom.GetAtomicNum() for atom in rdmol.GetAtoms()],
-                "coords": rdmol.GetConformer().GetPositions() * atom_ureg.angstrom,
-                "charge": get_total_charge(rdmol),
-                "multiplicity": get_total_multiplicity(rdmol),
+                "coords": (
+                    rdmol.GetConformer().GetPositions()
+                    if rdmol.GetNumConformers()
+                    else np.empty((0, 3))
+                )
+                * atom_ureg.angstrom,
+                "charge": charge,
+                "multiplicity": multiplicity,
             }
         )
 
@@ -1197,16 +1471,22 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         formal_charges: list[int] | None = None,
         formal_num_radicals: list[int] | None = None,
     ) -> "Molecule":
+        if np.shape(coords) != (len(atom_symbols), 3):
+            raise ValueError("Expected one row of coordinates per atom")
         return Molecule.model_validate(
             {
-                "atoms": [Chem.Atom(atom).GetAtomicNum() for atom in atom_symbols],
+                "atoms": atom_symbols,
                 "coords": coords * atom_ureg.angstrom,
                 "charge": charge,
                 "multiplicity": multiplicity,
             }
-            | ({"bonds": bonds} if bonds else {})
-            | ({"formal_charges": formal_charges} if formal_charges else {})
-            | ({"formal_num_radicals": formal_num_radicals} if formal_num_radicals else {})
+            | ({"bonds": bonds} if bonds is not None else {})
+            | ({"formal_charges": formal_charges} if formal_charges is not None else {})
+            | (
+                {"formal_num_radicals": formal_num_radicals}
+                if formal_num_radicals is not None
+                else {}
+            )
         )
 
     def replace_substituent(
@@ -1315,12 +1595,13 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
                     f"Multiple matches found in {self.to_canonical_SMILES()} with {mapping_smarts}, using the first one"
                 )
             mapping = mappings[0]
-            rdmol = reset_atom_index(graph, mapping)
-            return self.from_rdmol(rdmol)
         elif mapping_indice is not None:
-            rdmol = reset_atom_index(graph, mapping_indice)
-            return self.from_rdmol(rdmol)
-        return None
+            mapping = mapping_indice
+        else:
+            return None
+        return self._from_graph_state(
+            reset_atom_index(graph, mapping), self.charge, self.multiplicity
+        )
 
     def standard_orient(
         self,
@@ -1351,8 +1632,8 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
             BaseMolFrameParser: The new parser.
         """
         mol = Chem.RWMol(self._require_rdmol())
-        standard_orient(mol, anchor_list)
-        return self.from_rdmol(mol)
+        standard_orient(mol, anchor_list, conformer_id=-1)
+        return self._from_graph_state(mol, self.charge, self.multiplicity)
 
     def to_summary_dict(self, brief: bool = True, **kwargs) -> SummaryDict:
         return {
@@ -1381,6 +1662,10 @@ class Molecule(FrameFormatTransformMixin, BaseDataClassWithUnit):
         return InternalCoords.from_cartesian_coords(self.atom_symbols, self.coords)
 
     def to_XYZ(self) -> str:
+        if len(self.coords) != len(self.atoms):
+            raise ValueError("XYZ requires coordinates for every atom")
+        # Untracked NumPy views can bypass _TrackedArray.__setitem__.
+        _check_coordinates(self.coords, len(self.atoms))
         return xyz_block(
             self.atom_symbols,
             self.coords.m_as("angstrom"),
@@ -1413,8 +1698,12 @@ def reconstruct_topologies_batch(
     iterator is configured for unordered completion.
     """
 
-    if max_workers is not None and max_workers < 1:
-        raise ValueError("max_workers must be >= 1 when provided")
+    if max_workers is not None:
+        max_workers = integer_index(max_workers, message="max_workers must be an integer")
+        if max_workers < 1:
+            raise ValueError("max_workers must be >= 1 when provided")
+    queue_size = integer_index(queue_size, message="queue_size must be an integer")
+    batch_size = integer_index(batch_size, message="batch_size must be an integer")
     if queue_size < 1:
         raise ValueError("queue_size must be >= 1")
     if batch_size < 1:

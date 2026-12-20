@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from enum import Enum, auto
 from typing import Any, cast
 
+from molop.io.base_models.data_classes.vibrations import compatible_mode_count
 from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import (
@@ -38,8 +39,8 @@ class ORCALogParsePhase(Enum):
     """Explicit stages for ORCA output frame parsing."""
 
     STRUCTURE = auto()
-    ENERGY = auto()
     STRUCTURE_ONLY_CHECK = auto()
+    ENERGY = auto()
     GRADIENT = auto()
     ORBITALS = auto()
     VIBRATION = auto()
@@ -90,7 +91,14 @@ class ORCALogFileFrameParserMixin:
                 )
                 if coordinate_decimal_places is not None:
                     result.set("coordinate_decimal_places", coordinate_decimal_places)
-        return ORCALogParsePhase.ENERGY
+        return ORCALogParsePhase.STRUCTURE_ONLY_CHECK
+
+    def _run_structure_only_check(self) -> ORCALogParsePhase:
+        return (
+            ORCALogParsePhase.DONE
+            if cast(_HasParseMethod, self).only_extract_structure
+            else ORCALogParsePhase.ENERGY
+        )
 
     def _run_energy_phase(
         self,
@@ -106,14 +114,7 @@ class ORCALogFileFrameParserMixin:
         )
         if energies is not None:
             result.set("energies", energies)
-        return ORCALogParsePhase.STRUCTURE_ONLY_CHECK
-
-    def _run_structure_only_check(self) -> ORCALogParsePhase:
-        return (
-            ORCALogParsePhase.DONE
-            if cast(_HasParseMethod, self).only_extract_structure
-            else ORCALogParsePhase.GRADIENT
-        )
+        return ORCALogParsePhase.GRADIENT
 
     def _run_gradient_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
         forces = extract_orca_forces(
@@ -138,8 +139,13 @@ class ORCALogFileFrameParserMixin:
         return ORCALogParsePhase.VIBRATION
 
     def _run_vibration_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
-        vibrations = extract_orca_vibrations(text, self._num_atoms_from_result(result))
-        if vibrations is not None:
+        atom_count = self._num_atoms_from_result(result)
+        vibrations = extract_orca_vibrations(text, atom_count)
+        if (
+            vibrations is not None
+            and atom_count
+            and compatible_mode_count(atom_count, len(vibrations))
+        ):
             result.set("vibrations", vibrations)
         return ORCALogParsePhase.THERMOCHEMISTRY
 
@@ -153,7 +159,9 @@ class ORCALogFileFrameParserMixin:
         if populations is not None:
             result.set("charge_spin_populations", populations)
         if (
-            bond_orders := extract_orca_bond_orders(text, self._num_atoms_from_result(result))
+            bond_orders := extract_orca_bond_orders(
+                text, self._num_atoms_from_result(result), atoms=result.fields.get("atoms")
+            )
         ) is not None:
             result.set("bond_orders", bond_orders)
         if (total_spin := extract_orca_total_spin(text)) is not None:
@@ -161,7 +169,11 @@ class ORCALogFileFrameParserMixin:
         return ORCALogParsePhase.NMR
 
     def _run_nmr_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
-        if (nmr := extract_orca_nmr(text, self._num_atoms_from_result(result))) is not None:
+        if (
+            nmr := extract_orca_nmr(
+                text, self._num_atoms_from_result(result), atoms=result.fields.get("atoms")
+            )
+        ) is not None:
             result.set("nmr", nmr)
         return ORCALogParsePhase.POLARIZABILITY
 
@@ -208,7 +220,9 @@ class ORCALogFileFrameParserMixin:
     def _run_solvent_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
         solvent = extract_orca_solvent(text)
         if solvent is not None:
-            result.set("solvent", solvent)
+            # Preserve a specific request such as SMD(toluene) when the
+            # output also has a generic CPCM heading or CUSTOM name.
+            result.merge_payload_field("solvent", solvent.model_dump(exclude_none=True))
         return ORCALogParsePhase.ELECTRONIC_STATES
 
     def _run_electronic_states_phase(
@@ -227,14 +241,16 @@ class ORCALogFileFrameParserMixin:
     ) -> ModelParseResult:
         context = context or FrameParseContext(additional_data={})
         result = ModelParseResult({"qm_software": "ORCA"})
+        if context.source_records and (solvent := context.source_records.get("solvent")):
+            result.merge_payload_field("solvent", solvent)
         phase = ORCALogParsePhase.STRUCTURE
         while phase is not ORCALogParsePhase.DONE:
             if phase is ORCALogParsePhase.STRUCTURE:
                 phase = self._run_structure_phase(text, result)
-            elif phase is ORCALogParsePhase.ENERGY:
-                phase = self._run_energy_phase(text, result, context)
             elif phase is ORCALogParsePhase.STRUCTURE_ONLY_CHECK:
                 phase = self._run_structure_only_check()
+            elif phase is ORCALogParsePhase.ENERGY:
+                phase = self._run_energy_phase(text, result, context)
             elif phase is ORCALogParsePhase.GRADIENT:
                 phase = self._run_gradient_phase(text, result)
             elif phase is ORCALogParsePhase.ORBITALS:

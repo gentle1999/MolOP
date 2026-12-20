@@ -83,6 +83,11 @@ candidates = ts_frame.ts_vibration(ratio=1.75, steps=7)
 print("candidate geometries:", len(candidates))
 ```
 
+`ts_frame.get_QRC(ratio=1.0)` returns the negative and positive displacements
+along the unique imaginary mode, in that order. If several modes are imaginary,
+pass a zero-based `vibration_id`. The method raises `ValueError` if both geometries
+coincide or either fails the crowding check.
+
 ??? example "Imaginary-mode candidates (image output)"
 
     ![Structures generated and reconstructed along an imaginary mode](../../assets/examples/ts_imaginary_mode.svg)
@@ -146,8 +151,10 @@ additional endpoint sampling, call `ts_frame.to_mapped_rxn_smiles(additional=Tru
     comes from `to_diff_rdmol()`. Its zero-order bonds are MolOP's machine-readable difference
     markers; the generator promotes them to visible lines only in the drawing copy.
 
-`possible_pre_post_ts` returns geometry-based endpoint candidates, not optimized reactant and product
-structures. `to_diff_rdmol` can return `None` when no supported bond-breaking difference is inferred.
+`possible_pre_post_ts` generates endpoint candidates from displaced geometries.
+`to_diff_rdmol` compares bonds by source atom index. A zero-order bond marks a change
+in connectivity or bond type, including a single bond forming or breaking. The method
+returns `None` when inference fails or the endpoints have no such changes.
 Review atom mapping, connectivity, and the original calculation before using either result in an
 automated reaction workflow.
 

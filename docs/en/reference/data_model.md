@@ -64,6 +64,11 @@ Cartesian structure resides directly in frame `atoms`, `coords`, `charge` and
 `multiplicity`; `coords` has shape `(N, 3)`. Distinguish observed coordinates,
 internal-coordinate conversions and generated SMILES 2D coordinates by provenance.
 
+When coordinates are present, changing the atom count would leave the rows out of alignment
+and raises `ValueError` before the edit takes effect. Create a new structure with matching
+atoms and coordinates to change the count. Converting units with `frame.coords.ito("bohr")`
+preserves the supplied graph and the input file's internal coordinates.
+
 ### Energy, thermochemistry, solvation and status
 
 | Container | Common access | Purpose |
@@ -303,7 +308,9 @@ differ; unprinted vectors and depolarization remain absent.
 ### NMR and electric response
 
 `ShieldingTensor.atom_index` is a zero-based source-order index;
-`coupling_atom_indices` identifies coupling-matrix axes. K, J and FC/SD/PSO/DSO
+`coupling_atom_indices` identifies coupling-matrix axes. A frame with N atoms
+requires an N × N matrix if the indices are omitted. For a subset, list the
+source atom indices in matrix order. K, J and FC/SD/PSO/DSO
 components remain separate. Without isotope information, FCHK K does not supply J.
 
 Shielding tensors and printed isotropic/principal/anisotropic values are retained
@@ -316,8 +323,10 @@ ordering documented on the format page.
 
 ### Electronic states, status and missing values
 
-`ElectronicState.state_index` is an internal unique non-negative identifier;
-`root` retains the program's root number. `is_ground_state=True` / `False` / `None`
+`ElectronicState.state_index` is a unique non-negative identifier within a collection.
+`ElectronicStates` assigns the smallest available index to each unnumbered entry in
+order and leaves the supplied object unchanged. `root` retains the program's root
+number. `is_ground_state=True` / `False` / `None`
 means explicit ground state, excited state or unknown. Neither list position nor
 root zero alone establishes a ground state. Excited-only collections still export
 transitions; an unstored initial ground state can have no internal index while

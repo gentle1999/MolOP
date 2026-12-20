@@ -35,6 +35,7 @@ from molgr.process_guard import ensure_current_process
 from tqdm import tqdm as st_tqdm
 
 from molop.utils import execution as _execution
+from molop.utils.functions import integer_index
 
 
 DEFAULT_JOBLIB_BACKEND = _execution.DEFAULT_JOBLIB_BACKEND
@@ -374,6 +375,7 @@ def progress_jsonl_sink(
 
 
 _observed_cls_cache: dict[type, type] = {}
+_worker_progress_lock = threading.RLock()
 
 
 def _observed_cls_for(base: TqdmType) -> TqdmType:
@@ -577,6 +579,11 @@ def _observed_cls_for(base: TqdmType) -> TqdmType:
 
     _ObservedBar.__name__ = f"_MolOPObserved{base.__name__}"
     _ObservedBar.__qualname__ = _ObservedBar.__name__
+    # A fresh worker cannot share tqdm's lazily created multiprocessing
+    # lock with its parent. Cancelling that worker can orphan the semaphore
+    # even for disabled bars. Keep an explicitly installed lock intact.
+    if is_loky_worker() and not hasattr(_ObservedBar, "_lock"):
+        _ObservedBar.set_lock(_worker_progress_lock)
     _observed_cls_cache[base] = _ObservedBar
     return _ObservedBar
 
@@ -837,6 +844,9 @@ def parallel_map(
         The iterable of results after applying the function to each item, or None
         for side-effect-only calls.
     """
+    n_jobs = integer_index(n_jobs, message="n_jobs must be an integer")
+    if return_as not in (None, "list", "generator", "generator_unordered"):
+        raise ValueError(f"Invalid return_as: {return_as!r}")
     original_joblib_kwargs = joblib_kwargs
     joblib_kwargs = _with_default_joblib_backend(dict(joblib_kwargs))
     effective_return_as = return_as
@@ -903,7 +913,6 @@ def parallel_map(
             _close_progress_bar(progress)
 
     parallel = Parallel(n_jobs=n_jobs, return_as=effective_return_as, **joblib_kwargs)
-    enter = getattr(parallel, "__enter__", None)
     if effective_return_as in {"generator", "generator_unordered"}:
         # Do not leave loky's reusable executor alive while a later native
         # MolGR prewarm runs in this process.  The returned generator owns the
@@ -914,26 +923,12 @@ def parallel_map(
                 parallel, progress
             )
             try:
-                with loky_parallel_guard():
-                    if callable(enter):
-                        with parallel as executor:
-                            source = iter(iterable)
-                            results = executor(delayed(func)(item) for item in source)
-                            if results is None:
-                                raise ValueError("The parallel map returned None.")
-                            for result in cast(Iterable[R], results):
-                                if not has_parallel_hook:
-                                    progress.update(1)
-                                yield result
-                    else:
-                        source = iter(iterable)
-                        results = parallel(delayed(func)(item) for item in source)
-                        if results is None:
-                            raise ValueError("The parallel map returned None.")
-                        for result in cast(Iterable[R], results):
-                            if not has_parallel_hook:
-                                progress.update(1)
-                            yield result
+                tasks = (delayed(func)(item) for item in iterable)
+                with _execution.managed_parallel_results(parallel, tasks) as results:
+                    for result in cast(Iterable[R], results):
+                        if not has_parallel_hook:
+                            progress.update(1)
+                        yield result
             finally:
                 observe_parallel()
                 _close_progress_bar(progress)
@@ -948,21 +943,14 @@ def parallel_map(
         raise
     observe_parallel, has_parallel_hook = _install_parallel_progress_hook(parallel, progress)
     try:
-        with loky_parallel_guard():
-            raw_results: Any
-            if callable(enter):
-                with parallel as executor:
-                    raw_results = executor(delayed(func)(item) for item in source)
-            else:
-                raw_results = parallel(delayed(func)(item) for item in source)
-        if raw_results is None:
-            raise ValueError("The parallel map returned None.")
+        tasks = (delayed(func)(item) for item in source)
+        with _execution.managed_parallel_results(parallel, tasks) as raw_results:
+            completed_results: list[R] = (
+                raw_results
+                if isinstance(raw_results, list)
+                else list(cast(Iterable[R], raw_results))
+            )
         observe_parallel()
-        completed_results: list[R]
-        if isinstance(raw_results, list):
-            completed_results = raw_results
-        else:
-            completed_results = list(cast(Iterable[R], raw_results))
         if not has_parallel_hook:
             for _ in completed_results:
                 progress.update(1)

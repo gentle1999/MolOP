@@ -6,11 +6,11 @@ LastEditTime: 2026-06-30 16:05:44
 Description: 请填写简介
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from fractions import Fraction
 from math import isfinite
 from numbers import Integral, Real
-from typing import Any, ClassVar, Literal, TypeAlias, cast, overload
+from typing import Any, ClassVar, Literal, TypeAlias, cast, get_args, get_origin, overload
 
 import numpy as np
 import pandas as pd
@@ -24,6 +24,7 @@ from typing_extensions import Self
 from molop.config import molopconfig, moloplogger
 from molop.io.base_models.summary import SummaryDict, normalize_summary_series
 from molop.unit import atom_ureg, unit_transform
+from molop.utils.functions import integer_index
 from molop.utils.types import Array, PintArray, PintArray3, PintArrayN
 
 
@@ -181,20 +182,91 @@ def _equal_field(left: Any, right: Any) -> bool:
     return bool(left == right)
 
 
+def _default_exclusions(value: Any, exclude: Any, round_trip: bool) -> Any:
+    """Build a Pydantic exclusion tree without comparing arrays as booleans."""
+    if exclude is True or exclude is Ellipsis:
+        return exclude
+    items: Iterable[tuple[Any, Any]]
+    if isinstance(value, BaseModel):
+        fields = type(value).model_fields
+        items = ((key, vars(value)[key]) for key in fields if key in vars(value))
+    elif isinstance(value, Mapping):
+        fields = {}
+        items = value.items()
+    elif isinstance(value, (list, tuple)):
+        fields = {}
+        items = enumerate(value)
+    else:
+        return exclude
+
+    mask: dict[Any, Any] = (
+        dict(exclude) if isinstance(exclude, Mapping) else dict.fromkeys(exclude or (), True)
+    )
+    for key, current in items:
+        if mask.get(key) is True or mask.get(key) is Ellipsis:
+            continue
+        field = fields.get(key) if isinstance(key, str) else None
+        if (
+            field is not None
+            and not field.is_required()
+            and not field.default_factory_takes_validated_data
+            # A single literal can identify a union member, e.g. a GJF section.
+            and not (
+                round_trip
+                and get_origin(field.annotation) is Literal
+                and len(get_args(field.annotation)) == 1
+            )
+            # Reading a static default needs no copy. Pydantic's smart
+            # deepcopy probes the truth value of empty NumPy/Pint arrays.
+            and _equal_field(
+                current,
+                field.default
+                if field.default_factory is None
+                else field.get_default(call_default_factory=True),
+            )
+        ):
+            mask[key] = True
+            continue
+        child = _default_exclusions(current, mask.get(key), round_trip)
+        if child:
+            mask[key] = child
+    return mask or None
+
+
 class BaseDataClassWithUnit(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     default_units: ClassVar[dict[str, UnitLike]] = {}
     set_default_units: ClassVar[bool] = False
 
+    def model_dump(self, **kwargs: Any) -> dict[str, Any]:
+        """Keep standard field selection for models containing Pint or NumPy arrays."""
+        if kwargs.pop("exclude_defaults", False):
+            # Pydantic normally tests value == default, which can yield an array
+            # or raise when the two shapes differ. Keep selection in Pydantic.
+            kwargs["exclude"] = _default_exclusions(
+                self, kwargs.get("exclude"), kwargs.get("round_trip", False)
+            )
+        return super().model_dump(**kwargs)
+
+    def _dump_for_unitless_export(self, **kwargs: Any) -> dict[str, Any]:
+        # Unitless exports still need JSON-safe missing values when computed
+        # fields are skipped. Python round trips retain the raw array sentinels.
+        if kwargs.pop("round_trip", False):
+            kwargs["exclude_computed_fields"] = True
+        return self.model_dump(**kwargs)
+
     def __eq__(self, other: object) -> bool:
-        # Containers with private state also have navigation links or caches.
-        # Leave their identity rules to the owning model and Pydantic.
-        if type(other) is not type(self) or self.__pydantic_private__ is not None:
+        if type(other) is not type(self):
             return super().__eq__(other)
+        # Include private state just as Pydantic does, but never ask a
+        # dictionary to reduce a NumPy comparison to a single truth value.
+        # Reading stored fields directly also avoids lazy property evaluation.
+        missing = object()
         return self is other or (
-            _equal_field(self.__pydantic_extra__, other.__pydantic_extra__)
+            _equal_field(self.__pydantic_private__, other.__pydantic_private__)
+            and _equal_field(self.__pydantic_extra__, other.__pydantic_extra__)
             and all(
-                _equal_field(getattr(self, key), getattr(other, key))
+                _equal_field(self.__dict__.get(key, missing), other.__dict__.get(key, missing))
                 for key in type(self).model_fields
             )
         )
@@ -270,7 +342,7 @@ class BaseDataClassWithUnit(BaseModel):
                 follow the same format as
                 [`model_dump`](https://docs.pydantic.dev/latest/concepts/serialization/) method.
         """
-        return self.__unitless_dump__(self.model_dump(**kwargs), **kwargs)
+        return self.__unitless_dump__(self._dump_for_unitless_export(**kwargs), **kwargs)
 
     def _materialize_unitless_dump_with_unit_keys(self, **kwargs: Any) -> None:
         """Materialize lazy public fields needed by the export dump."""
@@ -297,7 +369,7 @@ class BaseDataClassWithUnit(BaseModel):
             raise ValueError("array_mode must be 'list' or 'ndarray'")
         self._materialize_unitless_dump_with_unit_keys(**kwargs)
         return BaseDataClassWithUnit.__unitless_dump__(
-            self.model_dump(**kwargs),
+            self._dump_for_unitless_export(**kwargs),
             _include_units_in_keys=True,
             _array_mode=array_mode,
         )
@@ -444,6 +516,7 @@ class PropertyTable(BaseDataClassWithUnit):
         return list(self.columns)
 
     def row(self, row_index: int) -> dict[str, PropertyScalarValue]:
+        row_index = integer_index(row_index, message="PropertyTable row index must be an integer")
         if row_index < 0:
             row_index += len(self)
         if row_index < 0 or row_index >= len(self):

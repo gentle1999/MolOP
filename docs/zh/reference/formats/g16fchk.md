@@ -31,6 +31,12 @@ fchk 只产生一个当前几何 frame，不包含 log 中的完整优化轨迹�
 MolOP 读取 Gaussian `formchk` 生成的文本格式化检查点。解析器按 fchk 固定宽度
 record 和 `N=` 数组长度解码，不依赖字段相邻顺序；未知 record 会被跳过。
 
+原子数和原子序数必须使用整数记录。每个原子需要一个 0 至 118 的原子序数，
+以及实数记录中的三个有限笛卡尔坐标值。即使设置 `only_extract_structure=True`，
+几何数据无效也会报错。梯度、Hessian 或振动属性中出现非有限值时，会略过对应数组。
+模式数必须与原子数相符，且 `Vib-E2` 的长度必须是模式数的整数倍。
+不满足时略过振动表，保留其他独立字段。
+
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
 | <!-- feature-area:File recognition and fixture inventory -->文本记录与文件识别 | 部分支持 | 读取固定宽度的标量和数组记录，生成当前几何的一个结果帧。 | 不接受二进制 `.chk`；未映射的记录不生成结构化属性。 |
@@ -42,6 +48,14 @@ record 和 `N=` 数组长度解码，不依赖字段相邻顺序；未知 record
 | <!-- feature-area:NMR shielding and spin-spin coupling -->NMR 屏蔽与自旋耦合 | 部分支持 | 解析逐原子 shielding tensor 及 isotropic、anisotropy、principal values，FC、SD、PSO、DSO 约化耦合矩阵，以及 Hz 单位的 total K 矩阵。 | 需要对应 NMR record；fchk 缺少重建 J 所需的同位素信息，也不映射参考化学位移和 EPR 数据。 |
 
 ## 能力覆盖矩阵
+
+一个文件只描述一个检查点。几何、电荷或多重度记录重复时，解析器会报告格式错误。
+可选属性出现非有限值时，解析器会保留独立的有效数据。例如，一个原子的屏蔽张量含有
+非有限值时，仍可读取其他原子的屏蔽张量和完整的耦合矩阵。
+
+Gaussian 的 `Quadrupole Moment` 记录给出无迹四极矩，单位换算后为 Debye·Å。
+原先从 `quadrupole` 读取这条记录的代码，请改读
+`frame.polarizability.traceless_quadrupole`。仅凭这条记录无法恢复完整四极矩。
 
 | fchk 能力 | 读取 | 结构化结果 | 当前边界 |
 | --------- | ---- | ---------- | -------- |

@@ -18,7 +18,6 @@ from molop.unit import atom_ureg
 
 _OPENBABEL_FORMAT_ID = "openbabel"
 _FALLBACK_FORMATS = ("sdf", "mol", "mol2", "pdb", "xyz", "smi", "cml")
-_registered_registries: set[int] = set()
 
 
 def _candidate_formats(path: str | Path) -> list[str]:
@@ -143,15 +142,13 @@ def register_openbabel_fallback_reader(registry=None) -> None:
     from molop.io.codec_registry import Registry, default_registry
 
     reg: Registry = default_registry if registry is None else registry
-    reg_id = id(reg)
-    if reg_id in _registered_registries:
-        return
-    _registered_registries.add(reg_id)
 
     def factory() -> ReaderCodec:
         return _OpenBabelFallbackReader()
 
-    reg.register_openbabel_fallback(factory)
+    with reg._registration("openbabel") as needed:
+        if needed:
+            reg.register_openbabel_fallback(factory)
 
 
 __all__ = ["register_openbabel_fallback_reader"]

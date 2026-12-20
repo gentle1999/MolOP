@@ -8,7 +8,13 @@ import numpy as np
 import pytest
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit, PropertyBundle
-from molop.io.base_models.DataClasses import EnergyObservation, ThermalInformations
+from molop.io.base_models.DataClasses import (
+    NMR,
+    BondOrderMatrix,
+    EnergyObservation,
+    MolecularOrbitals,
+    ThermalInformations,
+)
 from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParserMemory
 from molop.unit import atom_ureg
 
@@ -257,6 +263,61 @@ def test_unitless_dump_with_unit_keys_preserves_model_dump_selection() -> None:
     assert payload == {"kept": 1, "nested": {"energy (hartree)": -2.0}}
 
 
+def test_exclude_defaults_compares_arrays_without_losing_nested_selection():
+    class Rows(BaseDataClassWithUnit):
+        rows: list[ThermalInformations]
+
+    source = Rows(
+        rows=[
+            ThermalInformations(),
+            ThermalInformations(
+                ZPVE=1 * atom_ureg.hartree / atom_ureg.particle,
+                moments_of_inertia=np.arange(3) * atom_ureg.amu * atom_ureg.bohr**2,
+            ),
+        ]
+    )
+    selected = source.to_unitless_dump(
+        exclude_defaults=True, round_trip=True, exclude={"rows": {1: {"ZPVE"}}}
+    )
+    assert selected == {"rows": [{}, {"moments_of_inertia": [0, 1, 2]}]}
+    assert MolecularOrbitals().model_dump(exclude_defaults=True, round_trip=True) == {}
+
+
+def test_exclude_defaults_handles_lazy_graph_and_empty_coordinate_defaults():
+    fixture = Path(__file__).parent / "test_files" / "g16log" / "H2O.log"
+    frame = G16LogFileParserMemory().parse(fixture.read_text(encoding="utf-8"))[0]
+    assert frame.model_dump(include={"charge"}, exclude_defaults=True) == {}
+    assert frame.topology_reconstruction_status is None
+    dump = frame.model_dump(exclude_defaults=True)
+    assert dump["bonds"] == [(0, 1, 1, 0), (0, 2, 1, 0)]
+    assert dump["topology_reconstruction_status"] == "succeeded"
+    np.testing.assert_array_equal(dump["coords"].m, frame.coords.m)
+    assert "charge" not in dump
+
+
+@pytest.mark.parametrize("exclude_defaults", [False, True])
+def test_round_trip_preserves_numeric_sentinels_and_unitless_exports_use_null(exclude_defaults):
+    models = [
+        BondOrderMatrix(scheme="wiberg", values=np.array([[np.nan, 0.2], [0.2, np.nan]])),
+        NMR(
+            coupling_atom_indices=[0, 1],
+            spin_spin_coupling_j=np.array([[np.nan, 1.0], [1.0, np.nan]]) * atom_ureg.Hz,
+        ),
+        MolecularOrbitals(
+            alpha_energies=np.array([-1.0, np.nan, 0.1]) * atom_ureg.hartree,
+            alpha_occupancies=[1.0, None, 0.0],
+        ),
+        ThermalInformations(rotational_constants=np.array([np.inf, 1, 1]) * atom_ureg.GHz),
+    ]
+    for model in models:
+        dumped = model.model_dump(round_trip=True, exclude_defaults=exclude_defaults)
+        restored = type(model).model_validate(dumped)
+        assert restored == model
+        for export in (restored.to_unitless_dump, restored.to_unitless_dump_with_unit_keys):
+            payload = export(round_trip=True, exclude_defaults=exclude_defaults)
+            assert "null" in json.dumps(payload, allow_nan=False)
+
+
 def test_unitless_dump_with_unit_keys_rejects_unknown_array_mode() -> None:
     model = _QuantityList(values=[])
 
@@ -280,3 +341,50 @@ def test_unit_keys_reject_ambiguous_sequences_and_collisions(item) -> None:
     bundle = PropertyBundle(metadata={"x": 1 * atom_ureg.angstrom, "x (angstrom)": 2})
     with pytest.raises(ValueError, match="Duplicate unit-annotated key"):
         bundle.to_unitless_dump_with_unit_keys()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "g16log/test_ccsd.log",
+        "orca/output_files/local/H2O_hess_orca.out",
+        "xtbout/xtb_6_1_opt.out",
+    ],
+)
+def test_summary_json_preserves_nested_energy_evidence(source):
+    from molop import AutoFileParser, ParseOptions
+
+    parsed = AutoFileParser(
+        Path(__file__).parent / "test_files" / source,
+        parse_options=ParseOptions(capture_source_evidence=True),
+    )
+    observations = parsed[-1].energies.observations
+    assert observations
+    expected = [obs.to_unitless_dump_with_unit_keys() for obs in observations]
+    frame = parsed.to_summary_df(brief=False, flatten_columns=True)
+    record = json.loads(frame.to_json(orient="records", double_precision=15))[0]
+    cells = record["Energy.observations"]
+    assert len(cells) == len(expected)
+    for cell, item in zip(cells, expected, strict=True):
+        assert cell.pop("value (hartree)") == pytest.approx(item.pop("value (hartree)"))
+        assert cell == item
+    # Selecting a nested field also limits what appears in the summary.
+    subset = parsed[-1].energies.to_summary_dict(include={"observations": {0: {"method"}}})
+    assert subset == {("Energy", "observations", ""): [{"method": observations[0].method}]}
+
+
+@pytest.mark.parametrize("round_trip", [False, True])
+def test_summary_applies_missing_value_serializers_without_modifying_sources(round_trip):
+    matrix = np.array([[np.nan, 1.5], [1.5, np.nan]]) * atom_ureg.Hz
+    nmr = NMR(spin_spin_coupling_j=matrix, spin_spin_coupling_j_components={"FC": matrix})
+    thermal = ThermalInformations(rotational_constants=np.array([np.inf, 0.4, 0.4]) * atom_ureg.GHz)
+    summary = nmr.to_summary_dict(round_trip=round_trip) | thermal.to_summary_dict(
+        round_trip=round_trip
+    )
+    cells = {k[1]: v for k, v in summary.items()}
+    json.dumps(cells, allow_nan=False)
+    assert cells["spin_spin_coupling_j"] == [[None, 1.5], [1.5, None]]
+    assert cells["spin_spin_coupling_j_components"] == {"FC (hertz)": cells["spin_spin_coupling_j"]}
+    assert cells["rotational_constants"] == [None, 0.4, 0.4]
+    assert np.isnan(nmr.spin_spin_coupling_j.magnitude[0, 0])
+    assert np.isposinf(thermal.rotational_constants.magnitude[0])

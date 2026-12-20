@@ -14,6 +14,8 @@ from typing_extensions import Self
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.unit import atom_ureg
+from molop.utils.functions import integer_index
+from molop.utils.types import Integer
 
 
 class AtomInInternalCoords(BaseDataClassWithUnit):
@@ -25,28 +27,57 @@ class AtomInInternalCoords(BaseDataClassWithUnit):
     set_default_units: ClassVar[bool] = True
 
     symbol: str = Field(description="Atom symbol, also support Dummy Atom")
-    distance_to_index: int = Field(default=0, description="Index of atom to define the distance")
+    distance_to_index: Integer = Field(
+        default=0, ge=0, description="Index of atom to define the distance"
+    )
     distance: PlainQuantity = Field(
         default=0 * atom_ureg.angstrom, description="Distance between two atoms, unit is `angstrom`"
     )
-    angle_to_index: int = Field(default=0, description="Index of atom to define the angle")
+    angle_to_index: Integer = Field(
+        default=0, ge=0, description="Index of atom to define the angle"
+    )
     angle: PlainQuantity = Field(
         default=0 * atom_ureg.degree, description="Angle between three atoms, unit is `degree`"
     )
-    dihedral_to_index: int = Field(
-        default=0, description="Index of atom to define the dihedral angle"
+    dihedral_to_index: Integer = Field(
+        default=0, ge=0, description="Index of atom to define the dihedral angle"
     )
     dihedral: PlainQuantity = Field(
         default=0 * atom_ureg.degree,
         description="Dihedral angle between four atoms, unit is `degree`",
     )
-    zmat_format: int = Field(
+    zmat_format: Integer = Field(
         default=0,
+        ge=0,
+        le=1,
         description="Z-matrix row format selector: 0=standard dihedral, 1=alternate two-angle row",
     )
 
     is_dummy: bool = Field(default=False, description="Whether the atom is a dummy atom")
     is_ghost: bool = Field(default=False, description="Whether the atom is a ghost atom")
+
+    def _validate_row(self, index: int) -> None:
+        """Check the references actually used by this row, including dummy centers."""
+        refs = (self.distance_to_index, self.angle_to_index, self.dihedral_to_index)[:index]
+        if len(set(refs)) != len(refs) or any(
+            not 0 <= integer_index(ref, message="Z-matrix references must be integers") < index
+            for ref in refs
+        ):
+            raise ValueError(f"Z-matrix atom {index + 1} must reference distinct preceding atoms")
+        if index:
+            distance = self.distance.m_as("angstrom")
+            if not np.isfinite(distance) or distance <= 0:
+                raise ValueError(
+                    f"Z-matrix distance must be finite and positive on atom {index + 1}"
+                )
+        if index >= 2 and not 0 <= self.angle.m_as("degree") <= 180:
+            raise ValueError(
+                f"Z-matrix angle must be between 0 and 180 degrees on atom {index + 1}"
+            )
+        if index >= 3:
+            value = self.dihedral.m_as("degree")
+            if not np.isfinite(value) or (self.zmat_format == 1 and not 0 <= value <= 180):
+                raise ValueError(f"Invalid Z-matrix dihedral or second angle on atom {index + 1}")
 
 
 CoordinateAtomT = TypeVar("CoordinateAtomT")
@@ -158,12 +189,19 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
     def from_cartesian_coords(cls, symbols: Sequence[str], coords: NumpyQuantity) -> Self:
         """Create internal coordinates from atom symbols and Cartesian coordinates."""
 
+        if coords.ndim != 2 or coords.shape[1] != 3:
+            raise ValueError("Cartesian coordinates must have shape (atom, 3)")
         if len(symbols) != coords.shape[0]:
             raise ValueError(
                 f"Number of symbols ({len(symbols)}) does not match number of coordinates ({coords.shape[0]})"
             )
 
-        xyz = coords.to(atom_ureg.angstrom).magnitude
+        # Subtractions, cross products and dot products must not wrap in the
+        # original integer dtype or accumulate single-precision angle errors.
+        values = np.asarray(coords.magnitude)
+        if values.dtype.kind not in "iuf":
+            raise ValueError("Internal coordinates require real numeric Cartesian coordinates")
+        xyz = coords.astype(np.float64).m_as("angstrom")
         if not np.isfinite(xyz).all():
             raise ValueError("Internal coordinates require finite Cartesian coordinates")
         if len(xyz) > 1 and np.any(np.linalg.norm(np.diff(xyz, axis=0), axis=1) == 0):
@@ -184,9 +222,9 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
             if i > 1:
                 v1 = xyz[i - 2] - xyz[i - 1]
                 v2 = xyz[i] - xyz[i - 1]
-                cosang = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
-                cosang = np.clip(cosang, -1.0, 1.0)
-                atom.angle = np.arccos(cosang) * atom_ureg.radian
+                # atan2 retains precision near zero and 180 degrees.
+                angle = np.arctan2(np.linalg.norm(np.cross(v1, v2)), np.dot(v1, v2))
+                atom.angle = angle * atom_ureg.radian
 
             if i > 2:
                 p0, p1, p2, p3 = xyz[i - 3], xyz[i - 2], xyz[i - 1], xyz[i]
@@ -200,6 +238,18 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
 
                 v = b0 - np.dot(b0, b1u) * b1u
                 w = b2 - np.dot(b2, b1u) * b1u
+
+                # A nearly linear reference triple makes the torsion plane
+                # sensitive to roundoff. Use an earlier, better-defined plane
+                # even if the new atom is itself very close to the axis.
+                if np.linalg.norm(v) <= 1e-5 * np.linalg.norm(b0):
+                    for index in range(i - 4, -1, -1):
+                        offset = xyz[index] - p1
+                        candidate = offset - np.dot(offset, b1u) * b1u
+                        if np.linalg.norm(candidate) > 1e-5 * np.linalg.norm(offset):
+                            v = candidate
+                            atom.dihedral_to_index = index
+                            break
 
                 x = np.dot(v, w)
                 y = np.dot(np.cross(b1u, v), w)
@@ -215,6 +265,9 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
         n = len(self.atoms)
         if n == 0:
             return np.zeros((0, 3)) * atom_ureg.angstrom
+
+        for i, atom in enumerate(self.atoms):
+            atom._validate_row(i)
 
         coords = np.zeros((n, 3), dtype=float)
         coords[0] = np.array([0.0, 0.0, 0.0])
@@ -237,7 +290,7 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
 
         e1 = rj - rk
         e1_norm = np.linalg.norm(e1)
-        e1 = np.array([1.0, 0.0, 0.0]) if np.isclose(e1_norm, 0.0) else e1 / e1_norm
+        e1 = e1 / e1_norm
 
         trial = np.array([0.0, 0.0, 1.0])
         if np.linalg.norm(np.cross(e1, trial)) < 1e-8:
@@ -263,12 +316,16 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
 
             e1 = rc - rb
             e1_norm = np.linalg.norm(e1)
-            e1 = np.array([1.0, 0.0, 0.0]) if np.isclose(e1_norm, 0.0) else e1 / e1_norm
+            if e1_norm == 0:
+                raise ValueError(f"Coincident Z-matrix reference atoms on atom {i + 1}")
+            e1 = e1 / e1_norm
 
             ab = rb - ra
             normal = np.cross(ab, e1)
             normal_norm = np.linalg.norm(normal)
-            if np.isclose(normal_norm, 0.0):
+            # Only use an arbitrary perpendicular when the plane is truly
+            # undefined. A small first bend still fixes the torsion sign.
+            if normal_norm <= 8 * np.finfo(float).eps * np.linalg.norm(ab):
                 trial = np.array([0.0, 0.0, 1.0])
                 if np.linalg.norm(np.cross(e1, trial)) < 1e-8:
                     trial = np.array([0.0, 1.0, 0.0])

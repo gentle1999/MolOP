@@ -17,7 +17,10 @@ from unittest.mock import patch
 
 with patch("importlib.metadata.entry_points") as discover:
     importlib.import_module(sys.argv[1])
-    discover.assert_not_called()
+    # Pydantic can query its own plugin group while defining BaseModels.
+    # Still reject both unfiltered discovery and any MolOP codec lookup.
+    for lookup in discover.call_args_list:
+        assert lookup.kwargs.get("group") == "pydantic", lookup
 
 for name in ("catalog", "cml_codec", "openbabel_reader", "builtin_readers", "builtin_writers"):
     assert f"molop.io.codecs.{name}" not in sys.modules, name
@@ -113,11 +116,22 @@ def test_default_activation_discovers_plugins_only_once() -> None:
     assert sum(len(readers) for readers in registry._readers_by_format.values()) == before
 
 
+def test_lazy_registry_can_be_sent_to_a_worker_before_activation():
+    import pickle
+
+    from molop.io.codec_registry import Registry
+
+    original = Registry()
+    worker = pickle.loads(pickle.dumps(original))
+    assert "sdf" in worker.get_supported_writer_formats()
+    assert original._readers_by_format == {}
+    assert original.get_supported_writer_formats() == worker.get_supported_writer_formats()
+
+
 def test_catalog_builtin_scan_orders_and_dedups(monkeypatch) -> None:
     from molop.io.codec_registry import Registry
     from molop.io.codecs import catalog
 
-    monkeypatch.setattr(catalog, "_loaded_builtin_registries", set())
     calls: list[str] = []
 
     monkeypatch.setattr(
@@ -161,7 +175,6 @@ def test_catalog_builtin_scan_missing_register_fails(monkeypatch) -> None:
     from molop.io.codec_registry import Registry
     from molop.io.codecs import catalog
 
-    monkeypatch.setattr(catalog, "_loaded_builtin_registries", set())
     monkeypatch.setattr(catalog, "_discover_builtin_codec_module_names", lambda: ["x.y.z"])
     monkeypatch.setattr(
         catalog,
@@ -180,7 +193,6 @@ def test_catalog_plugins_sorted_and_warn_on_failure(monkeypatch) -> None:
     from molop.io.codec_registry import Registry
     from molop.io.codecs import catalog
 
-    monkeypatch.setattr(catalog, "_loaded_plugin_registries", set())
     events: list[str] = []
 
     def _make_register(label: str):
@@ -221,3 +233,111 @@ def test_catalog_plugins_sorted_and_warn_on_failure(monkeypatch) -> None:
         catalog.load_plugin_codecs(reg)
 
     assert events == ["load:a", "register:a", "load:b", "register:b"]
+
+
+def test_new_registries_are_independent_even_if_python_reuses_an_address(monkeypatch):
+    from molop.io.codec_registry import Registry
+    from molop.io.codecs import catalog, openbabel_reader
+
+    # Simulate reuse deterministically, without relying on any Python allocator.
+    for module in (catalog, openbabel_reader):
+        monkeypatch.setattr(module, "id", lambda _: 7, raising=False)
+    plugins = []
+    monkeypatch.setattr(catalog, "_load_plugins_from_entry_points", plugins.append)
+    one, two = Registry(), Registry()
+    for registry in (one, two):
+        assert "sdf" in registry.get_supported_writer_formats()
+        assert registry._openbabel_fallback_factory is not None
+        assert len(registry.select_reader("m.xyz", hint_format="xyz")) == 1
+    assert plugins == [one, two]
+
+
+def test_concurrent_activation_and_reentrant_plugin_query(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from time import sleep
+
+    from molop.io.codec_registry import Registry
+    from molop.io.codecs import catalog
+
+    gate = Barrier(6)
+    plugins = []
+    scans = []
+    discover = catalog._discover_builtin_codec_module_names
+
+    def slow_discovery():
+        scans.append(1)
+        sleep(0.02)
+        return discover()
+
+    def plugin(registry):
+        plugins.append(registry)
+        if len(plugins) == 1:
+            assert "sdf" in registry.get_supported_writer_formats()
+
+    monkeypatch.setattr(catalog, "_discover_builtin_codec_module_names", slow_discovery)
+    monkeypatch.setattr(catalog, "_load_plugins_from_entry_points", plugin)
+    registry = Registry()
+
+    def load(_):
+        gate.wait(timeout=10)
+        return len(registry.select_reader("m.xyz", hint_format="xyz"))
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        assert list(pool.map(load, range(6))) == [1] * 6
+    assert scans == [1] and plugins == [registry]
+
+
+def test_builtin_registration_failure_can_retry_without_duplicate_codecs(monkeypatch):
+    from molop.io.codec_registry import Registry
+    from molop.io.codecs import catalog
+
+    registry = Registry()
+    catalog_register = catalog._register_openbabel_fallback
+
+    def fail_after_register(reg):
+        catalog_register(reg)
+        raise RuntimeError("late registration failure")
+
+    with monkeypatch.context() as context:
+        context.setattr(catalog, "_register_openbabel_fallback", fail_after_register)
+        with pytest.raises(RuntimeError, match="late registration failure"):
+            registry.ensure_default_codecs_registered()
+    assert not registry._readers_by_format and not registry._writers_by_format
+    assert registry._openbabel_fallback_factory is None
+    assert len(registry.select_reader("m.xyz", hint_format="xyz")) == 1
+    assert registry._openbabel_fallback_factory is not None
+
+
+def test_failed_entry_point_does_not_leave_partial_readers_or_writers(monkeypatch):
+    from types import SimpleNamespace
+
+    from molop.io.codec_registry import Registry
+    from molop.io.codec_types import StructureLevel
+    from molop.io.codecs import catalog
+
+    def add(registry, name):
+        registry.register_reader_factory(
+            format_id=name, extensions={"." + name}, factory=lambda: None, fallback=True
+        )
+        registry.register_writer_factory(
+            format_id=name, required_level=StructureLevel.COORDS, factory=lambda: None
+        )
+
+    def broken(registry):
+        add(registry, "partial")
+        raise ValueError("bad plugin")
+
+    registry = Registry(autoload_defaults=False)
+    add(registry, "existing")
+    eps = [
+        SimpleNamespace(name="bad", value="bad", load=lambda: broken),
+        SimpleNamespace(name="ok", value="ok", load=lambda: lambda reg: add(reg, "good")),
+    ]
+    monkeypatch.setattr(catalog, "_iter_entry_points", lambda group: eps)
+    with pytest.warns(catalog.CodecPluginWarning, match="bad plugin"):
+        catalog.load_plugin_codecs(registry)
+    assert registry.get_supported_writer_formats() == ["existing", "good"]
+    assert set(registry._readers_by_format) == {"existing", "good"}
+    assert ".partial" not in registry._readers_by_extension
+    assert {spec.format_id for spec in registry._fallback_readers} == {"existing", "good"}

@@ -8,6 +8,7 @@ Source IDs in docstrings resolve in
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any, Literal
 
 import numpy as np
@@ -31,12 +32,21 @@ from molop.io.base_models.DataClasses import (
     TotalSpin,
     Vibrations,
 )
+from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.orca.log.parsers._orca_log_patterns import orca_log_patterns
 from molop.unit import atom_ureg
 
 
 def _as_float(value: str) -> float:
     return float(value.replace("D", "E").replace("d", "e"))
+
+
+def _last_scalar(pattern: MolOPPattern, text: str) -> float | None:
+    matches = pattern.find_matches(text)
+    if not matches:
+        return None
+    value = _as_float(matches[-1].group("value"))
+    return value if np.isfinite(value) else None
 
 
 def _decimal_places(value: str) -> int:
@@ -86,77 +96,45 @@ def _orca_coupled_cluster_methods(model_chemistry: Any) -> tuple[str, str]:
     return "CCSD", "CCSD(T)"
 
 
-def _energy_observation(
-    method: str,
-    quantity_semantics: Literal["total_energy", "correlation_correction", "component"],
-    value: str,
-    source_label: str,
-) -> EnergyObservation:
-    return EnergyObservation(
-        method=method,
-        quantity_semantics=quantity_semantics,
-        value=_as_float(value) * atom_ureg.hartree,
-        source_label=source_label,
-    )
-
-
 def _parse_labeled_charge_block(
     text: str, header: str, atoms: list[int] | None = None
 ) -> tuple[list[float], list[float]]:
     start = text.rfind(header)
     if start < 0:
         return [], []
+    hirshfeld = header == "HIRSHFELD ANALYSIS"
+    row = orca_log_patterns.HIRSHFELD_ROW if hirshfeld else orca_log_patterns.MULLIKEN_CHARGE_ROW
     charges: list[float] = []
     spins: list[float] = []
-    for line in text[start + len(header) :].splitlines():
-        matched = orca_log_patterns.MULLIKEN_CHARGE_ROW.match(line)
-        if matched is not None:
-            index = int(matched.group("index"))
-            if index != len(charges) or (
-                atoms is not None
-                and (
-                    index >= len(atoms)
-                    or Chem.GetPeriodicTable().GetElementSymbol(atoms[index])
-                    != matched.group("symbol")
-                )
+    size = 0
+    for line in text[start:].splitlines()[1:]:
+        matched = row.match(line)
+        if matched is None:
+            # Only skip this table's preamble. An empty table can immediately
+            # precede a different population scheme with the same row layout.
+            stripped = line.strip()
+            if not size and (
+                not stripped.strip("-")
+                or (hirshfeld and stripped.startswith(("Total integrated ", "ATOM ")))
             ):
+                continue
+            if stripped[:1].isdigit():
                 return [], []
-            charges.append(_as_float(matched.group("value")))
-            if spin := matched.group("spin"):
-                spins.append(_as_float(spin))
-        elif charges:
             break
-    if atoms is not None and len(charges) != len(atoms):
+        if int(matched.group("index")) != size or not _matches_atom(
+            atoms, size, matched.group("symbol")
+        ):
+            return [], []
+        for key, values in (("charge", charges), ("spin", spins)):
+            token = matched.group(key)
+            if token and not token.startswith("*"):
+                value = _as_float(token)
+                if np.isfinite(value):
+                    values.append(value)
+        size += 1
+    if atoms is not None and size != len(atoms):
         return [], []
-    return charges, spins
-
-
-def _parse_hirshfeld(text: str, atoms: list[int] | None = None) -> tuple[list[float], list[float]]:
-    start = text.rfind("HIRSHFELD ANALYSIS")
-    if start < 0:
-        return [], []
-    charges: list[float] = []
-    spins: list[float] = []
-    for line in text[start + len("HIRSHFELD ANALYSIS") :].splitlines():
-        matched = orca_log_patterns.HIRSHFELD_ROW.match(line)
-        if matched is not None:
-            index = int(matched.group("index"))
-            if index != len(charges) or (
-                atoms is not None
-                and (
-                    index >= len(atoms)
-                    or Chem.GetPeriodicTable().GetElementSymbol(atoms[index])
-                    != matched.group("symbol")
-                )
-            ):
-                return [], []
-            charges.append(_as_float(matched.group("charge")))
-            spins.append(_as_float(matched.group("spin")))
-        elif charges:
-            break
-    if atoms is not None and len(charges) != len(atoms):
-        return [], []
-    return charges, spins
+    return charges if len(charges) == size else [], spins if len(spins) == size else []
 
 
 def extract_orca_coords(
@@ -187,13 +165,14 @@ def extract_orca_coords(
             continue
         matched = orca_log_patterns.COORD_ROW.match(line)
         if matched is None:
-            if rows:
-                break
-            continue
+            raise ValueError("Malformed ORCA Cartesian coordinate row")
         symbol = matched.group("symbol")
-        atomic_number = pt.GetAtomicNumber(symbol)
+        try:
+            atomic_number = pt.GetAtomicNumber(symbol)
+        except RuntimeError as exc:
+            raise ValueError(f"Unknown element in ORCA coordinates: {symbol}") from exc
         if atomic_number <= 0:
-            continue
+            raise ValueError(f"Invalid element in ORCA coordinates: {symbol}")
         if decimal_places is not None:
             decimal_places.extend(_decimal_places(matched.group(axis)) for axis in ("x", "y", "z"))
         rows.append(
@@ -209,7 +188,10 @@ def extract_orca_coords(
     if not rows:
         return None, None, None
     atoms = [row[0] for row in rows]
-    coords = np.asarray([row[1] for row in rows], dtype=float) * atom_ureg.angstrom
+    positions = np.asarray([row[1] for row in rows], dtype=float)
+    if not np.isfinite(positions).all():
+        raise ValueError("ORCA coordinates must be finite")
+    coords = positions * atom_ureg.angstrom
     coordinate_decimal_places = min(decimal_places) if decimal_places else None
     return atoms, coords, coordinate_decimal_places
 
@@ -230,33 +212,26 @@ def extract_orca_atomic_masses(
     if not matches:
         return None
 
-    rows: list[tuple[int, float]] = []
-    symbols: list[str] = []
+    masses: list[float] = []
     for line in text[matches[-1].end() :].splitlines():
         matched = orca_log_patterns.COORD_AU_MASS_ROW.match(line)
         if matched is None:
-            if rows:
-                break
-            continue
-        rows.append(
-            (
-                int(matched.group("index")),
-                _as_float(matched.group("mass")),
-            )
-        )
-        symbols.append(matched.group("symbol"))
-    if not rows:
+            if not masses and (not line.strip().strip("-") or line.split()[:2] == ["NO", "LB"]):
+                continue
+            if line.lstrip()[:1].isdigit():
+                return None
+            break
+        index = int(matched.group("index"))
+        if index != len(masses) or not _matches_atom(atoms, index, matched.group("symbol")):
+            return None
+        masses.append(_as_float(matched.group("mass")))
+    if not masses or not np.isfinite(masses).all():
         return None
-    indices = [index for index, _mass in rows]
-    if indices != list(range(len(indices))):
+    if atoms is not None and len(masses) != len(atoms):
         return None
-    if atoms is not None and symbols != [
-        Chem.GetPeriodicTable().GetElementSymbol(atom) for atom in atoms
-    ]:
+    if expected_atom_count is not None and len(masses) != expected_atom_count:
         return None
-    if expected_atom_count is not None and len(rows) != expected_atom_count:
-        return None
-    return np.asarray([mass for _index, mass in rows], dtype=float) * atom_ureg.amu
+    return np.asarray(masses, dtype=float) * atom_ureg.amu
 
 
 def extract_orca_energies(
@@ -278,29 +253,40 @@ def extract_orca_energies(
         quantity_semantics: Literal["total_energy", "correlation_correction", "component"],
         value: str,
         source_label: str,
+        field: str | None = None,
     ) -> None:
+        if not orca_log_patterns.NUMBER_TOKEN.match(value):
+            return
+        number = _as_float(value)
+        if not np.isfinite(number):
+            return
+        energy = number * atom_ureg.hartree
+        if field is not None:
+            energy_dict[field] = energy
         if capture_source_evidence:
             observations.append(
-                _energy_observation(method, quantity_semantics, value, source_label)
+                EnergyObservation(
+                    method=method,
+                    quantity_semantics=quantity_semantics,
+                    value=energy,
+                    source_label=source_label,
+                )
             )
 
     if scf_matches := orca_log_patterns.SCF_ENERGY.find_matches(text):
-        value = scf_matches[-1].group("energy")
-        energy_dict["reference_energy"] = _as_float(value) * atom_ureg.hartree
-        observe("reference", "total_energy", value, "Total Energy")
+        observe(
+            "reference",
+            "total_energy",
+            scf_matches[-1].group("energy"),
+            "Total Energy",
+            "reference_energy",
+        )
 
-    mp2_value: str | None = None
-    mp2_source_label: str | None = None
-    for matched in orca_log_patterns.MP2_ENERGY.find_matches(text):
+    if mp2_matches := orca_log_patterns.MP2_ENERGY.find_matches(text):
+        matched = mp2_matches[-1]
         value = matched.group("mp2_total") or matched.group("mp2_equation_total")
-        if value is not None:
-            energy_dict["mp2_energy"] = _as_float(value) * atom_ureg.hartree
-            mp2_value = value
-            mp2_source_label = (
-                "MP2 TOTAL ENERGY" if matched.group("mp2_total") is not None else "E(MP2)"
-            )
-    if mp2_value is not None and mp2_source_label is not None:
-        observe("MP2", "total_energy", mp2_value, mp2_source_label)
+        label = "MP2 TOTAL ENERGY" if matched.group("mp2_total") is not None else "E(MP2)"
+        observe("MP2", "total_energy", value, label, "mp2_energy")
 
     if capture_source_evidence and (
         matches := orca_log_patterns.MP2_CORRELATION_ENERGY.find_matches(text)
@@ -316,9 +302,7 @@ def extract_orca_energies(
                 break
 
     if mp3_matches := orca_log_patterns.MP3_ENERGY.find_matches(text):
-        value = mp3_matches[-1].group("energy")
-        energy_dict["mp3_energy"] = _as_float(value) * atom_ureg.hartree
-        observe("MP3", "total_energy", value, "E(MP3)")
+        observe("MP3", "total_energy", mp3_matches[-1].group("energy"), "E(MP3)", "mp3_energy")
     if capture_source_evidence:
         if matches := orca_log_patterns.MP3_CORRELATION_ENERGY.find_matches(text):
             observe(
@@ -341,25 +325,27 @@ def extract_orca_energies(
         if capture_source_evidence or not ccsd_matches
         else []
     )
-    selected_ccsd_matches = ccsd_matches or ccsd_total_matches
-    if selected_ccsd_matches:
-        energy_dict["ccsd_energy"] = (
-            _as_float(selected_ccsd_matches[-1].group("energy")) * atom_ureg.hartree
-        )
     if ccsd_matches:
-        observe(ccsd_method, "total_energy", ccsd_matches[-1].group("energy"), "E(CCSD)")
+        observe(
+            ccsd_method, "total_energy", ccsd_matches[-1].group("energy"), "E(CCSD)", "ccsd_energy"
+        )
     if ccsd_total_matches:
         observe(
             ccsd_method,
             "total_energy",
             ccsd_total_matches[-1].group("energy"),
             "E(TOT)",
+            None if ccsd_matches else "ccsd_energy",
         )
 
     if ccsd_t_matches := orca_log_patterns.CCSD_T_ENERGY.find_matches(text):
-        value = ccsd_t_matches[-1].group("energy")
-        energy_dict["ccsd_t_energy"] = _as_float(value) * atom_ureg.hartree
-        observe(ccsd_t_method, "total_energy", value, "E(CCSD(T))")
+        observe(
+            ccsd_t_method,
+            "total_energy",
+            ccsd_t_matches[-1].group("energy"),
+            "E(CCSD(T))",
+            "ccsd_t_energy",
+        )
 
     if capture_source_evidence:
         if matches := orca_log_patterns.CCSD_CORRELATION_ENERGY.find_matches(text):
@@ -393,15 +379,13 @@ def extract_orca_energies(
             )
 
     if final_matches := orca_log_patterns.FINAL_ENERGY.find_matches(text):
-        value = final_matches[-1].group("energy")
-        energy_dict["electronic_energy"] = _as_float(value) * atom_ureg.hartree
-        if capture_source_evidence:
-            observe(
-                _orca_concrete_method(model_chemistry),
-                "total_energy",
-                value,
-                "FINAL SINGLE POINT ENERGY",
-            )
+        observe(
+            _orca_concrete_method(model_chemistry) if capture_source_evidence else "ORCA",
+            "total_energy",
+            final_matches[-1].group("energy"),
+            "FINAL SINGLE POINT ENERGY",
+            "electronic_energy",
+        )
     if observations:
         energy_dict["observations"] = observations
     if not energy_dict:
@@ -429,40 +413,49 @@ def extract_orca_forces(
         return None
     _, start, row_pattern = max(candidates, key=lambda candidate: candidate[0])
     rows: list[list[float]] = []
-    symbols: list[str] = []
-    index_base = 0 if row_pattern is orca_log_patterns.MP2_GRADIENT_ROW else 1
+    mp2 = row_pattern is orca_log_patterns.MP2_GRADIENT_ROW
+    index_base = 0 if mp2 else 1
     for line in text[start:].splitlines():
-        if not line.strip():
-            if rows:
-                break
+        if not rows and not line.strip():
             continue
         matched = row_pattern.match(line)
         if matched is None:
-            if rows:
-                break
-            continue
+            if line.lstrip()[:1].isdigit():
+                return None
+            break
         if int(matched.group("index")) != len(rows) + index_base:
             return None
-        if row_pattern is orca_log_patterns.GRADIENT_ROW:
-            symbols.append(matched.group("symbol"))
-        rows.append(
-            [
-                _as_float(matched.group("x")),
-                _as_float(matched.group("y")),
-                _as_float(matched.group("z")),
-            ]
-        )
-    if not rows:
+        if not mp2 and not _matches_atom(atoms, len(rows), matched.group("symbol")):
+            return None
+        rows.append([_as_float(matched.group(axis)) for axis in ("x", "y", "z")])
+    if not rows or not np.isfinite(rows).all():
         return None
     if num_atoms is not None and len(rows) != num_atoms:
         return None
-    if (
-        symbols
-        and atoms is not None
-        and symbols != [Chem.GetPeriodicTable().GetElementSymbol(atom) for atom in atoms]
-    ):
+    if atoms is not None and len(rows) != len(atoms):
         return None
     return -np.asarray(rows, dtype=float) * atom_ureg.Unit("hartree / bohr")
+
+
+def _vibration_table_lines(block: str) -> Iterator[str]:
+    """Stop at the next section even when the current table has no rows."""
+    for section in orca_log_patterns.SECTION_HEADER.find_iter(block) or ():
+        if section.group("title").split()[0] != "MODE":
+            block = block[: section.start()]
+            break
+    for line in block.splitlines():
+        # Compact or damaged output may lack the rule under a heading.
+        if line.strip().startswith(
+            (
+                "NORMAL MODES",
+                "IR SPECTRUM",
+                "RAMAN SPECTRUM",
+                "THERMOCHEMISTRY",
+                "CARTESIAN HESSIAN",
+            )
+        ):
+            break
+        yield line
 
 
 def extract_orca_vibrations(text: str, num_atoms: int | None) -> Vibrations | None:
@@ -472,31 +465,55 @@ def extract_orca_vibrations(text: str, num_atoms: int | None) -> Vibrations | No
     ``cclib/basicORCA6.0/dvb_raman.out`` (modern IR and Raman).
     Leading-zero trimming and complete-array requirements are MolOP policies.
     """
-    start = text.rfind("VIBRATIONAL FREQUENCIES")
+    header = "VIBRATIONAL FREQUENCIES"
+    start = text.rfind(header)
     if start < 0:
         return None
-    block = text[start:]
+    block = text[start + len(header) :].replace("\r\n", "\n").replace("\r", "\n")
     frequencies: list[float] = []
     mode_indices: list[int] = []
-    for line in block.splitlines():
-        if frequencies and line.strip().startswith("NORMAL MODES"):
-            break
+    reported_imaginary: list[bool] = []
+    leading_zeros = 0
+    for line in _vibration_table_lines(block):
         matched = orca_log_patterns.FREQUENCY.match(line)
         if matched is None:
+            # An unreadable first or last mode can still leave a plausible
+            # number of rows for a molecule with a different linearity.
+            head, colon, _ = line.partition(":")
+            if (
+                (colon and head.strip().isdigit())
+                or ("cm**-1" in line.lower() and (colon or line.lstrip()[:1].isdigit()))
+                or ("***" in line and "imaginary" in line.lower())
+            ):
+                return None
             continue
-        frequencies.append(_as_float(matched.group("frequency")))
-        mode_indices.append(int(matched.group("idx")))
+        frequency = _as_float(matched.group("frequency"))
+        index = int(matched.group("idx"))
+        # A missing row would promote an external zero mode during trimming.
+        if not np.isfinite(frequency) or (mode_indices and index != mode_indices[-1] + 1):
+            return None
+        if index == leading_zeros and frequency == 0 and matched.group("imaginary") is None:
+            leading_zeros += 1
+        frequencies.append(frequency)
+        mode_indices.append(index)
+        reported_imaginary.append(matched.group("imaginary") is not None)
     if not frequencies:
         return None
+    offset = 0
     if num_atoms is not None and num_atoms > 1:
-        expected_counts = [num_atoms * 3 - 6, num_atoms * 3 - 5]
-        for expected_count in expected_counts:
-            if expected_count > 0 and len(frequencies) > expected_count:
-                leading = frequencies[: len(frequencies) - expected_count]
-                if all(abs(value) < 1.0e-6 for value in leading):
-                    frequencies = frequencies[-expected_count:]
-                    mode_indices = mode_indices[-expected_count:]
-                    break
+        # Count the printed zero prefix from index 0. Inferring it from the
+        # table length promotes a spurious zero when the last row is missing.
+        if leading_zeros >= 5:
+            offset = min(leading_zeros, 5 if num_atoms == 2 else 6)
+        elif leading_zeros == 3 and len(frequencies) == 3 * num_atoms:
+            # Only infer a translation-only projection from a full 3N table.
+            offset = 3
+    if offset:
+        if len(frequencies) == offset:
+            return None
+        frequencies = frequencies[offset:]
+        mode_indices = mode_indices[offset:]
+        reported_imaginary = reported_imaginary[offset:]
     payload: dict[str, Any] = {
         "frequencies": np.asarray(frequencies, dtype=float) * atom_ureg.cm_1,
         "mode_indices": list(range(len(frequencies))),
@@ -504,6 +521,8 @@ def extract_orca_vibrations(text: str, num_atoms: int | None) -> Vibrations | No
         "source_program": "ORCA",
         "orientation": "source",
     }
+    if any(reported_imaginary):
+        payload["reported_imaginary"] = reported_imaginary
     modes = _parse_orca_normal_modes(block, mode_indices, num_atoms)
     if modes:
         payload.update(
@@ -511,18 +530,19 @@ def extract_orca_vibrations(text: str, num_atoms: int | None) -> Vibrations | No
             normalization="source_program",
             mass_weighting="not_mass_weighted",
         )
-    ir_header, ir_rows = _parse_orca_spectrum(block, "IR SPECTRUM")
+    by_mode = dict(zip(mode_indices, frequencies, strict=True))
+    ir_header, ir_rows = _parse_orca_spectrum(block, "IR SPECTRUM", by_mode)
     # ORCA-VIB documents the change after 4.2.1: modern Int is km/mol,
     # modern T**2 is a.u. Legacy H2O_hess_orca.out uses the T**2-labeled
     # third column. Detect the actual header, rather than assuming a version.
-    intensity_column = 1 if "km/mol" in ir_header else 0
+    intensity_column = 1 if "eps" in ir_header.lower().split() else 0
     if all(index in ir_rows and len(ir_rows[index]) > intensity_column for index in mode_indices):
         payload["IR_intensities"] = (
             np.asarray([ir_rows[index][intensity_column] for index in mode_indices])
             * atom_ureg.km
             / atom_ureg.mol
         )
-    _, raman_rows = _parse_orca_spectrum(block, "RAMAN SPECTRUM")
+    _, raman_rows = _parse_orca_spectrum(block, "RAMAN SPECTRUM", by_mode)
     if all(index in raman_rows and len(raman_rows[index]) == 2 for index in mode_indices):
         payload["raman_activities"] = (
             np.asarray([raman_rows[index][0] for index in mode_indices])
@@ -544,16 +564,19 @@ def _parse_orca_normal_modes(
     ORCA-VIB fixtures. The common model's displacement unit is a convention
     for these normalized vectors, not an observed absolute amplitude.
     """
-    start = text.find("NORMAL MODES")
+    header = "NORMAL MODES"
+    start = text.find(header)
     if start < 0 or num_atoms is None:
         return []
     columns: list[int] = []
     pending_rows = False
     displacements: dict[int, dict[int, float]] = {}
-    for line in text[start:].splitlines()[1:]:
-        if matched := orca_log_patterns.MODE_COLUMNS.match(line):
+    for line in _vibration_table_lines(text[start + len(header) :]):
+        # An all-integer displacement (e.g. "0 1 0") can look like a header.
+        block_complete = not columns or len(displacements.get(columns[0], {})) == 3 * num_atoms
+        if block_complete and (matched := orca_log_patterns.MODE_COLUMNS.match(line)):
             columns = [int(value) for value in matched.group("indices").split()]
-            if len(columns) != len(set(columns)):
+            if len(columns) != len(set(columns)) or any(i in displacements for i in columns):
                 return []
             pending_rows = True
             continue
@@ -561,19 +584,23 @@ def _parse_orca_normal_modes(
         if (
             pending_rows
             and len(tokens) == len(columns)
-            and all(token[0].isalpha() for token in tokens)
+            and all(orca_log_patterns.MODE_IRREP.match(token) for token in tokens)
         ):
-            # Symmetry-enabled ORCA 6 tables put irreps below the indices.
+            # ORCA 6 prints irreps such as Ag or 1-Au below each block header.
             continue
         if columns and (matched := orca_log_patterns.MODE_ROW.match(line)):
             pending_rows = False
             values = [_as_float(value) for value in matched.group("values").split()]
-            if len(values) != len(columns):
+            if len(values) != len(columns) or not np.isfinite(values).all():
                 return []
             row = int(matched.group("index"))
+            if row in displacements.get(columns[0], {}):
+                return []
             for index, value in zip(columns, values, strict=True):
                 displacements.setdefault(index, {})[row] = value
-        elif displacements and line.strip() and set(line.strip()) != {"-"}:
+        elif columns and line.strip() and set(line.strip()) != {"-"}:
+            if pending_rows or line.lstrip()[:1].isdigit():
+                return []
             break
     expected_rows = set(range(3 * num_atoms))
     if any(set(displacements.get(index, {})) != expected_rows for index in mode_indices):
@@ -589,20 +616,30 @@ def _parse_orca_normal_modes(
     ]
 
 
-def _parse_orca_spectrum(text: str, header: str) -> tuple[str, dict[int, list[float]]]:
+def _parse_orca_spectrum(
+    text: str, header: str, frequencies: dict[int, float]
+) -> tuple[str, dict[int, list[float]]]:
     start = text.rfind(header)
     if start < 0:
         return "", {}
     header_lines: list[str] = []
     rows: dict[int, list[float]] = {}
-    block = text[start + len(header) :]
-    if sections := orca_log_patterns.SECTION_HEADER.find_matches(block):
-        block = block[: sections[0].start()]
-    for line in block.splitlines():
+    for line in _vibration_table_lines(text[start + len(header) :]):
         if matched := orca_log_patterns.SPECTRUM_ROW.match(line):
-            rows[int(matched.group("index"))] = [
-                _as_float(value) for value in matched.group("values").split()
-            ]
+            index = int(matched.group("index"))
+            frequency = _as_float(matched.group("frequency"))
+            # The spectrum may round to two decimals. A conflicting frequency
+            # means this intensity cannot be assigned to the matching index.
+            if index in frequencies and not np.isclose(
+                frequency, frequencies[index], atol=0.005001, rtol=0
+            ):
+                return "", {}
+            values = [_as_float(value) for value in matched.group("values").split()]
+            if index in rows or not np.isfinite(values).all():
+                return "", {}
+            rows[index] = values
+        elif line.partition(":")[0].strip().isdigit():
+            return "", {}
         elif rows:
             break
         else:
@@ -623,25 +660,46 @@ def extract_orca_orbitals(text: str) -> MolecularOrbitals | None:
         return None
     channels: dict[str, list[tuple[float, float | None, str | None]]] = {"alpha": [], "beta": []}
     channel = "alpha"
+    spin_resolved = False
     for line in text[start:].splitlines()[1:]:
-        if "SPIN DOWN ORBITALS" in line:
+        stripped = line.strip()
+        if not stripped or not stripped.strip("-"):
+            continue
+        fields = stripped.split()
+        if fields == ["SPIN", "UP", "ORBITALS"]:
+            if spin_resolved or channels["alpha"]:
+                return None
+            spin_resolved = True
+        elif fields == ["SPIN", "DOWN", "ORBITALS"]:
+            if not spin_resolved or channel == "beta" or not channels["alpha"]:
+                return None
             channel = "beta"
         elif matched := orca_log_patterns.ORBITAL_ROW.match(line):
             if int(matched.group("index")) != len(channels[channel]):
                 return None
-            channels[channel].append(
-                (
-                    _as_float(matched.group("energy")),
-                    _as_float(matched.group("occupancy")),
-                    matched.group("symmetry"),
-                )
-            )
-        elif channels[channel] and line.strip():
+            energy = _as_float(matched.group("energy"))
+            occupancy = _as_float(matched.group("occupancy"))
+            if not 0 <= occupancy <= (1 if spin_resolved else 2):
+                return None
+            if not np.isfinite(energy) or not np.isfinite(_as_float(matched.group("ev"))):
+                return None
+            channels[channel].append((energy, occupancy, matched.group("symmetry")))
+        elif (
+            stripped[0].isdigit()
+            or stripped[0] in "+-."
+            # A standalone overflow marker in the index column is distinct
+            # from the "*Only the first ... virtual orbitals" footer.
+            or (not fields[0].strip("*") and len(fields) > 1 and fields[1][0] in "0123456789+-.")
+        ):
+            return None
+        elif channels[channel]:
             break
+        elif fields[0] != "NO":
+            return None
     if not channels["alpha"]:
         return None
     # A single restricted table contains total, rather than per-spin, OCC.
-    if not channels["beta"] and "SPIN UP ORBITALS" not in text[start:]:
+    if not spin_resolved:
         return _split_orca_restricted_orbitals(channels["alpha"], text[:start])
     payload: dict[str, Any] = {"orbital_basis": "spin_resolved", "occupancy_origin": "observed"}
     orbital_count = max(len(rows) for rows in channels.values())
@@ -696,7 +754,15 @@ def _split_orca_restricted_orbitals(
     )
 
 
-def extract_orca_bond_orders(text: str, num_atoms: int | None) -> BondOrders | None:
+def _matches_atom(atoms: list[int] | None, index: int, symbol: str) -> bool:
+    return atoms is None or (
+        0 <= index < len(atoms) and Chem.GetPeriodicTable().GetElementSymbol(atoms[index]) == symbol
+    )
+
+
+def extract_orca_bond_orders(
+    text: str, num_atoms: int | None, *, atoms: list[int] | None = None
+) -> BondOrders | None:
     """Read printed Mayer atom-pair entries into a symmetric matrix.
 
     Basis: ORCA-POP, MAYER_BONDORDERTHRESH; ``local/H2O_hess_orca.out``.
@@ -709,15 +775,26 @@ def extract_orca_bond_orders(text: str, num_atoms: int | None) -> BondOrders | N
     found = False
     for line in text[start:].splitlines()[1:]:
         matches = orca_log_patterns.MAYER_BOND.find_matches(line)
+        if len(matches) != line.count("B("):
+            return None
         if not matches:
             if found or line.strip():
                 break
             continue
         for matched in matches:
             first, second = int(matched.group("first")), int(matched.group("second"))
-            if first >= num_atoms or second >= num_atoms or first == second:
+            value = _as_float(matched.group("value"))
+            if (
+                first >= num_atoms
+                or second >= num_atoms
+                or first == second
+                or not np.isfinite(value)
+                or not np.isnan(matrix[first, second])
+                or not _matches_atom(atoms, first, matched.group("first_symbol"))
+                or not _matches_atom(atoms, second, matched.group("second_symbol"))
+            ):
                 return None
-            matrix[first, second] = matrix[second, first] = _as_float(matched.group("value"))
+            matrix[first, second] = matrix[second, first] = value
             found = True
     if not found:
         return None
@@ -741,10 +818,9 @@ def extract_orca_total_spin(text: str) -> TotalSpin | None:
     Basis: ORCA-SPIN; ``cclib/basicORCA6.0/dvb_rocis.out`` contamination block.
     sqrt(<S**2> + 1/4) - 1/2 is derived, not the separately printed ideal spin.
     """
-    matches = orca_log_patterns.SPIN_SQUARE.find_matches(text)
-    if not matches:
+    spin_square = _last_scalar(orca_log_patterns.SPIN_SQUARE, text)
+    if spin_square is None:
         return None
-    spin_square = _as_float(matches[-1].group("value"))
     return TotalSpin(
         spin_square=spin_square,
         spin_quantum_number=np.sqrt(max(spin_square, 0.0) + 0.25) - 0.5,
@@ -763,12 +839,14 @@ def extract_orca_thermochemistry(text: str) -> dict[str, Any]:
         return {}
     block = text[start:]
     units = {"Eh": "hartree/particle", "AMU": "amu", "K": "K", "atm": "atm"}
-    rows = {
-        matched.group("label").strip(): atom_ureg.Quantity(
-            _as_float(matched.group("value")), units[matched.group("unit")]
-        )
-        for matched in orca_log_patterns.THERMAL_ROW.find_matches(block)
-    }
+    expected_units = {"Temperature": "K", "Pressure": "atm", "Total Mass": "AMU"}
+    rows = {}
+    for matched in orca_log_patterns.THERMAL_ROW.find_matches(block):
+        label = matched.group("label").strip()
+        unit = matched.group("unit")
+        value = _as_float(matched.group("value"))
+        if expected_units.get(label, "Eh") == unit and np.isfinite(value):
+            rows[label] = atom_ureg.Quantity(value, units[unit])
     payload: dict[str, Any] = {}
     for label, field in (
         ("Zero point energy", "ZPVE"),
@@ -788,17 +866,18 @@ def extract_orca_thermochemistry(text: str) -> dict[str, Any]:
         for total, correction in (("U_T", "TCE"), ("H_T", "TCH"), ("G_T", "TCG")):
             if total in payload:
                 payload[correction] = payload[total] - electronic
-    if matches := orca_log_patterns.GIBBS_CORRECTION.find_matches(block):
-        payload["TCG"] = _as_float(matches[-1].group("value")) * atom_ureg.Unit("hartree/particle")
+    gibbs = _last_scalar(orca_log_patterns.GIBBS_CORRECTION, block)
+    if gibbs is not None:
+        payload["TCG"] = gibbs * atom_ureg.Unit("hartree/particle")
     temperature = rows.get("Temperature")
     if temperature is not None and temperature.magnitude > 0 and "Final entropy term" in rows:
         payload["S"] = rows["Final entropy term"] / temperature
     if matches := orca_log_patterns.ROTATIONAL_CONSTANTS.find_matches(block):
-        payload["rotational_constants"] = (
-            np.asarray([_as_float(matches[-1].group(axis)) for axis in ("x", "y", "z")])
-            * atom_ureg.cm_1
-            * atom_ureg.speed_of_light
-        ).to("GHz")
+        constants = np.asarray([_as_float(matches[-1].group(axis)) for axis in ("x", "y", "z")])
+        if np.isfinite(constants).all():
+            payload["rotational_constants"] = (
+                constants * atom_ureg.cm_1 * atom_ureg.speed_of_light
+            ).to("GHz")
     if matches := orca_log_patterns.SYMMETRY_NUMBER.find_matches(block):
         payload["rotational_symmetry_number"] = int(matches[-1].group("value"))
     result: dict[str, Any] = {}
@@ -810,10 +889,12 @@ def extract_orca_thermochemistry(text: str) -> dict[str, Any]:
             payload["entropy_model"] = "QRRHO"
         elif "Vibrational entropy computed according to the RRHO" in block:
             payload["entropy_model"] = "RRHO"
-        if matches := orca_log_patterns.FREQUENCY_SCALE.find_matches(text[:start]):
-            payload["frequency_scale_factor"] = _as_float(matches[-1].group("value"))
-        if matches := orca_log_patterns.THERMAL_CUTOFF.find_matches(block):
-            payload["low_frequency_cutoff"] = _as_float(matches[-1].group("value")) * atom_ureg.cm_1
+        scale = _last_scalar(orca_log_patterns.FREQUENCY_SCALE, text[:start])
+        if scale is not None and scale > 0:
+            payload["frequency_scale_factor"] = scale
+        cutoff = _last_scalar(orca_log_patterns.THERMAL_CUTOFF, block)
+        if cutoff is not None:
+            payload["low_frequency_cutoff"] = cutoff * atom_ureg.cm_1
         result["thermal_informations"] = ThermalInformations.model_validate(payload)
     for label, field in (("Temperature", "temperature"), ("Pressure", "pressure")):
         if label in rows:
@@ -821,7 +902,9 @@ def extract_orca_thermochemistry(text: str) -> dict[str, Any]:
     return result
 
 
-def extract_orca_nmr(text: str, num_atoms: int | None) -> NMR | None:
+def extract_orca_nmr(
+    text: str, num_atoms: int | None, *, atoms: list[int] | None = None
+) -> NMR | None:
     """Read source-order shielding tensors and isotropic J couplings.
 
     Basis: ORCA-NMR; ``cclib/basicORCA6.0/dvb_nmr.out`` and
@@ -839,7 +922,9 @@ def extract_orca_nmr(text: str, num_atoms: int | None) -> NMR | None:
             break
     for position, nucleus in enumerate(nuclei):
         index = int(nucleus.group("index"))
-        if num_atoms is not None and index >= num_atoms:
+        if (num_atoms is not None and index >= num_atoms) or not _matches_atom(
+            atoms, index, nucleus.group("symbol")
+        ):
             continue
         end = nuclei[position + 1].start() if position + 1 < len(nuclei) else len(text)
         block = text[nucleus.end() : end]
@@ -854,7 +939,7 @@ def extract_orca_nmr(text: str, num_atoms: int | None) -> NMR | None:
             tensor.append([_as_float(matched.group(axis)) for axis in ("x", "y", "z")])
             if len(tensor) == 3:
                 break
-        if len(tensor) != 3:
+        if len(tensor) != 3 or not np.isfinite(tensor).all():
             continue
         payload: dict[str, Any] = {
             "atom_index": index,
@@ -863,22 +948,26 @@ def extract_orca_nmr(text: str, num_atoms: int | None) -> NMR | None:
             "orientation": "source",
         }
         if values := orca_log_patterns.SHIELDING_PRINCIPAL_VALUES.find_matches(block):
-            payload["principal_values"] = (
-                np.asarray([_as_float(values[0].group(axis)) for axis in ("x", "y", "z")])
-                * atom_ureg.ppm
-            )
-            payload["isotropic"] = _as_float(values[0].group("isotropic")) * atom_ureg.ppm
-        if index in summary:
+            principal = np.asarray([_as_float(values[0].group(axis)) for axis in ("x", "y", "z")])
+            isotropic = _as_float(values[0].group("isotropic"))
+            if np.isfinite(principal).all():
+                payload["principal_values"] = principal * atom_ureg.ppm
+            if np.isfinite(isotropic):
+                payload["isotropic"] = isotropic * atom_ureg.ppm
+        if index in summary and summary[index].group("symbol") == nucleus.group("symbol"):
             for field in ("isotropic", "anisotropy"):
-                payload[field] = _as_float(summary[index].group(field)) * atom_ureg.ppm
-            payload["anisotropy_convention"] = "ORCA printed shielding anisotropy"
+                value = _as_float(summary[index].group(field))
+                if np.isfinite(value):
+                    payload[field] = value * atom_ureg.ppm
+            if "anisotropy" in payload:
+                payload["anisotropy_convention"] = "ORCA printed shielding anisotropy"
         shieldings[index] = ShieldingTensor.model_validate(payload)
     payload = (
         {"shielding_tensors": [shieldings[index] for index in sorted(shieldings)]}
         if shieldings
         else {}
     )
-    payload.update(_parse_orca_couplings(text, num_atoms))
+    payload.update(_parse_orca_couplings(text, num_atoms, atoms=atoms))
     if not payload:
         return None
     if matches := orca_log_patterns.NMR_GAUGE.find_matches(text):
@@ -886,7 +975,9 @@ def extract_orca_nmr(text: str, num_atoms: int | None) -> NMR | None:
     return NMR.model_validate(payload)
 
 
-def _parse_orca_couplings(text: str, num_atoms: int | None) -> dict[str, Any]:
+def _parse_orca_couplings(
+    text: str, num_atoms: int | None, *, atoms: list[int] | None = None
+) -> dict[str, Any]:
     """Read J[...] iso= rows and the blocked isotropic J summary in Hz.
 
     Basis: ORCA-NMR and the ORCA 6.1 coupling fixture. FC/SD/PSO/DSO map to
@@ -897,21 +988,29 @@ def _parse_orca_couplings(text: str, num_atoms: int | None) -> dict[str, Any]:
         first, second = int(matched.group("first")), int(matched.group("second"))
         if num_atoms is not None and max(first, second) >= num_atoms:
             continue
-        observed.setdefault(matched.group("component"), {})[first, second] = _as_float(
-            matched.group("value")
-        )
+        value = _as_float(matched.group("value"))
+        if np.isfinite(value):
+            pair = (min(first, second), max(first, second))
+            observed.setdefault(matched.group("component"), {})[pair] = value
     start = text.rfind("SUMMARY OF ISOTROPIC COUPLING CONSTANTS J (Hz)")
     columns: list[int] = []
     for line in text[start:].splitlines()[1:] if start >= 0 else []:
         if matched := orca_log_patterns.COUPLING_ROW.match(line):
             values = [_as_float(value) for value in matched.group("values").split()]
             row = int(matched.group("index"))
-            if len(values) == len(columns):
+            if len(values) == len(columns) and _matches_atom(atoms, row, matched.group("symbol")):
                 for column, value in zip(columns, values, strict=True):
-                    if num_atoms is None or max(row, column) < num_atoms:
-                        observed.setdefault("Total", {})[row, column] = value
+                    if (num_atoms is None or max(row, column) < num_atoms) and np.isfinite(value):
+                        # The blocked summary is rounded and repeats both triangles.
+                        pair = (min(row, column), max(row, column))
+                        observed.setdefault("Total", {}).setdefault(pair, value)
         elif matches := orca_log_patterns.COUPLING_COLUMNS.find_matches(line):
             columns = [int(matched.group("index")) for matched in matches]
+            if len(set(columns)) != len(columns) or any(
+                not _matches_atom(atoms, index, match.group("symbol"))
+                for index, match in zip(columns, matches, strict=True)
+            ):
+                columns = []
         elif columns and line.strip() and set(line.strip()) != {"-"}:
             break
     indices = sorted({index for rows in observed.values() for pair in rows for index in pair})
@@ -997,7 +1096,9 @@ def extract_orca_populations(
         spin_channel="total",
         source_label="LOEWDIN ATOMIC CHARGES AND SPIN POPULATIONS",
     )
-    hirshfeld_charges, hirshfeld_spins = _parse_hirshfeld(text, atoms)
+    hirshfeld_charges, hirshfeld_spins = _parse_labeled_charge_block(
+        text, "HIRSHFELD ANALYSIS", atoms
+    )
     add_series(
         "hirshfeld_charges",
         hirshfeld_charges,
@@ -1026,23 +1127,13 @@ def extract_orca_polarizability(text: str) -> Polarizability | None:
     polar_dict: dict[str, Any] = {}
     if matches := orca_log_patterns.DIPOLE.find_matches(text):
         matched = matches[-1]
-        polar_dict["dipole"] = (
-            np.asarray(
-                [
-                    _as_float(matched.group("x")),
-                    _as_float(matched.group("y")),
-                    _as_float(matched.group("z")),
-                ],
-                dtype=float,
-            )
-            * atom_ureg.elementary_charge
-            * atom_ureg.bohr
-        )
-        polar_dict["electric_dipole_moment"] = polar_dict["dipole"]
-    if matches := orca_log_patterns.POLAR_ISOTROPIC.find_matches(text):
-        polar_dict["isotropic_polarizability"] = (
-            _as_float(matches[-1].group("value")) * atom_ureg.bohr**3
-        )
+        dipole = np.asarray([_as_float(matched.group(axis)) for axis in ("x", "y", "z")])
+        if np.isfinite(dipole).all():
+            polar_dict["dipole"] = dipole * atom_ureg.elementary_charge * atom_ureg.bohr
+            polar_dict["electric_dipole_moment"] = polar_dict["dipole"]
+    value = _last_scalar(orca_log_patterns.POLAR_ISOTROPIC, text)
+    if value is not None:
+        polar_dict["isotropic_polarizability"] = value * atom_ureg.bohr**3
     tensor = _parse_polarizability_tensor(text)
     if tensor is not None:
         polar_dict["polarizability_tensor"] = tensor
@@ -1060,10 +1151,12 @@ def _parse_polarizability_tensor(text: str) -> Any | None:
         return None
     tensor: list[list[float]] = []
     for line in lines:
-        values = [matched.group("value") for matched in orca_log_patterns.FLOAT.find_matches(line)]
-        if len(values) < 3:
+        matched = orca_log_patterns.TENSOR_ROW.match(line)
+        if matched is None:
             return None
-        tensor.append([_as_float(value) for value in values[:3]])
+        tensor.append([_as_float(matched.group(axis)) for axis in ("x", "y", "z")])
+    if not np.isfinite(tensor).all():
+        return None
     return np.asarray(tensor, dtype=float) * atom_ureg.bohr**3
 
 
@@ -1128,10 +1221,13 @@ def extract_orca_solvent(text: str) -> ImplicitSolvation | None:
         solvent_dict["solvent_model"] = "CPCM"
     if "Your calculation utilizes the SMD solvation module" in text:
         solvent_dict["solvent_model"] = "SMD"
-    if matches := orca_log_patterns.SOLVENT_NAME.find_matches(text):
-        solvent_dict["solvent"] = matches[-1].group("solvent").strip().lower()
+    names = orca_log_patterns.SOLVENT_NAME.find_named_group_values(text, "solvent")
+    if names and names[-1]:
+        solvent_dict["solvent"] = names[-1].lower()
     if matches := orca_log_patterns.SOLVENT_EPSILON.find_matches(text):
-        solvent_dict["solvent_epsilon"] = _as_float(matches[-1].group("epsilon"))
+        token = matches[-1].group("epsilon")
+        if orca_log_patterns.NUMBER_TOKEN.match(token) and np.isfinite(value := _as_float(token)):
+            solvent_dict["solvent_epsilon"] = value
     if not solvent_dict:
         return None
     return ImplicitSolvation.model_validate(solvent_dict)
@@ -1147,6 +1243,10 @@ def extract_orca_electronic_states(text: str, method: str | None) -> ElectronicS
     states: list[ElectronicState] = []
     tolerances: list[float] = []
     for matched in orca_log_patterns.STATE.find_matches(text):
+        token = matched.group("ev")
+        excitation = _as_float(token)
+        if not np.isfinite([excitation, _as_float(matched.group("au"))]).all():
+            continue
         root = int(matched.group("root"))
         tail = matched.group("tail")
         multiplicity = None
@@ -1164,18 +1264,25 @@ def extract_orca_electronic_states(text: str, method: str | None) -> ElectronicS
                 multiplicity=multiplicity,
                 irrep=irrep,
                 method=method,
-                excitation_energy=_as_float(matched.group("ev")) * atom_ureg.eV,
+                excitation_energy=excitation * atom_ureg.eV,
                 source="ORCA output",
             )
         )
         # STATE energies have fewer printed decimals than spectrum energies.
-        tolerances.append(0.5 * 10 ** -_decimal_places(matched.group("ev")) + 1e-6)
+        exponent = token.lower().replace("d", "e").partition("e")[2]
+        precision = _decimal_places(token) - int(exponent or 0)
+        tolerances.append(0.5 * 10.0 ** -max(precision, 0) + 1e-6)
 
-    for row in _parse_orca_electric_absorption(text):
+    # Match only against original STATE rows. Two different roots can have
+    # exactly the same energy, even at full spectrum precision.
+    rows = _parse_orca_electric_absorption(text)
+    matches: list[list[int]] = []
+    reserved: set[int] = set()
+    for row in rows:
         energy = row["energy"]
         candidates = [
-            state
-            for state, tolerance in zip(states, tolerances, strict=True)
+            i
+            for i, (state, tolerance) in enumerate(zip(states, tolerances, strict=True))
             if state.excitation_energy is not None
             and abs(state.excitation_energy.m_as("eV") - energy) <= tolerance
             and (row["multiplicity"] is None or state.multiplicity in (None, row["multiplicity"]))
@@ -1183,11 +1290,20 @@ def extract_orca_electronic_states(text: str, method: str | None) -> ElectronicS
         ]
         # ORCA spectrum root numbers restart in each multiplicity/irrep block.
         # Use the root only to disambiguate already compatible states.
-        same_root = [state for state in candidates if state.root == row["root"]]
-        if len(same_root) == 1:
-            state = same_root[0]
-        elif len(candidates) == 1:
-            state = candidates[0]
+        same_root = [i for i in candidates if states[i].root == row["root"]]
+        matches.append(same_root or candidates)
+        reserved.update(same_root)
+
+    assigned: set[int] = set()
+    for row, indices in zip(rows, matches, strict=True):
+        candidates = [
+            i
+            for i in indices
+            if i not in assigned and (i not in reserved or states[i].root == row["root"])
+        ]
+        if len(candidates) == 1:
+            assigned.add(candidates[0])
+            state = states[candidates[0]]
         elif candidates:
             continue
         else:
@@ -1199,11 +1315,10 @@ def extract_orca_electronic_states(text: str, method: str | None) -> ElectronicS
                 multiplicity=row["multiplicity"],
                 irrep=row["irrep"],
                 method=method,
-                excitation_energy=energy * atom_ureg.eV,
+                excitation_energy=row["energy"] * atom_ureg.eV,
                 source="ORCA absorption spectrum",
             )
             states.append(state)
-            tolerances.append(1e-6)
         state.oscillator_strength = row["oscillator_strength"]
         state.transition_dipole = row["transition_dipole"]
         if state.multiplicity is None:
@@ -1248,24 +1363,31 @@ def _parse_orca_electric_absorption(text: str) -> list[dict[str, Any]]:
             matched = modern or numeric_pattern.match(data_line)
             # Require units and oscillator-strength column, not just numbers.
             if matched is not None and "fosc" in header_text and "(nm)" in header_text:
+                if modern and "(eV)" not in header_text:
+                    break
                 ev = matched.group("ev") if modern or "(eV)" in header_text else None
+                cm = _as_float(matched.group("cm"))
+                oscillator = _as_float(matched.group("fosc"))
+                dipole = matched.group("dipole")
+                components = [_as_float(value) for value in dipole.split()] if dipole else []
+                if not np.isfinite(
+                    [cm, _as_float(matched.group("nm")), oscillator, *components]
+                ).all():
+                    continue
                 energy = (
                     _as_float(ev)
                     if ev is not None
-                    else atom_ureg.Quantity(_as_float(matched.group("cm")), "cm_1")
-                    .to("eV", "spectroscopy")
-                    .magnitude
+                    else atom_ureg.Quantity(cm, "cm_1").to("eV", "spectroscopy").magnitude
                 )
+                if not np.isfinite(energy):
+                    continue
                 multiplicity = int(matched.group("multiplicity")) if modern else None
                 irrep = matched.group("irrep") if modern else None
                 root = int(matched.group("root"))
-                dipole = matched.group("dipole")
                 vector = None
-                if dipole and "(au)" in header_text:
+                if components and "(au)" in header_text:
                     vector = (
-                        np.asarray([_as_float(value) for value in dipole.split()[1:]])
-                        * atom_ureg.elementary_charge
-                        * atom_ureg.bohr
+                        np.asarray(components[1:]) * atom_ureg.elementary_charge * atom_ureg.bohr
                     )
                 rows.append(
                     {
@@ -1276,7 +1398,7 @@ def _parse_orca_electric_absorption(text: str) -> list[dict[str, Any]]:
                         "multiplicity": multiplicity,
                         "irrep": irrep,
                         "energy": energy,
-                        "oscillator_strength": _as_float(matched.group("fosc")),
+                        "oscillator_strength": oscillator,
                         "transition_dipole": vector,
                         "convention": convention,
                     }

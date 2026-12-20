@@ -10,14 +10,57 @@ from molop.io.base_models.SearchPattern import MolOPPattern
 
 
 _FLOAT = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[DEde][-+]?\d+)?"
-_MODE_VALUES = rf"(?P<values>{_FLOAT}(?:[ \t]+{_FLOAT}){{0,2}})[ \t]*\r?$"
+_ENERGY_VALUE = rf"(?P<energy>{_FLOAT})(?=[ \t]|\r?$)"
+# A signed field can fill its entire fixed-width column. Never split an
+# unsigned run of digits, or treat an exponent sign as a new column.
+_FIELD_SEP = r"(?:[ \t]+|(?=[+-]))"
+_POPULATION_CHARGE = (
+    r"^[ \t]*(?P<index>\d+)[ \t]+(?P<symbol>[A-Z][a-z]?)"
+    r"[ \t]*(?P<charge>[+-]?\d+\.\d*)"
+)
+_MODE_VALUES = rf"(?P<values>{_FLOAT}(?:{_FIELD_SEP}{_FLOAT}){{0,2}})[ \t]*\r?$"
 _TEMPERATURE_VALUES = rf"(?P<values>{_FLOAT}(?:[ \t]+{_FLOAT})*)[ \t]*\r?$"
-_ROTATIONAL_CONSTANT = rf"(?:{_FLOAT}|\*+)"
+_THERMAL_FIELD = rf"(?:{_FLOAT}|\*+)"
+_ROTATIONAL_TRIPLET = (
+    rf"[ \t]*(?P<a>{_THERMAL_FIELD})[ \t]+(?P<b>{_THERMAL_FIELD})"
+    rf"[ \t]+(?P<c>{_THERMAL_FIELD})[ \t]*\r?$"
+)
+_THERMAL_CONDITIONS = (
+    rf"^[ \t]*(?=Temperature|Pressure)(?:Temperature[ \t]+(?P<temperature>{_FLOAT})[ \t]*Kelvin\.)?"
+    rf"[ \t]*(?:Pressure[ \t]+(?P<pressure>{_FLOAT})[ \t]*Atm\.)?[ \t]*\r?$"
+)
 _ORIENTATION_RULE = r"^[ \t]*-+[ \t]*(?:\r?\n|\Z)"
 _ORIENTATION_ROW = (
-    r"^[ \t]*\d+[ \t]+(?P<atomic_number>\d+)[ \t]+-?\d+[ \t]+"
+    r"^[ \t]*(?P<index>\d+)[ \t]+(?P<atomic_number>\d+)[ \t]+-?\d+[ \t]+"
     rf"(?P<x>{_FLOAT})[ \t]+(?P<y>{_FLOAT})[ \t]+(?P<z>{_FLOAT})[ \t]*\r?$"
 )
+
+
+def _orientation_header(kind: str) -> str:
+    # Title cards and archive entries may quote the name of the table.
+    return (
+        rf"^[ \t]*{kind} orientation:[ \t]*\r?$"
+        r"(?=\n[ \t]*-+[ \t]*\r?\n[ \t]*Center[ \t]+Atomic\b)"
+    )
+
+
+def _archive_vector(label: str, components: tuple[str, ...]) -> MolOPPattern:
+    values = r"\s*,\s*".join(rf"(?P<{component}>{_FLOAT})" for component in components)
+    return MolOPPattern(
+        content_pattern=rf"(?:^|\\){label}\s*=\s*{values}\s*(?=\\|$)",
+        description=f"Gaussian archive {label} in atomic units. Link 9999",
+    )
+
+
+def _moment_table(label: str, unit: str) -> MolOPPattern:
+    """Limit each multipole to its own contiguous component rows."""
+    return MolOPPattern(
+        start_pattern=rf"^[ \t]*{label} moment \(field-independent basis,[ \t]*{MolOPPattern.escape_literal(unit)}\):[ \t]*\r?$",
+        end_pattern=r"\n(?![ \t]*[XYZ]+[ \t]*=)|\Z",
+        content_pattern=rf"(?<!\S)(?P<component>[XYZ]+)[ \t]*=[ \t]*(?P<value>{_FLOAT}|\*+)(?!\S)",
+        content_repeat=0,
+        description=f"Gaussian {label} components in {unit}. Link 601",
+    )
 
 
 class G16LogPatterns:
@@ -25,6 +68,9 @@ class G16LogPatterns:
     G16 log file patterns
     """
 
+    NUMBER_TOKEN = MolOPPattern(content_pattern=rf"(?P<value>{_FLOAT})", content_repeat=0)
+    F10_5_FIELD = MolOPPattern(content_pattern=r"^(?:[-+]?\d*\.\d{5}|\*{10})$")
+    ORBITAL_VALUES = MolOPPattern(content_pattern=rf"^{_FLOAT}(?:{_FIELD_SEP}{_FLOAT})*$")
     FLOAT_TOKEN = MolOPPattern(
         content_pattern=r"(?P<value>[-+]?\d+\.\d+(?:[DEde][-+]?\d+)?)",
         content_repeat=0,
@@ -100,9 +146,12 @@ class G16LogPatterns:
         content_repeat=0,
         description="The initial input coordinates of the Gaussian calculation. link 101",
     )
+    ORIENTATION_HEADER = MolOPPattern(
+        content_pattern=_orientation_header(r"(?P<kind>Input|Standard)"),
+        content_repeat=0,
+    )
     INPUT_COORDS = MolOPPattern(
-        start_pattern="Input orientation:",
-        start_regex=False,
+        start_pattern=_orientation_header("Input"),
         end_pattern=_ORIENTATION_RULE,
         end_offset=2,
         content_pattern=_ORIENTATION_ROW,
@@ -110,8 +159,7 @@ class G16LogPatterns:
         description="The input coordinates of the Gaussian calculation. link 202",
     )
     STANDARD_COORDS = MolOPPattern(
-        start_pattern="Standard orientation:",
-        start_regex=False,
+        start_pattern=_orientation_header("Standard"),
         end_pattern=_ORIENTATION_RULE,
         end_offset=2,
         content_pattern=_ORIENTATION_ROW,
@@ -126,10 +174,7 @@ class G16LogPatterns:
         description="The coordinates of the atoms in specific frame. link 202",
     )
     ROTATIONAL_CONST = MolOPPattern(
-        content_pattern=r"^\s*Rotational constants \(GHZ\):\s*"
-        rf"(?P<a>{_ROTATIONAL_CONSTANT})\s+"
-        rf"(?P<b>{_ROTATIONAL_CONSTANT})\s+"
-        rf"(?P<c>{_ROTATIONAL_CONSTANT})",
+        content_pattern=r"^[ \t]*Rotational constants \(GHZ\):" + _ROTATIONAL_TRIPLET,
         description="The rotational constants of the coordinates. link 202",
     )
     BASIS_SET = MolOPPattern(
@@ -154,23 +199,23 @@ class G16LogPatterns:
         description="The solvent parameters used in the Gaussian calculation. link 301",
     )
     SOLVENT_MODEL = MolOPPattern(
-        content_pattern=r"Model\s*:\s*(?P<model>.+)\.",
+        content_pattern=r"^[ \t]*Model[ \t]*:[ \t]*(?P<model>.+)\.",
         description="The solvent model used in the Gaussian calculation. link 301",
     )
     SOLVENT_ATOM_RADII = MolOPPattern(
-        content_pattern=r"Atomic radii\s*:\s*(?P<radii>.+)\.",
+        content_pattern=r"^[ \t]*Atomic radii[ \t]*:[ \t]*(?P<radii>.+)\.",
         description="The radii of the atoms in the solvent model. link 301",
     )
     SOLVENT_TYPE = MolOPPattern(
-        content_pattern=r"Solvent\s*:\s*(?P<solvent>.+),\s",
+        content_pattern=r"^[ \t]*Solvent[ \t]*:[ \t]*(?P<solvent>.+?),[ \t]*(?=Eps\b|\r?$)",
         description="The type of the solvent used in the Gaussian calculation. link 301",
     )
     SOLVENT_EPS = MolOPPattern(
-        content_pattern=r"Eps\s*=\s*(?P<value>\d+.\d*)",
+        content_pattern=rf"\bEps[ \t]*=[ \t]*(?P<value>{_FLOAT})(?=[ \t,]|\r?$)",
         description="The solvent dielectric constant used in the Gaussian calculation. link 301",
     )
     SOLVENT_EPS_INF = MolOPPattern(
-        content_pattern=r"Eps\((?P<label>inf|infinity)\)\s*=\s*(?P<value>\d+.\d*)",
+        content_pattern=rf"\bEps\((?P<label>inf|infinity)\)[ \t]*=[ \t]*(?P<value>{_FLOAT})(?=[ \t,]|\r?$)",
         description="The solvent dielectric constant at infinity used in the Gaussian calculation. link 301",
     )
     SCF_ENERGIES = MolOPPattern(
@@ -178,8 +223,8 @@ class G16LogPatterns:
         description="The SCF energies of the Gaussian calculation. link 502",
     )
     SCF_ENERGY_AND_FUNCTIONAL = MolOPPattern(
-        content_pattern=r"^\s*SCF Done:\s*E\((?P<functional>.*)\)\s*=\s*"
-        r"(?P<energy>\s*-?\d+\.\d*)",
+        content_pattern=r"^[ \t]*SCF Done:[ \t]*E\((?P<functional>[^\r\n]+?)\)[ \t]*=[ \t]*"
+        + _ENERGY_VALUE,
         description="The SCF energy and functional used in the Gaussian calculation. link 502",
     )
     EXTERNAL_ENERGY_RESULT = MolOPPattern(
@@ -197,27 +242,33 @@ class G16LogPatterns:
         ),
     )
     SPIN_SPIN_SQUERE = MolOPPattern(
-        content_pattern=r"<S\*\*2>=(?P<spin_square>\s*-?\d+\.\d*)\s+"
-        r"S=(?P<spin_quantum_number>\s*-?\d+\.\d*)",
+        content_pattern=(
+            r"^[ \t]*(?:<Sx>[^\r\n]*?)?(?:<S\*\*2>|S\*\*2)[ \t]*=[ \t]*"
+            rf"(?P<spin_square>{_FLOAT})(?:[ \t]+S[ \t]*=[ \t]*"
+            rf"(?P<spin_quantum_number>{_FLOAT}))?[ \t]*\r?$"
+        ),
         description="The total spin and spin squere exactly after the SCF calculation. link 502",
     )
     ENERGY_MP2_4 = MolOPPattern(
-        content_pattern=r"E\d[\s\(\)SDTQ]*=\s*-*\d+.\d+D[+-]\d+\s*"
-        r"E*U(?P<method>MP\d)[\(\)SDTQ]*\s*=\s*(?P<energy>-?\d+.\d+D[+-]\d+)",
+        content_pattern=(
+            rf"\bE(?P<order>[234])[ \t()SDTQ]*=[ \t]*{_FLOAT}\s+"
+            r"E?U(?P<method>MP(?P=order))[()SDTQ]*[ \t]*=[ \t]*" + _ENERGY_VALUE
+        ),
         content_repeat=0,
         description="The MP2-4 energy of the Gaussian calculation. link 804 for mp2 and link 913 for mp3-4",
     )
     ENERGY_MP5 = MolOPPattern(
-        content_pattern=r"MP5\s*=\s*(?P<first_energy>-*\d+.\d+D[+-]\d+)\s*"
-        r"MP5\s*=\s*(?P<energy>-?\d+.\d+D[+-]\d+)",
+        content_pattern=rf"\bMP5[ \t]*=[ \t]*(?P<first_energy>{_FLOAT})\s+MP5[ \t]*=[ \t]*"
+        + _ENERGY_VALUE,
         description="The MP5 energy of the Gaussian calculation. link 913",
     )
     ENERGY_CCSD = MolOPPattern(
-        content_pattern=r"Wavefunction amplitudes converged. E\(Corr\)=\s*(?P<energy>-*\d+.\d*)",
+        content_pattern=r"Wavefunction amplitudes converged\.[ \t]+E\(Corr\)[ \t]*=[ \t]*"
+        + _ENERGY_VALUE,
         description="The CCSD energy of the Gaussian calculation. link 913",
     )
     ENERGY_CCSD_T = MolOPPattern(
-        content_pattern=r"CCSD\(T\)\s*=\s*(?P<energy>-?\d+.\d+D[+-]\d+)",
+        content_pattern=r"\bCCSD\(T\)[ \t]*=[ \t]*" + _ENERGY_VALUE,
         description="The CCSD(T) energy of the Gaussian calculation. link 913",
     )
     ISOTROPIC_POLARIZABILITY = MolOPPattern(
@@ -302,9 +353,9 @@ class G16LogPatterns:
         end_pattern=r"^\s*End of Minotr F\.D\. properties file",
         description="Gaussian total spin-spin coupling matrix. link 1002",
     )
-    NMR_COUPLING_COLUMN_HEADER = MolOPPattern(
+    MATRIX_COLUMN_HEADER = MolOPPattern(
         content_pattern=r"^\s*(?P<columns>\d+(?:\s+\d+)*)\s*$",
-        description="Gaussian spin-spin coupling matrix column labels.",
+        description="Gaussian matrix column labels for Hessians and spin-spin couplings.",
     )
     NMR_COUPLING_ROW = MolOPPattern(
         content_pattern=r"^\s*(?P<row>\d+)\s+"
@@ -358,17 +409,16 @@ class G16LogPatterns:
     )
     MULLIKEN_POPULATION = MolOPPattern(
         start_pattern=r"(?:Mulliken charges:|Mulliken atomic charges|Mulliken charges and spin densities:)",
-        end_pattern=r"(?:Sum of Mulliken )(?:.*)(?:charges)\s*=\s*(?:\D)",
-        content_pattern=r"\d+\s+[A-Z][a-z]?\s+(?P<charge>\s*-?\d+\.\d*)",
+        end_pattern=r"Sum of Mulliken .*charges[ \t]*=",
+        content_pattern=_POPULATION_CHARGE + r"(?=[ \t+-]|\r?$)",
         content_repeat=0,
         description="The Mulliken population analysis of the Gaussian calculation. link 601",
     )
     MULLIKEN_SPIN_DENSITY = MolOPPattern(
         start_pattern="Mulliken charges and spin densities:",
         start_regex=False,
-        end_pattern=r"(?:Sum of Mulliken )(?:.*)(?:charges)\s*=\s*(?:\D)",
-        content_pattern=r"\d+\s+[A-Z][a-z]?(?P<charge>\s*-?\d+\.\d*)"
-        r"(?P<spin>\s*-?\d+\.\d*)",
+        end_pattern=r"Sum of Mulliken .*charges[ \t]*=",
+        content_pattern=_POPULATION_CHARGE + rf"{_FIELD_SEP}(?P<spin>[+-]?\d+\.\d*)[ \t]*\r?$",
         content_repeat=0,
         description="The Mulliken spin density analysis of the Gaussian calculation. link 601",
     )
@@ -377,7 +427,7 @@ class G16LogPatterns:
         start_regex=False,
         end_pattern="Sum of APT charges",
         end_regex=False,
-        content_pattern=r"\d+\s+[A-Z][a-z]?\s+(?P<charge>\s*-?\d+\.\d*)",
+        content_pattern=_POPULATION_CHARGE + r"[ \t]*\r?$",
         content_repeat=0,
         description="The APT population analysis of the Gaussian calculation. link 601",
     )
@@ -386,7 +436,7 @@ class G16LogPatterns:
         start_regex=False,
         end_pattern="Sum of Lowdin charges",
         end_regex=False,
-        content_pattern=r"\d+\s+[A-Z][a-z]?\s+(?P<charge>\s*-?\d+\.\d*)",
+        content_pattern=_POPULATION_CHARGE + r"(?=[ \t+-]|\r?$)",
         content_repeat=0,
         description="The Lowdin population analysis of the Gaussian calculation. link 601",
     )
@@ -394,49 +444,19 @@ class G16LogPatterns:
         content_pattern=r"Electronic spatial extent \(au\):  <R\*\*2>=\s*(?P<value>\d+\.\d*)",
         description="The electronic spatial extent (<R**2>) of the Gaussian calculation. link 601",
     )
-    DIPOLE_MOMENT = MolOPPattern(
-        start_pattern="Dipole moment (field-independent basis",
-        start_regex=False,
-        content_pattern=r"[XYZ]=\s+(?P<value>\s*-?\d+\.\d*)",
-        content_repeat=3,
-        description="The dipole moment of the Gaussian calculation. link 601",
-    )
-    QUADRUPOLE_MOMENT = MolOPPattern(
-        start_pattern="Quadrupole moment (field-independent basis",
-        start_regex=False,
-        content_pattern=r"\s[XYZ]{2}=\s+(?P<value>\s*-?\d+\.\d*)",
-        content_repeat=6,
-        description="The quadrupole moment of the Gaussian calculation. link 601",
-    )
-    TRACELESS_QUADRUPOLE_MOMENT = MolOPPattern(
-        start_pattern="Traceless Quadrupole moment (field-independent basis",
-        start_regex=False,
-        content_pattern=r"\s[XYZ]{2}=\s+(?P<value>\s*-?\d+\.\d*)",
-        content_repeat=6,
-        description="The traceless quadrupole moment of the Gaussian calculation. link 601",
-    )
-    OCTAPOLE_MOMENT = MolOPPattern(
-        start_pattern="Octapole moment (field-independent basis",
-        start_regex=False,
-        content_pattern=r"\s[XYZ]{3}=\s+(?P<value>\s*-?\d+\.\d*)",
-        content_repeat=10,
-        description="The octapole moment of the Gaussian calculation. link 601",
-    )
-    HEXADECAPOLE_MOMENT = MolOPPattern(
-        start_pattern="Hexadecapole moment (field-independent basis",
-        start_regex=False,
-        content_pattern=r"\s[XYZ]{4}=\s+(?P<value>\s*-?\d+\.\d*)",
-        content_repeat=15,
-        description="The hexadecapole moment of the Gaussian calculation. link 601",
-    )
+    DIPOLE_MOMENT = _moment_table("Dipole", "Debye")
+    QUADRUPOLE_MOMENT = _moment_table("Quadrupole", "Debye-Ang")
+    TRACELESS_QUADRUPOLE_MOMENT = _moment_table("Traceless Quadrupole", "Debye-Ang")
+    OCTAPOLE_MOMENT = _moment_table("Octapole", "Debye-Ang**2")
+    HEXADECAPOLE_MOMENT = _moment_table("Hexadecapole", "Debye-Ang**3")
     HIRSHFELD_POPULATION = MolOPPattern(
         start_pattern="Hirshfeld charges, spin densities, dipoles, and CM5 charges",
         start_regex=False,
         end_pattern=r"^\s*Hirshfeld charges(?: and spin densities)? with hydrogens",
-        content_pattern=r"^\s*\d+\s+[A-Z][a-z]?\s+(?P<charge>\s*-?\d+\.\d*)"
-        r"(?P<spin>\s*-?\d+\.\d*)(?P<dipole_x>\s*-?\d+\.\d*)"
-        r"(?P<dipole_y>\s*-?\d+\.\d*)(?P<dipole_z>\s*-?\d+\.\d*)"
-        r"(?P<q_cm5>\s*-?\d+\.\d*)",
+        content_pattern=_POPULATION_CHARGE
+        + rf"{_FIELD_SEP}(?P<spin>[+-]?\d+\.\d*){_FIELD_SEP}(?P<dipole_x>[+-]?\d+\.\d*)"
+        rf"{_FIELD_SEP}(?P<dipole_y>[+-]?\d+\.\d*){_FIELD_SEP}(?P<dipole_z>[+-]?\d+\.\d*)"
+        rf"{_FIELD_SEP}(?P<q_cm5>[+-]?\d+\.\d*)[ \t]*\r?$",
         content_repeat=0,
         description="The Hirshfeld population analysis of the Gaussian calculation. link 601",
     )
@@ -467,7 +487,7 @@ class G16LogPatterns:
         start_regex=False,
         end_pattern="Sum of ESP charges",
         end_regex=False,
-        content_pattern=r"\d+\s+[A-Z][a-z]?\s+(?P<charge>\s*-?\d+\.\d*)",
+        content_pattern=_POPULATION_CHARGE + r"[ \t]*\r?$",
         content_repeat=0,
         description="The ESP population analysis of the Gaussian calculation. link 601",
     )
@@ -476,10 +496,8 @@ class G16LogPatterns:
         start_regex=False,
         end_pattern=r"^\s*=+\s*$",
         content_pattern=(
-            r"^\s*[A-Z][a-z]?\s+\d+\s+"
-            r"(?P<charge>[+-]?\d+\.\d+)\s+"
-            r"[+-]?\d+\.\d+\s+[+-]?\d+\.\d+\s+"
-            r"[+-]?\d+\.\d+\s+[+-]?\d+\.\d+\s*$"
+            r"^[ \t]*(?P<symbol>[A-Z][a-z]?)[ \t]+(?P<index>\d+)[ \t]+"
+            r"(?P<charge>[+-]?\d+\.\d+)(?:[ \t]+[+-]?\d+\.\d+){4}[ \t]*\r?$"
         ),
         content_repeat=0,
         description="The natural population analysis summary. NBO link 607",
@@ -502,17 +520,23 @@ class G16LogPatterns:
     # TODO: add TDDFT patterns, link 914
     TDDFT_ORBITALS = MolOPPattern(description="TODO, link 914")
     FREQUENCY_ANALYSIS = MolOPPattern(
-        start_pattern="Harmonic frequencies (cm**-1)",
-        start_regex=False,
-        end_pattern=r" \n",
-        end_regex=False,
+        start_pattern=r"^[ \t]*Harmonic frequencies \(cm\*\*-1\)",
+        end_pattern=(
+            r"^[ \t]*(?:-{3,}[ \t]*\r?$|- Thermochemistry -|Temperature[ \t]+[-+.\d]"
+            r"|Zero-point correction|Thermal correction to |Sum of electronic and "
+            r"|Center[ \t]+Atomic[ \t]+Forces\b|Leave Link\b)|\Z"
+        ),
         description="The frequency analysis of the Gaussian calculation. link 716",
+    )
+    XTB_G98_HEADER = MolOPPattern(
+        content_pattern=r"(?i)^[ \t]*frequency output generated by the xtb code[ \t]*\r?$"
     )
     DIAGONAL_VIBRATIONAL_POLARIZABILITY = MolOPPattern(
         content_pattern=r"^\s*Diagonal vibrational polarizability:\n"
         r"(?P<x>\s*-?\d*\.\d*)(?P<y>\s*-?\d*\.\d*)(?P<z>\s*-?\d*\.\d*)",
         description="The diagonal vibrational polarizability of the Gaussian calculation. link 716",
     )
+    FREQUENCY_LABEL = MolOPPattern(content_pattern=r"^[ \t]*Frequencies[ \t]+--(?!-[ \t])")
     FREQUENCIES = MolOPPattern(
         content_pattern=r"Frequencies[ \t]+--[ \t]*" + _MODE_VALUES,
         content_repeat=0,
@@ -537,20 +561,23 @@ class G16LogPatterns:
     FREQUENCIES_MODE = MolOPPattern(
         end_pattern="Thermochemistry",
         end_regex=False,
-        content_pattern=rf"^[ \t]*(?P<atom_index>\d+)[ \t]+(?P<atomic_number>\d+)[ \t]+(?P<values>{_FLOAT}(?:[ \t]+{_FLOAT}){{2,8}})[ \t]*$",
+        content_pattern=rf"^[ \t]*(?P<atom_index>\d+)[ \t]+(?P<atomic_number>\d+)[ \t]+"
+        rf"(?P<values>{_FLOAT}(?:{_FIELD_SEP}{_FLOAT}){{2,8}})[ \t]*\r?$",
         content_repeat=0,
         description="The mode of each vibration in the frequency analysis of the Gaussian calculation. link 716",
     )
     RAMAN_ACTIVITIES = MolOPPattern(
-        content_pattern=rf"^[ \t]*Raman Activ[ \t]*--[ \t]*(?P<values>{_FLOAT}(?:[ \t]+{_FLOAT})*)[ \t]*$",
+        content_pattern=r"^[ \t]*Raman Activ[ \t]*--[ \t]*" + _MODE_VALUES,
         content_repeat=0,
     )
     RAMAN_DEPOLARIZATION = MolOPPattern(
-        content_pattern=rf"^[ \t]*Depolar \((?P<polarization>P|U)\)[ \t]*--[ \t]*(?P<values>{_FLOAT}(?:[ \t]+{_FLOAT})*)[ \t]*$",
+        content_pattern=r"^[ \t]*Depolar(?: \((?P<polarization>P|U)\))?[ \t]*--[ \t]*"
+        + _MODE_VALUES,
         content_repeat=0,
     )
     NBO_SPIN_HEADER = MolOPPattern(
         content_pattern=r"^[ \t]*\*+[ \t]*(?P<spin>Alpha|Beta)[ \t]+spin orbitals[ \t]*\*+[ \t]*$",
+        content_repeat=0,
     )
     NBO_BOND_ORDER_HEADER = MolOPPattern(
         content_pattern=r"^[ \t]*(?P<label>Wiberg bond index matrix in the NAO basis|Atom-atom overlap-weighted NAO bond order|MO bond order):[ \t]*$",
@@ -559,14 +586,13 @@ class G16LogPatterns:
         content_pattern=r"^[ \t]*Atom[ \t]+(?P<columns>\d+(?:[ \t]+\d+)*)[ \t]*$",
     )
     NBO_MATRIX_ROW = MolOPPattern(
-        content_pattern=rf"^[ \t]*(?P<atom>\d+)\.[ \t]+(?P<symbol>[A-Za-z]+)[ \t]+(?P<values>{_FLOAT}(?:[ \t]*{_FLOAT})*)[ \t]*$",
+        content_pattern=rf"^[ \t]*(?P<atom>\d+)\.[ \t]+(?P<symbol>[A-Za-z]+)[ \t]+(?P<values>{_FLOAT}(?:{_FIELD_SEP}{_FLOAT})*)[ \t]*$",
     )
     TEMPEREATURE_PRESSURE = MolOPPattern(
         start_pattern="- Thermochemistry",
         start_regex=False,
-        end_pattern=r"^\s*Temperature\s*\d+\.\d*\s*Kelvin\.\s*Pressure\s*\d+\.\d*\s*Atm\.",
-        content_pattern=r"^\s*Temperature\s*(?P<temperature>\d+\.\d*)\s*Kelvin\.\s*"
-        r"Pressure\s*(?P<pressure>\d+\.\d*)\s*Atm\.",
+        end_pattern=_THERMAL_CONDITIONS,
+        content_pattern=_THERMAL_CONDITIONS,
         description="The temperature and pressure of the Gaussian calculation. link 716",
     )
     ATOMIC_WEIGHTS = MolOPPattern(
@@ -582,15 +608,11 @@ class G16LogPatterns:
         description="The per-atom masses printed in Gaussian thermochemistry.",
     )
     ROTATIONAL_TEMPERATURE = MolOPPattern(
-        content_pattern=r"^\s*Rotational temperatures \(Kelvin\)(?P<a>\s*\d+\.\d*)"
-        r"(?P<b>\s*\d+\.\d*)(?P<c>\s*\d+\.\d*)",
+        content_pattern=r"^[ \t]*Rotational temperatures \(Kelvin\)" + _ROTATIONAL_TRIPLET,
         description="The rotational temperatures of the Gaussian calculation. link 716",
     )
     ROTATIONAL_CONST_IN_FREQUENCY_ANALYSIS = MolOPPattern(
-        content_pattern=r"^\s*Rotational constants \(GHZ\):\s*"
-        rf"(?P<a>{_ROTATIONAL_CONSTANT})\s+"
-        rf"(?P<b>{_ROTATIONAL_CONSTANT})\s+"
-        rf"(?P<c>{_ROTATIONAL_CONSTANT})",
+        content_pattern=r"^[ \t]*Rotational constants \(GHZ\):" + _ROTATIONAL_TRIPLET,
         description="The rotational constants of the Gaussian calculation. link 716",
     )
     VIBRATIONAL_TEMPERATURE = MolOPPattern(
@@ -601,28 +623,29 @@ class G16LogPatterns:
         content_pattern=r"^[ \t]*(?:\(Kelvin\)[ \t]*)?" + _TEMPERATURE_VALUES,
     )
     THERMOCHEMISTRY_PART = MolOPPattern(
-        start_pattern="Zero-point correction",
-        start_regex=False,
-        end_pattern=r"^\s*Rotational(?:\s*-*\d+.\d+D[+-]\d+)\s*(?:-?\d+\.\d*)\s*(?:-?\d+\.\d*)",
+        start_pattern=r"^[ \t]*(?:- Thermochemistry -|Zero-point correction|Thermal correction to |Sum of electronic and )",
+        end_pattern=r"^[ \t]*(?:Rotational[ \t]+[-+]?\d+\.\d+[DEde][+-]\d+"
+        rf"[ \t]+{_THERMAL_FIELD}[ \t]+{_THERMAL_FIELD}|- End of Thermochemistry -)[ \t]*\r?$",
         description="The thermochemistry part of the Gaussian calculation. link 716",
     )
     THERMOCHEMISTRY_CORRECTION = MolOPPattern(
-        content_pattern=r"^\s*(?P<kind>Zero-point|Thermal) correction"
-        r"(?P<suffix>.*)=\s*(?P<value>-?\d+\.\d*)",
+        content_pattern=r"^[ \t]*(?P<kind>Zero-point|Thermal) correction"
+        r"(?P<suffix>(?: to (?:Energy|Enthalpy|Gibbs Free Energy))?)=[ \t]*"
+        rf"(?P<value>{_FLOAT})(?:[ \t]+\(Hartree/Particle\))?[ \t]*\r?$",
         content_repeat=0,
         description="The thermochemistry corrections of the Gaussian calculation. link 716",
     )
     THERMOCHEMISTRY_SUM = MolOPPattern(
         content_pattern=r"^\s*Sum of electronic and (?P<term>thermal Free Energies|"
-        r"thermal Enthalpies|thermal Energies|zero-point Energies)=\s*(?P<value>-?\d+.\d*)",
+        rf"thermal Enthalpies|thermal Energies|zero-point Energies)=[ \t]*(?P<value>{_FLOAT})[ \t]*\r?$",
         content_repeat=0,
         description="The thermochemistry sums of the Gaussian calculation. link 716",
     )
     THERMOCHEMISTRY_CV_S = MolOPPattern(
         start_pattern="E (Thermal)             CV                S",
         start_regex=False,
-        content_pattern=r"^\s*Total(?P<thermal_energy>\s*-?\d+\.\d*)"
-        r"(?P<cv>\s*-?\d+\.\d*)(?P<entropy>\s*-?\d+\.\d*)",
+        content_pattern=rf"^[ \t]*Total[ \t]+(?P<thermal_energy>{_THERMAL_FIELD})"
+        rf"[ \t]+(?P<cv>{_THERMAL_FIELD})[ \t]+(?P<entropy>{_THERMAL_FIELD})[ \t]*\r?$",
         description="The thermochemistry CV and S of the Gaussian calculation. link 716",
     )
     MOLECULAR_MASS = MolOPPattern(
@@ -632,9 +655,10 @@ class G16LogPatterns:
     MOMENTS_OF_INERTIA = MolOPPattern(
         start_pattern="Principal axes and moments of inertia in atomic units:",
         start_regex=False,
-        content_pattern=r"^\s*Eigenvalues --\s*(?P<values>.+)",
+        content_pattern=r"^[ \t]*Eigenvalues --[ \t]+(?P<values>[^\r\n]+)",
         description="The principal moments of inertia in atomic units. link 716",
     )
+    PRINCIPAL_MOMENT = MolOPPattern(content_pattern=rf"^{_THERMAL_FIELD}$")
     ROTATIONAL_SYMMETRY_NUMBER = MolOPPattern(
         content_pattern=r"^\s*Rotational symmetry number\s+(?P<number>\d+)\.",
         description="The rotational symmetry number in the thermochemistry section. link 716",
@@ -644,8 +668,8 @@ class G16LogPatterns:
         start_regex=False,
         end_pattern=r"^\s*-{3,}",
         end_offset=1,
-        content_pattern=r"^\s*\d+\s+\d+(?P<x>\s*-?\d+\.\d*)"
-        r"(?P<y>\s*-?\d+\.\d*)(?P<z>\s*-?\d+\.\d*)",
+        content_pattern=r"^[ \t]*(?P<index>\d+)[ \t]+(?P<atomic_number>\d+)[ \t]+"
+        rf"(?P<x>{_FLOAT}){_FIELD_SEP}(?P<y>{_FLOAT}){_FIELD_SEP}(?P<z>{_FLOAT})[ \t]*\r?$",
         content_repeat=0,
         description="The forces in Cartesian coordinates of the Gaussian calculation. link 716",
     )
@@ -653,7 +677,7 @@ class G16LogPatterns:
         start_pattern="Force constants in Cartesian coordinates",
         start_regex=False,
         end_pattern=r"^\s*FormGI is forming",
-        content_pattern=r"^\s*(?P<row>\d+)(?P<values>(?:\s*-?\d+.\d+D[+-]\d+){1,5})",
+        content_pattern=rf"^[ \t]*(?P<row>\d+)[ \t]+(?P<values>{_FLOAT}(?:{_FIELD_SEP}{_FLOAT}){{0,4}})[ \t]*$",
         content_repeat=0,
         description="The Hessian in Cartesian coordinates of the Gaussian calculation. link 716",
     )
@@ -693,25 +717,23 @@ class G16LogPatterns:
     ELECTRIC_DIPOLE_MOMENT = MolOPPattern(
         start_pattern="Electric dipole moment (input orientation):",
         start_regex=False,
-        content_pattern=r"^\s*(?P<component>Tot|x|y|z)(?P<eigenvalue>\s*-?\d+\.\d*D[+-]\d+)"
-        r"(?P<x>\s*-?\d+\.\d*D[+-]\d+)(?P<y>\s*-?\d+\.\d*D[+-]\d+)",
-        content_repeat=4,
+        content_pattern=rf"^[ \t]*(?P<component>Tot|x|y|z)[ \t]+(?P<au>{_FLOAT})"
+        rf"{_FIELD_SEP}(?P<debye>{_FLOAT}){_FIELD_SEP}(?P<si>{_FLOAT})[ \t]*\r?$",
+        content_repeat=0,
         description="The electric dipole moment of the Gaussian calculation. link 9999",
     )
     DIPOLE_POLARIZABILITY = MolOPPattern(
         start_pattern="Dipole polarizability, Alpha (input orientation)",
         start_regex=False,
         end_pattern=r"^\s*-{3,}",
-        content_pattern=r"^\s*(?P<component>iso|aniso|xx|yx|yy|zx|zy|zz)"
-        r"(?P<frequency_0>\s*-?\d+\.\d*D[+-]\d+)"
-        r"(?P<frequency_1>\s*-?\d+\.\d*D[+-]\d+)"
-        r"(?P<frequency_2>\s*-?\d+\.\d*D[+-]\d+)",
-        content_repeat=8,
+        content_pattern=rf"^[ \t]*(?P<component>iso|aniso|xx|yx|yy|zx|zy|zz)"
+        rf"[ \t]+(?P<au>{_FLOAT}){_FIELD_SEP}(?P<esu>{_FLOAT}){_FIELD_SEP}(?P<si>{_FLOAT})[ \t]*\r?$",
+        content_repeat=0,
         description="The dipole polarizability of the Gaussian calculation. link 9999",
     )
     ARCHIVE_TAIL = MolOPPattern(
         start_pattern=r"^\s*1[\\|]1[\\|]GINC",
-        end_pattern=r"(?:\\@\n|@\n)",
+        end_pattern=r"\\?@[ \t]*(?:\r?\n|\Z)",
         description="The archive tail of the Gaussian calculation. link 9999",
     )
     JOB_TYPE_IN_ARCHIVE_TAIL = MolOPPattern(
@@ -789,39 +811,23 @@ class G16LogPatterns:
         description="The version in the archive tail of the Gaussian calculation. link 9999",
     )
     ENERGIES_IN_ARCHIVE_TAIL = MolOPPattern(
-        content_pattern=r"(?P<method>HF|MP2|MP3|MP4[SDTQ]*|CCSD[\(\)T]*)="
+        content_pattern=r"(?:^|\\)(?P<method>HF|MP2|MP3|MP4[SDTQ]*|MP5|CCSD(?:\(T\))?)="
         rf"\s*(?P<energy>{_FLOAT}(?:\s*,\s*{_FLOAT})*)\s*(?=\\|$)",
         content_repeat=0,
         description="The energies in the archive tail of the Gaussian calculation. link 9999",
     )
     THERMOCHEMISTRY_IN_ARCHIVE_TAIL = MolOPPattern(
-        content_pattern=r"(?P<term>ZeroPoint|Thermal|ETot|HTot|GTot)="
-        r"(?P<value>\s*-?\d+\.\d*)",
+        content_pattern=r"(?:^|\\)(?P<term>ZeroPoint|Thermal|ETot|HTot|GTot)="
+        rf"\s*(?P<value>{_FLOAT})\s*(?=\\|$)",
         content_repeat=0,
         description="The thermochemistry in the archive tail of the Gaussian calculation. link 9999",
     )
-    DIPOLE_IN_ARCHIVE_TAIL = MolOPPattern(
-        content_pattern=r"Dipole\s*=\s*(?P<x>-?\d+\.\d*)\s*,\s*"
-        r"(?P<y>-?\d+\.\d*)\s*,\s*(?P<z>-?\d+\.\d*)",
-        description="The dipole in the archive tail of the Gaussian calculation. link 9999",
-    )
-    POLAR_IN_ARCHIVE_TAIL = MolOPPattern(
-        content_pattern=r"Polar\s*=\s*(?P<xx>-?\d+\.\d*)\s*,\s*"
-        r"(?P<xy>-?\d+\.\d*)\s*,\s*(?P<yy>-?\d+\.\d*)\s*,\s*"
-        r"(?P<xz>-?\d+\.\d*)\s*,\s*(?P<yz>-?\d+\.\d*)\s*,\s*"
-        r"(?P<zz>-?\d+\.\d*)",
-        description="The polarizability in the archive tail of the Gaussian calculation. link 9999",
-    )
-    QUADRUPOLE_IN_ARCHIVE_TAIL = MolOPPattern(
-        content_pattern=r"Quadrupole\s*=\s*(?P<xx>-?\d+\.\d*)\s*,\s*"
-        r"(?P<yy>-?\d+\.\d*)\s*,\s*(?P<zz>-?\d+\.\d*)\s*,\s*"
-        r"(?P<xy>-?\d+\.\d*)\s*,\s*(?P<xz>-?\d+\.\d*)\s*,\s*"
-        r"(?P<yz>-?\d+\.\d*)",
-        description="The quadrupole in the archive tail of the Gaussian calculation. link 9999",
-    )
+    DIPOLE_IN_ARCHIVE_TAIL = _archive_vector("Dipole", ("x", "y", "z"))
+    POLAR_IN_ARCHIVE_TAIL = _archive_vector("Polar", ("xx", "xy", "yy", "xz", "yz", "zz"))
+    QUADRUPOLE_IN_ARCHIVE_TAIL = _archive_vector("Quadrupole", ("xx", "yy", "zz", "xy", "xz", "yz"))
     HESSIAN_IN_ARCHIVE_TAIL = MolOPPattern(
         start_pattern=r"NImag=\d+\\\\",
-        content_pattern=r"(?P<value>-?\d+\.\d*)",
+        content_pattern=rf"(?P<value>{_FLOAT})",
         end_pattern=r"\\\\",
         end_offset=1,
         content_repeat=0,

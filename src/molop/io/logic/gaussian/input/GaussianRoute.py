@@ -579,11 +579,13 @@ def _infer_gaussian_legacy_method(
 def populate_gaussian_legacy_qm_fields_from_semantic(
     target: Any,
     semantic_route: GaussianRouteSemantic,
+    *,
+    from_input: bool = False,
 ) -> None:
     """Populate legacy flat QM fields from Gaussian route semantics, then sync containers."""
     qm_target = as_common_qm_input_target(target)
     semantic_model = semantic_route.model_chemistry
-    if qm_target.basis_set.lower() == "genecp":
+    if not from_input and qm_target.basis_set.lower() == "genecp":
         qm_target.basis_set = "pseudopotential"
     elif not qm_target.basis_set and semantic_model.basis_set is not None:
         qm_target.basis_set = semantic_model.basis_set

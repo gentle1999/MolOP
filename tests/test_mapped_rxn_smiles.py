@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 import pytest
 from rdkit import Chem
 from rdkit.Chem import rdChemReactions
 
 from molop.io.base_models.ChemFileFrame import BaseCalcFrame
+from molop.io.base_models.DataClasses import Vibrations
+from molop.unit import atom_ureg
 
 
 def _molecule(smiles: str) -> Chem.Mol:
@@ -123,3 +126,62 @@ def test_to_reaction_rejects_nonconserved_atom_order(
 
     with pytest.raises(ValueError, match="same atom order"):
         BaseCalcFrame().to_reaction()
+
+
+@pytest.mark.parametrize(
+    "left,right,reason",
+    [
+        ("", "", "at least one atom"),
+        ("CO", "C", "same number of atoms"),
+        ("OC", "O.C", "source frame atom order"),
+    ],
+)
+def test_invalid_endpoints_cannot_produce_a_mapped_reaction(monkeypatch, left, right, reason):
+    frame = BaseCalcFrame(atoms=[6, 8], coords=np.zeros((2, 3)) * atom_ureg.angstrom)
+    monkeypatch.setattr(
+        BaseCalcFrame,
+        "possible_pre_post_ts",
+        lambda self, **_kwargs: (_molecule(left), _molecule(right)),
+    )
+    with pytest.raises(ValueError, match=reason):
+        frame.to_mapped_rxn_smiles()
+
+
+@pytest.mark.parametrize(
+    "left,right,changed",
+    [
+        ("C.C", "CC", {(0, 1)}),
+        ("CC", "C.C", {(0, 1)}),
+        ("C.CC", "CC.C", {(0, 1), (1, 2)}),
+        ("F/C=C/Cl", "FCCCl", {(1, 2)}),
+        ("C=C", "CC", {(0, 1)}),
+        ("CC", "CC", set()),
+        ("C.O", "OC", set()),
+    ],
+)
+def test_difference_graph_compares_bonds_in_source_order(monkeypatch, left, right, changed):
+    endpoints = _molecule(left), _molecule(right)
+    original = [Chem.MolToSmiles(x) for x in endpoints]
+    atoms = [atom.GetAtomicNum() for atom in endpoints[0].GetAtoms()]
+    frequencies = np.ones(max(1, 3 * len(atoms) - 6))
+    frequencies[0] = -1
+    frame = BaseCalcFrame(
+        atoms=atoms,
+        coords=np.zeros((len(atoms), 3)) * atom_ureg.angstrom,
+        vibrations=Vibrations(frequencies=frequencies / atom_ureg.cm),
+    )
+    monkeypatch.setattr(BaseCalcFrame, "possible_pre_post_ts", lambda self, **kwargs: endpoints)
+    difference = frame.to_diff_rdmol()
+    assert [Chem.MolToSmiles(x) for x in endpoints] == original
+    if not changed:
+        assert difference is None
+        return
+    assert difference is not None
+    assert [atom.GetAtomicNum() for atom in difference.GetAtoms()] == atoms
+    zero_bonds = {
+        tuple(sorted((b.GetBeginAtomIdx(), b.GetEndAtomIdx()))): b
+        for b in difference.GetBonds()
+        if b.GetBondType() == Chem.BondType.ZERO
+    }
+    assert set(zero_bonds) == changed
+    assert all(b.GetStereo() == Chem.BondStereo.STEREONONE for b in zero_bonds.values())

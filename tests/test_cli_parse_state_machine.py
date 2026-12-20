@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import csv
 import json
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import click
@@ -558,6 +561,34 @@ def test_parse_format_transform_writes_output(tmp_path: Path) -> None:
     assert (out_dir / "h2_grad_orca.xyz").exists()
 
 
+@pytest.mark.parametrize("issue", ["input", "alias", "duplicate", "frame", "format"])
+def test_format_transform_rejects_bad_plan_before_creating_directories(tmp_path, issue):
+    source = tmp_path / "水 [1].xyz"
+    raw = b"1\nfirst\nHe 0 0 0\n"
+    source.write_bytes(raw)
+    args = ["-q", "parse", str(source), "--n-jobs", "1"]
+    dest = tmp_path
+    if issue == "alias":
+        dest = tmp_path / "other"
+        dest.mkdir()
+        (dest / source.name).hardlink_to(source)
+    elif issue == "duplicate":
+        second = tmp_path / "other" / source.name
+        second.parent.mkdir()
+        second.write_bytes(raw)
+        args += ["--input", str(second)]
+    missing = dest / "new"
+    out = missing / ".." if issue in {"input", "alias"} else missing / "sub"
+    target = "unknown" if issue == "format" else "xyz"
+    args += ["format-transform", "--format", target, "--output-dir", str(out)]
+    if issue == "frame":
+        args += ["--frame", "2"]
+    result = runner.invoke(app, args)
+    assert result.exit_code != 0 and "Error" in result.output
+    assert source.read_bytes() == raw
+    assert not missing.exists()
+
+
 def test_parse_format_transform_no_write_overrides_output_dir(tmp_path: Path) -> None:
     out_dir = tmp_path / "out"
     result = runner.invoke(
@@ -708,15 +739,178 @@ def test_old_flat_command_is_removed() -> None:
     assert "No such command" in result.output
 
 
-def test_report_stdout_is_json_even_with_progress_enabled(tmp_path, monkeypatch):
+def test_report_stdout_is_json_even_with_progress_enabled(tmp_path):
     path = tmp_path / "input.xyz"
     path.write_text("1\nsample\nHe 0 0 0\n", encoding="utf-8")
-    monkeypatch.setattr(molopconfig, "show_progress_bar", True)
+    # Separate OS pipes keep this assertion independent of whether the
+    # installed Click test runner combines stderr and stdout by default.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            "-c",
+            "from molop.cli.app import app\n"
+            "from molop.config import molopconfig\n"
+            "molopconfig.show_progress_bar = True\n"
+            "app()",
+            "parse",
+            str(path),
+            "--report",
+            "--n-jobs",
+            "1",
+            "--output-format",
+            "json",
+        ],
+        cwd=Path(__file__).resolve().parents[1] / "src",
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    assert json.loads(result.stdout)["summary"] == {"total": 1, "succeeded": 1, "failed": 0}
+
+
+@pytest.mark.parametrize("suffix", [".svg", ".png"])
+def test_cli_grid_writes_a_decodable_image_in_the_requested_format(tmp_path, suffix):
+    source = tmp_path / "acid.smi"
+    source.write_text("CC(=O)O\n", encoding="utf-8")
+    out = tmp_path / "images" / f"grid{suffix}"
     result = runner.invoke(
-        app, ["parse", str(path), "--report", "--n-jobs", "1", "--output-format", "json"]
+        app, ["-q", "parse", str(source), "draw-grid-image", "--out", str(out), "--n-jobs", "1"]
     )
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout)["summary"] == {"total": 1, "succeeded": 1, "failed": 0}
+    if suffix == ".svg":
+        assert ET.parse(out).getroot().tag.endswith("}svg")
+    else:
+        from PIL import Image
+
+        with Image.open(out) as image:
+            assert image.format == "PNG"
+            image.verify()
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        (["filter-value", "--target", "charge", "--value", "2"], []),
+        ([], ["--no-use-svg"]),
+        ([], ["--max-mols", "0"]),
+        ([], ["--sub-img-width", "-1"]),
+    ],
+)
+def test_invalid_grid_requests_do_not_overwrite_an_existing_svg(tmp_path, before, after):
+    source = tmp_path / "acid.smi"
+    source.write_text("CC(=O)O\n", encoding="utf-8")
+    out = tmp_path / "old.svg"
+    out.write_bytes(b"previous diagram")
+    result = runner.invoke(
+        app, ["-q", "parse", str(source), *before, "draw-grid-image", "--out", str(out), *after]
+    )
+    assert result.exit_code != 0
+    assert "Error:" in result.output
+    assert out.read_bytes() == b"previous diagram"
+
+
+@pytest.mark.parametrize(
+    "invalid", ["no image", "<svg>unfinished", "<svg-file/>", "<root><svg/></root>", b"\xff<svg/>"]
+)
+def test_svg_grid_writer_preserves_existing_output_on_invalid_renderer_result(tmp_path, invalid):
+    out = tmp_path / "grid.svg"
+    original = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
+    state_machine._write_grid_image(original, out)
+    with pytest.raises(state_machine.CliRuntimeError, match="SVG"):
+        state_machine._write_grid_image(invalid, out)
+    assert out.read_bytes() == original
+
+
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_grid_writer_handles_raw_and_wrapped_png_data(tmp_path, wrapped):
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    buf = BytesIO()
+    Image.new("RGBA", (31, 21), (0, 255, 0, 255)).save(buf, "PNG")
+    out = tmp_path / "grid.jpeg"
+    data = buf.getvalue()
+    state_machine._write_grid_image(SimpleNamespace(data=data) if wrapped else data, out)
+    with Image.open(out) as image:
+        assert image.format == "JPEG" and image.size == (31, 21)
+    valid = out.read_bytes()
+    with pytest.raises((state_machine.CliRuntimeError, OSError)):
+        state_machine._write_grid_image(data[:20], out)
+    assert out.read_bytes() == valid
+
+
+def test_grid_does_not_replace_a_read_only_target(tmp_path, monkeypatch):
+    import os
+
+    out = tmp_path / "grid.svg"
+    out.write_bytes(b"previous")
+    monkeypatch.setattr(os, "access", lambda path, mode: False)
+    with pytest.raises(PermissionError, match="not writable"):
+        state_machine._write_grid_image("<svg/>", out)
+    assert out.read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize("kind", ["png", "csv", "json"])
+def test_failed_cli_encoder_does_not_leave_partial_files(tmp_path, kind):
+    class BrokenEncoder:
+        def save(self, path, **kwargs):
+            Path(path).write_bytes(b"partial")
+            raise OSError("out of space")
+
+        to_csv = to_json = save
+
+    out = tmp_path / f"report.{kind}"
+    out.write_bytes(b"original")
+    with pytest.raises(OSError, match="out of space"):
+        if kind == "png":
+            state_machine._write_grid_image(BrokenEncoder(), out)
+        else:
+            state_machine._render_summary_df(
+                BrokenEncoder(), ToSummaryDfParams(out=out, format=kind), "text"
+            )
+    assert out.read_bytes() == b"original"
+    assert list(tmp_path.iterdir()) == [out]
+
+
+def test_summary_writer_preserves_symlink_and_infers_compression_from_requested_path(tmp_path):
+    import gzip
+
+    import pandas as pd
+
+    target = tmp_path / "previous"
+    target.write_bytes(b"old")
+    out = tmp_path / "results.csv.gz"
+    out.symlink_to(target)
+    state_machine._render_summary_df(pd.DataFrame({"n": [3]}), ToSummaryDfParams(out=out), "text")
+    assert out.is_symlink()
+    with gzip.open(target, "rt") as rows:
+        assert rows.read().splitlines() == ["n", "3"]
+
+
+def test_negative_sample_size_is_a_usage_error():
+    result = runner.invoke(app, ["-q", "parse", "missing.smi", "sample", "--n", "-1"])
+    assert result.exit_code == 2
+    assert "--n" in result.output
+
+
+def test_cli_format_filter_keeps_numeric_looking_extensions_as_text():
+    params = state_machine.FilterValueParams(target="format", value=".001")
+    assert params.method_kwargs(BatchInputConfig(pattern="*.001"))["value"] == ".001"
+
+
+@pytest.mark.parametrize("value", ["text", "nan", "inf"])
+def test_cli_numeric_filter_rejects_non_numeric_or_infinite_values(tmp_path, value):
+    source = tmp_path / "acid.smi"
+    source.write_text("CC(=O)O\n", encoding="utf-8")
+    result = runner.invoke(
+        app, ["-q", "parse", str(source), "filter-value", "--target", "charge", "--value", value]
+    )
+    assert result.exit_code != 0
+    assert "--value" in result.output
 
 
 @pytest.mark.parametrize("command", ["to-summary-df", "draw-grid-image"])

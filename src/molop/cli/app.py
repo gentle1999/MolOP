@@ -717,7 +717,13 @@ def filter_by_codec(
 
 
 @parse.command("sample")
-@click.option("--n", default=10, show_default=True, help="Number of files to sample.")
+@click.option(
+    "--n",
+    type=click.IntRange(min=0),
+    default=10,
+    show_default=True,
+    help="Number of files to sample.",
+)
 @click.option("--seed", type=int, default=None, help="Random seed.")
 def sample(n: int = 10, seed: int | None = None) -> OperationCall:
     """Randomly sample files from the current batch."""
@@ -864,7 +870,9 @@ def to_summary_df(
 @click.option("--sub-img-width", default=200, show_default=True, help="Sub-image width.")
 @click.option("--sub-img-height", default=200, show_default=True, help="Sub-image height.")
 @click.option("--max-mols", default=16, show_default=True, help="Maximum molecules to render.")
-@click.option("--use-svg/--no-use-svg", default=None, help="Force SVG output mode.")
+@click.option(
+    "--use-svg/--no-use-svg", default=None, help="Select SVG or raster output. Must match --out."
+)
 @click.option("--n-jobs", type=int, default=-1, show_default=True, help="Number of parallel jobs.")
 def draw_grid_image(
     out: Path,

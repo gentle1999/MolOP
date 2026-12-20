@@ -62,6 +62,46 @@ def test_xyz_writer_comment_preserves_charge_and_multiplicity_on_repeated_reads(
         assert source.splitlines()[1] == "comment charge -1 multiplicity 2"
 
 
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "charge -1 multiplicity -2",
+        "comment charge 1 multiplicity 1.5",
+        "charge +2 multiplicity",
+        "charge 0.1 multiplicity 2",
+        "charge -1 multiplicity 2x",
+    ],
+)
+def test_invalid_xyz_state_cannot_fall_back_to_neutral_singlet(comment):
+    with pytest.raises(FormatMismatchError, match="multiplicity"):
+        XYZFileParserMemory().parse(f"1\n{comment}\nCl 0 0 0\n")
+
+
+def test_xyz_mixed_element_spelling_and_signed_multiplicity():
+    source = "3\ncharge +1 multiplicity +2 note\n17 0 0 0\nCL 0 1 0\ncl 1 0 0\n"
+    frame = XYZFileParserMemory().parse(source)[0]
+    assert frame.atoms == [17, 17, 17]
+    assert (frame.charge, frame.multiplicity) == (1, 2)
+    assert frame.format_transform("xyz").splitlines()[1] == "comment charge 1 multiplicity 2 note"
+    with pytest.raises(FormatMismatchError):
+        XYZFileParserMemory().parse(source.replace("17 ", "119 "))
+    with pytest.raises(FormatMismatchError):
+        XYZFileParserMemory().parse("0_" + source)
+
+
+@pytest.mark.parametrize("terminator", ["", "$$$$\n"])
+def test_sdf_concatenated_mol_records_require_a_delimiter(terminator):
+    first = Chem.MolToMolBlock(Chem.MolFromSmiles("CO"))
+    second = Chem.MolToMolBlock(Chem.MolFromSmiles("N"))
+    with pytest.raises(FormatMismatchError, match="delimiter"):
+        SDFFileParserMemory().parse(first + second + terminator)
+    source = first + ">  <note>\nM  END\n\n$$$$\n\n" + second + terminator
+    parsed = SDFFileParserMemory(capture_source_evidence=True).parse(source)
+    assert [frame.atoms for frame in parsed] == [[6, 8], [7]]
+    assert parsed[0].rdmol.GetProp("note") == "M  END"
+    assert parsed[-1].source_span.end_char == len(source)
+
+
 def test_sdf_frame_parser_builds_model_parse_result() -> None:
     rdmol = Chem.MolFromSmiles("CCO")
     block = Chem.MolToMolBlock(rdmol)

@@ -9,7 +9,9 @@ from typing import Literal
 
 from rdkit import Chem
 
-from molop.io._output_paths import check_output_paths
+from molop.io._output_paths import check_output_paths, write_rendered_files
+from molop.structure.serialization import sdf_block
+from molop.structure.ts_analysis import VibrationSamplingMethod, validate_vibration_sampling
 from molop.utils.types import RdMol
 
 
@@ -17,13 +19,30 @@ EndpointFormat = Literal["xyz", "sdf"]
 XYZSerializer = Callable[[RdMol], str]
 
 
+def _endpoint_extension(format: EndpointFormat) -> str:
+    normalized = format.lower()
+    if normalized not in {"xyz", "sdf"}:
+        raise ValueError(f"Unsupported endpoint format: {format!r}. Use 'xyz' or 'sdf'.")
+    return normalized
+
+
+def validate_endpoint_export(
+    format: EndpointFormat,
+    min_ratio: float,
+    max_ratio: float,
+    steps: int,
+    sampling_method: VibrationSamplingMethod,
+) -> None:
+    """Validate the request before filtering TS frames or creating directories."""
+    _endpoint_extension(format)
+    validate_vibration_sampling(min_ratio, max_ratio, steps, sampling_method)
+
+
 def endpoint_paths(
     output_dir: os.PathLike[str] | str, prefix: str, format: EndpointFormat
 ) -> tuple[Path, Path]:
     """Resolve both names in the requested directory before either write."""
-    normalized = format.lower()
-    if normalized not in {"xyz", "sdf"}:
-        raise ValueError(f"Unsupported endpoint format: {format!r}. Use 'xyz' or 'sdf'.")
+    normalized = _endpoint_extension(format)
     if not prefix or Path(prefix).name != prefix or prefix in {".", ".."}:
         raise ValueError("Endpoint prefix must be a filename without directories")
     destination = Path(output_dir)
@@ -53,15 +72,19 @@ def export_ts_endpoints(
         else:
             endpoint = Chem.Mol(molecule)
             endpoint.SetProp("_Name", name)
-            block = Chem.SDWriter.GetText(endpoint)
+            block = sdf_block(endpoint, reconstructed=True)
         if not block.strip():
             raise ValueError(f"Cannot write empty {name}")
         encoded.append(block.encode("utf-8"))
 
-    pre_path.parent.mkdir(parents=True, exist_ok=True)
-    pre_path.write_bytes(encoded[0])
-    post_path.write_bytes(encoded[1])
+    write_rendered_files([(pre_path, encoded[0]), (post_path, encoded[1])])
     return pre_path, post_path
 
 
-__all__ = ["EndpointFormat", "XYZSerializer", "endpoint_paths", "export_ts_endpoints"]
+__all__ = [
+    "EndpointFormat",
+    "XYZSerializer",
+    "endpoint_paths",
+    "export_ts_endpoints",
+    "validate_endpoint_export",
+]

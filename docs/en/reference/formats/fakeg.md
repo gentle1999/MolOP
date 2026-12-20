@@ -15,6 +15,10 @@
 inspection, compatibility testing, and downstream-tool handoff. It is not a
 byte-for-byte Gaussian log reproducer.
 
+`AutoFileParser(path)` uses the `g16log` reader to reopen `.fakeg` files and
+recover data such as the geometries, frequencies and energies included in the
+output. Use the `fakeg` format ID only for writing.
+
 `format_transform("fakeg")` follows the general transform default `frame=-1`;
 pass `frame="all"` when full-file Gaussian-like rendering is required.
 
@@ -36,7 +40,14 @@ print(type(rendered).__name__)
     str
     ```
 
-`G16LogFile.render_fakeg()` defaults to `frame="all"`, unlike `format_transform()`.
+`format_transform("fakeg", frame="all")` writes every selected frame, including archive
+frames that repeat the geometry at the end of an optimization. Both `format_transform()`
+and `render_fakeg()` preserve the order and repetitions of an explicit index list.
+For example, `frame=[2, 0, 2]` writes three frames even when all three contain frequencies.
+
+`G16LogFile.render_fakeg()` defaults to `frame="all"`. Its combined preview of an
+optimization trajectory for one system summarizes optimization steps with energies
+and all frequency frames. Use the format conversion above to retain every frame.
 
 For coordinate-only files, each selected frame becomes a separate Link1 job
 in selection order, with its own charge and multiplicity. Frames with different
@@ -44,11 +55,24 @@ atom sequences, charges, multiplicities or Link0 directives also become separate
 requires coordinates. Optimization and frequency frames for the same system
 follow the grouping rules below.
 
+Thermal corrections and sums of electronic and thermal energies use Hartree per particle.
+In the totals table, `E (Thermal)` uses kcal/mol and entropy and heat capacity use
+cal/(mol·K). Temperature, pressure and each energy can appear independently.
+Asterisks in missing cells of the totals table reparse as missing values.
+
+When the source explicitly flags imaginary modes, `MolOP imaginary modes:` lists their
+one-based indices in the rendered frequency block. MolOP uses this extension to recover
+flags even when a frequency rounds to zero. Other readers may ignore the extra line.
+
+Each access to `frame.component_tree` returns a snapshot. A tree you keep for inspection
+retains its original values. After you edit the frame, `render_fakeg()` and
+`format_transform("fakeg")` use the updated fields.
+
 | Capability | Support | Rendered content | Boundaries |
 | ---------- | ------- | ---------------- | ---------- |
 | <!-- feature-area:File-level Gaussian-like writer -->Gaussian-like text output | Partial | `.fakeg` files from parsed Gaussian output data. | File-level rendering only; frame-level fakeG writing is not provided, the selected frames follow `frame`, and byte-for-byte Gaussian log reproduction is not claimed. |
 | <!-- feature-area:Structure and SCF energy rendering -->Structure and energy output | Partial | Normalized orientation and SCF-cycle text from coordinate and energy fields. | Rendered sections are semantic Gaussian-like text, not original log text. |
-| <!-- feature-area:Vibrational frequency rendering -->Vibrational data output | Partial | Frequency, reduced-mass, force-constant, IR-intensity, and per-mode displacement sections. | Current coverage is limited to frequency and IR-related fields; Raman/VCD sections are not advertised. |
+| <!-- feature-area:Vibrational frequency rendering -->Vibrational data output | Partial | Frequencies, reduced masses, force constants, IR intensities, Raman activities, depolarization ratios and displacements. | VCD and ROA remain unsupported. |
 | <!-- feature-area:Thermochemistry rendering -->Thermochemistry output | Partial | Temperature, correction, energy, entropy, heat-capacity, mass, inertia, and rotational/vibrational metadata. | This is a normalized thermochemistry summary, not a complete Gaussian thermochemistry pretty-printer. |
 | <!-- feature-area:Reparseable frequency and thermochemistry output -->Reading generated text | Supported | Rendered frequency and thermochemistry content can be parsed back into frame fields. | The round trip proves supported semantic fields, not byte-for-byte equivalence with Gaussian output. |
 
@@ -63,7 +87,7 @@ Gaussian log.
 | Registry file writer | Coordinate-bearing file model | Supported | Partial | Unsupported | Registered as a `.fakeg` file writer; rich output depends on Gaussian result fields being present on input frames. |
 | Registry frame writer | Single frame | Unsupported | Not applicable | Not applicable | `frame.format_transform("fakeg")` fails because no fakeG frame writer is registered. |
 | `frame.render_fakeg()` | G16Log frame | Supported | Partial | Unsupported | The model method can render one frame directly; this is distinct from registry frame writing. |
-| Frame selection | `frame` selector | Supported | Not applicable | Not applicable | `format_transform()` defaults to `-1`; `G16LogFile.render_fakeg()` defaults to `"all"` and accepts int/slice/list/all. |
+| Frame selection | `frame` selector | Supported | Not applicable | Not applicable | Accepts integers, integer sequences and `"all"`. The default for `format_transform()` is the last frame. |
 | Separate output | `embed_in_one_file=False` | Supported | Partial | Unsupported | `format_transform("fakeg")` returns standalone files with individual headers for the `g16log` reader. Direct `render_fakeg()` returns body fragments for inspection. |
 | File header | Version, options, keywords, title | Supported | Partial | Unsupported | Rebuilds a Gaussian-like banner, Link0, route, and title; a missing route becomes `#p fakeg`. |
 | Shared-memory CPU line | `%nprocshared` | Supported | Partial | Unsupported | Reuses the Gaussian Link0 parser; nonnumeric values produce a generic description. |
@@ -71,13 +95,13 @@ Gaussian log.
 | Input/standard orientation | Atoms, coords, standard_coords | Supported | Supported | Unsupported | Writes each available orientation from its own field in Å with six decimal places. |
 | SCF energy | `energies.reference_energy` | Supported | Supported | Unsupported | Emits `SCF Done: E(SCF)` with one synthetic cycle; functional labels, cycle counts, and convergence history are not retained. |
 | Post-HF energy | MP2-MP5, CCSD, CCSD(T) fields | Unsupported | Unsupported | Unsupported | Corresponding Gaussian post-HF energy lines are not generated. |
-| Total spin | `total_spin` | Supported | Partial | Unsupported | `S**2` and `S` can render; spin-contamination diagnostics are not reconstructed. |
+| Total spin | `total_spin` | Supported | Partial | Unsupported | The writer and reader preserve `S**2` and its accompanying `S`. Spin-contamination diagnostics are omitted. |
 | MO and populations | `molecular_orbitals`, `charge_spin_populations` | Raw/unsupported | Not guaranteed | Unsupported | No field-driven canonical renderer exists; parsed component raw text may be returned when available. |
 | Dipole / polarizability / multipoles | `polarizability` | Raw/unsupported | Not guaranteed | Unsupported | The component tree may carry raw text, but pure model fields cannot synthesize the complete response section. |
 | Harmonic frequencies | `vibrations.frequencies` | Supported | Supported | Unsupported | Up to three modes render per batch with synthetic `A` symmetry labels. |
 | Reduced mass / force constant / IR | Corresponding `vibrations` arrays | Supported | Supported | Unsupported | Lines render only when fields exist, using fixed format and precision. |
 | Normal-mode displacement | `vibration_modes`, atoms | Supported | Supported | Unsupported | Full frequency blocks write per-atom vectors to six decimal places. If a transformation is available, the writer rotates input-oriented vectors to the standard axes. The reader reverses the rotation without translating vectors. |
-| Raman / VCD / ROA | No stable fields | Unsupported | Unsupported | Unsupported | The frequency header uses Gaussian Raman wording, but no Raman activity or depolarization values are emitted. |
+| Raman | `raman_activities`, `raman_depolarization_ratios*` | Supported | Supported | Unsupported | P and U ratios keep their labels. A plain `Depolar --` row in fakeG preserves a ratio whose source omits the polarization. |
 | Thermochemistry header | Temperature, pressure | Supported | Supported | Unsupported | Only available values render; missing conditions are not inferred. |
 | Mass, inertia, rotational/vibrational temperatures | `thermal_informations` | Supported | Supported | Unsupported | Uses fixed Gaussian-like labels and precision rather than source table layout. |
 | ZPVE / thermal corrections | ZPVE, TCE, TCH, TCG | Supported | Supported | Unsupported | Units and values come from normalized containers. |
@@ -86,8 +110,8 @@ Gaussian log.
 | Cartesian forces | `forces` | Raw/unsupported | Not guaranteed | Unsupported | No field-driven force-table renderer exists; original component raw text may survive. |
 | Cartesian Hessian | `hessian` | Raw/unsupported | Not guaranteed | Unsupported | No field-driven complete second-derivative renderer exists. |
 | Optimization convergence | `geometry_optimization_status` | Partial | Supported | Unsupported | File-level multiframe rendering generates step number and four convergence metrics; single-frame output mainly relies on component content. |
-| Multiframe optimization selection | Optimization status + total energy + no vibrations | Supported | Supported | Unsupported | Only matching optimization frames enter the body; other selected frames may be omitted. |
-| Frequency-frame selection | Last frame containing vibrations | Supported | Supported | Unsupported | Multiframe rendering selects only the last frequency frame and is not a complete frame-by-frame dump. |
+| Multiframe optimization selection | Optimization status and energy | Supported | Supported | Unsupported | The default `render_fakeg()` preview summarizes optimization steps with energies. Format conversions and explicit index lists keep every selected frame. |
+| Frequency-frame selection | Frames containing vibrations | Supported | Supported | Unsupported | Each frequency calculation retains its position in the trajectory and its vibration data. |
 | Runtime | `cpu_time`, `wall_time`, `running_time` | Partial | Partial | Unsupported | Single-frame output emits CPU values as `Job cpu time` and wall values as `Elapsed time`; unknown kinds are omitted. `running_time` aliases wall time. Estimated CPU values carry a `MolOP CPU time source` marker to retain `cpu_time_source` and `cpu_time_num_processes` on reimport. Multiframe file bodies remove per-frame runtime lines and markers. |
 | Termination | Renderer-generated | Supported | Supported | Unsupported | `Normal termination` is appended after multiframe optimization/frequency sections and does not prove the source calculation terminated normally. |
 | Whole component-tree rendering | Parsed/synthetic components | Partial | Partial | Unsupported | Nodes with dedicated renderers use payload fields; other nodes may return `raw_text`. |
@@ -113,7 +137,7 @@ References: [Common data conventions](../data_model.md); [Gaussian output reader
 | -------- | -------------------------- | ----------------------------- |
 | <!-- parsing-basis:File-level Gaussian-like writer -->Gaussian-like text output | `MolOP render_fakeg`; `selected parsed frames`; `synthetic Gaussian-like labels` | This is a writer-only MolOP format. Header and termination text are synthetic formatting; a rendered normal-termination line is not independent evidence that Gaussian ran. |
 | <!-- parsing-basis:Structure and SCF energy rendering -->Structure and energy output | `Frame atoms/coords and energies.reference_energy/total_energy` | Render orientation in Å and SCF-style energy in Eh from available model fields; canonical decimals and labels are writer policy, not recovered raw source precision. |
-| <!-- parsing-basis:Vibrational frequency rendering -->Vibrational data output | `Vibrations frequency/mass/force constant/IR/displacement fields` | Render frequency groups and displacement rows from stored arrays. Frequency and IR output are supported; full Raman, VCD and ROA output are unavailable. |
+| <!-- parsing-basis:Vibrational frequency rendering -->Vibrational data output | `Vibrations` frequency, mass, force constant, IR, Raman and displacement fields | Render groups of up to three modes, with a row for each available property. Small values use scientific notation when needed to preserve their sign. |
 | <!-- parsing-basis:Thermochemistry rendering -->Thermochemistry output | `ThermalInformations totals/corrections/conditions and convergence fields` | Format available thermal and convergence quantities with Gaussian-like units/labels. Absent values are not new observations; generated boilerplate does not establish a source program’s entropy model. |
 | <!-- parsing-basis:Reparseable frequency and thermochemistry output -->Reading generated text | Frequency and thermochemistry sections generated by `render_fakeg()` | The Gaussian log reader can read generated frequency and thermochemistry fields. Only written data can be recovered; the original log and all its properties are not reconstructed. |
 

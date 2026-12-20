@@ -6,7 +6,7 @@ LastEditTime: 2026-06-19 00:57:34
 Description: 请填写简介
 """
 
-from typing import cast
+from typing import ClassVar, cast
 
 from pydantic import Field, model_validator
 from typing_extensions import Self
@@ -18,6 +18,7 @@ from molop.io.logic.coords.frame_models._coords_renderers import render_xyz_fram
 
 
 class XYZFileFrameMixin:
+    _writer_target_fields_only: ClassVar[bool] = True
     comment: str = Field(default="", description="comment")
 
     @model_validator(mode="after")

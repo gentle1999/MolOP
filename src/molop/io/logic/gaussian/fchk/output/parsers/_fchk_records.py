@@ -27,8 +27,29 @@ class FCHKRecord:
     count: int | None = None
 
 
+def _to_int(value: str) -> int:
+    # Python additionally accepts underscores and non-ASCII decimal digits.
+    if "_" in value or not value.isascii():
+        raise ValueError(value)
+    return int(value)
+
+
 def _to_float(value: str) -> float:
+    if "_" in value or not value.isascii():
+        raise ValueError(value)
+    if value and not value.strip("*"):
+        # Preserve the position of a Fortran overflow in a packed array.
+        return float("nan")
     return float(value.replace("D", "E").replace("d", "e"))
+
+
+def _to_logical(value: str) -> bool:
+    token = value.upper()
+    if token in {"1", "T", "TRUE", ".TRUE."}:
+        return True
+    if token in {"0", "F", "FALSE", ".FALSE."}:
+        return False
+    raise ValueError(value)
 
 
 def parse_fchk_header(file_content: str) -> FCHKHeader:
@@ -60,22 +81,43 @@ def ensure_fchk_content(file_content: str, *, partial: bool = False) -> None:
 
 def _parse_scalar(data_type: str, value: str) -> FCHKScalar:
     if data_type == "I":
-        return int(value)
+        return _to_int(value)
     if data_type == "R":
         return _to_float(value)
     if data_type == "L":
-        return value.strip().upper().startswith(("T", "1"))
+        return _to_logical(value)
     return value.rstrip()
 
 
 def _parse_array_tokens(data_type: str, tokens: list[str]) -> FCHKValue:
     if data_type == "I":
-        return [int(token) for token in tokens]
+        return [_to_int(token) for token in tokens]
     if data_type == "R":
         return [_to_float(token) for token in tokens]
     if data_type == "L":
-        return [token.upper().startswith(("T", "1")) for token in tokens]
+        return [_to_logical(token) for token in tokens]
     return tokens
+
+
+def _record_header(line: str) -> bool:
+    return len(line) >= 44 and line[40:43] == "   " and line[43] in "IRCLH"
+
+
+def _ends_character_array(line: str) -> bool:
+    # Free text can contain the letter I, R, C, L or H in column 44. Require
+    # an array declaration or a complete numeric scalar at a record boundary.
+    if not _record_header(line):
+        return False
+    value = line[44:].strip()
+    if value.startswith("N="):
+        return True
+    if line[43] not in "IR":
+        return False
+    try:
+        _parse_scalar(line[43], value)
+    except ValueError:
+        return False
+    return True
 
 
 def parse_fchk_records(
@@ -85,30 +127,45 @@ def parse_fchk_records(
 ) -> dict[str, FCHKRecord]:
     lines = file_content.splitlines()
     records: dict[str, FCHKRecord] = {}
+    identity: set[str] = set()
     index = 2
     while index < len(lines):
         line = lines[index]
         index += 1
-        if len(line) < 44:
+        if not _record_header(line):
             continue
         data_type = line[43]
-        if data_type not in {"I", "R", "C", "L", "H"}:
-            continue
         label = line[:40].rstrip()
         if not label:
             continue
+        # FCHK describes one snapshot. Some other labels (e.g. Force Field)
+        # can repeat, but a second geometry would silently mix calculations.
+        if label in {
+            "Number of atoms",
+            "Atomic numbers",
+            "Current cartesian coordinates",
+            "Charge",
+            "Multiplicity",
+        }:
+            if label in identity:
+                raise FormatMismatchError(f"Duplicate FCHK record {label!r}.")
+            identity.add(label)
         remainder = line[44:].strip()
         if not remainder.startswith("N="):
             if wanted_labels is None or label in wanted_labels:
+                try:
+                    value = _parse_scalar(data_type, remainder)
+                except ValueError as exc:
+                    raise FormatMismatchError(f"Invalid FCHK scalar {label!r}.") from exc
                 records[label] = FCHKRecord(
                     label=label,
                     data_type=data_type,
-                    value=_parse_scalar(data_type, remainder),
+                    value=value,
                 )
             continue
 
         try:
-            count = int(remainder.split("=", 1)[1])
+            count = _to_int(remainder.split("=", 1)[1])
         except ValueError as exc:
             raise FormatMismatchError(f"Invalid fchk array count for {label!r}.") from exc
         if count < 0:
@@ -119,12 +176,16 @@ def parse_fchk_records(
             chunks: list[str] = []
             while len(chunks) < count and index < len(lines):
                 data_line = lines[index]
+                if _ends_character_array(data_line):
+                    raise FormatMismatchError(f"Truncated fchk character array {label!r}.")
                 index += 1
                 padded_length = max(12, ((len(data_line) + 11) // 12) * 12)
                 padded = data_line.ljust(padded_length)
                 chunks.extend(padded[offset : offset + 12] for offset in range(0, len(padded), 12))
             if len(chunks) < count:
                 raise FormatMismatchError(f"Truncated fchk character array {label!r}.")
+            if any(chunk.strip() for chunk in chunks[count:]):
+                raise FormatMismatchError(f"Too many values for fchk character array {label!r}.")
             if keep:
                 records[label] = FCHKRecord(
                     label=label,
@@ -137,7 +198,14 @@ def parse_fchk_records(
         tokens: list[str] = []
         remaining = count
         while remaining > 0 and index < len(lines):
+            if _record_header(lines[index]):
+                raise FormatMismatchError(f"Truncated fchk numeric array {label!r}.")
             row = lines[index].split()
+            if data_type == "L":
+                # Fortran L1 arrays have no spaces between adjacent flags.
+                compact = "".join(row).upper()
+                if set(compact) <= set("TF01"):
+                    row = list(compact)
             index += 1
             remaining -= len(row)
             if keep:
@@ -147,10 +215,14 @@ def parse_fchk_records(
         if remaining < 0:
             raise FormatMismatchError(f"Too many values for fchk numeric array {label!r}.")
         if keep:
+            try:
+                values = _parse_array_tokens(data_type, tokens)
+            except ValueError as exc:
+                raise FormatMismatchError(f"Invalid FCHK numeric array {label!r}.") from exc
             records[label] = FCHKRecord(
                 label=label,
                 data_type=data_type,
-                value=_parse_array_tokens(data_type, tokens),
+                value=values,
                 count=count,
             )
     return records

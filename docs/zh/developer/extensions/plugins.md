@@ -183,7 +183,13 @@ CLI 的动态 writer 选项由 `write()` 以及关联 file/frame 类 `_render()`
 
 Reader 和 writer 按 `priority` 从高到低选择；相同优先级按确定性的注册顺序排列。插件应只在确有覆盖意图时使用高于内置 codec 的优先级，并为扩展名冲突增加测试。
 
-第三方 entry point 会按名称和值稳定排序后加载。单个插件导入失败、缺少可调用的 `register()` 或注册失败时，MolOP 会发出 `CodecPluginWarning` 并跳过该插件，不会阻止其他 codec 激活。插件测试应把这些 warning 当作安装或兼容性错误处理。
+每个 `Registry` 独立加载内置格式和插件。多个线程首次访问同一实例时只会触发一次加载。
+插件可在 `register()` 中查询当前实例里已经注册的格式。
+
+第三方 entry point 按名称和值排序后加载。插件导入失败、缺少可调用的 `register()`
+或注册失败时，MolOP 会发出 `CodecPluginWarning` 并继续加载其余插件。
+如果 `register()` 抛出异常，MolOP 会撤销本次调用对当前注册表的修改。
+插件自行写入的文件或对外部状态的修改仍由插件处理。插件测试应把这些警告当作安装或兼容性错误处理。
 
 ## 验证清单
 

@@ -135,6 +135,49 @@ def test_gjf_ghost_centers_stay_in_input_but_not_in_real_atom_arrays() -> None:
     assert "He-Bq" in frame.format_transform("gjf")
 
 
+@pytest.mark.parametrize(
+    ("rows", "atoms"),
+    [
+        ("CL12 0 0 0\nX1 1 0 0\nBq 0 1 0\ncl 0 0 2", [17, 17]),
+        ("6 0 0 0\n1 0 0 1", [6, 1]),
+        ("X\n6 1 1.5\nBq 2 1 1 90", [6]),
+        ("X 0 0 0\nHe-Bq 1 1 1", []),
+    ],
+)
+def test_gjf_label_projection_keeps_dummy_and_ghost_sites_in_input_only(rows, atoms):
+    parser = GJFFileParserMemory()
+    original = parser.parse(f"# hf\n\ntest\n\n0 1\n{rows}\n\n")[0]
+    rendered = original.format_transform("gjf")
+    for row in rows.splitlines():
+        assert row.split()[0] in rendered
+    restored = parser.parse(rendered)[0]
+    assert original.atoms == restored.atoms == atoms
+    assert original.coords.shape == restored.coords.shape == (len(atoms), 3)
+    np.testing.assert_allclose(original.coords.m, restored.coords.m)
+
+
+def test_gjf_signed_assignments_and_solvent_options_are_separate():
+    source = (
+        "# hf scrf=read\n\ntest\n\n0 1\nO\nH 1 r\nH 1 r 2 -a\n\n"
+        "r = +0.956123456789\na=-120\n\nEps=78.3\n\n"
+    )
+    parser = GJFFileParserMemory()
+    frame = parser.parse(source)[0]
+    assert frame.additional_sections.strip() == "Eps=78.3"
+    assert frame.coords[2, 0].m_as("angstrom") == pytest.approx(-0.956123456789 / 2)
+    restored = parser.parse(frame.format_transform("gjf"))[0]
+    np.testing.assert_allclose(restored.coords.m, frame.coords.m, rtol=0, atol=1e-12)
+    assert restored.additional_sections.strip() == "Eps=78.3"
+    with pytest.raises(ValueError, match="Duplicate"):
+        parser.parse(source.replace("a=-120", "a=-110\na=-120"))
+
+
+@pytest.mark.parametrize("row", ["0 0 0 0", "119 0 0 0", "Xx 0 0 0", "C invalid 0 0 1"])
+def test_gjf_invalid_centers_and_unresolved_freeze_columns_raise_value_error(row):
+    with pytest.raises(ValueError):
+        GJFFileParserMemory().parse(f"# hf\n\ntest\n\n0 1\n{row}\n\n")
+
+
 def test_zmat_labeled_variable_blocks_are_applied_to_atom_lines() -> None:
     frame = _parse_first_frame("spec_zmat_variables_labeled.gjf")
     atom_specs = frame.molecule_specifications.molecule_fragments[0].atom_specifications

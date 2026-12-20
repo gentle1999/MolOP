@@ -5,15 +5,10 @@ from typing import Literal, TypeAlias
 
 import numpy as np
 
+from molop.utils.functions import integer_index as integer_index
+
 
 FrameSelector: TypeAlias = int | Sequence[int] | Literal["all"]
-
-
-def integer_index(value: object, *, message: str) -> int:
-    """Accept NumPy integer indices without interpreting booleans as positions."""
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
-        raise TypeError(message)
-    return int(value)
 
 
 def integer_indices(

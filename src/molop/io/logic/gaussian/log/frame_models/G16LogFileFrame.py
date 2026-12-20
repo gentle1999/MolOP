@@ -9,8 +9,9 @@ Description: 请填写简介
 from collections.abc import Mapping
 from typing import Any, ClassVar, cast
 
+import numpy as np
 from pint._typing import UnitLike
-from pydantic import Field, PrivateAttr, model_validator
+from pydantic import Field, model_validator
 from typing_extensions import Self
 
 from molop.io.base_models.ChemFileFrame import BaseCalcFrame, _HasVibrations
@@ -40,7 +41,6 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
         description="Atom coordinates with standard orientation, unit is `angstrom`",
         title="Atom coordinates with standard orientation",
     )
-    _component_tree: G16ComponentTree | None = PrivateAttr(default=None)
 
     @staticmethod
     def adapt_writer_payload(
@@ -54,40 +54,18 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
             data["options"] = data.get("resources_raw") or ""
         return data
 
-    @staticmethod
-    def _prepare_component_tree(tree: G16ComponentTree) -> G16ComponentTree:
-        G16ComponentTreeBuilder.expand_synthetic_children(tree)
-        if not tree.payloads_rawified:
-            for node in tree.iter_nodes():
-                if node.component is not None:
-                    node.component.payload = _rawify_payload(node.component.payload)
-            tree.payloads_rawified = True
-        return tree
-
-    def _get_private_component_tree(self) -> G16ComponentTree | None:
-        private_attrs = getattr(self, "__pydantic_private__", None)
-        if isinstance(private_attrs, dict):
-            tree = private_attrs.get("_component_tree")
-            return tree
-        tree = getattr(self, "_component_tree", None)
-        return tree
-
-    def _set_private_component_tree(self, tree: G16ComponentTree | None) -> None:
-        private_attrs = getattr(self, "__pydantic_private__", None)
-        if isinstance(private_attrs, dict):
-            private_attrs["_component_tree"] = tree
-        else:
-            object.__setattr__(self, "_component_tree", tree)
-
     @model_validator(mode="after")
     def _post_processing(self) -> Self:
         typed_self = cast(_HasVibrations, self)
-        if self.standard_coords is not None and (
-            len(typed_self.coords) == len(self.standard_coords)
-        ):
-            self.standard_orientation_transformation_matrix = find_rigid_transform(
-                typed_self.coords.m_as("angstrom"), self.standard_coords.m_as("angstrom")
-            )
+        if self.standard_coords is not None and len(typed_self.coords) == len(self.standard_coords):
+            source = typed_self.coords.m_as("angstrom")
+            target = self.standard_coords.m_as("angstrom")
+            # A standard-only frame uses the same coordinates for both fields.
+            # Revalidation cannot recover a missing input rotation from that copy.
+            if not np.array_equal(source, target):
+                self.standard_orientation_transformation_matrix = find_rigid_transform(
+                    source, target
+                )
 
         if len(typed_self.coords) != len(typed_self.atoms):  # no input orientation found
             if self.standard_coords is not None:
@@ -140,17 +118,17 @@ class G16LogFileFrameMixin(GaussianRouteSemanticFieldsMixin):
 
     @property
     def component_tree(self) -> G16ComponentTree:
-        tree = self._get_private_component_tree()
-        if tree is None:
-            tree = G16ComponentTreeBuilder.from_frame_data(self)
-        tree = self._prepare_component_tree(tree)
-        self._set_private_component_tree(tree)
+        """Return a snapshot. Nested quantities and arrays can change in place."""
+        tree = G16ComponentTreeBuilder.from_frame_data(self)
+        for component in tree.iter_components(include_synthetic=True):
+            component.payload = _rawify_payload(component.payload)
+        tree.payloads_rawified = True
         return tree
 
     def render_fakeg(self, **kwargs) -> str:
         if not cast(_HasVibrations, self).atoms:
             raise ValueError("fakeG requires a non-empty geometry for each selected frame")
-        return self.component_tree.render_fakeg(_geometry_frame=self, **kwargs)
+        return self.component_tree.render_fakeg(**kwargs)
 
 
 class G16LogFileFrameMemory(

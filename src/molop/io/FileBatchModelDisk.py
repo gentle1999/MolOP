@@ -7,6 +7,7 @@ import shutil
 from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterable, Iterator, MutableMapping, Sequence
 from hashlib import sha256
+from itertools import chain, islice
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -20,6 +21,7 @@ from typing import (
     cast,
     overload,
 )
+from weakref import WeakValueDictionary
 
 import numpy as np
 import pandas as pd
@@ -27,7 +29,13 @@ from molgr import ReconstructionBatchResult
 
 from molop.config import molopconfig, moloplogger
 from molop.io._batch_format_transform import BatchFormatTransformMixin
-from molop.io._output_paths import check_output_paths
+from molop.io._output_paths import (
+    absolute_path,
+    check_output_paths,
+    group_move_sources,
+    move_file_group,
+    staged_output,
+)
 from molop.io.base_models.ChemFileFrame import VibrationSamplingMethod
 from molop.io.base_models.summary import build_summary_df
 from molop.io.frame_selection import (
@@ -37,13 +45,15 @@ from molop.io.frame_selection import (
     validate_frame_selector,
 )
 from molop.io.protocols import DiskFileLike, PathInput, PathSpec
+from molop.structure.ts_export import validate_endpoint_export
 from molop.utils.progressbar import parallel_map
 
 
 if TYPE_CHECKING:
-    from molop.io._typing_catalog import FileDiskObj
+    from molop.io._typing_catalog import FileDiskObj, FrameDiskObj
 else:
     FileDiskObj: TypeAlias = Any
+    FrameDiskObj: TypeAlias = Any
 
 
 def _text_path(path: PathSpec) -> str:
@@ -54,7 +64,50 @@ def _text_path(path: PathSpec) -> str:
 
 
 def _path_key(path: PathSpec) -> str:
-    return os.path.normcase(os.path.abspath(_text_path(path)))
+    return os.path.normcase(absolute_path(_text_path(path)))
+
+
+def _transfer_files(
+    sources: list[str], output_dir: str, n_jobs: int, *, move: bool
+) -> list[str | Exception]:
+    """Send just the paths to the workers and return one result per batch entry."""
+    groups = group_move_sources(sources) if move else [[path] for path in sources]
+    jobs = molopconfig.set_n_jobs(n_jobs, task_count=len(groups))
+    directory = Path(output_dir)
+    check_output_paths(sources, (str(directory / Path(path).name) for path in sources))
+    directory.mkdir(parents=True, exist_ok=True)
+
+    def transfer(group: list[str]) -> Exception | None:
+        try:
+            if move:
+                move_file_group(group, directory)
+            else:
+                source = group[0]
+                with staged_output(directory / Path(source).name) as temporary:
+                    shutil.copy(source, temporary)
+        except Exception as exc:
+            return exc
+        return None
+
+    action = "Moving" if move else "Copying"
+    errors = parallel_map(
+        transfer,
+        groups,
+        n_jobs=jobs,
+        total=len(groups),
+        desc=f"{action} files to {output_dir} with {jobs} jobs",
+        disable=not molopconfig.show_progress_bar,
+        return_as="list",
+        return_results=True,
+    )
+    failures = {
+        source: error
+        for group, error in zip(groups, errors, strict=True)
+        if error is not None
+        for source in group
+    }
+    done = "moved" if move else "copied"
+    return [failures.get(path, f"successfully {done} {path} to {output_dir}") for path in sources]
 
 
 def _looks_like_disk_file(obj: object) -> TypeGuard[DiskFileLike]:
@@ -75,7 +128,7 @@ def _endpoint_output_directories(
     for source_path, stem in zip(source_paths, stems, strict=True):
         directory_name = stem if stem not in {".", ".."} else "source"
         if stem_counts[stem.casefold()] > 1 or directory_name.casefold() in used_names:
-            path_digest = sha256(os.fsencode(os.path.abspath(source_path))).hexdigest()[:12]
+            path_digest = sha256(os.fsencode(absolute_path(source_path))).hexdigest()[:12]
             directory_name = f"{stem}-{path_digest}"
 
         candidate = directory_name
@@ -95,6 +148,23 @@ TFile = TypeVar("TFile")
 TFileDisk = TypeVar("TFileDisk", bound=FileDiskObj)
 
 
+_batch_indexes: WeakValueDictionary[int, _BatchIndex[Any]] = WeakValueDictionary()
+
+
+class _BatchIndex(OrderedDict[str, TFileDisk]):
+    """Path keys for a batch. Selections can share a file across several indexes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        # Track only live indexes. A subset must not keep its parent or its files alive.
+        _batch_indexes[id(self)] = self
+
+    def rekey(self, moved: dict[str, str]) -> None:
+        entries = [(moved.get(key, key), value) for key, value in self.items()]
+        self.clear()
+        self.update(entries)
+
+
 def calculation_error_state(diskfile: Any) -> bool | None:
     """Combine job termination with explicit failures in any selected frame."""
     if any(getattr(frame, "is_error", None) is True for frame in diskfile):
@@ -104,6 +174,28 @@ def calculation_error_state(diskfile: Any) -> bool | None:
     if len(diskfile) and all(getattr(frame, "is_normal", None) for frame in diskfile):
         return False
     return None
+
+
+def normalize_filter_value(target: str, value: str | float | int) -> str | float | int:
+    """Use the same comparison types in the Python and command-line interfaces."""
+    if target == "format":
+        if not isinstance(value, str):
+            raise ValueError("value must be a file extension string for format")
+        return value
+    message = f"value must be a finite number for {target}"
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            try:
+                value = float(value)
+            except ValueError as exc:
+                raise ValueError(message) from exc
+    if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (float, np.floating)) and np.isfinite(float(value)):
+        return float(value)
+    raise ValueError(message)
 
 
 class HasNumImaginary(Protocol):
@@ -122,9 +214,16 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
     """
 
     def __init__(self, diskfiles: Iterable[TFileDisk] | None = None):
-        self.__diskfiles: OrderedDict[str, TFileDisk] = OrderedDict()
+        self.__diskfiles: _BatchIndex[TFileDisk] = _BatchIndex()
         if diskfiles is not None:
             self.add_diskfiles(diskfiles)
+
+    def __copy__(self) -> FileBatchModelDisk[TFileDisk]:
+        """Copy the ordered index, including explicit aliases, but share the files."""
+        copied = type(self).__new__(type(self))
+        copied.__dict__.update(self.__dict__)
+        copied.__diskfiles = self.__diskfiles.copy()
+        return copied
 
     @overload
     def parallel_execute(
@@ -199,7 +298,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         return parallel_map(
             lambda diskfile: func(diskfile, *args, **kwargs),
             diskfiles,
-            n_jobs=molopconfig.set_n_jobs(n_jobs),
+            n_jobs=molopconfig.set_n_jobs(n_jobs, task_count=len(diskfiles)),
             desc=desc,
             total=len(diskfiles),
             disable=not molopconfig.show_progress_bar,
@@ -264,11 +363,22 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
     def _snapshot_diskfiles(self) -> list[TFileDisk]:
         return list(self.__diskfiles.values())
 
+    @classmethod
+    def _from_entries(
+        cls, entries: Iterable[tuple[str, TFileDisk]]
+    ) -> FileBatchModelDisk[TFileDisk]:
+        """Build a selection without replacing explicit keys with file paths."""
+        selected = cls()
+        selected.__diskfiles.update(entries)
+        return selected
+
     def _filter_diskfiles(
         self, diskfiles: Sequence[TFileDisk], keep_flags: Iterable[bool]
     ) -> FileBatchModelDisk[TFileDisk]:
-        return self._new_batch_from_sorted_diskfiles(
-            diskfile for diskfile, keep in zip(diskfiles, keep_flags, strict=True) if keep
+        return self._from_entries(
+            (key, file)
+            for key, file, keep in zip(tuple(self.__diskfiles), diskfiles, keep_flags, strict=True)
+            if keep
         )
 
     def _add_sorted_diskfiles(self, diskfiles: Iterable[TFileDisk]) -> None:
@@ -312,7 +422,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         key = _text_path(path)
         if key in self.__diskfiles:
             return key
-        return os.path.abspath(key)
+        return absolute_path(key)
 
     def __contains__(self, key: object) -> bool:
         if isinstance(key, (str, os.PathLike)):
@@ -332,15 +442,16 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         if isinstance(key, (str, os.PathLike)):
             return self.__diskfiles[self._stored_key(key)]
         if isinstance(key, slice):
-            return self._new_batch_from_sorted_diskfiles(self._snapshot_diskfiles()[key])
+            return self._from_entries(list(self.__diskfiles.items())[key])
         if isinstance(key, (Sequence, np.ndarray)) and not isinstance(key, (bytes, bytearray)):
-            files = self._snapshot_diskfiles()
-            return self._new_batch_from_sorted_diskfiles(
-                self.__diskfiles[self._stored_key(k)]
+            keys = list(self.__diskfiles)
+            selected = (
+                self._stored_key(k)
                 if isinstance(k, (str, os.PathLike))
-                else files[integer_index(k, message=f"Invalid key type: {type(k)}")]
+                else keys[integer_index(k, message=f"Invalid key type: {type(k)}")]
                 for k in key
             )
+            return self._from_entries((k, self.__diskfiles[k]) for k in selected)
         index = integer_index(key, message=f"Invalid key type: {type(key)}")
         return self._snapshot_diskfiles()[index]
 
@@ -360,8 +471,8 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
 
     def __setitem__(self, key: PathSpec, value: FileDiskObj) -> None:
         key = _text_path(key)
-        if key not in self.__diskfiles and os.path.abspath(key) in self.__diskfiles:
-            key = os.path.abspath(key)
+        if key not in self.__diskfiles and (absolute := absolute_path(key)) in self.__diskfiles:
+            key = absolute
         if not _looks_like_disk_file(value):
             raise TypeError(f"Value must be a MolOP file-like object, got {type(value)}")
         if key in self.__diskfiles:
@@ -379,6 +490,13 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         del self.__diskfiles[key]
 
     # MutableMapping's implementations assume iteration yields keys.
+    def update(self, other: Any = (), /, **kwargs: Any) -> None:
+        if other is self:
+            other = ()
+        elif isinstance(other, FileBatchModelDisk):
+            other = other.items()
+        super().update(other, **kwargs)
+
     def popitem(self) -> tuple[str, TFileDisk]:
         return self.__diskfiles.popitem()
 
@@ -417,9 +535,16 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         """
         if not isinstance(other, FileBatchModelDisk):
             return NotImplemented
-        new_batch = self._new_batch_from_sorted_diskfiles(self)
-        new_batch._add_sorted_diskfiles(other)
-        return new_batch
+        by_path: dict[str, tuple[str, TFileDisk]] = {}
+        for key, file in chain(self.__diskfiles.items(), other.__diskfiles.items()):
+            by_path.setdefault(file.file_path, (key, file))
+        # A union has one entry per file. If an alias conflicts with another
+        # alias or a file's real path, keep both files under their paths.
+        counts = Counter(key for key, _ in by_path.values())
+        return self._from_entries(
+            (key if counts[key] == 1 and key not in by_path else path, file)
+            for path, (key, file) in by_path.items()
+        )
 
     @staticmethod
     def _operand_paths(other: FileBatchModelDisk[TFileDisk] | PathInput) -> set[str]:
@@ -445,8 +570,10 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             FileBatchModelDisk: A new batch containing files not present in the other batch.
         """
         other_paths = self._operand_paths(other)
-        return self._new_batch_from_sorted_diskfiles(
-            f for f in self if _path_key(f.file_path) not in other_paths
+        return self._from_entries(
+            (key, f)
+            for key, f in self.__diskfiles.items()
+            if _path_key(f.file_path) not in other_paths
         )
 
     def __and__(
@@ -464,8 +591,8 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             FileBatchModelDisk: A new batch containing files present in both batches.
         """
         other_paths = self._operand_paths(other)
-        return self._new_batch_from_sorted_diskfiles(
-            f for f in self if _path_key(f.file_path) in other_paths
+        return self._from_entries(
+            (key, f) for key, f in self.__diskfiles.items() if _path_key(f.file_path) in other_paths
         )
 
     @property
@@ -557,14 +684,15 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                 )
             return res != negate
 
-        desc = f"Filtering {state} files{' negated' if negate else ''} with {molopconfig.set_n_jobs(n_jobs)} jobs"
         diskfiles = self._snapshot_diskfiles()
+        jobs = molopconfig.set_n_jobs(n_jobs, task_count=len(diskfiles))
+        desc = f"Filtering {state} files{' negated' if negate else ''} with {jobs} jobs"
         return self._filter_diskfiles(
             diskfiles,
             self.parallel_execute(
                 judge_func,
                 desc,
-                n_jobs,
+                jobs,
                 return_as="generator",
                 _diskfiles_snapshot=diskfiles,
                 return_results=True,
@@ -602,6 +730,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             raise ValueError(f"Invalid target: {target}")
         if compare not in compare_ops:
             raise ValueError(f"Invalid comparison: {compare}")
+        value = normalize_filter_value(target, value)
         op_func = compare_ops[compare]
 
         def judge_func(diskfile: TFileDisk) -> bool:
@@ -613,14 +742,15 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                 return op_func(diskfile[-1].charge, value)
             return op_func(diskfile[-1].multiplicity, value)
 
-        desc = f"Filtering files with {target} {compare} {value} with {molopconfig.set_n_jobs(n_jobs)} jobs"
         diskfiles = self._snapshot_diskfiles()
+        jobs = molopconfig.set_n_jobs(n_jobs, task_count=len(diskfiles))
+        desc = f"Filtering files with {target} {compare} {value} with {jobs} jobs"
         return self._filter_diskfiles(
             diskfiles,
             self.parallel_execute(
                 judge_func,
                 desc,
-                n_jobs,
+                jobs,
                 return_as="generator",
                 _diskfiles_snapshot=diskfiles,
                 return_results=True,
@@ -644,16 +774,16 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         Returns:
             FileBatchModelDisk: A new batch containing only the files that satisfy the condition.
         """
-        effective_jobs = molopconfig.set_molgr_n_jobs(n_jobs)
-        desc = f"Filtering with custom function with {effective_jobs} jobs"
         diskfiles = self._snapshot_diskfiles()
+        effective_jobs = molopconfig.set_molgr_n_jobs(n_jobs, task_count=len(diskfiles))
+        desc = f"Filtering with custom function with {effective_jobs} jobs"
         # A user callback may inspect any frame-level graph (``rdmol``,
         # canonical SMILES, descriptors, ...).  Materialize those graphs in
         # the parent process before the callback can run in a loky worker.
         if molopconfig.prewarm_topologies:
             self._prewarm_topologies(
                 _diskfiles_snapshot=diskfiles,
-                max_workers=effective_jobs,
+                max_workers=molopconfig.set_molgr_n_jobs(n_jobs),
             )
         return self._filter_diskfiles(
             diskfiles,
@@ -680,16 +810,16 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         Returns:
             (dict[str, FileBatchModelDisk]): A dictionary where keys are group names and values are new batch objects.
         """
-        effective_jobs = molopconfig.set_molgr_n_jobs(n_jobs)
-        desc = f"Grouping files with {effective_jobs} jobs"
         diskfiles = self._snapshot_diskfiles()
+        effective_jobs = molopconfig.set_molgr_n_jobs(n_jobs, task_count=len(diskfiles))
+        desc = f"Grouping files with {effective_jobs} jobs"
         # ``key_func`` is intentionally arbitrary, so treat it as graph
         # dependent even when the current callback only uses metadata.  This
         # keeps future callbacks from accidentally entering MolGR in workers.
         if molopconfig.prewarm_topologies:
             self._prewarm_topologies(
                 _diskfiles_snapshot=diskfiles,
-                max_workers=effective_jobs,
+                max_workers=molopconfig.set_molgr_n_jobs(n_jobs),
             )
         keys = self.parallel_execute(
             key_func,
@@ -699,15 +829,10 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             _diskfiles_snapshot=diskfiles,
             return_results=True,
         )
-        temp_groups: dict[str, list[TFileDisk]] = {}
-        for diskfile, key in zip(diskfiles, keys, strict=True):
-            if key not in temp_groups:
-                temp_groups[key] = []
-            temp_groups[key].append(diskfile)
-        return {
-            group_key: self._new_batch_from_sorted_diskfiles(files)
-            for group_key, files in temp_groups.items()
-        }
+        groups: dict[str, list[tuple[str, TFileDisk]]] = {}
+        for name, diskfile, key in zip(tuple(self.__diskfiles), diskfiles, keys, strict=True):
+            groups.setdefault(key, []).append((name, diskfile))
+        return {key: self._from_entries(entries) for key, entries in groups.items()}
 
     def filter_by_codec_id(
         self,
@@ -751,16 +876,15 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             hit = str(detected).strip().lower() == wanted
             return (not hit) if negate else hit
 
-        desc = (
-            f"Filtering files with codec_id == {wanted} with {molopconfig.set_n_jobs(n_jobs)} jobs"
-        )
         diskfiles = self._snapshot_diskfiles()
+        jobs = molopconfig.set_n_jobs(n_jobs, task_count=len(diskfiles))
+        desc = f"Filtering files with codec_id == {wanted} with {jobs} jobs"
         return self._filter_diskfiles(
             diskfiles,
             self.parallel_execute(
                 judge_func,
                 desc,
-                n_jobs,
+                jobs,
                 return_as="generator",
                 _diskfiles_snapshot=diskfiles,
                 return_results=True,
@@ -821,40 +945,34 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             return frame_ids
 
         diskfiles = self._snapshot_diskfiles()
-        summary_tasks: list[tuple[FileDiskObj, Sequence[int]]] = []
+        summary_tasks: Sequence[Sequence[FileDiskObj | FrameDiskObj]]
         if mode == "file":
-            summary_tasks = [(diskfile, ()) for diskfile in diskfiles]
+            summary_tasks = [(diskfile,) for diskfile in diskfiles]
         else:
-            selected_frames: list[Any] = []
+            # Keep one ordered task per contributing file. Sending the file
+            # itself would also pickle every unselected frame in a trajectory.
+            frame_tasks: list[list[FrameDiskObj]] = []
             for diskfile in diskfiles:
-                frame_ids = list(selected_frame_ids(diskfile))
-                selected_frames.extend(diskfile[fid] for fid in frame_ids)
-                summary_tasks.append((diskfile, frame_ids))
-            if molopconfig.prewarm_topologies:
+                selected = [diskfile[fid] for fid in selected_frame_ids(diskfile)]
+                if selected:
+                    frame_tasks.append(selected)
+            if frame_tasks and molopconfig.prewarm_topologies:
                 from molop.io.base_models.Molecule import reconstruct_topologies_batch
 
-                # The selected source frames have a stable, enumerable input
-                # set, so optionally warm their ordinary graph cache in one
-                # parent-process native batch before process workers start.
                 reconstruct_topologies_batch(
-                    selected_frames,
+                    chain.from_iterable(frame_tasks),
                     max_workers=molopconfig.set_molgr_n_jobs(n_jobs),
                     retain_results=False,
                 )
+            summary_tasks = frame_tasks
 
-        def process_file_summary(task: tuple[FileDiskObj, Sequence[int]]) -> list[pd.Series]:
-            diskfile, frame_ids = task
-            if mode == "file":
-                return [diskfile.to_summary_series(brief=brief, **kwargs)]
-            summaries: list[pd.Series] = []
-            for fid in frame_ids:
-                summaries.append(diskfile[fid].to_summary_series(brief=brief, **kwargs))
-            return summaries
+        def process_file_summary(task: Sequence[FileDiskObj | FrameDiskObj]) -> list[pd.Series]:
+            return [item.to_summary_series(brief=brief, **kwargs) for item in task]
 
         effective_jobs = (
-            molopconfig.set_molgr_n_jobs(n_jobs)
+            molopconfig.set_molgr_n_jobs(n_jobs, task_count=len(summary_tasks))
             if mode == "frame"
-            else molopconfig.set_n_jobs(n_jobs)
+            else molopconfig.set_n_jobs(n_jobs, task_count=len(summary_tasks))
         )
         desc = f"MolOP processing {mode} summary with {effective_jobs} jobs"
         nested_results = parallel_map(
@@ -904,8 +1022,8 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         ``sampling_method="harmonic_potential"``.
         """
 
+        validate_endpoint_export(format, min_ratio, max_ratio, steps, sampling_method)
         destination = Path(output_dir)
-        destination.mkdir(parents=True, exist_ok=True)
 
         diskfiles = self._snapshot_diskfiles()
         exportable_diskfiles: list[TFileDisk] = []
@@ -917,6 +1035,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                     f"Skipping {diskfile.file_path}: "
                     f"{type(diskfile).__name__} does not support TS endpoint export"
                 )
+        effective_jobs = molopconfig.set_molgr_n_jobs(n_jobs, task_count=len(exportable_diskfiles))
         output_directories = _endpoint_output_directories(
             cast(Sequence[DiskFileLike], exportable_diskfiles), destination
         )
@@ -933,6 +1052,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                 paths = cast(Iterable[Path], planner(directory, format))
                 outputs.extend(str(path) for path in paths)
         check_output_paths(self.file_paths, outputs)
+        destination.mkdir(parents=True, exist_ok=True)
 
         def export_file(
             task: tuple[TFileDisk, Path],
@@ -954,7 +1074,6 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             )
             return source_path, exports
 
-        effective_jobs = molopconfig.set_molgr_n_jobs(n_jobs)
         desc = f"Exporting TS endpoint candidates with {effective_jobs} jobs"
         results = parallel_map(
             export_file,
@@ -974,7 +1093,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         molsPerRow: int = 4,
         subImgSize: tuple[int, int] = (200, 200),
         maxMols: int = 16,
-        useSVG: bool = True,
+        useSVG: bool | None = None,
         n_jobs: int = -1,
         **kwargs: Any,
     ):
@@ -985,62 +1104,123 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             molsPerRow (int): Number of molecules per row in the grid.
             subImgSize (tuple[int, int]): Size of each sub-image in the grid.
             maxMols (int): Maximum number of molecules to visualize.
-            useSVG (bool): Whether to use SVG format for visualization.
+            useSVG (bool | None): Use SVG by default, or infer the format from filename.
             n_jobs (int): Number of parallel jobs.
-            **kwargs: Additional arguments for the configured RDKit drawer.
+            **kwargs: Optional filename and additional arguments for the configured drawer.
+                Legends and highlights are selected in batch order. Highlight indices
+                refer to the final frame's RDKit graph, including explicit hydrogens.
 
         Returns:
-            (PIL.Image.Image | None): A grid image of the molecules, or None if RDKit is not installed.
+            (str | PIL.Image.Image | None): SVG text or a raster image, or None for an empty selection.
         """
+        message = "Grid dimensions and molecule counts must be positive integers."
+        molsPerRow = integer_index(molsPerRow, message=message)
+        maxMols = integer_index(maxMols, message=message)
+        if len(subImgSize) != 2:
+            raise ValueError(message)
+        subImgSize = (
+            integer_index(subImgSize[0], message=message),
+            integer_index(subImgSize[1], message=message),
+        )
+        if min(molsPerRow, maxMols, *subImgSize) <= 0:
+            raise ValueError("Grid dimensions and molecule counts must be positive.")
+        filename = kwargs.pop("filename", None)
+        out = Path(filename) if filename else None
+        if out is not None:
+            check_output_paths(self.file_paths, [os.fspath(out)])
+            if kwargs.get("return_drawer"):
+                raise ValueError("Cannot save a grid image when return_drawer=True")
+        svg_option = kwargs.pop("use_svg", None)
+        if any(
+            value is not None and not isinstance(value, (bool, np.bool_))
+            for value in (useSVG, svg_option)
+        ):
+            raise TypeError("SVG mode must be a boolean")
+        if svg_option is not None and useSVG is not None and svg_option != useSVG:
+            raise ValueError("Conflicting SVG options")
+        requested = useSVG if useSVG is not None else svg_option
+        useSVG = (
+            bool(requested)
+            if requested is not None
+            else out is None or out.suffix.lower() == ".svg"
+        )
+        if out is not None and useSVG != (out.suffix.lower() == ".svg"):
+            raise ValueError("SVG mode must match the filename extension")
         try:
-            from rdkit import Chem
             from rdkit.Chem import Draw
         except ImportError:
             moloplogger.warning("RDKit is not installed, visualization skipped.")
             return None
 
+        from molop.visualization.grid import (
+            rdkit_grid_renderer,
+            select_grid_values,
+            write_grid_image,
+        )
+
+        # A canonical SMILES round trip loses conformers and can reorder atoms
+        # and bonds, causing the drawer to highlight a different site.
+        files = list(islice(self, min(maxMols, len(self))))
+        jobs = molopconfig.set_molgr_n_jobs(n_jobs)
+        if molopconfig.prewarm_topologies and files:
+            self._prewarm_topologies(
+                frame=-1, _diskfiles_snapshot=[f for f in files if len(f)], max_workers=jobs
+            )
+        graphs = self.parallel_execute(
+            lambda model: model[-1]._usable_rdmol() if len(model) else None,
+            "Preparing molecular grid",
+            min(jobs, len(files)) if files and not molopconfig.prewarm_topologies else 1,
+            _diskfiles_snapshot=files,
+            return_results=True,
+        )
+        indices = []
         mols = []
-        legends = []
-        for file_path, smi in (
-            self[:maxMols].format_transform("smi", output_dir=None, n_jobs=n_jobs).items()
-        ):
-            smi = smi[-1] if isinstance(smi, list) and smi else smi
-            if isinstance(smi, str) and smi:
-                mol = Chem.MolFromSmiles(smi.strip())
-                if mol:
-                    mols.append(mol)
-                    legends.append(os.path.basename(file_path))
-                else:
-                    mols.append(Chem.MolFromSmiles(""))
-                    legends.append(os.path.basename(file_path))
+        for index, graph in enumerate(graphs):
+            if graph is not None and graph.GetNumAtoms():
+                indices.append(index)
+                mols.append(graph)
         if not mols:
             moloplogger.warning("No valid molecules found for visualization.")
             return None
+        for name in ("legends", "highlightAtomLists", "highlightBondLists"):
+            if (values := kwargs.get(name)) is not None:
+                kwargs[name] = select_grid_values(values, indices, len(files), len(self), name)
+        if kwargs.get("legends") is None:
+            kwargs["legends"] = [files[index].filename for index in indices]
+
+        def save_grid(image: Any) -> Any:
+            if out is not None:
+                write_grid_image(image, out)
+            return image
+
         if molopconfig.use_dof_effect_drawer:
             try:
                 from rdkit_dof import MolsToGridDofImage
             except ImportError:
                 moloplogger.warning("rdkit-dof is not installed; falling back to the RDKit drawer.")
             else:
-                dof_kwargs = dict(kwargs)
-                dof_kwargs.pop("use_svg", None)
-                return MolsToGridDofImage(
-                    mols,
-                    molsPerRow=molsPerRow,
-                    subImgSize=subImgSize,
-                    legends=legends,
-                    use_svg=useSVG,
-                    return_image=not useSVG,
-                    **dof_kwargs,
+                kwargs.setdefault("return_image", not useSVG)
+                return save_grid(
+                    MolsToGridDofImage(
+                        mols,
+                        molsPerRow=molsPerRow,
+                        subImgSize=subImgSize,
+                        use_svg=useSVG,
+                        **kwargs,
+                    )
                 )
 
-        return Draw.MolsToGridImage(
-            mols,
-            molsPerRow=molsPerRow,
-            subImgSize=subImgSize,
-            legends=legends,
-            useSVG=useSVG,
-            **kwargs,
+        if "return_image" in kwargs:
+            kwargs.setdefault("returnPNG", not kwargs.pop("return_image"))
+        render_grid = rdkit_grid_renderer(Draw)
+        return save_grid(
+            render_grid(
+                mols,
+                molsPerRow=molsPerRow,
+                subImgSize=subImgSize,
+                useSVG=useSVG,
+                **kwargs,
+            )
         )
 
     def sample(self, n: int = 10, seed: int | None = None) -> FileBatchModelDisk[TFileDisk]:
@@ -1054,63 +1234,43 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         Returns:
             FileBatchModelDisk: A new batch containing the sampled files.
         """
+        n = integer_index(n, message="Sample size must be a non-negative integer.")
+        if n < 0:
+            raise ValueError("Sample size must be a non-negative integer.")
+        if seed is not None:
+            seed = integer_index(seed, message="Sample seed must be an integer.")
         sample = random.sample if seed is None else random.Random(seed).sample
-        sampled_files = sample(self._snapshot_diskfiles(), min(n, len(self)))
-        return self.new_batch(sampled_files)
-
-    def _prepare_destination(self, output_dir: str) -> None:
-        sources = self.file_paths
-        check_output_paths(
-            sources,
-            (os.path.join(output_dir, os.path.basename(path)) for path in sources),
-        )
-        os.makedirs(output_dir, exist_ok=True)
+        entries = sample(list(self.__diskfiles.items()), min(n, len(self)))
+        return self._from_entries(sorted(entries, key=lambda entry: entry[1].file_path))
 
     def copy_to(self, output_dir: str, n_jobs: int = -1):
-        self._prepare_destination(output_dir)
-
-        def copy(diskfile: TFileDisk):
-            """
-            Copy a file to the output directory.
-            """
-            try:
-                shutil.copy(diskfile.file_path, output_dir)
-            except Exception as e:
-                return e
-            return f"successfully copied {diskfile.file_path} to {output_dir}"
-
-        desc = f"Copying files to {output_dir} with {molopconfig.set_n_jobs(n_jobs)} jobs"
-        return self.parallel_execute(copy, desc, n_jobs, return_as="list", return_results=True)
+        return _transfer_files(self.file_paths, output_dir, n_jobs, move=False)
 
     def move_to(self, output_dir: str, n_jobs: int = -1):
-        self._prepare_destination(output_dir)
         diskfiles = self._snapshot_diskfiles()
-
-        def move(diskfile: TFileDisk):
-            """
-            Move a file to the output directory.
-            """
-            try:
-                shutil.move(diskfile.file_path, output_dir)
-            except Exception as e:
-                return e
-            return f"successfully moved {diskfile.file_path} to {output_dir}"
-
-        desc = f"Moving files to {output_dir} with {molopconfig.set_n_jobs(n_jobs)} jobs"
-        results = self.parallel_execute(
-            move, desc, n_jobs, return_as="list", return_results=True, _diskfiles_snapshot=diskfiles
-        )
+        directory = Path(absolute_path(output_dir, create_parents=True))
+        destinations = {f.file_path: str(directory / f.filename) for f in diskfiles}
+        # Only path keys following the identical model move. Explicit aliases and
+        # independent parses of the same path retain their keys.
+        affected = []
+        for index in list(_batch_indexes.values()):
+            keys = {file.file_path for file in diskfiles if index.get(file.file_path) is file}
+            for key in keys:
+                if destinations[key] in index:
+                    raise FileExistsError(f"Move would overwrite batch key {destinations[key]}")
+            if keys:
+                affected.append((index, keys))
+        results = _transfer_files([f.file_path for f in diskfiles], output_dir, n_jobs, move=True)
         # Workers may own separate copies. Refresh only the successful moves in
         # the parent, keeping failed entries reachable by their original paths.
-        updated: OrderedDict[str, TFileDisk] = OrderedDict()
-        for (key, diskfile), result in zip(self.__diskfiles.items(), results, strict=True):
+        moved: dict[str, str] = {}
+        for diskfile, result in zip(diskfiles, results, strict=True):
             if not isinstance(result, Exception):
-                destination = os.path.abspath(os.path.join(output_dir, diskfile.filename))
-                if key == diskfile.file_path:
-                    key = destination
+                destination = destinations[diskfile.file_path]
+                moved[diskfile.file_path] = destination
                 diskfile.file_path = destination
                 for frame in diskfile:
                     frame.file_path = destination
-            updated[key] = diskfile
-        self.__diskfiles = updated
+        for index, keys in affected:
+            index.rekey({key: moved[key] for key in keys & moved.keys()})
         return results

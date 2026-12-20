@@ -183,7 +183,16 @@ Dynamic CLI writer options are inferred from named parameters on `write()` and t
 
 Readers and writers are selected by descending `priority`; equal priorities retain deterministic registration order. Use a priority above a builtin codec only when overriding it is intentional, and add tests for extension conflicts.
 
-Third-party entry points are sorted by name and value before loading. If one plugin fails to import, has no callable `register()`, or fails during registration, MolOP emits `CodecPluginWarning` and skips that plugin without blocking other codecs. Plugin tests should treat these warnings as installation or compatibility errors.
+Each `Registry` loads builtins and plugins independently. Concurrent first access to
+one instance triggers a single activation. Plugins can query formats already available
+on that instance during `register()`.
+
+MolOP loads third-party entry points in order of name and value. If a plugin fails to
+import, has no callable `register()`, or fails during registration, MolOP emits
+`CodecPluginWarning` and continues loading the remaining plugins. If `register()`
+raises an exception, MolOP rolls back changes made by that call to the current registry.
+The plugin remains responsible for any files it writes and other external side effects.
+Plugin tests should treat these warnings as installation or compatibility errors.
 
 ## Verification checklist
 

@@ -3,13 +3,51 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParserDisk
+from molop.io.logic.gaussian.log.frame_parsers._g16_extractors import _extract_nmr_coupling_matrix
+from molop.io.logic.gaussian.log.parsers.G16LogFileParser import (
+    G16LogFileParserDisk,
+    G16LogFileParserMemory,
+)
 
 
 FIXTURE = Path(__file__).resolve().parent / "test_files" / "g16log" / "test_nmr.log"
 COUPLING_FIXTURE = (
     Path(__file__).resolve().parent / "test_files" / "g16log" / "test_nmr_coupling.log"
 )
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "1 1\n 2 1.0D+00 2.0D+00",
+        "1 3\n 2 1.0D+00 2.0D+00",
+        "1\n 2 1.0D+00 2.0D+00",
+        "1 2\n 1 1.0D+00 2.0D+00",
+        "1 2\n 2 1.0D+00\n 2 2.0D+00",
+        "1 2\n 1 0.0D+00\n 3 1.0D+00",
+        "1 2\n 1 0.0D+00\n 2 1.0D+999",
+    ],
+)
+def test_inconsistent_gaussian_coupling_tables_do_not_reassign_cells(block):
+    assert _extract_nmr_coupling_matrix(block, 2) is None
+
+
+@pytest.mark.parametrize("label", ["8  H", "9  O", "0  H", "10  H"])
+def test_bad_shielding_labels_do_not_change_the_axes_of_independent_couplings(label):
+    source = COUPLING_FIXTURE.read_text().replace("9  H    Isotropic =", f"{label}    Isotropic =")
+    frame = G16LogFileParserMemory().parse(source)[-1]
+    assert frame.energies.total_energy is not None
+    assert frame.nmr.coupling_atom_indices == list(range(9))
+    assert frame.nmr.spin_spin_coupling_j[8, 2].m_as("Hz") == pytest.approx(-63.4582)
+    assert [s.atom_index for s in frame.nmr.shielding_tensors] == list(
+        range(7 if label == "8  H" else 8)
+    )
+
+
+def test_gaussian_fortran_tensor_fields_remain_aligned():
+    source = COUPLING_FIXTURE.read_text().replace("171.5977", "1.715977D+02")
+    frame = G16LogFileParserMemory().parse(source)[-1]
+    assert frame.nmr.shielding_tensors[0].isotropic.m_as("ppm") == pytest.approx(171.5977)
 
 
 def test_g16log_nmr_shielding_tensors_are_attached_to_property_frame() -> None:

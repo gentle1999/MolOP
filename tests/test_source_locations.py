@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import codecs
+import sys
 from hashlib import sha256
 
 import pytest
@@ -83,6 +84,33 @@ def test_big_endian_bom_offsets_and_cr_only_lines_are_exact(
 def test_decoded_source_uses_strict_decoding() -> None:
     with pytest.raises(UnicodeDecodeError):
         DecodedSource.from_bytes(b"\xff", "utf-8")
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+@pytest.mark.parametrize("errors", ["strict", "surrogateescape"])
+def test_bomless_native_unicode_has_no_artificial_offset(encoding, errors):
+    codec = f"{encoding}-{'le' if sys.byteorder == 'little' else 'be'}"
+    first = "中🧪\r\n"
+    second = "第二帧"
+    raw = (first + second).encode(codec)
+    source = DecodedSource.from_bytes(raw, encoding, errors)
+    block = LocatedTextBlock(len(first), len(first + second))
+    span = source.span(block)
+    assert span.start_byte == len(first.encode(codec))
+    assert span.end_byte == len(raw)
+    assert source.block_sha256(span) == sha256(second.encode(codec)).hexdigest()
+
+
+@pytest.mark.parametrize("encoding", ["iso2022_jp", "hz"])
+def test_last_source_block_includes_the_codec_reset_sequence(encoding):
+    text = "one\r\n日本"
+    raw = text.encode(encoding)
+    source = DecodedSource.from_bytes(raw, encoding)
+    blocks = LocatedTextBlock(0, 5), LocatedTextBlock(5, len(text))
+    source.prepare_blocks(blocks)
+    span = source.span(blocks[-1])
+    assert (span.start_byte, span.end_byte) == (5, len(raw))
+    assert source.block_sha256(span) == sha256(raw[5:]).hexdigest()
 
 
 def test_surrogateescape_preserves_invalid_bytes_and_exact_offsets() -> None:

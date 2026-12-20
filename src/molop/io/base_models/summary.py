@@ -40,11 +40,15 @@ def summary_item(group: str, field: str, value: Any) -> tuple[SummaryColumn, Any
 
 def summary_dict_from_fields(obj: Any, group: str, **kwargs: Any) -> SummaryDict:
     summary: SummaryDict = {}
-    for field in obj.model_dump(**kwargs):
-        item = summary_item(group, field, getattr(obj, field))
-        if item is not None:
-            column, value = item
-            summary[column] = value
+    # Read serialized values so nested field selection and missing-value
+    # masks survive. Top-level units stay in the MultiIndex, nested units
+    # belong to the record keys inside the cell.
+    for field, value in obj._dump_for_unitless_export(**kwargs).items():
+        if value is not None:
+            unit = str(value.units) if is_quantity(value) else ""
+            summary[summary_column(group, field, unit)] = obj.__unitless_dump__(
+                value, _include_units_in_keys=True
+            )
     return summary
 
 

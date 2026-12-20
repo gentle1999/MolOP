@@ -13,7 +13,7 @@ import numpy as np
 import numpy.typing as npt
 from openbabel import pybel
 from pint.facets.numpy.quantity import NumpyQuantity
-from pydantic import AfterValidator
+from pydantic import AfterValidator, BeforeValidator, StrictInt
 from rdkit import Chem
 
 
@@ -23,6 +23,12 @@ OMol: TypeAlias = pybel.Molecule
 RdConformer: TypeAlias = Chem.rdchem.Conformer
 DType = TypeVar("DType", bound=np.generic)
 ShapeDimension: TypeAlias = int | str | None
+
+# Pydantic's strict int excludes NumPy scalar integers. Normalize only those,
+# retaining the distinction between an integer, a boolean and a rounded float.
+Integer: TypeAlias = Annotated[
+    StrictInt, BeforeValidator(lambda n: int(n) if isinstance(n, np.integer) else n)
+]
 
 
 @dataclass(frozen=True)

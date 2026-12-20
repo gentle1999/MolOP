@@ -21,6 +21,7 @@ from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 from molgr.config import CONFIG as MOLGR_CONFIG
 from pydantic import Field, PrivateAttr
 
+from molop.io._output_paths import absolute_path
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.io.base_models.ChemFile import BaseChemFile
 from molop.io.base_models.ChemFileFrame import BaseChemFileFrame
@@ -61,6 +62,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
     _chem_file: type[FileT] = PrivateAttr()
     _file_path: str | None = PrivateAttr(default=None)
     _parse_unselected_segment_metadata: ClassVar[bool] = False
+    _reassembles_wrapped_bytes: ClassVar[bool] = False
     _segment_scoped_frame_metadata: ClassVar[frozenset[str]] = frozenset(
         {"status", "running_time", "cpu_time", "wall_time", "cpu_time_source"}
     )
@@ -801,7 +803,10 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
 
         self._file_path = source_path
         file_content = decoded_source.text
-        parser_file_content = normalize_parser_line_endings(file_content)
+        parser_text = (
+            file_content if self._reassembles_wrapped_bytes else decoded_source.parser_text()
+        )
+        parser_file_content = normalize_parser_line_endings(parser_text)
         source_format = self.format_id
         if not source_format or source_format != source_format.strip().lower():
             raise ValueError(
@@ -836,6 +841,8 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             source_encoding=decoded_source.encoding,
             source_decode_errors=decoded_source.decode_errors,
         ).resolved()
+        final_charge = self.parse_options.total_charge
+        final_multiplicity = self.parse_options.total_multiplicity
         parser_provenance = self._snapshot_parser_provenance(
             charge_override=final_charge,
             multiplicity_override=final_multiplicity,
@@ -891,7 +898,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         parsed_segment_metadata = {
             segment_index: dict(
                 self._parse_segment_metadata(
-                    normalize_parser_line_endings(located_segment.segment.text(file_content)),
+                    normalize_parser_line_endings(located_segment.segment.text(parser_text)),
                     artifact_metadata=artifact_metadata,
                 )
                 or {}
@@ -1015,12 +1022,14 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
                 _chem_file.source_segments.append(segment_evidence)
                 _chem_file.source_diagnostics.extend(segment_evidence.diagnostics)
             for segment_frame_index, frame_block in selected_source_frames:
-                exact_frame_content = frame_block.text(file_content)
+                frame_text = frame_block.text(parser_text)
                 frame = self._parse_frame(
-                    normalize_parser_line_endings(exact_frame_content),
+                    normalize_parser_line_endings(frame_text),
                     additional_data=frame_metadata,
                 )
-                frame.frame_content = exact_frame_content
+                frame.frame_content = (
+                    frame_text if parser_text is file_content else frame_block.text(file_content)
+                )
                 frame._source_frame_index = file_frame_indices[(segment_index, segment_frame_index)]
                 self._apply_forced_charge_and_multiplicity(
                     frame,
@@ -1167,7 +1176,7 @@ class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
         total_multiplicity: int | None = None,
         release_file_content: bool = False,
     ) -> FileT:
-        file_path = self._check_file_path(os.path.abspath(file_path))
+        file_path = self._check_file_path(absolute_path(file_path))
         _chem_file = self._parse(
             source=file_path,
             source_type="file_path",
@@ -1212,7 +1221,7 @@ class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
     ) -> FileT:
         """Parse a decoded source without reopening its filesystem path."""
 
-        normalized_path = os.path.abspath(file_path)
+        normalized_path = absolute_path(file_path)
         _chem_file = self._parse_decoded_source(
             source,
             source_path=normalized_path,

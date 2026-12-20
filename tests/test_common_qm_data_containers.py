@@ -733,6 +733,13 @@ def test_scalar_and_matrix_properties_project_to_generic_bundles() -> None:
     assert dispersion_bundle.scalar_properties["C6AA"].units == atom_ureg.bohr**6
 
 
+def test_single_point_atomic_properties_have_consistent_lengths():
+    with pytest.raises(ValueError, match="same length"):
+        SinglePointProperties(fukui_positive=[0.1, 0.2], fukui_negative=[0.3])
+    with pytest.raises(ValueError, match="finite"):
+        SinglePointProperties(fod=[np.inf])
+
+
 def test_single_point_properties_project_scalar_and_atomic_columns() -> None:
     properties = SinglePointProperties(
         vip=8.0 * atom_ureg.Unit("eV / particle"),
@@ -1244,6 +1251,17 @@ def test_orbital_and_vibration_indices_respect_python_bounds() -> None:
                 _ = values[invalid]
 
 
+@pytest.mark.parametrize(("homo", "lumo"), [(1, 1), (2, 1)])
+def test_reported_orbital_indices_cannot_reverse_the_frontier(homo, lumo):
+    with pytest.raises(ValueError, match="HOMO.*LUMO"):
+        MolecularOrbitals.from_spatial_orbitals(
+            np.array([-0.4, 0.1, 0.3]) * atom_ureg.hartree,
+            [2, 0, 0],
+            reported_homo_index=homo,
+            reported_lumo_index=lumo,
+        )
+
+
 def test_frontier_orbital_indices_do_not_point_to_padding() -> None:
     orbitals = MolecularOrbitals(
         alpha_energies=np.array([-1, 1, 2]) * atom_ureg.hartree,
@@ -1271,3 +1289,166 @@ def test_array_backed_models_compare_shapes_quantities_masks_and_missing_data() 
     )
     masked = np.ma.array([1.0, 2.0], mask=[True, False])
     assert PropertyBundle(metadata={"v": masked}) != PropertyBundle(metadata={"v": masked.data})
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"frequencies": np.array([-np.inf, 2.0]) * atom_ureg.cm_1},
+        {"IR_intensities": np.array([np.nan, 2.0]) * atom_ureg.Unit("km/mol")},
+        {"vibration_modes": [np.array([[0.1, 0, np.inf]]) * atom_ureg.angstrom] * 2},
+        {"source_mode_indices": [6, 6]},
+        {"source_mode_indices": [-1, 0]},
+    ],
+)
+def test_vibrations_reject_unusable_mode_data(fields):
+    payload = {"frequencies": np.array([-1.0, 2.0]) * atom_ureg.cm_1}
+    with pytest.raises(ValueError):
+        Vibrations.model_validate(payload | fields)
+
+
+@pytest.mark.parametrize(
+    "name,index",
+    [("dsgdb9nsd_126828-6.log", 28), ("9-INT6-Opt.log", 42), ("13-INT6(S)-Opt.log", 152)],
+)
+def test_optimization_ranking_and_closest_frame_agree_on_real_trajectories(name, index):
+    from pathlib import Path
+
+    from molop import AutoFileParser
+
+    job = AutoFileParser(Path(__file__).parent / "test_files" / "g16log" / name)
+    ranked = job.sort_by_optimization
+    assert job.closest_optimized_frame is ranked[0] is job[index]
+    assert len(ranked) == sum(f.geometry_optimization_status is not None for f in job)
+    assert ranked[0].geometry_optimization_status.geometry_optimized
+
+
+def test_file_optimization_ranking_uses_thresholds_and_keeps_ties_in_source_order():
+    from molop.io.base_models.ChemFile import BaseCalcFile
+
+    def row(force, displacement):
+        return BaseCalcFrame(
+            geometry_optimization_status=GeometryOptimizationStatus(
+                rms_force=force,
+                rms_force_threshold=0.01,
+                max_displacement=displacement,
+                max_displacement_threshold=1.0,
+                convergence_multiplier=1.0,
+            )
+        )
+
+    job = BaseCalcFile()
+    job.append(BaseCalcFrame())
+    assert job.sort_by_optimization == []
+    with pytest.raises(ValueError, match="No frames"):
+        _ = job.closest_optimized_frame
+    for frame in (
+        row(0.012, 1.01),
+        row(0.009, 0.85),
+        row(0.015, 0.05),
+        row(-0.003, -0.88),
+        row(0.003, 0.88),
+        BaseCalcFrame(geometry_optimization_status=GeometryOptimizationStatus()),
+    ):
+        job.append(frame)
+    expected = [4, 5, 2, 3, 1, 6]
+    assert [f.frame_id for f in job.sort_by_optimization] == expected
+    assert job.closest_optimized_frame is job[expected[0]]
+    assert [f.frame_id for f in job] == list(range(len(job)))
+
+
+def test_electronic_state_indices_are_local_even_when_objects_are_reused():
+    excited = ElectronicState(label="excited", is_ground_state=False)
+    ground = ElectronicState(state_index=1, label="ground", is_ground_state=True)
+    states = ElectronicStates(states=[excited, ground, excited, ElectronicState(state_index=9)])
+    assert excited.state_index is None
+    assert [state.state_index for state in states] == [0, 1, 2, 9]
+    assert states.to_state_table().row_labels == ["excited", "ground", "excited", "9"]
+    assert [(tr.initial_state, tr.final_state) for tr in states.to_transitions()] == [
+        (1, 0),
+        (1, 2),
+    ]
+    assert ElectronicStates.model_validate(states.model_dump(round_trip=True)) == states
+
+
+@pytest.mark.parametrize("bad", [True, np.bool_(False), 0.0, "0"])
+def test_table_rows_and_observation_indices_are_integral(bad):
+    table = PropertyTable(columns={"a": ["x", "y"], "b": np.arange(2)})
+    assert table.row(np.int32(-1)) == {"a": "y", "b": 1}
+    with pytest.raises(TypeError, match="integer"):
+        table.row(bad)
+    with pytest.raises(ValidationError):
+        ElectronicState(state_index=bad)
+    with pytest.raises(ValidationError):
+        Vibrations(frequencies=np.array([1]) * atom_ureg.cm_1, source_mode_indices=[bad])
+    with pytest.raises(ValidationError):
+        NMR(coupling_atom_indices=[bad])
+    with pytest.raises(ValidationError):
+        MolecularOrbitals(
+            alpha_energies=np.array([-1.0]) * atom_ureg.hartree,
+            alpha_occupancies=[1],
+            reported_homo_index=bad,
+        )
+    with pytest.raises(ValidationError):
+        ThermalInformations(
+            vibrational_temperatures=np.array([42]) * atom_ureg.K,
+            vibrational_temperature_mode_indices=[bad],
+        )
+
+
+def test_properties_reject_invalid_numbers_without_replacing_sparse_missing_entries():
+    sparse = np.array([[np.nan, 2.0], [2.0, np.nan]])
+    for invalid in [sparse + np.inf, sparse.astype(complex), np.zeros((2, 2), dtype=bool)]:
+        with pytest.raises(ValidationError, match="finite"):
+            BondOrderMatrix(scheme="mayer", values=invalid)
+        with pytest.raises(ValidationError, match="finite"):
+            NMR(spin_spin_coupling_j_components={"FC": atom_ureg.Quantity(invalid, atom_ureg.Hz)})
+    with pytest.raises(ValidationError, match="finite"):
+        AtomicPopulationSeries(scheme="a", quantity="charge", values=[np.nan])
+    with pytest.raises(ValidationError, match="non-negative"):
+        NMR(coupling_atom_indices=[-1])
+    assert NMR(spin_spin_coupling_j=sparse * atom_ureg.Hz).to_unitless_dump()[
+        "spin_spin_coupling_j"
+    ] == [[None, 2], [2, None]]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("principal_values", np.array([1, np.nan, 2])),
+        ("isotropic", np.inf),
+        ("anisotropy", np.nan),
+        ("isotropic", np.array([1.0])),
+    ],
+)
+def test_invalid_supplied_shielding_observations_cannot_contaminate_derived_values(field, value):
+    with pytest.raises(ValidationError, match=field):
+        ShieldingTensor(
+            atom_index=0,
+            atom_symbol="H",
+            shielding_tensor=np.eye(3) * atom_ureg.ppm,
+            **{field: value * atom_ureg.ppm},
+        )
+
+
+def test_coupling_submatrix_needs_source_atom_indices():
+    frame = {"atoms": [1, 6, 1], "coords": np.zeros((3, 3)) * atom_ureg.angstrom}
+    matrix = np.array([[np.nan, 4], [4, np.nan]]) * atom_ureg.Hz
+    for args in (
+        {"spin_spin_coupling_j": matrix},
+        {"spin_spin_coupling_k_components": {"FC": matrix}},
+    ):
+        with pytest.raises(ValidationError, match="coupling_atom_indices"):
+            BaseCalcFrame(**frame, nmr=NMR(**args))
+        parsed = BaseCalcFrame(**frame, nmr=NMR(**args, coupling_atom_indices=[0, 2]))
+        assert parsed.nmr.coupling_atom_indices == [0, 2]
+    full = BaseCalcFrame(**frame, nmr=NMR(spin_spin_coupling_j=np.zeros((3, 3)) * atom_ureg.Hz))
+    assert full.nmr.spin_spin_coupling_j.shape == (3, 3)
+
+
+@pytest.mark.parametrize("name", ["atom_index", "atom_symbol"])
+def test_population_table_disallows_overwriting_reserved_atom_columns(name):
+    series = AtomicPopulationSeries(scheme="a", quantity="charge", values=[0.1, -0.1])
+    populations = ChargeSpinPopulations(populations={name: series})
+    with pytest.raises(ValueError, match="collides"):
+        populations.to_population_table(["O", "H"])

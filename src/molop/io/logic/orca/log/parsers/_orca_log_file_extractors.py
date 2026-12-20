@@ -21,12 +21,12 @@ _ORCA_PROBE_BYTES = 12000
 
 def ensure_orca_output_content(file_content: str) -> None:
     prefix = file_content[:_ORCA_PROBE_BYTES]
-    if "ORCA" not in prefix:
-        raise FormatMismatchError("Not an ORCA output file.")
+    # An interrupted job may contain the spaced banner and version without
+    # any later occurrence of the contiguous word ORCA.
+    if "*" not in prefix or orca_log_patterns.BANNER.search(prefix) is None:
+        raise FormatMismatchError("Not an ORCA output file: missing ORCA banner.")
     if "Program Version" not in file_content:
         raise FormatMismatchError("Not an ORCA output file: missing Program Version.")
-    if orca_log_patterns.BANNER.search(prefix) is None and "* O   R   C   A *" not in prefix:
-        raise FormatMismatchError("Not an ORCA output file: missing ORCA banner.")
 
 
 def extract_orca_output_version(file_content: str) -> str | None:

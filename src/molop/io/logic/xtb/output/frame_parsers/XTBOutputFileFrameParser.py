@@ -5,6 +5,7 @@ from copy import deepcopy
 from enum import Enum, auto
 from typing import Any, cast
 
+from molop.io.base_models.data_classes.vibrations import compatible_mode_count
 from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import (
@@ -16,6 +17,7 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     extract_xtb_coords,
     extract_xtb_dipole,
     extract_xtb_final_energy,
+    extract_xtb_final_gradient_norm,
     extract_xtb_optimization_status,
     extract_xtb_orbitals,
     extract_xtb_populations,
@@ -25,6 +27,7 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     extract_xtb_thermal_information,
     extract_xtb_timings,
     extract_xtb_vibrations,
+    split_xtb_vertical_sections,
 )
 
 
@@ -67,6 +70,7 @@ class XTBOutputFileFrameParserMixin:
     def _run_energy_phase(
         self,
         text: str,
+        ion_sections: Mapping[str, str],
         result: ModelParseResult,
         context: FrameParseContext,
     ) -> XTBOutputParsePhase:
@@ -80,6 +84,32 @@ class XTBOutputFileFrameParserMixin:
         )
         if energies is not None:
             result.set("energies", energies)
+        if (gradient := extract_xtb_final_gradient_norm(text)) is not None:
+            result.set("final_gradient_norm", gradient)
+        atoms = result.fields.get("atoms")
+        ions = {}
+        for kind, section in ion_sections.items():
+            properties = {
+                "energies": extract_xtb_final_energy(
+                    section,
+                    method=method,
+                    capture_source_evidence=typed_self.capture_source_evidence,
+                ),
+                "final_gradient_norm": extract_xtb_final_gradient_norm(section),
+                "molecular_orbitals": extract_xtb_orbitals(section),
+                "charge_spin_populations": extract_xtb_populations(section, atoms),
+                "bond_orders": extract_xtb_bond_orders(section, len(atoms or []), atoms=atoms),
+                "polarizability": extract_xtb_dipole(section),
+            }
+            # A delta-SCC value alone is a transition property, not an observed
+            # total energy or population of the intermediate ion.
+            if any(value is not None for value in properties.values()):
+                properties["charge"] = context.additional_data.get("charge", 0) + (
+                    1 if kind == "ip" else -1
+                )
+                ions[kind] = properties
+        if ions:
+            result.set("vertical_states", ions)
         return XTBOutputParsePhase.ORBITALS
 
     @staticmethod
@@ -92,10 +122,9 @@ class XTBOutputFileFrameParserMixin:
     def _run_populations_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
         if populations := extract_xtb_populations(text, result.fields.get("atoms")):
             result.set("charge_spin_populations", populations)
-        if bond_orders := extract_xtb_bond_orders(text, len(result.fields.get("atoms", []))):
+        atoms = result.fields.get("atoms", [])
+        if bond_orders := extract_xtb_bond_orders(text, len(atoms), atoms=atoms):
             result.set("bond_orders", bond_orders)
-        if properties := extract_xtb_single_point_properties(text):
-            result.set("single_point_properties", properties)
         return XTBOutputParsePhase.RESPONSE
 
     @staticmethod
@@ -110,7 +139,9 @@ class XTBOutputFileFrameParserMixin:
     @staticmethod
     def _run_vibration_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
         if vibrations := extract_xtb_vibrations(text):
-            result.set("vibrations", vibrations)
+            atoms = result.fields.get("atoms")
+            if not atoms or compatible_mode_count(len(atoms), len(vibrations)):
+                result.set("vibrations", vibrations)
         return XTBOutputParsePhase.THERMOCHEMISTRY
 
     @staticmethod
@@ -148,6 +179,7 @@ class XTBOutputFileFrameParserMixin:
     ) -> ModelParseResult:
         context = context or FrameParseContext(additional_data={})
         result = ModelParseResult({"qm_software": "xTB"})
+        reference, ion_sections = split_xtb_vertical_sections(text)
         phase = XTBOutputParsePhase.STRUCTURE
         while phase is not XTBOutputParsePhase.DONE:
             if phase is XTBOutputParsePhase.STRUCTURE:
@@ -155,19 +187,23 @@ class XTBOutputFileFrameParserMixin:
             elif phase is XTBOutputParsePhase.STRUCTURE_ONLY_CHECK:
                 phase = self._run_structure_only_check()
             elif phase is XTBOutputParsePhase.ENERGY:
-                phase = self._run_energy_phase(text, result, context)
+                phase = self._run_energy_phase(reference, ion_sections, result, context)
             elif phase is XTBOutputParsePhase.ORBITALS:
-                phase = self._run_orbitals_phase(text, result)
+                phase = self._run_orbitals_phase(reference, result)
             elif phase is XTBOutputParsePhase.POPULATIONS:
-                phase = self._run_populations_phase(text, result)
+                phase = self._run_populations_phase(reference, result)
+                if properties := extract_xtb_single_point_properties(
+                    text, result.fields.get("atoms")
+                ):
+                    result.set("single_point_properties", properties)
             elif phase is XTBOutputParsePhase.RESPONSE:
-                phase = self._run_response_phase(text, result)
+                phase = self._run_response_phase(reference, result)
             elif phase is XTBOutputParsePhase.VIBRATIONS:
                 phase = self._run_vibration_phase(text, result)
             elif phase is XTBOutputParsePhase.THERMOCHEMISTRY:
                 phase = self._run_thermochemistry_phase(text, result)
             elif phase is XTBOutputParsePhase.OPTIMIZATION:
-                phase = self._run_optimization_phase(text, result)
+                phase = self._run_optimization_phase(reference, result)
             elif phase is XTBOutputParsePhase.STATUS:
                 phase = self._run_status_phase(text, result, context)
             else:

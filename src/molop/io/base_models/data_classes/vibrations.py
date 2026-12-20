@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Literal, cast, overload
 import numpy as np
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, computed_field, field_validator, model_validator
+from pydantic import Field, StrictBool, computed_field, field_validator, model_validator
 from typing_extensions import Self
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit, SpectralBand, Spectrum
@@ -20,7 +20,7 @@ from molop.io.base_models.summary import (
 from molop.io.frame_selection import integer_indices
 from molop.unit import atom_ureg
 from molop.utils.functions import invert_transform_displacements, transform_displacements
-from molop.utils.types import PintArrayN, PintArrayNx3
+from molop.utils.types import Integer, PintArrayN, PintArrayNx3
 
 
 class Vibration(BaseDataClassWithUnit):
@@ -37,11 +37,16 @@ class Vibration(BaseDataClassWithUnit):
     }
     set_default_units: ClassVar[bool] = True
 
-    mode_index: int | None = Field(
+    mode_index: Integer | None = Field(
         default=None, ge=0, description="Stable 0-based internal mode index"
     )
-    source_mode_index: int | None = Field(
+    source_mode_index: Integer | None = Field(
         default=None, ge=0, description="Original printed mode number, when available"
+    )
+    reported_imaginary: StrictBool | None = Field(
+        default=None,
+        description="Whether the source explicitly marks this mode as imaginary",
+        exclude_if=lambda x: x is None,
     )
     atom_order: Literal["source"] | None = None
     normalization: Literal["unknown", "source_program"] | None = None
@@ -100,7 +105,10 @@ class Vibration(BaseDataClassWithUnit):
     @computed_field()  # type: ignore[prop-decorator]
     @property
     def is_imaginary(self) -> bool:
-        return bool(self.frequency is not None and cast(Any, self.frequency) < 0)
+        return bool(
+            self.reported_imaginary
+            or (self.frequency is not None and cast(Any, self.frequency) < 0)
+        )
 
     def to_summary_dict(self, **kwargs) -> SummaryDict:
         return summary_dict_from_fields(self, "Vibration", **kwargs)
@@ -116,6 +124,11 @@ class Vibration(BaseDataClassWithUnit):
         else:
             mode = cast(Any, self.vibration_mode)
             self.vibration_mode = transform_displacements(mode.m, transformation_matrix) * mode.u
+
+
+def compatible_mode_count(atom_count: int, mode_count: int) -> bool:
+    """Accept nonlinear, linear, and translation-only projections of Cartesian modes."""
+    return 3 * atom_count - mode_count in (6, 5, 3)
 
 
 class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
@@ -176,13 +189,18 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
         description="Raman depolarization ratios for unpolarized incident light (U)",
         exclude_if=lambda x: len(x) == 0,
     )
-    mode_indices: list[int] = Field(
+    mode_indices: list[Integer] = Field(
         default_factory=list,
         description="Stable 0-based internal mode index for each stored mode",
         exclude_if=lambda x: len(x) == 0,
     )
-    source_mode_indices: list[int | None] = Field(
+    source_mode_indices: list[Integer | None] = Field(
         default_factory=list, description="Original printed mode numbers; None for unnumbered modes"
+    )
+    reported_imaginary: list[StrictBool] = Field(
+        default_factory=list,
+        description="Source imaginary-mode markers in stored order, empty when unavailable",
+        exclude_if=lambda x: len(x) == 0,
     )
     source_program: str | None = Field(default=None, description="Program producing these modes")
     frequency_method: str | None = Field(
@@ -223,6 +241,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
     def validate_mode_metadata(self) -> Self:
         mode_count = len(self.frequencies)
         for name in (
+            "frequencies",
             "reduced_masses",
             "force_constants",
             "IR_intensities",
@@ -231,14 +250,22 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             "raman_depolarization_ratios_polarized",
             "raman_depolarization_ratios_unpolarized",
         ):
-            if len(getattr(self, name)) not in (0, mode_count):
+            values = getattr(self, name)
+            if len(values) not in (0, mode_count):
                 raise ValueError(f"{name} must match frequencies")
+            if not np.isfinite(values.magnitude).all():
+                raise ValueError(f"{name} must contain only finite values")
         if not self.mode_indices and mode_count:
             self.mode_indices = list(range(mode_count))
         if not self.source_mode_indices:
             self.source_mode_indices = [None] * mode_count
         if len(self.source_mode_indices) != mode_count:
             raise ValueError("source_mode_indices must match frequencies")
+        if self.reported_imaginary and len(self.reported_imaginary) != mode_count:
+            raise ValueError("reported_imaginary must match frequencies")
+        printed = [index for index in self.source_mode_indices if index is not None]
+        if len(set(printed)) != len(printed) or any(index < 0 for index in printed):
+            raise ValueError("Printed source_mode_indices must be unique and non-negative")
         if self.mode_indices and len(self.mode_indices) != mode_count:
             raise ValueError("mode_indices must match frequencies")
         if len(set(self.mode_indices)) != len(self.mode_indices) or any(
@@ -251,6 +278,8 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             mode_shapes = {tuple(mode.shape) for mode in self.vibration_modes}
             if len(mode_shapes) != 1 or next(iter(mode_shapes))[-1:] != (3,):
                 raise ValueError("vibration_modes must share an (atom, 3) shape")
+            if any(not np.isfinite(mode.magnitude).all() for mode in self.vibration_modes):
+                raise ValueError("vibration_modes must contain only finite values")
             self.axis_order = self.axis_order or ("mode", "atom", "cartesian")
             self.atom_order = self.atom_order or "source"
             self.normalization = self.normalization or "unknown"
@@ -289,6 +318,8 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             normalization=self.normalization,
             mass_weighting=self.mass_weighting,
         )
+        if self.reported_imaginary:
+            item_dict["reported_imaginary"] = self.reported_imaginary[index]
         if len(self.frequencies) > index:
             item_dict["frequency"] = self.frequencies[index]
         if len(self.reduced_masses) > index:
@@ -322,7 +353,12 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
 
     @property
     def imaginary_idxs(self) -> list[int]:
-        return np.flatnonzero(self.frequencies.magnitude < 0).tolist()
+        # At the precision of the source table an imaginary frequency can
+        # print as zero. Preserve the measured number and its label separately.
+        mask = self.frequencies.magnitude < 0
+        if self.reported_imaginary:
+            mask = np.logical_or(mask, self.reported_imaginary)
+        return np.flatnonzero(mask).tolist()
 
     @property
     def imaginary_vibrations(self) -> Vibrations:
@@ -343,6 +379,8 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
                 payload[field] = values[imaginary_idxs]
         payload["mode_indices"] = [self.mode_indices[i] for i in imaginary_idxs]
         payload["source_mode_indices"] = [self.source_mode_indices[i] for i in imaginary_idxs]
+        if self.reported_imaginary:
+            payload["reported_imaginary"] = [self.reported_imaginary[i] for i in imaginary_idxs]
         payload["vibration_modes"] = (
             [self.vibration_modes[i] for i in imaginary_idxs] if self.vibration_modes else []
         )
@@ -366,6 +404,11 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
 
     def _mode_metadata(self, index: int) -> dict[str, Any]:
         return {
+            **(
+                {"reported_imaginary": self.reported_imaginary[index]}
+                if self.reported_imaginary
+                else {}
+            ),
             "mode_index": self.mode_indices[index],
             "source_mode_index": self.source_mode_indices[index],
             "source_program": self.source_program,
@@ -440,4 +483,4 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
         }
 
 
-__all__ = ["Vibration", "Vibrations"]
+__all__ = ["Vibration", "Vibrations", "compatible_mode_count"]

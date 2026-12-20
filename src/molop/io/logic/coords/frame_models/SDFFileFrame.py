@@ -6,7 +6,7 @@ LastEditTime: 2026-02-12 20:33:42
 Description: 请填写简介
 """
 
-from typing import Literal, cast
+from typing import ClassVar, Literal, cast
 
 from molop.io.base_models.ChemFileFrame import BaseCoordsFrame, _HasCoords
 from molop.io.base_models.Mixins import DiskStorageMixin, MemoryStorageMixin
@@ -14,6 +14,8 @@ from molop.io.logic.coords.frame_models._coords_renderers import render_sdf_fram
 
 
 class SDFFileFrameMixin:
+    _writer_target_fields_only: ClassVar[bool] = True
+
     def _render(self, engine: Literal["rdkit", "openbabel"] = "rdkit", **kwargs) -> str:
         """
         Render the SDFFileFrame as a string.

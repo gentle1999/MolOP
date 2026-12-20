@@ -7,24 +7,32 @@ from typing import Annotated, ClassVar, Literal, TypeAlias
 import numpy as np
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import ConfigDict, Field, PlainSerializer, computed_field, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    SerializationInfo,
+    computed_field,
+    model_validator,
+)
 from typing_extensions import Self
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit, PropertyBundle, PropertyScalarValue
 from molop.io.base_models.summary import SummaryDict, summary_dict_from_fields
 from molop.unit import atom_ureg
-from molop.utils.types import PintArrayN
+from molop.utils.types import Integer, PintArrayN
 
 
-def _mask_rotational_overflow(value: PintArrayN) -> PlainQuantity:
+def _mask_rotational_overflow(value: PintArrayN, info: SerializationInfo) -> PlainQuantity:
     """Keep Gaussian's positive infinity sentinel on the model, mask it on export."""
     values = value.magnitude
-    if values.dtype.kind == "f" and np.isposinf(values).any():
+    if not info.round_trip and values.dtype.kind == "f" and np.isposinf(values).any():
         return type(value)(np.ma.masked_equal(values, np.inf), value.units)
     return value
 
 
-RotationalConstants: TypeAlias = Annotated[PintArrayN, PlainSerializer(_mask_rotational_overflow)]
+RotationalValues: TypeAlias = Annotated[PintArrayN, PlainSerializer(_mask_rotational_overflow)]
+RotationalConstants: TypeAlias = RotationalValues
 
 
 class EnergyObservation(BaseDataClassWithUnit):
@@ -248,7 +256,7 @@ class ThermalInformations(BaseDataClassWithUnit):
         description="molecular mass from the thermochemistry section, unit is `amu`",
         exclude_if=lambda x: x is None,
     )
-    moments_of_inertia: PintArrayN | None = Field(
+    moments_of_inertia: RotationalValues | None = Field(
         default=None,
         description="principal moments of inertia, unit is `amu*bohr**2`",
         exclude_if=lambda x: x is None,
@@ -258,7 +266,7 @@ class ThermalInformations(BaseDataClassWithUnit):
         description="rotational symmetry number from the thermochemistry section",
         exclude_if=lambda x: x is None,
     )
-    rotational_temperatures: PintArrayN | None = Field(
+    rotational_temperatures: RotationalValues | None = Field(
         default=None,
         description="rotational temperatures, unit is `K`",
         exclude_if=lambda x: x is None,
@@ -273,7 +281,7 @@ class ThermalInformations(BaseDataClassWithUnit):
         description="vibrational temperatures, unit is `K`",
         exclude_if=lambda x: x is None,
     )
-    vibrational_temperature_mode_indices: list[int] | None = Field(
+    vibrational_temperature_mode_indices: list[Integer] | None = Field(
         default=None,
         description="Frequency-mode indices corresponding to vibrational_temperatures",
         exclude_if=lambda x: x is None,

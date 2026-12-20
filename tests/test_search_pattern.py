@@ -150,3 +150,68 @@ def test_match_limit_stops_consumption_at_the_requested_count(repeat):
 def test_empty_literal_search_cannot_loop_forever():
     with pytest.raises(ValueError, match="must not be empty"):
         next(find_iter_no_regex("", "sample"))
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({"start_pattern": "A"}, (0, 1, 1, 11)),
+        ({"start_pattern": r"(?=A)", "start_offset": 1}, (4, 4, 4, 11)),
+        ({"start_pattern": "(?r)A", "start_offset": 1}, (4, 5, 5, 11)),
+        ({"end_pattern": r"(?=B)", "end_offset": 1}, (0, 0, 6, 6)),
+        ({"end_pattern": "(?r)B", "end_offset": 1}, (0, 0, 6, 7)),
+        (
+            {
+                "start_pattern": "A",
+                "start_regex": False,
+                "end_pattern": "A",
+                "end_regex": False,
+                "end_offset": 1,
+            },
+            (0, 1, 4, 5),
+        ),
+        ({"start_pattern": "A B", "end_pattern": "A"}, (0, 3, 4, 5)),
+        ({"start_pattern": r"(?=A)", "start_offset": 3}, None),
+    ],
+)
+def test_pattern_cursor_agrees_with_whole_text_for_all_search_directions(options, expected):
+    text = "A B A B A B"
+    pattern = MolOPPattern(**options)
+    assert pattern.locate_content(text) == expected
+    assert pattern.locate_content_from(text) == expected
+    body, tail = pattern.split_content(text)
+    cursor_body, cursor = pattern.split_content_from(text)
+    assert body == cursor_body and tail == text[cursor:]
+    shifted = pattern.locate_content_from("AAA" + text, 3)
+    assert shifted == (tuple(i + 3 for i in expected) if expected else None)
+
+
+def test_pattern_update_recompiles_or_clears_the_correct_expressions():
+    import regex
+
+    pattern = MolOPPattern(start_pattern=r"B.", end_pattern="end", content_pattern="(?P<old>B.)")
+    text = "Byes B. end"
+    assert pattern.locate_content(text) == (0, 2, 8, 11)
+    pattern.start_regex = False
+    assert pattern.locate_content(text) == (5, 7, 8, 11)
+    pattern.end_pattern = None
+    assert pattern.end_pattern_compiled is None
+    assert pattern.locate_content(text) == (5, 7, 7, 11)
+    pattern.content_pattern = "(?P<new>end)"
+    assert pattern.group_names == ("new",)
+    with pytest.raises(regex.error):
+        pattern.content_pattern = "["
+    assert pattern.content_pattern == "(?P<new>end)"
+    assert pattern.search(text).group("new") == "end"
+    copy = pattern.model_copy(update={"content_pattern": "yes"})
+    assert copy.search(text).group() == "yes" and pattern.search(text).group() == "end"
+    pattern.content_pattern = None
+    assert pattern.search(text) is None
+
+
+def test_cursor_with_no_delimiters_uses_bounded_source_offsets():
+    pattern = MolOPPattern()
+    assert pattern.locate_content_from("ABC", -1) == (2, 2, 2, 3)
+    assert pattern.locate_content_from("ABC", 4) is None
+    with pytest.raises(TypeError, match="start_pos"):
+        pattern.locate_content_from("ABC", True)

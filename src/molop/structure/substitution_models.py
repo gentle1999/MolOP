@@ -7,7 +7,10 @@ from typing import Literal
 
 from rdkit import Chem
 
+from molop.utils.functions import integer_index
 from molop.utils.types import RdMol
+
+from .validation import validate_distance_threshold
 
 
 StereoPolicy = Literal["preserve", "E", "Z", "any"]
@@ -61,12 +64,16 @@ class ReplacementOptions:
     stereo_policy: StereoPolicy = "preserve"
 
     def __post_init__(self) -> None:
+        for name in ("attempt_num", "angle_split", "random_seed"):
+            value = integer_index(getattr(self, name), message=f"{name} must be an integer")
+            object.__setattr__(self, name, value)
         if self.attempt_num < 1:
             raise ValueError("attempt_num must be >= 1")
         if self.angle_split < 1:
             raise ValueError("angle_split must be >= 1")
-        if self.crowding_threshold < 0:
-            raise ValueError("crowding_threshold must be >= 0")
+        if not 0 <= self.random_seed < 2**32:
+            raise ValueError("random_seed must be in the range 0 to 2**32 - 1")
+        validate_distance_threshold(self.crowding_threshold)
         if self.stereo_policy not in ("preserve", "E", "Z", "any"):
             raise ValueError("stereo_policy must be one of 'preserve', 'E', 'Z', or 'any'")
 

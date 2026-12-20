@@ -2,6 +2,22 @@
 
 从元素、三维坐标、电荷和多重度恢复分子键、键级、形式电荷与自由基状态。
 
+已有分子图时，可以用 `Molecule.from_rdmol(mol)` 保留原图。若 RDKit 分子没有构象，
+`coords.shape` 为 `(0, 3)`，仍可获取 SMILES。导出 XYZ 需要每个原子都有坐标。
+模型回读时不会用拓扑记录中的绘图坐标补全缺失的几何结构。
+
+如果你已知各原子之间没有键，请显式传入 `bonds=[]`，并提供与原子顺序一致的
+`formal_charges` 和 `formal_num_radicals`。例如，下面的离子对无需坐标即可生成 SMILES。
+
+```python
+from molop.io.base_models.Molecule import Molecule
+
+ions = Molecule(atoms=[11, 17], bonds=[], formal_charges=[1, -1], formal_num_radicals=[0, 0])
+assert ions.rdmol.GetNumBonds() == 0
+```
+
+如果希望 MolGR 从坐标推断连接关系，调用 `Molecule.from_coords()` 时省略 `bonds`。
+
 ## 金属配合物示例
 
 示例使用一个 Gaussian 16 单点计算：[下载 `mn_complex_sp.log`](../../assets/examples/mn_complex_sp.log)。
@@ -106,13 +122,15 @@ fresh loky worker 内进行单分子惰性重建。worker 必须由 spawn/loky �
 尝试触发未预热的重建，MolOP 会立即抛出并发错误，而不是等待可能自锁的线程池。此类调度错误
 不会把分子标记为失败，之后仍可重新预热。
 
-原生门禁同时覆盖 loky 和 joblib 的 multiprocessing 子进程。如果无关的外部 loky executor
-仍有未完成任务，门禁会拒绝启动预热；应先耗尽或关闭该结果。只有空闲的可复用进程池会在
-MolGR 启动前被回收。
+调用 MolGR 前，请先读完并行结果。若提前结束遍历，请对结果生成器调用 `close()`。
+只要 joblib 的可复用 loky 进程池仍有待处理任务，预热就会被拒绝。MolOP 只回收自身创建的
+空闲进程池，调用方创建的空闲进程池可以继续接收任务。
+若要在遍历 `iter_parse_outcomes` 时立即读取每帧的 `rdmol`，建议使用 `n_jobs=1`，
+避免惰性重建与尚未完成的多文件并行任务重叠。
 
-门禁也会拒绝未由 MolOP 管理、但仍存活的 Python 子进程，包括外部的
-`multiprocessing`/`loky.ProcessPoolExecutor`。必须先等待或关闭这些进程；否则无法证明
-MolGR 原生线程池不会与它们重叠。
+仍有通过 `fork` 启动或启动方式不明的非托管子进程时，MolOP 也会拒绝重建。
+通过 `spawn`、`forkserver` 或 loky 启动的独立子进程不受此项检查限制。
+对于外部独立进程池，调用方仍需协调资源使用和任务生命周期。
 
 不要在 MolGR 原生预热后调用 `os.fork()`，也不要为依赖分子图的任务切换到 fork 型
 `multiprocessing` 后端。此类 fork 会复制原生运行时状态，无法由 Python 门禁完整兜底。
@@ -193,10 +211,19 @@ for index, frame in enumerate(frames):
 若要在遇到首个错误时停止，首次批量调用时传入 `raise_on_error=True`。MolOP 会记录出错帧并
 抛出 `ReconstructionError`，尚未收到结果的帧仍可重试。
 
+给 `frame.coords` 赋值时请使用带长度单位的有限坐标，每个原子一行。
+将同一组坐标换算成其他长度单位，或写回相同的电荷、多重度及键记录，都会保留原分子图。
+例如，`frame.coords = frame.coords.to("bohr")` 会保留输入文件中的手性标记。
+请直接编辑 `frame.coords.m`。通过 `np.asarray` 取得的共享视图可以绕过赋值检查。
+
 ## 为什么结果需要复核
 
 仅从几何恢复拓扑不是唯一问题。近距离接触、离子对、自由基、金属配合物和异常几何可能有
 多个合理成键方案。`suspicious_fallback` 不等于无法使用，但不应无检查地进入高可信数据库。
+
+用 `probe.compare_rmsd(reference, map=[(0, 2), (1, 1), (2, 0)])` 可以指定原子对应关系。
+每对索引依次指向待测分子和参考分子，从 0 开始。设置 `ignore_H=True` 时，按去氢后的
+分子图编号。多个候选映射可放入同一列表，每组映射中的原子必须一一对应。
 
 ## 指定电荷和多重度
 
@@ -212,6 +239,8 @@ mol = batch[0][0].rdmol
 ```
 
 这些值决定结构恢复所用的电子态。对于 SDF、MOL 和 SMILES，MolOP 从已有分子图推算电荷和多重度。
+SDF 和 MOL 的计算会考虑有效的 `MolOP_COUPLED_SPIN` 记录。
+`reset_atom_index()` 和 `standard_orient()` 保留原分子的电荷和多重度。
 如果覆盖值与图中记录冲突，单文件和内存解析会抛出 `ParseError`。
 批量处理时，可以用 `AutoParser(..., return_report=True)` 查看每个文件的失败原因。
 

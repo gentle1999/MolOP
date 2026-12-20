@@ -17,7 +17,8 @@ from typing import Any, Literal, Protocol, cast, overload
 from joblib import Parallel, delayed
 
 from molop.config import molopconfig, moloplogger
-from molop.io.codec_exceptions import FormatMismatchError
+from molop.io._output_paths import absolute_path
+from molop.io.codec_exceptions import FormatMismatchError, UnsupportedFormatError
 from molop.io.codec_types import ParseOptions, ParseResult
 from molop.io.FileBatchModelDisk import FileBatchModelDisk, FileDiskObj, _looks_like_disk_file
 from molop.io.parse_outcomes import (
@@ -26,11 +27,8 @@ from molop.io.parse_outcomes import (
     FileParseOutcome,
     ParseFailure,
 )
-from molop.utils.progressbar import (
-    DEFAULT_JOBLIB_BACKEND,
-    AdaptiveProgress,
-    loky_parallel_guard,
-)
+from molop.utils.execution import DEFAULT_JOBLIB_BACKEND, managed_parallel_results
+from molop.utils.progressbar import AdaptiveProgress
 
 from . import codec_registry
 
@@ -205,11 +203,12 @@ def _single_file_parse_outcome(
             )
         except Exception as e:
             moloplogger.error(f"Failed to parse file {file_path} with {reader_name}. {e}")
+            unsupported = isinstance(e, UnsupportedFormatError)
             return FileParseOutcome(
                 file_path=file_path,
-                status="error",
+                status="unsupported" if unsupported else "error",
                 failure=ParseFailure(
-                    kind="parse_error",
+                    kind="unsupported_format" if unsupported else "parse_error",
                     message=str(e),
                     reader_format=reader_name,
                     exception_type=type(e).__name__,
@@ -510,10 +509,11 @@ class FileBatchParserDisk:
         def process_path(file_path: str | pathlib.Path, input_index: int):
             if isinstance(file_path, pathlib.Path):
                 file_path = file_path.as_posix()
+            abs_path = absolute_path(file_path)
             if not os.path.isfile(file_path):
                 moloplogger.warning(f"{file_path} is not a file.")
                 return FileParseOutcome(
-                    file_path=os.path.abspath(file_path),
+                    file_path=abs_path,
                     status="missing",
                     failure=ParseFailure(
                         kind="missing_file",
@@ -521,12 +521,11 @@ class FileBatchParserDisk:
                     ),
                     input_index=input_index,
                 )
-            abs_path = os.path.abspath(file_path)
             if os.path.normcase(abs_path) == os.path.normcase(
-                os.path.abspath(molopconfig.log_file_path)
+                absolute_path(molopconfig.log_file_path)
             ):
                 return FileParseOutcome(
-                    file_path=os.path.abspath(file_path),
+                    file_path=abs_path,
                     status="skipped",
                     failure=ParseFailure(
                         kind="internal_log",
@@ -622,24 +621,24 @@ class FileBatchParserDisk:
         def parse_task_batch(
             tasks: list[dict[str, Any]],
         ) -> Iterator[FileParseOutcome[FileDiskObj]]:
+            # A streamed input or a final partial buffer can contain just one
+            # file. Let the caller inspect its graph immediately, as on the
+            # ordinary sequential path, without a spurious active pool.
+            if len(tasks) == 1:
+                yield consume_outcome(_run_single_file_task(**tasks[0]))
+                return
             ordered_tasks = sorted(tasks, key=_task_sort_size, reverse=True)
-            result_stream: Any | None = None
-            try:
-                with loky_parallel_guard():
-                    result_stream = Parallel(
-                        n_jobs=min(effective_jobs, len(ordered_tasks)),
-                        backend=DEFAULT_JOBLIB_BACKEND,
-                        maxtasks_per_child=50,
-                        return_as="generator_unordered",
-                        max_nbytes=molopconfig.parallel_max_size,
-                    )(delayed(_run_single_file_task)(**task) for task in ordered_tasks)
-                    for outcome in cast(Iterable[FileParseOutcome[FileDiskObj]], result_stream):
-                        yield consume_outcome(outcome)
-            finally:
-                close_result_stream = getattr(result_stream, "close", None)
-                if callable(close_result_stream):
-                    with suppress(Exception):
-                        close_result_stream()
+            parallel = Parallel(
+                n_jobs=min(effective_jobs, len(ordered_tasks)),
+                backend=DEFAULT_JOBLIB_BACKEND,
+                maxtasks_per_child=50,
+                return_as="generator_unordered",
+                max_nbytes=molopconfig.parallel_max_size,
+            )
+            work = (delayed(_run_single_file_task)(**task) for task in ordered_tasks)
+            with managed_parallel_results(parallel, work) as result_stream:
+                for outcome in cast(Iterable[FileParseOutcome[FileDiskObj]], result_stream):
+                    yield consume_outcome(outcome)
 
         try:
             if use_parallel:

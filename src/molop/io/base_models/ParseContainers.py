@@ -10,6 +10,7 @@ def _payload_mapping(value: Any) -> dict[str, Any]:
         return {key: item for key, item in value.items() if item is not None}
     if hasattr(value, "model_dump"):
         return value.model_dump(
+            round_trip=True,
             exclude_unset=True,
             exclude_none=True,
             exclude_computed_fields=True,

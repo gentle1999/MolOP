@@ -93,15 +93,11 @@ def parse_gjf_atom_specification(
 ) -> GJFAtomSpecification:
     normalized = _normalize_free_separators(raw)
     parts = normalized.split()
+    if not parts:
+        raise ValueError("Empty Gaussian atom specification")
     cartesian_flag = len(parts) == 5 and parts[1] in {"0", "-1"}
-    if len(parts) == 1 or (
-        not cartesian_flag and g16_input_patterns.CARTESIAN_COORD_START.match(parts[1])
-    ):
-        coords_part = coordinate_units.normalize(parts[1:])
-        frozen_tag = None
-    else:
-        frozen_tag = parts[1]
-        coords_part = coordinate_units.normalize(parts[2:])
+    frozen_tag = parts[1] if cartesian_flag else None
+    coords_part = coordinate_units.normalize(parts[2:] if cartesian_flag else parts[1:])
 
     atom_info = parts[0]
     matched = g16_input_patterns.ATOM_SPECIFICATION.match(atom_info)
@@ -170,6 +166,8 @@ def _split_atom_and_variable_lines(lines: list[str]) -> tuple[list[str], dict[st
         assignment = _parse_zmat_variable_assignment(stripped)
         if assignment is not None and (in_variable_block or blank_seen_after_atoms):
             var_name, var_value = assignment
+            if var_name in variable_map:
+                raise ValueError(f"Duplicate Gaussian coordinate variable {var_name!r}")
             variable_map[var_name] = var_value
             in_variable_block = True
             continue
@@ -193,7 +191,9 @@ def _replace_zmat_variables_in_line(line: str, variable_map: Mapping[str, str]) 
             replaced.append(variable_map[token])
             continue
         if len(token) >= 2 and token[0] in "+-" and token[1:] in variable_map:
-            replaced.append(f"{token[0]}{variable_map[token[1:]]}")
+            value = variable_map[token[1:]]
+            negative = (token[0] == "-") != value.startswith("-")
+            replaced.append(("-" if negative else "") + value.lstrip("+-"))
             continue
         replaced.append(token)
     return " ".join(replaced)

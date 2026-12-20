@@ -8,7 +8,12 @@ from molop.config import moloplogger
 from molop.io import codec_registry
 from molop.io.base_models.ChemFile import BaseChemFile
 from molop.io.base_models.source import normalize_parser_line_endings
-from molop.io.codec_exceptions import FormatMismatchError, ParseError, UnsupportedFormatError
+from molop.io.codec_exceptions import (
+    FormatMismatchError,
+    ParseError,
+    UnsupportedFormatError,
+    UnsupportedVersionError,
+)
 from molop.io.codec_types import MemoryReaderCodec, ParseOptions, ParseResult
 
 
@@ -105,35 +110,34 @@ def _parse_with_readers(
     options: ParseOptions,
     allow_parse_fallback: bool,
 ) -> BaseChemFile[Any]:
-    attempted = 0
-    unsupported = 0
+    unsupported: UnsupportedFormatError | None = None
     mismatches: list[str] = []
-    parse_failure: ParseError | None = None
+    parse_failure: ParseError | UnsupportedVersionError | None = None
     for reader in readers:
         reader_name = _reader_name(reader)
         read = getattr(reader, f"read_{source_kind}", None)
         if not callable(read):
-            unsupported += 1
             continue
-        attempted += 1
         try:
             result = cast(
                 ParseResult[object],
                 read(source, parse_options=options),
             )
-        except UnsupportedFormatError:
-            unsupported += 1
-            continue
         except FormatMismatchError as exc:
             mismatches.append(f"{reader_name}: {exc}")
             continue
-        except ParseError as exc:
+        except (ParseError, UnsupportedVersionError) as exc:
             if not allow_parse_fallback:
                 raise
             # Overlapping probes can select an input reader for a log that
             # echoes its input. Keep the first real error if none succeeds.
             if parse_failure is None:
                 parse_failure = exc
+            continue
+        except UnsupportedFormatError as exc:
+            # A disk-only plugin says nothing about the source's format.
+            if unsupported is None:
+                unsupported = exc
             continue
         except StopIteration as exc:
             # Open Babel-backed coordinate readers use StopIteration when a
@@ -175,13 +179,14 @@ def _parse_with_readers(
 
     if parse_failure is not None:
         raise parse_failure
-    if attempted == 0 and unsupported:
+    if not mismatches:
+        if unsupported is not None:
+            raise unsupported
         raise UnsupportedFormatError(
             "No selected reader supports parsing the loaded source in memory."
         )
     details = "; ".join(mismatches)
-    suffix = f" {details}" if details else ""
-    raise FormatMismatchError(f"No reader accepted the loaded {source_kind} format.{suffix}")
+    raise FormatMismatchError(f"No reader accepted the loaded {source_kind} format. {details}")
 
 
 def _parse_loaded_source(

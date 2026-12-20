@@ -332,6 +332,24 @@ def test_documented_batch_grid_image_is_runnable() -> None:
     assert "<svg" in grid[:200]
 
 
+def test_depth_grid_accepts_per_image_styles_without_changing_defaults():
+    from rdkit_dof import dofconfig
+
+    defaults = (dofconfig.render_mode, dofconfig.hydrogen_mode)
+    batch = AutoParser([ORCA_EXAMPLE], n_jobs=1)
+    image = batch.draw_grid_image(
+        molsPerRow=1,
+        subImgSize=(240, 160),
+        useSVG=False,
+        render_mode="publication",
+        hydrogen_mode="polar",
+        n_jobs=1,
+    )
+    assert image.size == (240, 160)
+    assert image.convert("L").getextrema()[0] < 255
+    assert (dofconfig.render_mode, dofconfig.hydrogen_mode) == defaults
+
+
 def test_batch_grid_image_uses_dof_drawer_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     import rdkit_dof
 
@@ -373,7 +391,10 @@ def test_metal_complex_reconstruction_exposes_molgr_advantage(
     assert len(distance_mn_bonds) == 8
     assert all(bond.GetBondType() == Chem.BondType.SINGLE for bond in distance_mn_bonds)
 
-    with pytest.raises(ValueError, match="atomic number 25 has no valences defined"):
+    with pytest.raises(
+        ValueError,
+        match=r"atomic number 25 has no valences defined|determineBondOrdering\(\) does not work with element Mn",
+    ):
         determine_bonds = Chem.Mol(raw_xyz)
         rdDetermineBonds.DetermineBonds(determine_bonds, charge=frame.charge)
 

@@ -3,17 +3,26 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Literal, Protocol, get_origin, get_type_hints, runtime_checkable
+from typing import Any, Literal, get_origin, get_type_hints
 
 import click
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from molop.cli.shared.frames import parse_frame_selection
-from molop.io import AutoParser
-from molop.io._output_paths import check_output_paths, protect_input_paths
+from molop.io import AutoParser, codec_registry
+from molop.io._output_paths import (
+    check_output_paths,
+    check_transform_paths,
+    protect_input_paths,
+    staged_output,
+)
 from molop.io.codec_types import ParseOptions
-from molop.io.FileBatchModelDisk import FileBatchModelDisk, calculation_error_state
+from molop.io.FileBatchModelDisk import (
+    FileBatchModelDisk,
+    calculation_error_state,
+    normalize_filter_value,
+)
 from molop.io.frame_selection import FrameSelector
 from molop.io.parse_outcomes import BatchParseResult, FileParseOutcome
 
@@ -21,16 +30,6 @@ from molop.io.parse_outcomes import BatchParseResult, FileParseOutcome
 ReturnKind = Literal["batch", "terminal"]
 EffectKind = Literal["pure", "writes-files", "moves-files", "releases-memory"]
 OutputFormat = Literal["text", "json"]
-
-
-@runtime_checkable
-class _ImageWithData(Protocol):
-    data: str | bytes
-
-
-@runtime_checkable
-class _ImageWithSave(Protocol):
-    def save(self, path: Path) -> object: ...
 
 
 class CliUsageError(Exception):
@@ -106,19 +105,13 @@ class FilterValueParams(OperationParams):
     compare: Literal["==", "!=", ">", "<", ">=", "<="] = "=="
     n_jobs: int = -1
 
-    @field_validator("value", mode="before")
-    @classmethod
-    def _coerce_value(cls, value: object) -> object:
-        if not isinstance(value, str):
-            return value
+    def method_kwargs(self, input_config: BatchInputConfig) -> dict[str, Any]:
+        kwargs = super().method_kwargs(input_config)
         try:
-            return int(value)
-        except ValueError:
-            pass
-        try:
-            return float(value)
-        except ValueError:
-            return value
+            kwargs["value"] = normalize_filter_value(self.target, self.value)
+        except ValueError as exc:
+            raise CliUsageError(f"--{exc}") from exc
+        return kwargs
 
 
 class FilterByCodecParams(OperationParams):
@@ -129,7 +122,7 @@ class FilterByCodecParams(OperationParams):
 
 
 class SampleParams(OperationParams):
-    n: int = 10
+    n: int = Field(default=10, ge=0)
     seed: int | None = None
 
 
@@ -142,7 +135,9 @@ class FormatTransformParams(OperationParams):
     n_jobs: int = -1
     format_options: dict[str, Any] = Field(default_factory=dict)
 
-    def method_kwargs(self, input_config: BatchInputConfig) -> dict[str, Any]:
+    def method_kwargs(
+        self, input_config: BatchInputConfig, *, batch: FileBatchModelDisk[Any] | None = None
+    ) -> dict[str, Any]:
         should_write = (
             self.write_to_disk if self.write_to_disk is not None else self.output_dir is not None
         )
@@ -167,6 +162,19 @@ class FormatTransformParams(OperationParams):
             **self.format_options,
         }
         if should_write and self.output_dir is not None:
+            # Standalone callers can prepare an output directory without a
+            # batch. The CLI also has the inputs, so validate them before mkdir.
+            if batch is not None and not self.output_dir.exists():
+                codec_registry.writer_requires_graph(
+                    self.format, graph_policy=kwargs.get("graph_policy")
+                )
+                check_transform_paths(
+                    batch,
+                    str(self.output_dir),
+                    codec_registry.get_writer_output_extension(self.format),
+                    kwargs["frame"],
+                    self.embed,
+                )
             self.output_dir.mkdir(parents=True, exist_ok=True)
         return kwargs
 
@@ -203,7 +211,11 @@ class DrawGridImageParams(OperationParams):
     n_jobs: int = -1
 
     def method_kwargs(self, input_config: BatchInputConfig) -> dict[str, Any]:
-        use_svg = self.out.suffix.lower() == ".svg" if self.use_svg is None else self.use_svg
+        use_svg = self.out.suffix.lower() == ".svg"
+        if self.use_svg is not None and self.use_svg != use_svg:
+            raise CliUsageError("SVG mode must match the --out file extension.")
+        if min(self.mols_per_row, self.sub_img_width, self.sub_img_height, self.max_mols) <= 0:
+            raise CliUsageError("Grid dimensions and molecule counts must be positive.")
         return {
             "molsPerRow": self.mols_per_row,
             "subImgSize": (self.sub_img_width, self.sub_img_height),
@@ -389,8 +401,8 @@ def _execute_operation(
     if operation.spec.handler is not None:
         return operation.spec.handler(batch, operation.params, input_config)
     method = getattr(batch, operation.spec.method_name)
-    result = method(**operation.params.method_kwargs(input_config))
     if isinstance(operation.params, FormatTransformParams):
+        result = method(**operation.params.method_kwargs(input_config, batch=batch))
         failed = [
             path
             for path, blocks in result.items()
@@ -400,6 +412,8 @@ def _execute_operation(
             raise CliRuntimeError(
                 f"Conversion failed for {len(failed)} input(s): {', '.join(failed)}"
             )
+        return result
+    result = method(**operation.params.method_kwargs(input_config))
     if isinstance(operation.params, CopyToParams):
         failures = [
             f"{path}: {outcome}"
@@ -558,13 +572,11 @@ def _render_summary_df(
     df: pd.DataFrame, params: ToSummaryDfParams, output_format: OutputFormat
 ) -> None:
     if params.out is not None:
-        params.out.parent.mkdir(parents=True, exist_ok=True)
-        if params.format == "json":
-            df.to_json(
-                params.out, orient="records", force_ascii=True, indent=2, double_precision=15
-            )
-        else:
-            df.to_csv(params.out, index=False)
+        with staged_output(params.out) as path:
+            if params.format == "json":
+                df.to_json(path, orient="records", force_ascii=True, indent=2, double_precision=15)
+            else:
+                df.to_csv(path, index=False)
         click.echo(f"Summary written to {params.out}", err=True)
         return
     if output_format == "json" or params.format == "json":
@@ -574,21 +586,12 @@ def _render_summary_df(
 
 
 def _write_grid_image(image: object, out: Path) -> None:
-    out.parent.mkdir(parents=True, exist_ok=True)
-    if out.suffix.lower() == ".svg":
-        content = image.data if isinstance(image, _ImageWithData) else image
-        with open(out, "w", encoding="utf-8") as handle:
-            handle.write(str(content))
-        return
-    if isinstance(image, _ImageWithSave):
-        image.save(out)
-        return
-    if isinstance(image, _ImageWithData):
-        data = image.data.encode("utf-8") if isinstance(image.data, str) else image.data
-        with open(out, "wb") as handle:
-            handle.write(data)
-        return
-    raise CliRuntimeError("Unsupported image object returned by RDKit.")
+    from molop.visualization.grid import write_grid_image
+
+    try:
+        write_grid_image(image, out)
+    except ValueError as exc:
+        raise CliRuntimeError(str(exc)) from exc
 
 
 def _group_key(diskfile: Any, key: str) -> str:

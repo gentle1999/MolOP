@@ -29,8 +29,22 @@ print(len(frame.atoms), frame.coords.shape)
 
 MolOP 不会隐式读取相邻坐标文件。
 
+若命令行未指定电荷或未配对电子数，解析器会读取设置表中的 `net charge` 和
+`unpaired electrons`，也兼容旧版的 `charge` 和 `spin`。未配对电子数必须是非负整数。
+只有用输出的 `total charge` 推断电荷时，才允许与整数相差至多 10⁻⁶ 个元电荷。
+任务的 `source_keywords` 保留 `--opt=Tight` 这类完整选项。
+与 `--hess` 或 `--ohess` 同时出现的 `--raman` 会记录在频率任务的 `properties` 中。
+
+若输出中的 `$coord`、XYZ 或 V2000 最终结构残缺，解析会报错。
+约化质量、红外强度和拉曼活性分别按模式编号与频率对应。
+即使缺少红外强度表，也能读取完整的约化质量和拉曼活性数据。
+移除开头五个或六个平移和转动模式时，`-0.00` 和 `0.00` 均视为零频，
+`-0.01` cm⁻¹ 仍计为虚频。
+
 MolOP 解析 xTB 5 和 `>=6` 的命令行标准输出，同时覆盖 xTB 5/6.1 的 legacy
-打印族和 xTB `>=6` 的 modern 打印族。由于 xTB 通常直接从命令行接收坐标文件与选项，
+打印族和 xTB `>=6` 的 modern 打印族。对于早于 xTB 5 的输出，文件和内存解析入口
+都会抛出 `UnsupportedFormatError`。批处理报告将其标为 `unsupported`，并在错误消息中注明版本。
+由于 xTB 通常直接从命令行接收坐标文件与选项，
 因此不单独定义 xTB 输入文件格式。
 
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
@@ -43,6 +57,20 @@ MolOP 解析 xTB 5 和 `>=6` 的命令行标准输出，同时覆盖 xTB 5/6.1 �
 | <!-- feature-area:xTB analysis properties -->xTB 分析性质 | 部分支持 | 在请求且打印时解析垂直 IP、垂直 EA、全局亲电指数和逐原子 Fukui 指数。 | FOD、metadynamics、MD、ONIOM、GFN-FF topology 以及 JSON/sidecar 输出不在当前 stdout 合同内。 |
 
 ## xTB 5 / xTB >=6 能力覆盖矩阵
+
+若输出明确标出 `vertical delta SCC IP` 或 `EA` 计算段，主帧保留参考态的能量和轨道。
+旧版本可能用最后打印的离子数据覆盖这些结果。现在可以通过
+`frame.vertical_states.get("ip")` 或 `frame.vertical_states.get("ea")`
+读取相应离子的能量、轨道、电荷、键级和偶极矩。若某段只打印能量差，解析器只填写
+`single_point_properties.vip` 或 `.vea`，该段没有对应的离子记录。
+偶极矩分量从原子单位换算为 Debye。
+
+`electron_temperature` 读取计算设置中的 `T(el)` 或 `electronic temp.`。
+`temperature` 优先取热化学表的 `VIB` 温度，未打印时才使用溶剂温度。两者都用 K 表示。
+
+`gradient_norm` 和 `gradient_norm_threshold` 分别记录最后一个优化步的梯度范数和收敛阈值。
+`final_gradient_norm` 记录结果汇总表中的梯度范数，单位均为 Hartree/Bohr。
+单点计算也可能有汇总值。离子段中的汇总值保存在对应的 `vertical_states` 条目中。
 
 下表描述 stdout reader 的字段级合同。状态含义如下：
 
@@ -68,7 +96,7 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 | modern XYZ final structure | 未验证 | 支持 | `atoms`、Angstrom `coords`、坐标精度和 observed provenance | 只读取 stdout 中 `final structure:` 后的最终 XYZ，不保留优化中间结构。 |
 | 内嵌 V2000 SDF final structure | 未验证 | 支持 | 原子与坐标 | 当前只取 atom block；键、formal charge、SDF property block 不在此 reader 中重建。 |
 | 外部坐标、`xtbopt.xyz` 等 sidecar | 不支持 | 不支持 | 只保留已打印的坐标文件名 | 不隐式读取相邻文件，以维持 stdout source span 和哈希的单源合同。 |
-| 最终总能量 | 部分 | 支持 | Hartree `energies.total_energy`；启用 source evidence 时附带 `EnergyObservation` | 选择最后一个已知 final-energy 打印形式；不把每个 SCC iteration 作为能量轨迹。 |
+| 最终总能量 | 部分 | 支持 | `energies.total_energy` 使用 Hartree，启用来源记录时附带 `EnergyObservation` | 每个电荷态分别使用本段最后一条总能量记录。数值损坏或溢出时留空。 |
 | SCC/能量分解表 | 不支持 | 不支持 | 无专用分解字段 | isotropic electrostatic、dispersion、repulsion 等分量当前不结构化。 |
 | SCC 与终止状态 | 部分 | 支持 | `status.scf_converged`、`status.normal_terminated` | SCC 成功可由收敛行或最终能量推断；出现 `finished run` 或正常终止标记时判为正常结束。异常终止或错误停止标记优先，缺少终止证据时状态为未知。 |
 | CPU 与墙钟时间 | 部分 | 支持 | 秒单位独立的 `cpu_time` / `wall_time`；`running_time` 是墙钟时间别名 | 文件按时间类型分别累计选中任务段。优先打印的总计，总计块缺少的时间类型保持未知；没有总计时，各自采用最后一条匹配记录。不暴露详细模块计时和调度器时间。 |
@@ -91,8 +119,11 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 ## 坐标边界
 
 xTB 单点任务通常只打印坐标文件路径。MolOP 不会静默读取这个相邻文件，因为这会把
-第二个源文件混入只描述 stdout 的 source span 和哈希合同。优化输出实际打印 final
-structure 时，正常提供坐标字段。
+第二个源文件混入只描述 stdout 的 source span 和哈希合同。解析器优先使用输出中打印的最终结构。
+如果没有最终结构，解析器可以从 xTB 5 和 6.1 的完整 `Cart. coordinates` 表读取
+以 Bohr 为单位的初始坐标。设置 `capture_source_evidence=True` 后，可通过
+`coordinate_provenance` 区分坐标来源。最终结构的 `$coord` 块默认使用 Bohr，
+显式标注 `angs` 时按 Å 读取。
 
 ## 版本边界
 
@@ -116,7 +147,7 @@ PTB Raman 结果用 `frequency_method`、`raman_activity_method` 区分频率与
 | 属性 | 文件标记或数据来源 | 读取或写出约定 |
 | ---- | ------------------ | -------------- |
 | <!-- parsing-basis:Version scope, setup, tasks, and status -->版本、设置、任务与状态 | `Version banners`; `program call`; `Hamiltonian`; `charge/spin`; `OMP`; `solvent`; `T(el)`; `normal/converged/failure labels`; `total/component wall-time` | 映射版本、方法、任务、资源、溶剂请求及条件；多重度由未配对电子设置加一推导，不是 <S²> 观测。版本 banner 确定一次运行；支持 xTB 5 的部分旧式布局和 xTB 6 的现代布局；后续大版本的兼容性未确认。 `cpu_time`、`wall_time` 分别读取打印的 CPU/墙钟秒数，`running_time` 是墙钟时间别名；存在总计块时，其中缺少的物理量保持未知，否则各自采用最后一条记录；电子温度与振动温度区分。 |
-| <!-- parsing-basis:Geometry availability -->可用几何 | `final structure: XYZ / $coord / V2000 atom block`; `legacy setup coordinates` | XYZ/SDF 坐标为 Å，旧式 Bohr 坐标转为 Å；仅打印的最终几何算作观测，文件名或布居表不是坐标，不自动读取相邻文件。 |
+| <!-- parsing-basis:Geometry availability -->可用几何 | `final structure: XYZ / $coord / V2000 atom block`; `legacy setup coordinates` | XYZ/SDF 坐标为 Å，旧式 Bohr 坐标转为 Å；优先使用打印的最终结构，缺失时可读取旧版初始坐标表，文件名或布居表不是坐标，不自动读取相邻文件。 |
 | <!-- parsing-basis:Energies and geometry optimization -->能量与几何优化 | `TOTAL ENERGY / total energy / total E`; `energy/gradient changes and limits`; `optimization convergence` | 使用最后匹配的 Eh 总能量；优化值、阈值与收敛状态独立于程序正常终止；标量梯度范数不当作逐原子力数组。 |
 | <!-- parsing-basis:Orbitals, populations, and dipole -->轨道、布居、偶极矩与键级 | `occ./eps and modern orbital tables`; `HOMO/LUMO labels/ellipsis`; `GFN1 Mulliken/CM5 or GFN2 q`; `dipole full`; `rotational constants`; `Wiberg/Mayer heading with Wiberg subheading` | 保留总占据、省略轨道及打印前线标记，自旋拆分需依据；电荷方案保留标签，full 偶极分量按原子单位转换；转动波数转 GHz。Wiberg AO 矩阵保留阈值、未知对及双向舍入首次值策略，完整 WBO 行号可在无坐标时确定矩阵轴。 |
 | <!-- parsing-basis:Vibrations and thermochemistry -->振动与热化学 | `Projected eigval`; `indexed masses/IR/Raman`; `Hessian/intensity method labels`; `ZPVE/TOTAL ENTHALPY/FREE ENERGY`; `TOT CV/S`; `thermodynamic settings` | 采用 cm⁻¹、amu、km/mol 及明确 Å⁴/amu 活性；不映射旧式未定义 (amu) 数组和 g98 零占位。按 MolOP 策略去除开头 5/6 个近零外部模式并对齐索引。保留 GFN2-xTB/PTB 方法差别、K 温度、RRHO/QRRHO 条件及 HO/转子参考，不补造位移、退偏振比或压力。 热能原文为 Eh/particle，默认转换为 kcal/mol，C_V/S 为 cal/mol/K。 |

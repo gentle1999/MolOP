@@ -111,6 +111,7 @@ molop -q parse "results/*.log" \
 | `sample` | `--n N [--seed SEED]` | 新 batch |
 
 这些操作之后可以继续筛选，也可以接一个最终操作。
+`filter-value` 按 `charge` 或 `multiplicity` 筛选时，`--value` 必须是有限数值。按 `format` 筛选时比较文本。
 
 ## 最终操作
 
@@ -124,6 +125,10 @@ molop -q parse "results/*.log" \
 | `move-to` | 目标目录 | 移动源文件 |
 
 最终操作必须位于操作链末尾。
+
+`draw-grid-image` 根据文件扩展名选择输出格式，`.svg` 对应矢量图，`.png` 对应栅格图。
+显式指定的 `--use-svg` 或 `--no-use-svg` 必须与扩展名一致。
+网格尺寸和分子数量必须为正数。筛选结果为空时，命令会报错并保留已有输出文件。
 
 ## Summary 参数
 

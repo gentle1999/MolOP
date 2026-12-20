@@ -4,9 +4,11 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from pydantic import field_serializer
 from rdkit import Chem
 
-from molop.io import AutoParser, ParseOptions
+from molop.io import AutoParser, AutoTextParser, ParseOptions
+from molop.io.base_models.ChemFileFrame import BaseCalcFrame
 from molop.io.base_models.Molecule import Molecule
 from molop.unit import atom_ureg
 
@@ -25,6 +27,35 @@ def test_xyz_frame_writer_uses_explicit_comment_override(tmp_path: Path) -> None
     assert rendered.splitlines()[1] == "comment custom comment"
 
 
+@pytest.mark.parametrize("target", ["smi", "sdf", "xyz"])
+def test_structure_writers_do_not_serialize_unrelated_calculation_results(target):
+    class FrameWithExternalResults(BaseCalcFrame):
+        @field_serializer("energies")
+        def encode_results(self, value):
+            raise AssertionError("A structure export must not fetch external calculation data")
+
+    source = AutoTextParser("F[C@](Cl)(Br)I", parser_detection="smi")[0]
+    frame = FrameWithExternalResults.model_validate(source.model_dump(round_trip=True))
+    block = frame.format_transform(target)
+    result = AutoTextParser(block, parser_detection=target)[0]
+    assert result.atoms == source.atoms
+    if target != "xyz":
+        assert result.canonical_smiles == source.canonical_smiles
+
+
+def test_custom_structure_writer_adapter_still_receives_extra_source_fields():
+    from molop.io.codecs._shared.writer_helpers import clone_frame
+    from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameMemory
+
+    class LabeledXYZFrame(XYZFileFrameMemory):
+        @classmethod
+        def adapt_writer_payload(cls, data):
+            return {**data, "comment": data["qm_software"]}
+
+    source = BaseCalcFrame(qm_software="Example")
+    assert clone_frame(source, LabeledXYZFrame).comment == "Example"
+
+
 def test_sdf_frame_writer_supports_rdkit_openbabel_engines_and_rejects_unknown_engine(
     tmp_path: Path,
 ) -> None:
@@ -35,11 +66,18 @@ def test_sdf_frame_writer_supports_rdkit_openbabel_engines_and_rejects_unknown_e
     frame = AutoParser(str(path), n_jobs=1)[0][-1]
 
     rdkit_block = cast(str, frame.format_transform("sdf", engine="rdkit"))
-    openbabel_block = cast(str, frame.format_transform("sdf", engine="openbabel"))
+    native = frame.omol.write("sdf")
+    if Chem.MolFromMolBlock(native, removeHs=False) is None:
+        with pytest.warns(UserWarning, match="Open Babel returned an inconsistent SDF record"):
+            openbabel_block = cast(str, frame.format_transform("sdf", engine="openbabel"))
+        assert openbabel_block == rdkit_block
+    else:
+        openbabel_block = cast(str, frame.format_transform("sdf", engine="openbabel"))
+        assert "OpenBabel" in openbabel_block
 
     assert "M  END" in rdkit_block
     assert "M  END" in openbabel_block
-    assert "OpenBabel" in openbabel_block
+    assert AutoTextParser(openbabel_block, parser_detection="sdf")[0].canonical_smiles == "CCO"
     with pytest.raises(ValueError, match="Unsupported engine"):
         frame.format_transform("sdf", engine="not-a-real-engine")
 
@@ -157,3 +195,71 @@ def test_openbabel_fallback_preserves_size_indices_and_reconstruction_settings(t
     assert last[0].topology_reconstruction_failure_policy == "return_suspicious"
     assert last[0].topology_make_stereochemistry is False
     assert last[0].topology_make_dative_bonds is False
+
+
+@pytest.mark.parametrize(
+    "smiles", ["[NH3]->[Cu+2]", "[O-]", "[C]", "[13CH3]C", "[Pt@SP3](F)(Cl)(Br)I"]
+)
+def test_openbabel_sdf_roundtrip_preserves_electrons_and_stereo(smiles: str):
+    frame = AutoTextParser(smiles, parser_detection="smi")[0]
+    block = frame.format_transform("sdf", engine="openbabel")
+    if "->" in smiles:
+        assert "V3000" in block
+    restored = AutoTextParser(block, parser_detection="sdf")[0]
+    assert restored.canonical_smiles == frame.canonical_smiles
+    assert restored.formal_num_radicals == frame.formal_num_radicals
+    assert restored.multiplicity == frame.multiplicity
+
+
+def test_openbabel_draws_graph_only_stereo_for_sdf_without_creating_a_conformer():
+    graph = Chem.MolFromSmiles("N[C@@H](O)C(Cl)(Br)I")
+    model = Molecule.from_rdmol(graph)
+    block = model.format_transform("sdf", engine="openbabel")
+    restored = AutoTextParser(block, parser_detection="sdf")[0]
+    assert Chem.MolToSmiles(restored.rdmol) == Chem.MolToSmiles(graph)
+    assert model.rdmol.GetNumConformers() == 0
+
+
+@pytest.mark.parametrize(
+    ("smiles", "replacement"),
+    [
+        ("CCO", "zero-bond"),
+        ("[O-]", "[O]"),
+        ("[13CH3]C", "CC"),
+        ("C=O", "CO"),
+        ("[NH3]->[Cu+2]", "empty-v3000"),
+        ("[CH3]", "C"),
+    ],
+)
+def test_inconsistent_openbabel_sdf_preserves_original_graph(monkeypatch, smiles, replacement):
+    frame = AutoTextParser(smiles, parser_detection="smi")[0]
+    if replacement == "zero-bond":
+        bad = frame.format_transform("sdf").replace("  1  2  1", "  0  0  0", 1)
+        assert Chem.MolFromMolBlock(bad, removeHs=False) is None
+    elif replacement == "empty-v3000":
+        bad = Chem.MolToV3KMolBlock(Chem.Mol()) + "$$$$\n"
+    else:
+        bad = AutoTextParser(replacement, parser_detection="smi")[0].format_transform("sdf")
+
+    def corrupt_writer(self, fmt, **kwargs):
+        assert fmt == "sdf"
+        return bad
+
+    monkeypatch.setattr(type(frame.omol), "write", corrupt_writer)
+    with pytest.warns(UserWarning, match="Open Babel returned an inconsistent SDF record"):
+        output = frame.format_transform("sdf", engine="openbabel")
+    assert output == frame.format_transform("sdf")
+    restored = AutoTextParser(output, parser_detection="sdf")[0]
+    assert restored.canonical_smiles == frame.canonical_smiles
+    assert restored.formal_num_radicals == frame.formal_num_radicals
+
+
+def test_openbabel_sdf_writer_errors_propagate(monkeypatch):
+    frame = AutoTextParser("C", parser_detection="smi")[0]
+
+    def broken_writer(self, fmt):
+        raise ValueError("explicit writer failure")
+
+    monkeypatch.setattr(type(frame.omol), "write", broken_writer)
+    with pytest.raises(ValueError, match="explicit writer failure"):
+        frame.format_transform("sdf", engine="openbabel")

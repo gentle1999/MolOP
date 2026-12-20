@@ -3,6 +3,23 @@
 Recover bonds, bond orders, formal charges, and radical states from elements, three-dimensional
 coordinates, charge, and multiplicity.
 
+When a graph is already available, `Molecule.from_rdmol(mol)` preserves it. For an RDKit
+molecule without a conformer, `coords.shape` is `(0, 3)` and SMILES remains available.
+XYZ export requires a position for every atom. Drawing coordinates in the serialized
+topology never supply missing geometry.
+
+For a known set of disconnected atoms, pass `bonds=[]` together with one formal charge
+and radical count per atom. This ion pair needs no coordinates to produce SMILES.
+
+```python
+from molop.io.base_models.Molecule import Molecule
+
+ions = Molecule(atoms=[11, 17], bonds=[], formal_charges=[1, -1], formal_num_radicals=[0, 0])
+assert ions.rdmol.GetNumBonds() == 0
+```
+
+To let MolGR infer connectivity from coordinates, omit `bonds` in `Molecule.from_coords()`.
+
 ## Metal-complex example
 
 The example is a Gaussian 16 single-point calculation:
@@ -118,13 +135,15 @@ tries to trigger an unprewarmed reconstruction while MolOP parallel work is acti
 with a concurrency error instead of waiting on a self-deadlocking pool. The molecule remains
 retryable after this scheduling error.
 
-The native guard covers both loky and joblib's multiprocessing child processes. It also refuses to
-start while an unrelated external loky executor still has pending work; consume or close that result
-before starting a graph-dependent operation. An idle reusable pool is drained before MolGR starts.
+Consume parallel results before calling MolGR. If you stop iterating early, call `close()` on the
+result generator. Pending jobs in joblib's reusable loky pool block prewarming. MolOP drains only
+idle pools it created. An idle pool created by the caller can continue to accept work.
+Use `n_jobs=1` to read each frame's `rdmol` immediately while iterating over `iter_parse_outcomes`.
+This keeps lazy reconstruction from overlapping a parallel batch that is still running.
 
-The guard also rejects live Python child processes that are not managed by MolOP, including external
-`multiprocessing` and `loky.ProcessPoolExecutor` workers. Join or close those processes first; without
-that boundary MolGR's native pool cannot be proven independent from them.
+The guard also rejects live unmanaged children started with `fork` or an unknown start method.
+Independent `spawn`, `forkserver`, and loky child processes are exempt from that check. The caller
+remains responsible for coordinating resource use and task lifetimes in separate external pools.
 
 Do not call `os.fork()` after MolGR native prewarming, or switch a graph-dependent task to a
 fork-based `multiprocessing` backend. Forking can copy native runtime state that Python cannot
@@ -215,12 +234,23 @@ allows a new attempt on the next graph request. To stop on the first error, pass
 `raise_on_error=True` on the initial batch call. MolOP records the failed frame and raises
 `ReconstructionError`. Frames that have no result yet remain eligible for a later attempt.
 
+Assign finite coordinates with length units to `frame.coords`, one row per atom.
+Converting the same coordinates to another length unit or reassigning the same charge,
+multiplicity or bond records preserves the supplied graph. For example,
+`frame.coords = frame.coords.to("bohr")` retains the input stereochemistry.
+Use `frame.coords.m` for edits. A shared view obtained via `np.asarray` can bypass assignment checks.
+
 ## Why review matters
 
 Recovering topology from geometry is not unique. Close contacts, ion pairs, radicals, metal
 complexes, and distorted geometries can admit several plausible bonding assignments. A
 `suspicious_fallback` may still be useful, but should not enter a high-confidence database without
 inspection.
+
+Use `probe.compare_rmsd(reference, map=[(0, 2), (1, 1), (2, 0)])` to specify atom
+correspondences. Each pair gives the zero-based probe index followed by the reference
+index. With `ignore_H=True`, use indices after hydrogen removal. You can pass a list
+of candidate mappings. Each mapping must be one-to-one.
 
 ## Provide charge and multiplicity
 
@@ -236,7 +266,9 @@ mol = batch[0][0].rdmol
 ```
 
 These values determine the electronic state used for recovery. For SDF, MOL and SMILES,
-MolOP derives charge and multiplicity from the supplied graph. A conflicting override raises
+MolOP derives charge and multiplicity from the supplied graph, including a valid
+`MolOP_COUPLED_SPIN` record in SDF or MOL. Both `reset_atom_index()` and `standard_orient()`
+preserve the original charge and multiplicity. A conflicting override raises
 `ParseError` in single-file and memory parsing. To locate such errors in a batch, use
 `AutoParser(..., return_report=True)` and inspect the failed outcomes.
 

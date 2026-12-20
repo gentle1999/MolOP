@@ -18,7 +18,7 @@ class XYZPatterns:
         end_pattern=r"^[A-Za-z]+(\s*-?\d+\.\d+){3}",
     )
     ATOMS = MolOPPattern(
-        content_pattern=rf"^[ \t]*(?P<symbol>[A-Z][a-z]*|\*)[ \t]+(?P<x>{_NUMBER})"
+        content_pattern=rf"^[ \t]*(?P<symbol>[A-Za-z]{{1,2}}|[0-9]{{1,3}}|\*)[ \t]+(?P<x>{_NUMBER})"
         rf"[ \t]+(?P<y>{_NUMBER})[ \t]+(?P<z>{_NUMBER})(?!\S)",
         content_repeat=0,
     )
