@@ -3728,6 +3728,10 @@ crowding checks:</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><a href="#__codelineno-6-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">candidates</span> <span class="o">=</span> <span class="n">ts_frame</span><span class="o">.</span><span class="n">ts_vibration</span><span class="p">(</span><span class="n">ratio</span><span class="o">=</span><span class="mf">1.75</span><span class="p">,</span> <span class="n">steps</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2"></a><a href="#__codelineno-6-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;candidate geometries:&quot;</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">candidates</span><span class="p">))</span>
 </span></code></pre></div>
+<p><code>ts_frame.get_QRC(ratio=1.0)</code> returns the negative and positive displacements
+along the unique imaginary mode, in that order. If several modes are imaginary,
+pass a zero-based <code>vibration_id</code>. The method raises <code>ValueError</code> if both geometries
+coincide or either fails the crowding check.</p>
 <details class="example">
 <summary>Imaginary-mode candidates (image output)</summary>
 <p><img alt="Structures generated and reconstructed along an imaginary mode" src="../../../assets/examples/ts_imaginary_mode.svg" /></p>
@@ -3778,8 +3782,10 @@ additional endpoint sampling, call <code>ts_frame.to_mapped_rxn_smiles(additiona
 comes from <code>to_diff_rdmol()</code>. Its zero-order bonds are MolOP&rsquo;s machine-readable difference
 markers; the generator promotes them to visible lines only in the drawing copy.</p>
 </details>
-<p><code>possible_pre_post_ts</code> returns geometry-based endpoint candidates, not optimized reactant and product
-structures. <code>to_diff_rdmol</code> can return <code>None</code> when no supported bond-breaking difference is inferred.
+<p><code>possible_pre_post_ts</code> generates endpoint candidates from displaced geometries.
+<code>to_diff_rdmol</code> compares bonds by source atom index. A zero-order bond marks a change
+in connectivity or bond type, including a single bond forming or breaking. The method
+returns <code>None</code> when inference fails or the endpoints have no such changes.
 Review atom mapping, connectivity, and the original calculation before using either result in an
 automated reaction workflow.</p>
 <p>By default, endpoint inference samples eight amplitudes on each side of the imaginary mode from

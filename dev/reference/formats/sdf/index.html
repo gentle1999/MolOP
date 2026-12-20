@@ -3599,6 +3599,9 @@
 </tbody>
 </table>
 <p>基于 RDKit graph 提取和 strict graph writer 语义的 SDF/MOL 结构读写。</p>
+<p>MolOP 用 <code>MolOP_EXPLICIT_H_COUNT</code> 数据组记录 <code>[nH]</code> 和 <code>[13CH3]</code> 等原子上的显式氢数，
+保持原子编号不变。回读时先核对元素、同位素、形式电荷和相邻原子编号，再恢复显式氢数
+和隐式氢设置。其他软件可能会忽略这项标注。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;molecule.sdf&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
@@ -3610,11 +3613,44 @@
 </details>
 <p>直接转换时，MolOP 沿用读取到的 RDKit 分子图，保留同位素和立体化学信息。
 RDKit 写出时会携带分子标题和常规 SD 数据字段。修改结构后重建分子图或切换后端时，
-请重新核对这些字段。每条 SDF 记录都以一个 <code>$$</code> 结束。</p>
-<p>用 RDKit 导出 MolGR 重建的分子图时，MolOP 会保留原始键级。对于可能从三维坐标重新判定
-手性的原子，<code>atom.prop.MolOP_ATOM_STEREO</code> 记录立体标记和配体顺序。回读时，配体顺序
-一致才会采用该记录。金属中心的未配对电子数来自 MolGR 的原子属性，计入
-<code>formal_num_radicals</code>。其他软件若丢弃这些属性，立体化学或多重度可能改变。</p>
+请重新核对这些字段。每条 SDF 记录都以一个 <code>$$$$</code> 结束。
+单个 MOL 区块可以省略分隔符。多个 MOL 区块连写时如果缺少分隔符，
+读取器会报告格式错误，以免漏掉后续结构。</p>
+<p>用 <code>frame.to_population_embedded_SDF_block()</code> 嵌入布居、键级或 NMR 屏蔽数据时，
+MolOP 会先核实分子图的原子顺序。顺序无法确认时，方法会抛出 <code>ValueError</code>。
+键级按图中已有化学键的顺序写入 <code>bond.dprop.*</code> 字段。实测零值写作 <code>0</code>，
+缺失值写作 <code>n/a</code>。读回后可用 RDKit 的 <code>bond.HasProp(name)</code> 判断该键是否有观测值。</p>
+<p>读取 <code>atom.dprop.*</code> 和 <code>bond.dprop.*</code> 时，MolOP 会检查整列长度和数值。
+若条目数与原子数或键数不符，或含有无法解析的数值、<code>NaN</code> 或无穷大，
+MolOP 仅在分子上保留原始 SD 字段。默认的 <code>n/a</code> 和在列首用方括号声明的缺失标记均有效。
+在 <code>atom.prop.*</code> 和 <code>bond.prop.*</code> 字符串列中，只有条目数比原子数或键数多一项时，
+首项才可能是缺失标记。例如，三个原子的 <code>[H] n/a [Cl-]</code> 会保留首尾标签，只有中间一项缺失。</p>
+<p>使用 <code>engine="openbabel"</code> 写出时，MolOP 会把同位素和每个原子上的氢数传给
+Open Babel。含配位键的结构使用 V3000，以免把配位键编码计入供体原子的价态。
+金属中心的未配对电子数由 <code>atom.iprop.MOLGR_METAL_UNPAIRED_ELECTRONS</code>
+保存。读取程序若忽略这个字段，就可能漏掉高自旋金属的未配对电子。
+直接在 RDKit 与 Open Babel 之间转换时保留原始坐标精度，写入文件后精度取决于输出格式。</p>
+<p>部分 Open Babel 版本写出的 SDF 记录可能含有无效的键索引，或遗漏电荷。
+MolOP 会回读记录，核对原子种类、同位素、形式电荷、连接关系和自旋计数。
+如果核对失败，MolOP 会发出 <code>UserWarning</code>，改用 RDKit 写出该分子。
+Open Babel 写出时直接抛出的异常仍会传给调用方。</p>
+<p>用 RDKit 导出 MolGR 重建的分子图时，MolOP 会保留原始键级。
+<code>atom.prop.MolOP_ATOM_STEREO</code> 记录重建的立体中心、输入图中的配位立体中心，以及
+三维分子图中明确标记的四面体中心。回读时，配体顺序一致才会采用该记录。
+对于三维分子图，<code>MolOP_DOUBLE_BOND_STEREO</code> 还会记录已标记的双键构型和参考原子。
+采用相对顺反标记时，即使没有三维坐标，SDF 和 V3000 拓扑也会记录所选的两个参考原子。
+读取时，MolOP 会先核对双键两端的原子和局部配体列表。
+如果三维构象与显式标记不一致，MolOP 会同时保留标记与原始坐标。
+再次导出 SDF 或 V3000 拓扑时，MolOP 会根据当前分子图更新配位构型和未配对电子数。
+其他软件可能忽略这些 SD 字段，仅按坐标判定立体构型。</p>
+<p>金属中心的未配对电子数来自 MolGR 的原子属性，计入 <code>formal_num_radicals</code>。
+孤立原子的未配对电子数或超过两个的未配对电子可能在连接表中丢失，
+MolOP 将这些数值写入 <code>atom.iprop.MOLGR_UNPAIRED_ELECTRON_COUNT</code>。
+设各原子上的未配对电子数之和为 <code>N</code>。默认多重度是 <code>N + 1</code>。若分子声明了更低的
+多重度 <code>M</code>，MolOP 在 <code>MolOP_COUPLED_SPIN</code> 中写入 <code>M N</code>，不改变各原子的电子数。
+例如 <code>1 2</code> 表示两个未配对电子耦合成单重态。回读时，电子数之和必须吻合，
+<code>M</code> 必须是正整数，且与 <code>N + 1</code> 同奇偶。单独导出的 V3000 拓扑块用同名数据组保存这两个数。
+其他软件若丢弃这些属性，回读时立体化学或多重度可能改变。</p>
 <table>
 <thead>
 <tr>

@@ -3900,7 +3900,15 @@
 <p>Dynamic CLI writer options are inferred from named parameters on <code>write()</code> and the associated file/frame <code>_render()</code> methods. Give those parameters accurate types, defaults, and docstrings: <code>Literal</code> supplies value candidates, while <code>bool</code> supplies a boolean switch. Do not hide user-facing options inside <code>**kwargs</code>.</p>
 <h2 id="loading_and_precedence">Loading and precedence<a class="headerlink" href="#loading_and_precedence" title="Permanent link">&para;</a></h2>
 <p>Readers and writers are selected by descending <code>priority</code>; equal priorities retain deterministic registration order. Use a priority above a builtin codec only when overriding it is intentional, and add tests for extension conflicts.</p>
-<p>Third-party entry points are sorted by name and value before loading. If one plugin fails to import, has no callable <code>register()</code>, or fails during registration, MolOP emits <code>CodecPluginWarning</code> and skips that plugin without blocking other codecs. Plugin tests should treat these warnings as installation or compatibility errors.</p>
+<p>Each <code>Registry</code> loads builtins and plugins independently. Concurrent first access to
+one instance triggers a single activation. Plugins can query formats already available
+on that instance during <code>register()</code>.</p>
+<p>MolOP loads third-party entry points in order of name and value. If a plugin fails to
+import, has no callable <code>register()</code>, or fails during registration, MolOP emits
+<code>CodecPluginWarning</code> and continues loading the remaining plugins. If <code>register()</code>
+raises an exception, MolOP rolls back changes made by that call to the current registry.
+The plugin remains responsible for any files it writes and other external side effects.
+Plugin tests should treat these warnings as installation or compatibility errors.</p>
 <h2 id="verification_checklist">Verification checklist<a class="headerlink" href="#verification_checklist" title="Permanent link">&para;</a></h2>
 <p>Cover at least these behaviors:</p>
 <ol>

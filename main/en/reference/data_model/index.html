@@ -4164,6 +4164,10 @@ describe purpose and access; see the <a href="../api/io/">Python API</a> for ful
 <p>Cartesian structure resides directly in frame <code>atoms</code>, <code>coords</code>, <code>charge</code> and
 <code>multiplicity</code>; <code>coords</code> has shape <code>(N, 3)</code>. Distinguish observed coordinates,
 internal-coordinate conversions and generated SMILES 2D coordinates by provenance.</p>
+<p>When coordinates are present, changing the atom count would leave the rows out of alignment
+and raises <code>ValueError</code> before the edit takes effect. Create a new structure with matching
+atoms and coordinates to change the count. Converting units with <code>frame.coords.ito("bohr")</code>
+preserves the supplied graph and the input file&rsquo;s internal coordinates.</p>
 <h3 id="energy_thermochemistry_solvation_and_status">Energy, thermochemistry, solvation and status<a class="headerlink" href="#energy_thermochemistry_solvation_and_status" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4595,7 +4599,9 @@ and temperature factors. xTB <code>frequency_method</code> and <code>raman_activ
 differ; unprinted vectors and depolarization remain absent.</p>
 <h3 id="nmr_and_electric_response">NMR and electric response<a class="headerlink" href="#nmr_and_electric_response" title="Permanent link">&para;</a></h3>
 <p><code>ShieldingTensor.atom_index</code> is a zero-based source-order index;
-<code>coupling_atom_indices</code> identifies coupling-matrix axes. K, J and FC/SD/PSO/DSO
+<code>coupling_atom_indices</code> identifies coupling-matrix axes. A frame with N atoms
+requires an N × N matrix if the indices are omitted. For a subset, list the
+source atom indices in matrix order. K, J and FC/SD/PSO/DSO
 components remain separate. Without isotope information, FCHK K does not supply J.</p>
 <p>Shielding tensors and printed isotropic/principal/anisotropic values are retained
 separately; absent scalars can be derived from the tensor. <code>anisotropy_convention</code>
@@ -4605,8 +4611,10 @@ unknown tensor orientation also prevents direct component-wise comparison.
 Dipole/polarizability units are converted by source section, with packed-component
 ordering documented on the format page.</p>
 <h3 id="electronic_states_status_and_missing_values">Electronic states, status and missing values<a class="headerlink" href="#electronic_states_status_and_missing_values" title="Permanent link">&para;</a></h3>
-<p><code>ElectronicState.state_index</code> is an internal unique non-negative identifier;
-<code>root</code> retains the program&rsquo;s root number. <code>is_ground_state=True</code> / <code>False</code> / <code>None</code>
+<p><code>ElectronicState.state_index</code> is a unique non-negative identifier within a collection.
+<code>ElectronicStates</code> assigns the smallest available index to each unnumbered entry in
+order and leaves the supplied object unchanged. <code>root</code> retains the program&rsquo;s root
+number. <code>is_ground_state=True</code> / <code>False</code> / <code>None</code>
 means explicit ground state, excited state or unknown. Neither list position nor
 root zero alone establishes a ground state. Excited-only collections still export
 transitions; an unstored initial ground state can have no internal index while

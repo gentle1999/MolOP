@@ -3945,7 +3945,8 @@ file 级对象。<code>AutoTextParser</code> 和 <code>AutoBytesParser</code> �
 时应使用 <code>parser_detection</code>；默认的 <code>"auto"</code> 会尝试已注册的内存 reader 及其内容探测。二进制
 解析使用 <code>source_encoding</code> 解码；设置 <code>capture_source_evidence=True</code> 时仍保留精确源字节信息。
 默认严格解码。对仅有局部非法字节的 UTF-8 文件，可通过 <code>ParseOptions(source_decode_errors="surrogateescape")</code>
-保留这些原始字节并继续解析；此模式支持精确原文偏移，不会像 <code>ignore</code> 一样丢弃字节。</p>
+保留原始字节及其精确偏移。提取出的文本字段用 U+FFFD 表示无法解码的字节，便于按 UTF-8
+保存。Gaussian 日志解析器会先拼接跨行的归档记录，恢复被换行拆开的字符。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParser</span><span class="p">,</span> <span class="n">ParseOptions</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span>
@@ -4104,7 +4105,9 @@ Batch 转换对单个文件失败时记录 warning，并为该文件返回空字
 </span></code></pre></div>
 <p><code>draw_animation</code> 会渲染所有能够得到 RDKit 分子图的 frame；无法绘制的 frame 会被跳过。默认
 legend 保留 frame ID，并在可用时加入 TS 标记和总能量。<code>image_format</code> 支持 <code>"gif"</code> 与
-<code>"svg"</code>；<code>duration</code> 可以是一个正整数，也可以按原始 frame 提供序列。发生跳帧时，
+<code>"svg"</code>。<code>duration</code> 使用正整数毫秒，也可以按原始 frame 提供序列。SVG 保留毫秒值。
+GIF 向下取整到 10 毫秒的倍数，最短为 10 毫秒，单帧最大为 655350 毫秒。
+编码器合并连续相同画面时，合并后的时长也受此上限约束。发生跳帧时，
 <code>duration</code>、<code>legends</code> 和 highlight 列表等按 frame 对齐的序列会同步过滤。</p>
 <h2 id="save_pre_post_ts"><code>save_pre_post_ts</code><a class="headerlink" href="#save_pre_post_ts" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1"></a><a href="#__codelineno-10-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">file_exports</span> <span class="o">=</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">save_pre_post_ts</span><span class="p">(</span><span class="s2">&quot;ts-endpoints&quot;</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">&quot;sdf&quot;</span><span class="p">)</span>

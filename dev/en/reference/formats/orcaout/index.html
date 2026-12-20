@@ -3643,8 +3643,31 @@ give the process count from <code>%pal nprocs</code> or <code>! PAL4</code>. Wit
 <code>resource_request.memory</code> and <code>request_memory</code> is 2800 MB (about 2.608 GiB).
 If the echoed input omits parallel directives, MolOP uses one process.
 If the input echo or <code>%MaxCore</code> is missing, the total stays <code>None</code>.</p>
-<p>ORCA output parsing for user-facing result attributes such as energies, forces,
-vibrations, populations, solvation, excited states, and response properties.</p>
+<p>With <code>only_extract_structure=True</code>, the reader keeps coordinates and atomic masses and
+skips results such as energies, gradients and vibrations. During full parsing, <code>frame.solvent</code>
+uses the frame&rsquo;s printed CPCM dielectric constant and fills missing solvent settings from the input echo.
+An interrupted output can still be identified by the <code>* O   R   C   A *</code> banner and the
+<code>Program Version</code> record. Check <code>frame.is_normal</code> separately for termination status.</p>
+<p>MolOP counts a mode as imaginary if its frequency is negative or ORCA prints
+<code>***imaginary mode***</code>. When any marker is present, <code>frame.vibrations.reported_imaginary</code>
+records its presence for each mode. A marked mode still counts when its printed value
+rounds to <code>0.00</code> or <code>-0.00</code>. The frequency retains its printed value.
+MolOP uses the original mode numbers to match displacements and spectra, including blocks with
+symmetry labels such as <code>1-Au</code>. The reader removes five or six leading external modes
+only when they print as unmarked zeros starting at mode 0. A complete 3N-row table with exactly
+three leading unmarked zeros is treated as a translation-only projection, keeping modes from
+index 3 onwards. Even very small nonzero frequencies are retained.
+A damaged frequency row or a missing or repeated mode number
+invalidates that table. A damaged displacement or intensity table leaves valid frequencies available.
+Spectral arrays require one row for each mode. For example, if a transition state&rsquo;s IR table lists
+only real modes, <code>IR_intensities</code> is empty. The imaginary frequency and its displacement remain
+available in <code>frequencies</code> and <code>vibration_modes</code> when printed.
+Malformed rows in the printed Cartesian coordinate table raise an error.</p>
+<p>If the last <code>FINAL SINGLE POINT ENERGY</code> record in a frame is malformed or overflows,
+the value stays missing. MolOP never substitutes a numeric prefix or an earlier iteration.</p>
+<p>In electronic absorption spectra, distinct roots retain their own oscillator strengths
+and transition dipoles even at identical energies. Matching favors <code>STATE</code> rows with
+compatible energy, multiplicity, symmetry and root number. Each row is used at most once.</p>
 <table>
 <thead>
 <tr>

@@ -3639,8 +3639,25 @@
 指定的进程数。对于 <code>%MaxCore 700</code>，<code>resource_request.memory_per_process.m_as("MB")</code>
 返回 700。<code>resource_request.memory</code> 与 <code>request_memory</code> 都记录总量 2800 MB（约 2.608 GiB）。
 回显的输入未指定并行时，按 1 个进程计算。缺少输入回显或 <code>%MaxCore</code> 时，总量保留为 <code>None</code>。</p>
-<p>ORCA 输出解析以用户可获得的结果属性为口径，例如能量、力、振动、布居、溶剂化、
-激发态和响应性质。</p>
+<p>设为 <code>only_extract_structure=True</code> 时，解析器保留坐标和原子质量，跳过能量、梯度和振动等结果。
+完整解析时，<code>frame.solvent</code> 优先使用本帧输出的 CPCM 介电常数，缺少的溶剂信息由输入回显补充。
+中断的输出只要保留了 <code>* O   R   C   A *</code> 标题和 <code>Program Version</code> 记录，仍可识别文件格式。
+文件是否正常结束请另查 <code>frame.is_normal</code>。</p>
+<p>频率小于零或带 <code>***imaginary mode***</code> 标记的模式都计为虚频。
+如果有标记，<code>frame.vibrations.reported_imaginary</code> 会按模式记录标记是否出现。
+即使打印值舍入为 <code>0.00</code> 或 <code>-0.00</code>，带标记的模式仍计入虚频数，频率值保持原样。
+解析器从编号 0 开始统计连续的未标记零频，通常移除五个或六个外部模式。
+完整的 3N 行表若恰好以三个未标记零频开头，则按只投影平移的情况处理，保留第 3 模及其之后的频率。
+数值再小的非零频率也会保留。
+带 <code>1-Au</code> 等对称性标签的振动位移和光谱数据也按原始编号与频率对应。
+频率行损坏、编号不连续或重复时，整张频率表无效。位移表或强度表损坏时，仍保留有效频率。
+光谱数组要求每个模式都有对应行。例如过渡态的 IR 表只列实频时，<code>IR_intensities</code> 为空，
+仍可从 <code>frequencies</code> 和 <code>vibration_modes</code> 读取虚频及其位移。
+笛卡尔坐标表中存在无法读取的原子行时，解析会报错。</p>
+<p>帧中最后一条 <code>FINAL SINGLE POINT ENERGY</code> 的值损坏或溢出时，该项留空。
+解析器不会截取数字前缀或沿用上一轮的数值。</p>
+<p>电子吸收光谱中，不同根即使能量相同，也分别保留振子强度和跃迁偶极矩。
+解析器优先匹配能量、多重度、对称性和根编号相符的 <code>STATE</code> 行，每行最多使用一次。</p>
 <table>
 <thead>
 <tr>

@@ -3682,6 +3682,14 @@
 去单位导出时，列表中该项为 <code>null</code>，NumPy 数组中为 <code>NaN</code>，其余轴的数值保持不变。</p>
 <p>只需要电荷和坐标时，使用 <code>frame.to_unitless_dump_with_unit_keys(include={"charge", "coords"})</code>
 可以避免触发拓扑重建。选择 <code>bonds</code> 时，MolOP 会按需恢复分子图。</p>
+<p>如果要在 Python 中用 <code>type(frame).model_validate(...)</code> 重新构造模型，先调用
+<code>frame.model_dump(round_trip=True)</code>。导出的字段保留单位、数值缺失标记和溢出标记。
+加上 <code>exclude_defaults=True</code> 可以省略与默认值相同的字段，包括空数组。
+回读时需要用类型标签区分 Gaussian 的附加输入段，因此这些标签仍会保留。</p>
+<p>如果帧已有可信分子图，且图中的原子顺序与来源一致，导出结果还包含
+<code>topology_v3000_molblock</code>。回读时，MolOP 用它恢复同位素和立体化学信息。
+这个操作不会触发拓扑重建。私有缓存和 SMILES 等其他计算属性不会导出。
+传入 <code>exclude_computed_fields=True</code> 可省略 V3000 字段，此时仅凭键表可能无法恢复完整分子图。</p>
 <table>
 <thead>
 <tr>

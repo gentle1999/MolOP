@@ -4155,6 +4155,9 @@
 </table>
 <p>笛卡尔结构直接保存在帧的 <code>atoms</code>、<code>coords</code>、<code>charge</code>、<code>multiplicity</code> 中；
 <code>coords</code> 的形状为 <code>(N, 3)</code>。原始坐标、内坐标转换结果、SMILES 生成的二维坐标应按来源区分。</p>
+<p>已有坐标时，增删原子会使原子数与坐标行数不符，MolOP 会在修改前抛出 <code>ValueError</code>。
+若需更改原子数，请用匹配的原子和坐标创建新结构。单纯换算坐标单位（如
+<code>frame.coords.ito("bohr")</code>）会保留已有的分子图和输入文件的内坐标表示。</p>
 <h3 id="_5">能量、热化学、溶剂与状态<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4555,7 +4558,8 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 未明确偏振约定的来源使用无后缀字段。退偏振比无量纲，拉曼活性不包含实验激光与温度因子。
 xTB 的 <code>frequency_method</code> 与 <code>raman_activity_method</code> 可不同；未打印的位移和退偏振比保持缺失。</p>
 <h3 id="nmr">NMR 与电响应<a class="headerlink" href="#nmr" title="Permanent link">&para;</a></h3>
-<p><code>ShieldingTensor.atom_index</code> 是源原子顺序的零基编号；<code>coupling_atom_indices</code> 明确耦合矩阵的轴。
+<p><code>ShieldingTensor.atom_index</code> 是源原子顺序的零基编号。<code>coupling_atom_indices</code> 列出耦合矩阵各行和各列对应的原子。
+在含 N 个原子的帧中，省略编号的矩阵必须为 N × N。只给出部分原子时，需按矩阵顺序列出这些原子的编号。
 K、J 及 FC/SD/PSO/DSO 分量独立保留。FCHK 缺少同位素依据时，不由 K 补造 J。</p>
 <p>屏蔽张量与已打印的各向同性值、主值、各向异性分别保留；缺少标量时可由张量推导。
 <code>anisotropy_convention</code> 标明各向异性约定：公共缺省推导采用 Haeberlen，特定格式可保留其程序约定。
@@ -4563,6 +4567,7 @@ K、J 及 FC/SD/PSO/DSO 分量独立保留。FCHK 缺少同位素依据时，不
 偶极与极化率按来源单位转换，紧凑张量的分量顺序以对应格式说明为准。</p>
 <h3 id="_17">电子态、状态与缺失值<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
 <p><code>ElectronicState.state_index</code> 是内部唯一的非负编号，<code>root</code> 保留程序根编号。
+构建 <code>ElectronicStates</code> 时，缺少编号的条目按顺序取得尚未使用的最小编号。传入的对象保留原值。
 <code>is_ground_state=True</code> / <code>False</code> / <code>None</code> 分别表示明确基态、激发态和未知；
 列表首项或 root 为零都不能单独证明基态。只保存激发态的集合仍可导出跃迁；
 未保存基态记录时，跃迁内部初态编号可为空，来源标签仍随跃迁保留。</p>

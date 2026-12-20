@@ -3688,6 +3688,16 @@ on the model. Unitless exports represent that entry as <code>null</code> in list
 The other axes keep their values.</p>
 <p>Use <code>frame.to_unitless_dump_with_unit_keys(include={"charge", "coords"})</code> to export selected
 fields without building the graph. Selecting <code>bonds</code> requests topology recovery if needed.</p>
+<p>Use <code>frame.model_dump(round_trip=True)</code> to pass the stored values to
+<code>type(frame).model_validate(...)</code> in Python. This keeps units, numeric missing values and
+overflow markers. Add <code>exclude_defaults=True</code> to omit unchanged defaults, including empty
+arrays. The reader still needs the tags that identify Gaussian input sections, so those
+remain in the round-trip payload.</p>
+<p>When a trusted graph is already available in source atom order, the payload also includes
+<code>topology_v3000_molblock</code> to preserve isotopes and stereochemistry. This operation leaves
+unresolved graphs untouched and skips private caches and other computed fields such as SMILES.
+Passing <code>exclude_computed_fields=True</code> omits the V3000 field. Bond records alone may then
+be insufficient to restore the original graph.</p>
 <table>
 <thead>
 <tr>

@@ -3934,7 +3934,8 @@
 </tr>
 </tbody>
 </table>
-<p>这些操作之后可以继续筛选，也可以接一个最终操作。</p>
+<p>这些操作之后可以继续筛选，也可以接一个最终操作。
+<code>filter-value</code> 按 <code>charge</code> 或 <code>multiplicity</code> 筛选时，<code>--value</code> 必须是有限数值。按 <code>format</code> 筛选时比较文本。</p>
 <h2 id="_4">最终操作<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3978,6 +3979,9 @@
 </tbody>
 </table>
 <p>最终操作必须位于操作链末尾。</p>
+<p><code>draw-grid-image</code> 根据文件扩展名选择输出格式，<code>.svg</code> 对应矢量图，<code>.png</code> 对应栅格图。
+显式指定的 <code>--use-svg</code> 或 <code>--no-use-svg</code> 必须与扩展名一致。
+网格尺寸和分子数量必须为正数。筛选结果为空时，命令会报错并保留已有输出文件。</p>
 <h2 id="summary">Summary 参数<a class="headerlink" href="#summary" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;water_mp2.out&quot;</span><span class="w"> </span>to-summary-df<span class="w"> </span>--help
 </span></code></pre></div>

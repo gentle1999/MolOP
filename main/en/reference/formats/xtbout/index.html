@@ -3703,10 +3703,22 @@ single-point stdout only references an external coordinate file without printing
 final line can be <code>0 (0, 3)</code>.</p>
 </details>
 <p>MolOP does not implicitly read adjacent coordinate files.</p>
+<p>When the command omits the charge or unpaired electron count, MolOP reads <code>net charge</code>
+and <code>unpaired electrons</code> from the setup table or the legacy <code>charge</code> and <code>spin</code> fields.
+The unpaired electron count must be a nonnegative integer. Only the fallback based on
+printed <code>total charge</code> allows a deviation of up to 10⁻⁶ elementary charges from an integer.
+Task <code>source_keywords</code> preserve options such as <code>--opt=Tight</code>. With <code>--hess</code> or <code>--ohess</code>,
+<code>--raman</code> adds <code>raman</code> to the frequency task&rsquo;s <code>properties</code>.</p>
+<p>An incomplete printed <code>$coord</code>, XYZ or V2000 final structure raises an error.
+MolOP matches reduced masses, IR intensities and Raman activities to the printed mode
+numbers independently. A missing IR table therefore leaves valid masses and Raman data available.
+The reader treats leading <code>-0.00</code> and <code>0.00</code> as projected zeros when removing five or six
+external modes. A reported value of <code>-0.01</code> cm⁻¹ still counts as an imaginary frequency.</p>
 <p>MolOP parses command-line standard output from xTB major version 5 and versions
 <code>&gt;=6</code>. The reader covers both the legacy xTB &#8538;.1 print family and the modern
-xTB <code>&gt;=6</code> print
-family. It does not define a separate xTB input format because xTB calculations
+xTB <code>&gt;=6</code> print family. File and memory parsers raise <code>UnsupportedFormatError</code>
+for xTB versions below 5. Batch reports mark those inputs as <code>unsupported</code> and
+include the version in the failure message. It does not define a separate xTB input format because xTB calculations
 normally receive coordinates and options directly from the command line.</p>
 <table>
 <thead>
@@ -3757,6 +3769,20 @@ normally receive coordinates and options directly from the command line.</p>
 </tbody>
 </table>
 <h2 id="xtb_5_xtb_6_capability_coverage_matrix">xTB 5 / xTB &gt;=6 Capability Coverage Matrix<a class="headerlink" href="#xtb_5_xtb_6_capability_coverage_matrix" title="Permanent link">&para;</a></h2>
+<p>In runs with explicit <code>vertical delta SCC IP</code> or <code>EA</code> sections, the frame retains
+the reference energy and orbital data. Earlier versions could overwrite them
+with the ion&rsquo;s final printout. Read the ion&rsquo;s observed energy, orbitals, charges,
+bond orders and dipole from <code>frame.vertical_states.get("ip")</code> or
+<code>frame.vertical_states.get("ea")</code>. A section containing only an energy difference
+sets <code>single_point_properties.vip</code> or <code>.vea</code> without adding an ion record.
+The dipole components are converted from atomic units to Debye.</p>
+<p><code>electron_temperature</code> reads the <code>T(el)</code> or <code>electronic temp.</code> setting.
+<code>temperature</code> uses the thermochemistry table&rsquo;s <code>VIB</code> temperature when present
+and the solvent temperature otherwise. Both use kelvin.</p>
+<p><code>gradient_norm</code> and <code>gradient_norm_threshold</code> give the last optimization step&rsquo;s
+gradient norm and its convergence limit. <code>final_gradient_norm</code> records the norm
+from the results summary, including for single points. All three use Hartree/Bohr.
+The matching <code>vertical_states</code> entry holds the summary norm for an ion.</p>
 <p>The table below defines the field-level contract of the stdout reader. Statuses
 have the following meanings:</p>
 <ul>
@@ -3860,8 +3886,8 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 <td>Final total energy</td>
 <td>Partial</td>
 <td>Supported</td>
-<td>Hartree <code>energies.total_energy</code>; an <code>EnergyObservation</code> when source evidence is enabled</td>
-<td>The last recognized final-energy print form is selected; individual SCC iterations are not represented as an energy trajectory.</td>
+<td>Hartree <code>energies.total_energy</code> with an optional <code>EnergyObservation</code></td>
+<td>Each charge state uses its own last total-energy record. A malformed or overflowing value stays missing.</td>
 </tr>
 <tr>
 <td>SCC and energy-decomposition tables</td>
@@ -3995,8 +4021,11 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 <p>xTB commonly prints only the coordinate file path for single-point jobs. MolOP
 does not silently read that adjacent file: doing so would mix a second source
 artifact into a parser result whose source spans and hashes describe only the
-stdout file. Optimization outputs that print a final structure do expose normal
-coordinate fields.</p>
+stdout file. A printed final structure takes precedence. When it is absent,
+the reader can use the complete xTB &#8538;.1 <code>Cart. coordinates</code> table from setup.
+These are starting coordinates in Bohr. With <code>capture_source_evidence=True</code>,
+<code>coordinate_provenance</code> identifies the source. A final <code>$coord</code> block uses Bohr
+by default and accepts an explicit <code>angs</code> unit for Å.</p>
 <h2 id="version_boundary">Version Boundary<a class="headerlink" href="#version_boundary" title="Permanent link">&para;</a></h2>
 <p>The parser accepts major version <code>5</code> and routes all versions <code>&gt;=6</code> through the
 modern parsing contract. Recognized xTB outputs with a major version below <code>5</code>
@@ -4029,7 +4058,7 @@ semantics</a> for shared units, indices and missing values.</p>
 <tr>
 <td><!-- parsing-basis:Geometry availability -->Available geometry</td>
 <td><code>final structure: XYZ / $coord / V2000 atom block</code>; <code>legacy setup coordinates</code></td>
-<td>XYZ/SDF positions use Å; legacy Bohr positions convert to Å. Only printed final geometry is observed; an external filename or an atom-population table is not coordinates. No adjacent file is loaded automatically.</td>
+<td>XYZ/SDF positions use Å; legacy Bohr positions convert to Å. A printed final structure takes precedence over legacy setup coordinates; an external filename or an atom-population table is not coordinates. No adjacent file is loaded automatically.</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Energies and geometry optimization -->Energies and geometry optimization</td>

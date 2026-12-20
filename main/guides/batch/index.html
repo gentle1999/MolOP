@@ -3843,11 +3843,16 @@
 </span></code></pre></div>
 <!-- notebook-output: summary dataframe written to normal.csv -->
 
-<p><code>n_jobs=-1</code> 会跟随当前进程可用 CPU。文件解析和不进入 MolGR 的操作使用完整的
-<code>effective_max_jobs</code>；依赖分子图的操作（包括 <code>to_summary_df</code>、图格式转换、TS endpoint 导出、
-<code>groupby</code> 和 <code>filter_custom</code>）使用更严格的 <code>floor(2 * available_cpu_count / 3)</code> MolGR 上限，
-并继续受 <code>molopconfig.max_jobs</code> 限制。排查 parser 或原生库问题时使用 <code>n_jobs=1</code>。CLI 的
-parse 和操作命令也独立默认使用 <code>-1</code>。</p>
+<p>自动并行（<code>n_jobs &lt;= 0</code>）按本次处理的文件数分配进程。只有一个文件时，筛选、汇总和
+转换都在当前进程中执行，包括自定义回调。即使该文件有多帧，文件级任务也只有一个。
+拓扑预热按帧分配工作，仍可并行处理多帧。</p>
+<p>文件解析和普通批处理的进程数上限为 <code>effective_max_jobs</code>。逐帧汇总、依赖分子图的格式转换、
+TS 端点导出、<code>groupby</code> 和 <code>filter_custom</code> 还受 MolGR 上限
+<code>max(1, floor(2 * available_cpu_count / 3))</code> 限制。显式传入的正数也受对应上限约束。
+排查解析器或原生库问题时可使用 <code>n_jobs=1</code>。CLI 的解析和后续操作分别默认为 <code>-1</code>。</p>
+<p><code>filter_value</code> 将末帧的电荷或多重度与有限数值比较。
+<code>batch.filter_value("charge", "0")</code> 与 <code>batch.filter_value("charge", 0)</code> 选出的文件相同。
+按 <code>format</code> 筛选时，使用包含开头点号的扩展名字符串，例如 <code>.log</code>。</p>
 <p>需要对每个文件执行自定义操作时，使用 <code>parallel_execute</code> 并显式返回结果：</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a><span class="k">def</span><span class="w"> </span><span class="nf">file_format</span><span class="p">(</span><span class="n">parsed_file</span><span class="p">):</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>    <span class="k">return</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">filename</span><span class="p">,</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">detected_format_id</span>
@@ -3949,8 +3954,9 @@ parse 和操作命令也独立默认使用 <code>-1</code>。</p>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>(1, 19) (1, 19) (2, 19)
 </span></code></pre></div>
 </details>
-<p><code>on_missing_frame="skip"</code> 默认跳过不存在的索引；需要把缺失 frame 当作错误时使用
-<code>on_missing_frame="error"</code>。</p>
+<p><code>on_missing_frame="skip"</code> 默认跳过不存在的索引。逐帧汇总只将选中的帧发给工作进程，
+没有匹配帧的文件会跳过。汇总保留选择顺序和重复项，因此 <code>[0, -1]</code> 会为单帧文件返回两行。
+需要在缺少帧时报错时，使用 <code>on_missing_frame="error"</code>。</p>
 <h2 id="_6">简要与完整字段<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">brief</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">to_summary_df</span><span class="p">(</span><span class="n">brief</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">flatten_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="n">full</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">to_summary_df</span><span class="p">(</span><span class="n">brief</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">flatten_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -3964,7 +3970,9 @@ parse 和操作命令也独立默认使用 <code>-1</code>。</p>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3"></a><a href="#__codelineno-9-3"><span class="linenos" data-linenos="3 "></span></a> &#39;General.FrameID&#39;]
 </span></code></pre></div>
 </details>
-<p>完整摘要按实际存在结果增加 <code>Energy.*</code>、<code>Thermal.*</code>、<code>Vibration.*</code> 等列。</p>
+<p>完整摘要按实际存在结果增加 <code>Energy.*</code>、<code>Thermal.*</code>、<code>Vibration.*</code> 等列。
+启用 <code>capture_source_evidence=True</code> 时，<code>Energy.observations</code> 列会保留能量来源记录。
+每条记录用 <code>value (hartree)</code> 表示数值和单位，可直接用 <code>to_json(orient="records")</code> 导出。</p>
 <h2 id="multiindex">扁平列与 MultiIndex<a class="headerlink" href="#multiindex" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1"></a><a href="#__codelineno-10-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">flat</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">to_summary_df</span><span class="p">(</span><span class="n">flatten_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2"></a><a href="#__codelineno-10-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">flat</span><span class="p">[</span><span class="s2">&quot;General.Charge&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
@@ -3981,27 +3989,58 @@ parse 和操作命令也独立默认使用 <code>-1</code>。</p>
 <p>CSV/JSON 和普通分析脚本优先使用扁平列；需要明确分组、字段和单位三层语义时保留 MultiIndex。</p>
 <h2 id="_7">分组、抽样与预览<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>这些操作仍然返回或使用 batch，适合在正式导出前检查数据：</p>
-<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">groups</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="k">lambda</span> <span class="n">parsed_file</span><span class="p">:</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">detected_format_id</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos="3 "></span></a>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4"></a><a href="#__codelineno-12-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">sample</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5"></a><a href="#__codelineno-12-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="o">.</span><span class="n">file_names</span><span class="p">)</span>
-</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6"></a><a href="#__codelineno-12-6"><span class="linenos" data-linenos="6 "></span></a>
-</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7"></a><a href="#__codelineno-12-7"><span class="linenos" data-linenos="7 "></span></a><span class="n">grid</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">draw_grid_image</span><span class="p">(</span><span class="n">maxMols</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">useSVG</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8"></a><a href="#__codelineno-12-8"><span class="linenos" data-linenos="8 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">grid</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()[:</span><span class="mi">4</span><span class="p">])</span>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">xml.etree</span><span class="w"> </span><span class="kn">import</span> <span class="n">ElementTree</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos=" 2 "></span></a>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos=" 3 "></span></a><span class="n">groups</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="k">lambda</span> <span class="n">parsed_file</span><span class="p">:</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">detected_format_id</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4"></a><a href="#__codelineno-12-4"><span class="linenos" data-linenos=" 4 "></span></a><span class="nb">print</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5"></a><a href="#__codelineno-12-5"><span class="linenos" data-linenos=" 5 "></span></a>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6"></a><a href="#__codelineno-12-6"><span class="linenos" data-linenos=" 6 "></span></a><span class="n">sample</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7"></a><a href="#__codelineno-12-7"><span class="linenos" data-linenos=" 7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="o">.</span><span class="n">file_names</span><span class="p">)</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8"></a><a href="#__codelineno-12-8"><span class="linenos" data-linenos=" 8 "></span></a>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9"></a><a href="#__codelineno-12-9"><span class="linenos" data-linenos=" 9 "></span></a><span class="n">grid</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">draw_grid_image</span><span class="p">(</span><span class="n">maxMols</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">useSVG</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10"></a><a href="#__codelineno-12-10"><span class="linenos" data-linenos="10 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">ElementTree</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">&quot;}&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
 </span></code></pre></div>
 <p>对随文档提供的样例，文本输出为：</p>
 <details class="example">
 <summary>输出</summary>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>{&#39;orcaout&#39;: 1}
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2"></a><a href="#__codelineno-13-2"><span class="linenos" data-linenos="2 "></span></a>[&#39;water_mp2.out&#39;]
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a>str &lt;svg
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a>str svg
 </span></code></pre></div>
 </details>
-<p><code>useSVG=True</code> 时，<code>grid</code> 是 SVG 字符串，可直接嵌入 Notebook 或写入 <code>.svg</code> 文件。MolOP 默认
-使用 <code>rdkit-dof</code> 进行景深绘制；设置 <code>molopconfig.use_dof_effect_drawer = False</code> 可切换到标准
-RDKit 绘制器。设置 <code>useSVG=False</code> 时返回栅格图像对象。CLI 等价操作是
-<code>draw-grid-image --out structures.svg</code> 或 <code>draw-grid-image --out structures.png</code>。</p>
+<p><code>useSVG=True</code> 时默认返回 SVG 字符串。上例读取 XML 根元素，兼容有无 XML 声明的输出。
+<code>useSVG=False</code> 时默认返回栅格图像对象。在 IPython 中，标准 RDKit 绘制器也按
+<code>maxMols</code> 选择文件，不受笔记本默认预览 50 个分子的限制。
+对应的命令行操作是 <code>draw-grid-image --out structures.svg</code> 和 <code>draw-grid-image --out structures.png</code>。
+两种绘制器都可以通过 <code>filename</code> 保存图片，默认按扩展名选择格式。显式指定的
+<code>useSVG</code> 必须与扩展名一致。绘制栅格图时，<code>return_image=False</code> 返回 PNG 字节，
+即使保存的文件是 JPEG。即使只预览前几项，也不能覆盖该批次中的输入文件或其链接。
+网格图和命令行汇总表都在编码成功后才替换目标文件。</p>
+<p><code>copy_to()</code> 和 <code>move_to()</code> 只把路径传给工作进程。复制文件或跨文件系统移动时，
+每个文件复制成功后才写入目标位置。写出前会检查新建父目录后是否覆盖输入文件，
+包括路径中含有 <code>..</code>、软链接或硬链接的情况。
+切片、抽样、筛选、分组和 <code>copy.copy(batch)</code> 都保留自定义别名。
+各批次的键可以独立修改，文件对象仍然共享。
+用 <code>batch.update(other_batch)</code> 按键合并条目时，同名键的值会更新。
+用 <code>left + right</code> 按文件路径合并时，每条路径只保留首次出现的条目。
+若不同文件的别名相同，或某个别名占用了另一文件的路径，冲突的别名改用文件路径。
+调用 <code>move_to()</code> 后，所有共享这些对象的批次都会更新成功移动的路径键，
+保留自定义别名。移动失败的文件仍可通过原路径访问。</p>
+<p><code>move_to()</code> 会调整相对软链接，使它仍指向同一文件。要一起移动链接和目标文件，
+请同时选中两者。只要该组有一个目标名称已被占用，整组都会留在原处。
+其他文件仍可移动，请逐项检查返回结果中是否有异常。
+未选中的软链接不会更新，单独移动它的目标文件可能使链接失效。</p>
+<p>目录软链接后面带 <code>..</code> 时，路径按本机文件系统的规则解析。
+在 POSIX 系统中，<code>link/../file.xyz</code> 指向链接目标目录的上一级中的文件。
+Windows 通常在跟随软链接前先处理 <code>..</code>。跨平台使用同一批次时，建议直接写明目标目录。</p>
+<p>MolOP 默认使用 <code>rdkit-dof</code>。调用 <code>draw_grid_image()</code> 时传入 <code>render_mode="publication"</code>
+和 <code>hydrogen_mode="polar"</code>，只改变本次绘图的样式。
+网格图使用各文件末帧的 RDKit 分子图，保留原有构象和原子顺序。
+请按批次顺序提供 <code>legends</code>、<code>highlightAtomLists</code> 和 <code>highlightBondLists</code>。
+MolOP 先按 <code>maxMols</code> 限制文件数，再跳过没有可用分子图的文件及其图例和高亮。
+原子和键的编号取自分子图，包含显式氢原子。
+将 <code>molopconfig.use_dof_effect_drawer</code> 设为 <code>False</code> 可改用标准 RDKit 绘制器绘制网格图。
+若要同时切换 IPython 中 RDKit 分子的显示方式，调用 <code>molopconfig.set_dof_effect_drawer(False)</code>。</p>
 <h2 id="json">导出 JSON<a class="headerlink" href="#json" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1"></a><a href="#__codelineno-14-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">summary</span><span class="o">.</span><span class="n">to_json</span><span class="p">(</span><span class="s2">&quot;summary.json&quot;</span><span class="p">,</span> <span class="n">orient</span><span class="o">=</span><span class="s2">&quot;records&quot;</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2"></a><a href="#__codelineno-14-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;summary.json&quot;</span><span class="p">)</span>

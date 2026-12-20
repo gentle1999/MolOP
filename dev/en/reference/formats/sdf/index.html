@@ -3601,6 +3601,10 @@
 </tbody>
 </table>
 <p>SDF/MOL structure IO backed by RDKit graph extraction and strict graph writer semantics.</p>
+<p>MolOP stores explicit hydrogen counts such as those in <code>[nH]</code> and <code>[13CH3]</code> in
+<code>MolOP_EXPLICIT_H_COUNT</code> data groups. Atom indices stay unchanged. The reader checks
+the element, isotope, formal charge and neighbor indices before restoring the count
+and the implicit hydrogen setting. Other readers may ignore this annotation.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;molecule.sdf&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
@@ -3613,12 +3617,54 @@
 <p>Direct conversions retain the input RDKit graph, including isotopes and stereochemistry.
 The RDKit writer carries over the molecule title and ordinary SD data fields. Check these
 fields again after editing the structure and rebuilding the graph or changing backends.
-Each SDF record ends with one <code>$$</code> delimiter.</p>
-<p>When RDKit writes a MolGR reconstruction, MolOP keeps its bond orders. For atoms whose stereo
-could be inferred again from 3D coordinates, <code>atom.prop.MolOP_ATOM_STEREO</code> records the assignment
-and ligand order. MolOP restores the assignment only if that order matches. MolGR atom properties
-supply the metal contribution to <code>formal_num_radicals</code>. Other tools that drop these properties
-may change stereochemistry or multiplicity.</p>
+Each SDF record ends with one <code>$$$$</code> delimiter.
+The reader also accepts a single MOL block without the delimiter. Joining multiple
+MOL blocks without a separator raises a format error to prevent loss of later structures.</p>
+<p>When embedding populations, bond orders or NMR shielding data,
+<code>frame.to_population_embedded_SDF_block()</code> raises <code>ValueError</code> if MolOP cannot verify
+the original atom order. The <code>bond.dprop.*</code> fields follow the order of existing bonds in
+the graph. They use <code>0</code> for a measured zero and <code>n/a</code> for a missing value. After reading
+the file, use RDKit&rsquo;s <code>bond.HasProp(name)</code> to check whether the bond has an observation.</p>
+<p>MolOP checks the length and values of each <code>atom.dprop.*</code> and <code>bond.dprop.*</code> list.
+If the length differs from the atom or bond count, or if any numeric entry is invalid,
+<code>NaN</code> or infinite, only the raw SD field on the molecule is retained. Valid missing values
+use <code>n/a</code> or a marker declared in square brackets at the start of the list.
+In <code>atom.prop.*</code> and <code>bond.prop.*</code> string lists, a bracketed marker must be an extra
+entry. For three atoms, <code>[H] n/a [Cl-]</code> retains both labels and leaves only the middle
+value missing.</p>
+<p>With <code>engine="openbabel"</code>, MolOP transfers isotopes and hydrogen counts for each atom.
+Structures containing dative bonds use V3000 so that the bond code does not increase
+the donor&rsquo;s valence. The field <code>atom.iprop.MOLGR_METAL_UNPAIRED_ELECTRONS</code> stores
+metal spin counts. Readers that discard it can lose unpaired electrons on high-spin
+metals. Direct RDKit and Open Babel conversions preserve coordinate precision.
+The file format determines the precision after writing.</p>
+<p>Some Open Babel builds return an SDF record with invalid bond indices or missing
+charges. MolOP reads the record back and checks the atom identities, formal charges,
+connectivity and spin counts. If the record fails these checks, MolOP issues a
+<code>UserWarning</code> and writes that molecule with RDKit. Errors raised by the Open Babel
+writer still propagate to the caller.</p>
+<p>When RDKit writes a MolGR reconstruction, MolOP keeps its bond orders.
+On subsequent SDF or V3000 topology exports, MolOP refreshes coordination stereo and
+unpaired electron counts from the current graph.
+<code>atom.prop.MolOP_ATOM_STEREO</code> records the stereochemical assignment and ligand order for
+reconstructed centers, supplied coordination centers and explicitly tagged tetrahedral
+centers in 3D graphs. MolOP restores the assignment only if the ligand order matches.
+For 3D graphs, <code>MolOP_DOUBLE_BOND_STEREO</code> records explicit alkene assignments and
+their reference atoms. For relative cis/trans labels, SDF and V3000 topology exports
+retain the chosen pair of reference atoms even without 3D coordinates.
+The reader checks both ends of each bond and the local ligand
+lists before applying the record. If a 3D conformation conflicts with an explicit
+assignment, MolOP preserves the assignment and the coordinates. Other readers may
+ignore the SD fields and infer stereochemistry from the coordinates alone.</p>
+<p>MolGR atom properties supply the metal contribution to <code>formal_num_radicals</code>.
+MolOP uses <code>atom.iprop.MOLGR_UNPAIRED_ELECTRON_COUNT</code> for isolated radicals and counts
+above two that the connection table can lose. If the local counts sum to <code>N</code>, the default
+multiplicity is <code>N + 1</code>. For a lower declared multiplicity <code>M</code>, MolOP stores <code>M N</code> in
+<code>MolOP_COUPLED_SPIN</code> and leaves the local counts intact. For example, <code>1 2</code> denotes two
+unpaired electrons coupled to a singlet. The reader checks that the count still matches
+and that <code>M</code> is positive and has the same parity as <code>N + 1</code>. Standalone V3000 topology
+blocks use a data SGroup of the same name. Removing these properties can change
+stereochemistry or multiplicity on the next read.</p>
 <table>
 <thead>
 <tr>
