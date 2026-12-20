@@ -418,7 +418,7 @@ def test_xtbout_does_not_infer_per_atom_masses_without_an_explicit_mass_table() 
     ],
 )
 def test_xtb_fukui_tables_must_match_source_indices_and_independent_elements(old, new):
-    source = (FIXTURE_DIR / "dsgdb9nsd_130336-5_fukui.out").read_text()
+    source = (FIXTURE_DIR / "dsgdb9nsd_130336-5_fukui.out").read_text(encoding="utf-8")
     assert old in source
     frame = XTBOutputFileParserMemory().parse(source.replace(old, new))[0]
     assert frame.atoms == []
@@ -434,7 +434,7 @@ def test_xtb_invalid_charges_do_not_poison_the_frame(row):
 
 
 def test_xtb_malformed_atomic_table_leaves_scalar_results_available():
-    text = (FIXTURE_DIR / "dsgdb9nsd_123127-1-vipea.out").read_text()
+    text = (FIXTURE_DIR / "dsgdb9nsd_123127-1-vipea.out").read_text(encoding="utf-8")
     text += "\n# f(+) f(-) f(0)\n 1N 0.0 0.1 0.05\n 3H 0.1 0.2 0.15\n"
     properties = extract_xtb_single_point_properties(text)
     assert properties.vea is not None
@@ -581,7 +581,9 @@ def test_xtbout_probe_does_not_claim_gaussian_or_orca_outputs() -> None:
 )
 def test_xtb_termination_requires_evidence(ending, expected):
     source = (
-        (FIXTURE_DIR / "xtb_5_8_1_legacy_contract.out").read_text().split("* finished run on")[0]
+        (FIXTURE_DIR / "xtb_5_8_1_legacy_contract.out")
+        .read_text(encoding="utf-8")
+        .split("* finished run on")[0]
     )
     parsed = XTBOutputFileParserMemory().parse(source + "\n" + ending + "\n")
     assert parsed.status.normal_terminated is expected
@@ -668,7 +670,9 @@ def test_xtb_zero_kelvin_and_ionic_settings_do_not_override_the_reference():
 
 
 def test_xtb_convergence_limits_and_final_gradient_are_distinct():
-    parsed = XTBOutputFileParserMemory().parse((FIXTURE_DIR / "6-6-1.out").read_text())
+    parsed = XTBOutputFileParserMemory().parse(
+        (FIXTURE_DIR / "6-6-1.out").read_text(encoding="utf-8")
+    )
     for model in (parsed, parsed[0]):
         status = model.geometry_optimization_status
         assert status.energy_change_threshold.m_as("hartree") == pytest.approx(5e-6)
@@ -680,7 +684,7 @@ def test_xtb_convergence_limits_and_final_gradient_are_distinct():
 
 @pytest.mark.parametrize("structure_only", [False, True])
 def test_xtb_uses_modern_setup_when_the_call_has_no_electronic_state(structure_only):
-    text = (FIXTURE_DIR / "water_raman_ptb_6_7_1.out").read_text()
+    text = (FIXTURE_DIR / "water_raman_ptb_6_7_1.out").read_text(encoding="utf-8")
     prefix = text[: text.index(":: total charge")]
     # Both state settings can come from external files rather than CLI flags.
     prefix = prefix.replace("net charge                          0", "net charge  -1")
@@ -735,7 +739,7 @@ def test_xtb_invalid_state_is_not_silently_rounded_or_clamped(line):
 
 def test_xtb_vertical_ion_gradient_belongs_to_corresponding_state():
     parsed = XTBOutputFileParserMemory().parse(
-        (FIXTURE_DIR / "dsgdb9nsd_123127-1-vipea.out").read_text()
+        (FIXTURE_DIR / "dsgdb9nsd_123127-1-vipea.out").read_text(encoding="utf-8")
     )
     assert parsed[0].geometry_optimization_status is None
     assert parsed[0].gradient_norm is None
