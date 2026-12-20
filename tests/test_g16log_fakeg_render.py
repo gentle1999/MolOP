@@ -4,9 +4,15 @@ from typing import cast
 import numpy as np
 import pytest
 
-from molop import AutoTextParser
+from molop import AutoFileParser, AutoTextParser
+from molop.io.base_models.DataClasses import ThermalInformations
 from molop.io.codec_exceptions import UnsupportedFormatError
+from molop.io.logic.gaussian.log.frame_models.G16Components import G16L716ThermochemistryComponent
 from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameMemory
+from molop.io.logic.gaussian.log.frame_parsers._g16_extractors import (
+    ParseState,
+    extract_thermal_infos_from_state,
+)
 from molop.io.logic.gaussian.log.models.G16LogFile import G16LogFileMemory
 from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParserMemory
 from molop.unit import atom_ureg
@@ -53,6 +59,57 @@ def test_g16log_fakeg_can_render_specific_l716_child_nodes(parsed_file):
     assert "frequencies --" in mode_render.lower()
     assert "red. masses --" in mode_render.lower()
     assert "temperature" in temp_render.lower()
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        "g16log/hydrogen_raman_hf_sto3g.log",
+        "g16log/water_raman_hf_sto3g.log",
+        "g16fchk/water_raman_hf_sto3g.fchk",
+        "orca/output_files/cclib/basicORCA6.0/dvb_raman.out",
+        "xtbout/water_raman_ptb_6_7_1.out",
+    ],
+)
+def test_fakeg_raman_values_keep_the_printed_polarization(file):
+    model = AutoFileParser(FIXTURE.parents[1] / file)
+    original = model[-1].vibrations
+    assert len(original.raman_activities)
+    text = model.format_transform("fakeg")
+    parsed = G16LogFileParserMemory().parse(text)[-1].vibrations
+    for field in (
+        "raman_activities",
+        "raman_depolarization_ratios",
+        "raman_depolarization_ratios_polarized",
+        "raman_depolarization_ratios_unpolarized",
+    ):
+        expected = getattr(original, field)
+        np.testing.assert_allclose(
+            getattr(parsed, field).m_as(expected.units), expected.m, rtol=0, atol=5.1e-9
+        )
+
+
+def test_fakeg_child_modes_use_every_atom_and_the_same_axes_as_the_full_block():
+    model = AutoFileParser(FIXTURE.parent / "water_raman_hf_sto3g.log")
+    tree = model[-1].component_tree
+    complete = tree.render_node("l716.freq")
+    displacements = tree.render_node("l716.diagvib")
+    assert displacements.strip() in complete
+    for mode in range(3):
+        text = tree.render_node(f"l716.vibration.mode[{mode}]")
+        assert "Raman Activ" in text and "Depolar (P)" in text and "Depolar (U)" in text
+        lines = text.split("Atom  AN")[-1].splitlines()[1:]
+        assert [int(row.split()[1]) for row in lines] == model[-1].atoms
+        for line, row in zip(lines, displacements.splitlines()[1:], strict=True):
+            assert line.split()[2:] == row.split()[2 + mode * 3 : 5 + mode * 3]
+
+
+def test_fakeg_tiny_negative_frequency_does_not_round_to_negative_zero():
+    model = AutoFileParser(FIXTURE.parent / "water_raman_hf_sto3g.log")
+    model[-1].vibrations.frequencies.m[0] = -0.0000123
+    parsed = G16LogFileParserMemory().parse(model.format_transform("fakeg"))[-1]
+    assert parsed.vibrations.num_imaginary == 1
+    assert parsed.vibrations[0].frequency.m_as("cm^-1") == pytest.approx(-0.0000123)
 
 
 def test_g16log_file_model_can_render_fakeg_for_all_frames(rendered_file):
@@ -111,6 +168,138 @@ def test_g16log_rendered_fakeg_can_be_reparsed_with_frequency_and_thermochemistr
     assert reparsed.frames[-1].thermal_informations is not None
 
 
+def test_fakeg_thermal_energies_roundtrip_in_gaussian_units_including_child_components():
+    model = G16LogFileParserMemory().parse(
+        (FIXTURE.parent / "water_raman_hf_sto3g.log").read_text()
+    )
+    frame = model[-1]
+    thermal = frame.thermal_informations
+    text = model.format_transform("fakeg")
+    assert "Zero-point correction= 0.024385" in text
+    assert "Thermal correction to Energy= 0.027217" in text
+    assert "Total       17.079" in text
+    reread = G16LogFileParserMemory().parse(text)[-1].thermal_informations
+    for node, fields in {
+        "zpe": ["ZPVE"],
+        "energy": ["TCE", "U_0", "U_T"],
+        "enthalpy": ["TCH", "H_T"],
+        "gibbs": ["TCG", "G_T"],
+    }.items():
+        fragment = frame.component_tree.render_node(f"l716.thermochemistry.{node}")
+        for field in fields:
+            expected = getattr(thermal, field).m_as("hartree/particle")
+            assert f"{expected:.6f}" in fragment
+            assert getattr(reread, field).m_as("hartree/particle") == pytest.approx(
+                expected, rel=0, abs=5.1e-7
+            )
+    for field in (
+        "S",
+        "C_V",
+        "temperature",
+        "pressure",
+        "molecular_mass",
+        "moments_of_inertia",
+        "rotational_temperatures",
+        "rotational_constants",
+        "vibrational_temperatures",
+    ):
+        expected = getattr(thermal, field)
+        assert expected is not None, field
+        np.testing.assert_allclose(
+            getattr(reread, field).m_as(expected.units), expected.m, rtol=0, atol=0.00051
+        )
+    assert reread.rotational_symmetry_number == thermal.rotational_symmetry_number
+    assert (
+        reread.vibrational_temperature_mode_indices == thermal.vibrational_temperature_mode_indices
+    )
+
+
+@pytest.mark.parametrize("present,absent", [("C_V", "S"), ("S", "C_V")])
+def test_missing_thermal_values_are_not_synthetic_zeroes(present, absent):
+    thermal = ThermalInformations.model_validate(
+        {present: 0 * atom_ureg.Unit("cal/mol/K"), "TCH": 0.25 * atom_ureg.Unit("hartree/particle")}
+    )
+    component = G16L716ThermochemistryComponent(payload={"thermal_informations": thermal})
+    block = component.render_fakeg()
+    parsed = extract_thermal_infos_from_state(ParseState(block))
+    assert parsed["TCH"].m_as("hartree/particle") == pytest.approx(0.25)
+    assert parsed[present].m_as("cal/mol/K") == 0
+    assert absent not in parsed and "TCE" not in parsed
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        "g16fchk/water_raman_hf_sto3g.fchk",
+        "orca/H2O_hess_orca.out",
+        "xtbout/water_raman_ptb_6_7_1.out",
+    ],
+)
+def test_fakeg_thermal_output_preserves_partial_tables_from_other_formats(file):
+    model = AutoFileParser(FIXTURE.parents[1] / file)
+    original = model[-1].thermal_informations
+    parsed = G16LogFileParserMemory().parse(model.format_transform("fakeg"))[-1]
+    after = parsed.thermal_informations
+    assert after is not None
+    for name in (
+        "ZPVE",
+        "U_0",
+        "TCE",
+        "TCH",
+        "TCG",
+        "U_T",
+        "H_T",
+        "G_T",
+        "S",
+        "C_V",
+        "temperature",
+        "pressure",
+    ):
+        expected = getattr(original, name)
+        value = getattr(after, name)
+        if expected is None:
+            assert value is None, name
+        else:
+            assert value.m_as(expected.units) == pytest.approx(expected.m, rel=0, abs=0.00051), name
+
+
+def test_linear_molecule_overflow_marker_survives_fakeg_export():
+    model = AutoFileParser(FIXTURE.parent / "dsgdb9nsd_000484-1+.log")
+    index = next(
+        i
+        for i, frame in enumerate(model)
+        if frame.thermal_informations
+        and frame.thermal_informations.rotational_constants is not None
+    )
+    text = model.format_transform("fakeg", frame=index)
+    assert "Rotational constants (GHZ):" in text
+    parsed = G16LogFileParserMemory().parse(text)[-1]
+    np.testing.assert_allclose(
+        parsed.thermal_informations.rotational_constants.m_as("GHz"), [np.inf, 1.38922, 1.38922]
+    )
+    np.testing.assert_allclose(
+        parsed.thermal_informations.rotational_temperatures.m_as("K"), [np.inf, 0.06667, 0.06667]
+    )
+
+
+def test_thermal_energies_use_whole_numeric_fields_and_recognized_labels_only():
+    block = """
+ Zero-point correction= 1.0D-02 (Hartree/Particle)
+ Thermal correction to Energy= 2.0D-02
+ Thermal correction to Unknown= 1
+ Thermal correction to Enthalpy= 2.0error
+ Thermal correction to Gibbs Free Energy= 1.0D999
+ Sum of electronic and thermal Energies= -7.49D+01
+ Sum of electronic and thermal Enthalpies= -7.49xxx
+ Rotational           0.000000D+00    0.0000    0.0000
+"""
+    parsed = extract_thermal_infos_from_state(ParseState(block))
+    assert parsed["ZPVE"].m_as("hartree/particle") == pytest.approx(0.01)
+    assert parsed["TCE"].m_as("hartree/particle") == pytest.approx(0.02)
+    assert parsed["U_T"].m_as("hartree/particle") == pytest.approx(-74.9)
+    assert {"TCH", "TCG", "H_T"}.isdisjoint(parsed)
+
+
 def test_separate_fakeg_frames_follow_selection_order_and_repetitions(parsed_file):
     blocks = parsed_file.render_fakeg(frame=[1, 0, 1], embed_in_one_file=False)
     assert blocks == [parsed_file[index].render_fakeg() for index in (1, 0, 1)]
@@ -155,6 +344,55 @@ def test_fakeg_preserves_input_and_standard_orientations_after_inspecting_tree(p
     np.testing.assert_allclose(result.standard_coords.m, frame.standard_coords.m, atol=1e-6)
 
 
+def test_fakeg_rebuilds_edited_added_and_removed_fields_after_inspection():
+    model = AutoFileParser(FIXTURE.with_name("water_raman_hf_sto3g.log"))
+    frame = model[-1]
+    snapshot = frame.component_tree
+    initial = snapshot.render_fakeg()
+    assert "SCF Done:" in initial and "Frequencies --" in initial
+    frame.energies.reference_energy = -2 * atom_ureg.eV
+    frame.thermal_informations.ZPVE = 3 * atom_ureg.kcal / atom_ureg.mol
+    frame.temperature = 425 * atom_ureg.K
+    frame.pressure = 0.25 * atom_ureg.atm
+    frame.wall_time = 101 * atom_ureg.s
+    for text in (model.render_fakeg(frame=-1), model.format_transform("fakeg", frame=-1)):
+        result = G16LogFileParserMemory().parse(text)[-1]
+        assert result.energies.reference_energy.m_as("eV") == pytest.approx(-2)
+        assert result.thermal_informations.ZPVE.m_as("kcal/mol") == pytest.approx(3, abs=0.00032)
+        assert result.temperature == frame.temperature
+        assert result.pressure == frame.pressure
+        assert result.wall_time == frame.wall_time
+    assert snapshot.render_fakeg() == initial
+    assert frame.component_tree.render_fakeg() == frame.render_fakeg()
+
+    previous = frame.vibrations
+    frame.vibrations = frame.thermal_informations = frame.energies = None
+    text = frame.render_fakeg()
+    assert "SCF Done:" not in text
+    assert "Frequencies --" not in text
+    assert "Zero-point correction=" not in text
+    frame.vibrations = previous
+    assert "Frequencies --" in frame.render_fakeg()
+
+
+@pytest.mark.parametrize(
+    "name,value", [("temperature", 374 * atom_ureg.K), ("pressure", 0.2 * atom_ureg.atm)]
+)
+def test_fakeg_independent_conditions_do_not_require_a_thermal_table(name, value):
+    model = AutoFileParser(FIXTURE.with_name("water_raman_hf_sto3g.log"))
+    frame = model[-1]
+    frame.temperature = frame.pressure = frame.thermal_informations = None
+    assert "Thermochemistry" not in frame.render_fakeg()
+    setattr(frame, name, value)
+    text = model.render_fakeg(frame=-1)
+    assert " - End of Thermochemistry -" in text
+    result = G16LogFileParserMemory().parse(text)[-1]
+    assert result.pressure == frame.pressure
+    assert result.temperature == frame.temperature
+    assert "Zero-point correction=" not in text
+    assert name.capitalize() in frame.component_tree.render_node("l716.thermochemistry.temperature")
+
+
 def test_gjf_to_fakeg_converts_title_and_preserves_link0_resources():
     model = AutoTextParser(
         "%mem=96 GB\n%nproc=32\n#p HF/sto-3g\n\noxygen atom\n\n-1 2\nO 1 0 0\n\n",
@@ -186,11 +424,14 @@ def test_fakeg_split_files_have_independent_titles_and_resources(tmp_path):
     parser = G16LogFileParserMemory()
     combined = parser.parse(source.format_transform("fakeg", frame="all"))
     for index, title in enumerate(["first", "second"]):
-        text = (tmp_path / f"job{index:03d}.fakeg").read_text(encoding="utf-8")
+        output = tmp_path / f"job{index:03d}.fakeg"
+        text = output.read_text(encoding="utf-8")
         assert text == rendered[1 - index]
         standalone = parser.parse(text)
-        assert len(standalone) == 1
-        for frame in (combined[index], standalone[0]):
+        from_disk = AutoFileParser(output)
+        assert from_disk.source_format == "g16log"
+        assert len(standalone) == len(from_disk) == 1
+        for frame in (combined[index], standalone[0], from_disk[0]):
             assert frame.title_card.strip() == title
             assert frame.coords.m[0, 2] == index
             assert frame.request_num_cpu == (16 if index else None)
@@ -249,3 +490,49 @@ def test_g16_orientation_table_requires_complete_finite_coordinates(orientation)
     for bad in ("******", "1.2x", "1e999"):
         with pytest.raises(ValueError, match="orientation"):
             parser.parse(header + f" 2 1 0 1.0 0.0 {bad}\n -------")
+    for index, number in ((1, 1), (3, 1), (2, 119)):
+        with pytest.raises(ValueError, match="orientation"):
+            parser.parse(header + f" {index} {number} 0 1.0 0.0 0.0\n -------")
+
+
+@pytest.mark.parametrize("selected", ["all", [2, 0, 2], [1, 2, 0, 1]])
+def test_fakeg_preserves_each_orca_ts_frequency_frame_and_its_geometry(selected, tmp_path):
+    source = AutoFileParser(FIXTURE.parent.parent / "orca" / "test_ts_reopt_optts_orca.out")
+    indices = list(range(3)) if selected == "all" else selected
+    output = tmp_path / "trajectory.fakeg"
+    text = source.format_transform("fakeg", frame=selected, write_to_disk=True, file_path=output)
+    assert output.read_text(encoding="utf-8") == text
+    reparsed = AutoFileParser(output)
+    assert reparsed.source_format == "g16log"
+    assert len(reparsed) == len(indices)
+    for frame, index in zip(reparsed, indices, strict=True):
+        np.testing.assert_allclose(
+            frame.coords.m, source[index].coords.m_as("angstrom"), atol=5.1e-7, rtol=0
+        )
+        if index == 1:
+            assert frame.vibrations is None
+            continue
+        expected = {0: -178.90, 2: -511.81}[index]
+        assert frame.vibrations.frequencies.m_as("cm^-1")[0] == pytest.approx(expected)
+        assert frame.vibrations.vibration_modes[0].m[0, 0] == pytest.approx(
+            source[index].vibrations.vibration_modes[0].m[0, 0], abs=1e-6
+        )
+
+
+def test_combined_fakeg_transforms_keep_archive_frames_and_requested_repetitions(parsed_file):
+    assert len(parsed_file) == 6
+    indices = [5, 0, 4, 4, 1, 5]
+    for selected, text in (
+        (indices, parsed_file.render_fakeg(frame=indices)),
+        (indices, parsed_file.format_transform("fakeg", frame=indices)),
+        (list(range(6)), parsed_file.format_transform("fakeg", frame="all")),
+    ):
+        restored = G16LogFileParserMemory().parse(text)
+        assert len(restored) == len(selected)
+        for frame, i in zip(restored, selected, strict=True):
+            before = parsed_file[i]
+            assert (frame.vibrations is None) == (before.vibrations is None)
+            assert frame.energies.reference_energy.m_as("hartree") == pytest.approx(
+                before.energies.reference_energy.m_as("hartree"), abs=5.01e-10
+            )
+            np.testing.assert_allclose(frame.coords.m, before.coords.m, atol=5.1e-7, rtol=0)

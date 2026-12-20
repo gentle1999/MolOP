@@ -38,13 +38,33 @@ def _register_raw_model(model_cls: type[BaseDataClassWithUnit]) -> type[BaseData
     return model_cls
 
 
-def _format_float(value: Any, digits: int = 6) -> str:
+def _format_float(value: Any, digits: int = 6, *, unit: str | None = None) -> str:
     value = _restore_raw_payload(value)
-    if hasattr(value, "m"):
+    if unit and hasattr(value, "m_as"):
+        value = value.m_as(unit)
+    elif hasattr(value, "m"):
         value = value.m
     if isinstance(value, np.ndarray):
         value = float(value.reshape(-1)[0]) if value.size == 1 else float(value.flat[0])
     return f"{float(value):.{digits}f}"
+
+
+def _thermal_energy(value: Any) -> str:
+    # Gaussian prints the corrections and sums in atomic units, even though
+    # the separate E (Thermal) column below is in kcal/mol.
+    return _format_float(value, unit="hartree/particle")
+
+
+def _thermal_column(value: Any, unit: str) -> str:
+    return _format_float(value, 3, unit=unit) if value is not None else "********"
+
+
+def _rotational_values(values: Any, unit: str) -> str:
+    arr = values.m_as(unit) if hasattr(values, "m_as") else values
+    return "".join(
+        f" {float(v):12.6f}" if np.isfinite(v) else " ************"
+        for v in np.asarray(arr).reshape(-1)
+    )
 
 
 def _format_job_time_seconds(seconds: float, *, label: str = "Job cpu time") -> str:
@@ -81,93 +101,113 @@ def _render_orientation_block(title: str, atoms: list[int], coords: Any) -> str:
     return "\n".join(lines)
 
 
+# (collection field, individual field, Gaussian label, decimal places)
+_FREQUENCY_ROWS = (
+    ("frequencies", "frequency", "Frequencies", 4),
+    ("reduced_masses", "reduced_mass", "Red. masses", 4),
+    ("force_constants", "force_constant", "Frc consts", 4),
+    ("IR_intensities", "IR_intensity", "IR Inten", 4),
+    ("raman_activities", "raman_activity", "Raman Activ", 8),
+    (
+        "raman_depolarization_ratios_polarized",
+        "raman_depolarization_ratio_polarized",
+        "Depolar (P)",
+        8,
+    ),
+    (
+        "raman_depolarization_ratios_unpolarized",
+        "raman_depolarization_ratio_unpolarized",
+        "Depolar (U)",
+        8,
+    ),
+    # A source such as ORCA need not specify the polarization.
+    ("raman_depolarization_ratios", "raman_depolarization_ratio", "Depolar", 8),
+)
+
+
+def _frequency_row(label: str, values: Any, digits: int) -> str:
+    def format_value(value: float) -> str:
+        # A small negative mode must not reparse as zero.
+        if 0 < abs(value) < 10**-digits:
+            return f"{value:.9g}"
+        return f"{value:.{digits}f}"
+
+    return f" {label:<11} --" + "".join(f" {format_value(float(value)):>11}" for value in values)
+
+
+def _mode_arrays(modes: Any, atoms: list[int], matrix: Any = None) -> list[np.ndarray[Any, Any]]:
+    if modes is None or not len(modes):
+        return []
+    result: list[np.ndarray[Any, Any]] = []
+    for mode in modes:
+        vector = np.asarray(mode.m_as("angstrom") if hasattr(mode, "m_as") else mode)
+        if vector.shape != (len(atoms), 3) or not np.isfinite(vector).all():
+            raise ValueError("fakeG requires one finite displacement per atom and mode")
+        if matrix is not None:
+            # The reader maps standard axes back to input axes. Never translate vectors.
+            vector = transform_displacements(vector, np.asarray(matrix))
+        result.append(vector)
+    return result
+
+
+def _displacement_rows(atoms: list[int], modes: list[np.ndarray[Any, Any]]) -> list[str]:
+    lines: list[str] = []
+    for start in range(0, len(modes), 3):
+        group = modes[start : start + 3]
+        lines.append("  Atom  AN" + "      X      Y      Z" * len(group))
+        for index, number in enumerate(atoms):
+            row = f"{index + 1:6d} {int(number):3d}"
+            row += "".join(f" {float(value):10.6f}" for mode in group for value in mode[index])
+            lines.append(row)
+    return lines
+
+
 def _render_frequency_payload(payload: Mapping[str, Any]) -> str:
-    vibrations = payload.get("vibrations")
-    if vibrations is None:
+    vib_map = _payload_mapping(_restore_raw_payload(payload.get("vibrations")))
+    frequencies = vib_map.get("frequencies")
+    if frequencies is None or not len(frequencies):
         return ""
-    vib_map = _payload_mapping(_restore_raw_payload(vibrations))
-    lines: list[str] = [
+    lines = [
         " Harmonic frequencies (cm**-1), IR intensities (KM/Mole), Raman scattering",
         " activities (A**4/AMU), depolarization ratios for plane and unpolarized",
         " incident light, reduced masses (AMU), force constants (mDyne/A),",
         " and normal coordinates:",
     ]
-    frequencies = vib_map.get("frequencies")
-    if frequencies is None or not len(frequencies):
-        return ""
+    reported = vib_map.get("reported_imaginary")
+    if reported:
+        if len(reported) != len(frequencies):
+            raise ValueError("fakeG requires one imaginary mode flag per frequency")
+        # A signed zero alone cannot distinguish a rounded imaginary mode.
+        indices = [str(i) for i, marked in enumerate(reported, 1) if marked]
+        if indices:
+            lines.append(" MolOP imaginary modes: " + " ".join(indices))
+    columns = []
+    for name, _, label, digits in _FREQUENCY_ROWS:
+        values = vib_map.get(name)
+        if values is None or not len(values):
+            continue
+        if hasattr(values, "m_as"):
+            values = values.m_as(Vibrations.default_units[name])
+        if len(values) != len(frequencies) or not np.isfinite(values).all():
+            raise ValueError(f"fakeG requires one finite {name} value per mode")
+        columns.append((label, values, digits))
     atoms = payload.get("atoms") or []
-    frequency_values = np.asarray(
-        frequencies.m if hasattr(frequencies, "m") else frequencies
-    ).reshape(-1)
-    reduced_masses = vib_map.get("reduced_masses")
-    reduced_mass_values = (
-        np.asarray(reduced_masses.m if hasattr(reduced_masses, "m") else reduced_masses).reshape(-1)
-        if reduced_masses is not None and len(reduced_masses)
+    matrix = (
+        payload.get("standard_orientation_transformation_matrix")
+        if vib_map.get("orientation") == "input"
         else None
     )
-    force_constants = vib_map.get("force_constants")
-    force_constant_values = (
-        np.asarray(force_constants.m if hasattr(force_constants, "m") else force_constants).reshape(
-            -1
-        )
-        if force_constants is not None and len(force_constants)
-        else None
-    )
-    ir_intensities = vib_map.get("IR_intensities")
-    ir_intensity_values = (
-        np.asarray(ir_intensities.m if hasattr(ir_intensities, "m") else ir_intensities).reshape(-1)
-        if ir_intensities is not None and len(ir_intensities)
-        else None
-    )
-    vibration_modes = vib_map.get("vibration_modes")
-    mode_arrays: list[np.ndarray[Any, Any]] = []
-    if vibration_modes is not None and len(vibration_modes):
-        restored_modes = vibration_modes.m if hasattr(vibration_modes, "m") else vibration_modes
-        mode_arrays = [
-            np.asarray(mode.m_as("angstrom") if hasattr(mode, "m_as") else mode)
-            for mode in restored_modes
-        ]
-        if len(mode_arrays) != len(frequency_values) or any(
-            mode.shape != (len(atoms), 3) or not np.isfinite(mode).all() for mode in mode_arrays
-        ):
-            raise ValueError("fakeG requires one finite displacement per atom and mode")
-        matrix = payload.get("standard_orientation_transformation_matrix")
-        if matrix is not None and vib_map.get("orientation") == "input":
-            # The Gaussian reader maps these vectors back to the input axes.
-            # Only rotate displacements, never translate them.
-            rotation = np.asarray(matrix)
-            mode_arrays = [transform_displacements(mode, rotation) for mode in mode_arrays]
-
-    for start in range(0, len(frequency_values), 3):
-        stop = min(start + 3, len(frequency_values))
-        chunk = frequency_values[start:stop]
+    modes = _mode_arrays(vib_map.get("vibration_modes"), atoms, matrix)
+    if modes and len(modes) != len(frequencies):
+        raise ValueError("fakeG requires one finite displacement per atom and mode")
+    for start in range(0, len(frequencies), 3):
+        stop = min(start + 3, len(frequencies))
         lines.append("")
-        lines.append("".join(f"{mode_number:23d}" for mode_number in range(start + 1, stop + 1)))
-        lines.append("".join(f"{'A':>23}" for _ in range(len(chunk))))
-        lines.append(" Frequencies --" + "".join(f"{float(value):12.4f}" for value in chunk))
-        if reduced_mass_values is not None:
-            lines.append(
-                " Red. masses --"
-                + "".join(f"{float(value):12.4f}" for value in reduced_mass_values[start:stop])
-            )
-        if force_constant_values is not None:
-            lines.append(
-                " Frc consts  --"
-                + "".join(f"{float(value):12.4f}" for value in force_constant_values[start:stop])
-            )
-        if ir_intensity_values is not None:
-            lines.append(
-                " IR Inten    --"
-                + "".join(f"{float(value):12.4f}" for value in ir_intensity_values[start:stop])
-            )
-        lines.append("  Atom  AN" + "".join("      X      Y      Z" for _ in range(len(chunk))))
-        if atoms and mode_arrays:
-            for atom_index, atomic_number in enumerate(atoms, start=1):
-                row = f"{atom_index:6d} {int(atomic_number):3d}"
-                for mode_idx in range(start, stop):
-                    vector = mode_arrays[mode_idx][atom_index - 1]
-                    row += "".join(f" {float(value):10.6f}" for value in vector)
-                lines.append(row)
+        lines.append("".join(f"{number:23d}" for number in range(start + 1, stop + 1)))
+        lines.append(f"{'A':>23}" * (stop - start))
+        for label, values, digits in columns:
+            lines.append(_frequency_row(label, values[start:stop], digits))
+        lines.extend(_displacement_rows(atoms, modes[start:stop]))
     lines.append(" -------------------")
     return "\n".join(lines)
 
@@ -244,7 +284,7 @@ def _restore_raw_payload(value: Any) -> Any:
             magnitude = _restore_raw_payload(value["magnitude"])
             unit = atom_ureg.Unit(value["unit"])
             if isinstance(magnitude, list):
-                return np.array(magnitude) * unit
+                return np.asarray(magnitude, dtype=float) * unit
             return magnitude * unit
         if RAW_MODEL_KEY in value:
             model_cls = _RAW_MODEL_REGISTRY[value[RAW_MODEL_KEY]]
@@ -427,14 +467,7 @@ class G16L202OrientComponent(G16BaseComponent):
     optional_frame_fields = ("coords", "standard_coords")
 
     def _render_fakeg(self, **kwargs) -> str:
-        # A cached component tree is a snapshot. File rendering should reflect
-        # the current frame, including edits made after inspecting the tree.
-        frame = kwargs.get("_geometry_frame")
-        payload = (
-            self.build_payload_from_frame(frame)
-            if frame is not None
-            else _restore_raw_payload(self.payload)
-        )
+        payload = _restore_raw_payload(self.payload)
         atoms = payload.get("atoms", [])
         blocks = (
             _render_orientation_block("Input orientation", atoms, payload.get("coords")),
@@ -474,15 +507,14 @@ class G16L202RotConstComponent(G16BaseComponent):
 class G16L502CycleComponent(G16BaseComponent):
     component_name = "l502.cycle"
     gaussian_block = "l502.cycle"
-    required_frame_fields = ("energies",)
-    optional_frame_fields = ("total_spin",)
+    optional_frame_fields = ("energies", "total_spin")
 
     def _render_fakeg(self, **kwargs) -> str:
         lines: list[str] = []
         energies = _restore_raw_payload(self.payload.get("energies"))
         if energies is not None and getattr(energies, "reference_energy", None) is not None:
             lines.append(
-                f" SCF Done:  E(SCF) =  {_format_float(energies.reference_energy, 9)} A.U. after   1 cycles"
+                f" SCF Done:  E(SCF) =  {_format_float(energies.reference_energy, 9, unit='hartree')} A.U. after   1 cycles"
             )
         total_spin = _restore_raw_payload(self.payload.get("total_spin"))
         if total_spin is not None and getattr(total_spin, "spin_square", None) is not None:
@@ -580,10 +612,7 @@ class G16L716FreqComponent(G16BaseComponent):
     required_frame_fields = ("vibrations",)
 
     def _render_fakeg(self, **kwargs) -> str:
-        frame = kwargs.get("_geometry_frame")
-        rendered = _render_frequency_payload(
-            self.build_payload_from_frame(frame) if frame is not None else self.payload
-        )
+        rendered = _render_frequency_payload(self.payload)
         return rendered or self.raw_text
 
     def build_synthetic_children(self) -> tuple[G16SyntheticChildSpec, ...]:
@@ -599,12 +628,17 @@ class G16L716FreqComponent(G16BaseComponent):
                     payload={"force_constants": force_constants},
                 )
             )
+        geometry = {"atoms": self.payload.get("atoms") or []}
+        if vibrations.orientation == "input":
+            geometry["standard_orientation_transformation_matrix"] = self.payload.get(
+                "standard_orientation_transformation_matrix"
+            )
         vibration_modes = getattr(vibrations, "vibration_modes", None)
         if vibration_modes is not None:
             specs.append(
                 G16SyntheticChildSpec(
                     component_cls=G16L716DiagVibComponent,
-                    payload={"vibration_modes": vibration_modes},
+                    payload={**geometry, "vibration_modes": vibration_modes},
                 )
             )
         ir_intensities = getattr(vibrations, "IR_intensities", None)
@@ -620,17 +654,12 @@ class G16L716FreqComponent(G16BaseComponent):
                 G16SyntheticChildSpec(
                     component_cls=G16L716VibrationModeComponent,
                     payload={
+                        **geometry,
                         "mode_index": idx,
                         "is_imaginary": getattr(vibration, "is_imaginary", False),
                         **{
                             attr: value
-                            for attr in (
-                                "frequency",
-                                "reduced_mass",
-                                "force_constant",
-                                "IR_intensity",
-                                "vibration_mode",
-                            )
+                            for attr in ("vibration_mode", *(row[1] for row in _FREQUENCY_ROWS))
                             if (value := getattr(vibration, attr, None)) is not None
                         },
                     },
@@ -679,17 +708,9 @@ class G16L716DiagVibComponent(G16BaseComponent):
         modes = _restore_raw_payload(self.payload.get("vibration_modes"))
         if modes is None or len(modes) == 0:
             return self.raw_text
-        lines = [" Atom  AN      X      Y      Z"]
-        for idx, mode in enumerate(modes[:3], start=1):
-            arr = mode.m if hasattr(mode, "m") else mode
-            vec = np.asarray(arr)
-            first = vec[0] if vec.ndim > 1 else vec[:3]
-            first = np.asarray(first).reshape(-1)
-            padded = list(first[:3]) + [0.0] * max(0, 3 - len(first[:3]))
-            lines.append(
-                f" {idx:4d}   0 {float(padded[0]):7.2f} {float(padded[1]):7.2f} {float(padded[2]):7.2f}"
-            )
-        return "\n".join(lines)
+        atoms = self.payload.get("atoms") or []
+        matrix = self.payload.get("standard_orientation_transformation_matrix")
+        return "\n".join(_displacement_rows(atoms, _mode_arrays(modes, atoms, matrix)))
 
 
 class G16L716IRSpectrumComponent(G16BaseComponent):
@@ -714,25 +735,17 @@ class G16L716VibrationModeComponent(G16BaseComponent):
         if (mode_index := self.payload.get("mode_index")) is not None:
             lines.append(f"{int(mode_index) + 1:23d}")
             lines.append(f"{'A':>23}")
-        if (value := _restore_raw_payload(self.payload.get("frequency"))) is not None:
-            lines.append(f" Frequencies -- {_format_float(value, 4)}")
-        if (value := _restore_raw_payload(self.payload.get("reduced_mass"))) is not None:
-            lines.append(f" Red. masses -- {_format_float(value, 4)}")
-        if (value := _restore_raw_payload(self.payload.get("force_constant"))) is not None:
-            lines.append(f" Frc consts  -- {_format_float(value, 4)}")
-        if (value := _restore_raw_payload(self.payload.get("IR_intensity"))) is not None:
-            lines.append(f" IR Inten    -- {_format_float(value, 4)}")
+        for name, attr, label, digits in _FREQUENCY_ROWS:
+            value = _restore_raw_payload(self.payload.get(attr))
+            if value is not None:
+                if hasattr(value, "m_as"):
+                    value = value.m_as(Vibrations.default_units[name])
+                lines.append(_frequency_row(label, [value], digits))
         mode = _restore_raw_payload(self.payload.get("vibration_mode"))
         if mode is not None:
-            arr = mode.m if hasattr(mode, "m") else mode
-            vec = np.asarray(arr)
-            first = vec[0] if vec.ndim > 1 else vec[:3]
-            first = np.asarray(first).reshape(-1)
-            padded = list(first[:3]) + [0.0] * max(0, 3 - len(first[:3]))
-            lines.append(" Atom  AN      X      Y      Z")
-            lines.append(
-                f" {1:4d}   0 {float(padded[0]):7.2f} {float(padded[1]):7.2f} {float(padded[2]):7.2f}"
-            )
+            atoms = self.payload.get("atoms") or []
+            matrix = self.payload.get("standard_orientation_transformation_matrix")
+            lines.extend(_displacement_rows(atoms, _mode_arrays([mode], atoms, matrix)))
         return "\n".join(lines) if lines else self.raw_text
 
 
@@ -756,8 +769,7 @@ class G16L716ThermochemistryComponent(G16BaseComponent):
         "l716.thermochemistry.heatcapacity",
     )
 
-    required_frame_fields = ("thermal_informations",)
-    optional_frame_fields = ("temperature", "pressure")
+    optional_frame_fields = ("thermal_informations", "temperature", "pressure")
 
     def _render_fakeg(self, **kwargs) -> str:
         thermal = _restore_raw_payload(self.payload.get("thermal_informations"))
@@ -766,18 +778,20 @@ class G16L716ThermochemistryComponent(G16BaseComponent):
         if thermal is None and temperature is None and pressure is None:
             return self.raw_text
         lines: list[str] = [" - Thermochemistry -"]
+        if temperature is None:
+            temperature = getattr(thermal, "temperature", None)
+        if pressure is None:
+            pressure = getattr(thermal, "pressure", None)
         if temperature is not None or pressure is not None:
-            temperature_text = (
-                f" Temperature   {_format_float(temperature, 3)} Kelvin."
-                if temperature is not None
-                else ""
+            lines.append(
+                G16L716ThermochemistryTemperatureComponent(
+                    payload={"temperature": temperature, "pressure": pressure}
+                ).render_fakeg()
             )
-            pressure_text = (
-                f"  Pressure   {_format_float(pressure, 5)} Atm." if pressure is not None else ""
-            )
-            lines.append(f"{temperature_text}{pressure_text}".rstrip())
         if thermal is None:
-            return "\n".join(lines) if lines else self.raw_text
+            return "\n".join([*lines, " - End of Thermochemistry -"])
+        for spec in _thermal_details(thermal):
+            lines.append(spec.component_cls(payload=dict(spec.payload)).render_fakeg())
         for key, label in (
             ("ZPVE", "Zero-point correction="),
             ("TCE", "Thermal correction to Energy="),
@@ -786,7 +800,7 @@ class G16L716ThermochemistryComponent(G16BaseComponent):
         ):
             value = getattr(thermal, key, None)
             if value is not None:
-                lines.append(f"{label} {_format_float(value, 6)}")
+                lines.append(f"{label} {_thermal_energy(value)}")
         for key, label in (
             ("U_0", "Sum of electronic and zero-point Energies="),
             ("U_T", "Sum of electronic and thermal Energies="),
@@ -795,7 +809,7 @@ class G16L716ThermochemistryComponent(G16BaseComponent):
         ):
             value = getattr(thermal, key, None)
             if value is not None:
-                lines.append(f"{label} {_format_float(value, 6)}")
+                lines.append(f"{label} {_thermal_energy(value)}")
         entropy = getattr(thermal, "S", None)
         heat_capacity = getattr(thermal, "C_V", None)
         if entropy is not None or heat_capacity is not None:
@@ -803,11 +817,11 @@ class G16L716ThermochemistryComponent(G16BaseComponent):
             lines.append(" E (Thermal)             CV                S")
             lines.append(
                 " Total"
-                f"{_format_float(thermal_energy, 3) if thermal_energy is not None else '0.000':>13}"
-                f"{_format_float(heat_capacity, 3) if heat_capacity is not None else '0.000':>18}"
-                f"{_format_float(entropy, 3) if entropy is not None else '0.000':>17}"
+                f"{_thermal_column(thermal_energy, 'kcal/mol'):>13}"
+                f"{_thermal_column(heat_capacity, 'cal/mol/K'):>18}"
+                f"{_thermal_column(entropy, 'cal/mol/K'):>17}"
             )
-        lines.append(" Rotational           0.000000D+00    0.0000    0.0000")
+        lines.append(" - End of Thermochemistry -")
         return "\n".join(lines) if lines else self.raw_text
 
     def build_synthetic_children(self) -> tuple[G16SyntheticChildSpec, ...]:
@@ -873,70 +887,8 @@ class G16L716ThermochemistryComponent(G16BaseComponent):
                     specs.append(
                         G16SyntheticChildSpec(component_cls=component_cls, payload=payload)
                     )
-        if thermal_info is not None and getattr(thermal_info, "molecular_mass", None) is not None:
-            specs.append(
-                G16SyntheticChildSpec(
-                    component_cls=G16L716ThermochemistryMassComponent,
-                    payload={"molecular_mass": thermal_info.molecular_mass},
-                )
-            )
-        if (
-            thermal_info is not None
-            and getattr(thermal_info, "moments_of_inertia", None) is not None
-        ):
-            specs.append(
-                G16SyntheticChildSpec(
-                    component_cls=G16L716ThermochemistryMOIComponent,
-                    payload={"moments_of_inertia": thermal_info.moments_of_inertia},
-                )
-            )
-        if (
-            thermal_info is not None
-            and getattr(thermal_info, "rotational_symmetry_number", None) is not None
-        ):
-            specs.append(
-                G16SyntheticChildSpec(
-                    component_cls=G16L716ThermochemistryRotSymNumComponent,
-                    payload={"rotational_symmetry_number": thermal_info.rotational_symmetry_number},
-                )
-            )
-        if (
-            thermal_info is not None
-            and getattr(thermal_info, "rotational_temperatures", None) is not None
-        ):
-            specs.append(
-                G16SyntheticChildSpec(
-                    component_cls=G16L716ThermochemistryRotTempComponent,
-                    payload={"rotational_temperatures": thermal_info.rotational_temperatures},
-                )
-            )
-        if (
-            thermal_info is not None
-            and getattr(thermal_info, "rotational_constants", None) is not None
-        ):
-            specs.append(
-                G16SyntheticChildSpec(
-                    component_cls=G16L716ThermochemistryRotConstsComponent,
-                    payload={"rotational_constants": thermal_info.rotational_constants},
-                )
-            )
-        if (
-            thermal_info is not None
-            and getattr(thermal_info, "vibrational_temperatures", None) is not None
-        ):
-            specs.append(
-                G16SyntheticChildSpec(
-                    component_cls=G16L716ThermochemistryVibTempComponent,
-                    payload={
-                        "vibrational_temperatures": thermal_info.vibrational_temperatures,
-                        "vibrational_temperature_mode_indices": getattr(
-                            thermal_info,
-                            "vibrational_temperature_mode_indices",
-                            None,
-                        ),
-                    },
-                )
-            )
+        if thermal_info is not None:
+            specs.extend(_thermal_details(thermal_info))
         return tuple(specs)
 
     @classmethod
@@ -944,10 +896,12 @@ class G16L716ThermochemistryComponent(G16BaseComponent):
         payload: dict[str, Any] = {}
         if (thermal := getattr(frame, "thermal_informations", None)) is not None:
             payload["thermal_informations"] = thermal
-        if (temperature := getattr(frame, "temperature", None)) is not None:
-            payload["temperature"] = temperature
-        if (pressure := getattr(frame, "pressure", None)) is not None:
-            payload["pressure"] = pressure
+        for field_name in ("temperature", "pressure"):
+            value = getattr(frame, field_name, None)
+            if value is None:
+                value = getattr(thermal, field_name, None)
+            if value is not None:
+                payload[field_name] = value
         return payload
 
 
@@ -962,12 +916,12 @@ class G16L716ThermochemistryTemperatureComponent(G16BaseComponent):
             return self.raw_text
         if temperature is not None and pressure is not None:
             return (
-                f" Temperature   {_format_float(temperature, 3)} Kelvin.  "
-                f"Pressure   {_format_float(pressure, 5)} Atm."
+                f" Temperature   {_format_float(temperature, 3, unit='kelvin')} Kelvin.  "
+                f"Pressure   {_format_float(pressure, 5, unit='atm')} Atm."
             )
         if temperature is not None:
-            return f" Temperature   {_format_float(temperature, 3)} Kelvin."
-        return f" Pressure   {_format_float(pressure, 5)} Atm."
+            return f" Temperature   {_format_float(temperature, 3, unit='kelvin')} Kelvin."
+        return f" Pressure   {_format_float(pressure, 5, unit='atm')} Atm."
 
 
 class G16L716ThermochemistryMassComponent(G16BaseComponent):
@@ -989,9 +943,8 @@ class G16L716ThermochemistryMOIComponent(G16BaseComponent):
         values = _restore_raw_payload(self.payload.get("moments_of_inertia"))
         if values is None or not len(values):
             return self.raw_text
-        arr = values.m if hasattr(values, "m") else values
-        joined = " ".join(f"{float(v):10.4f}" for v in np.asarray(arr).reshape(-1))
-        return f" Eigenvalues -- {joined}"
+        joined = _rotational_values(values, "amu * bohr**2")
+        return f" Principal axes and moments of inertia in atomic units:\n Eigenvalues --{joined}"
 
 
 class G16L716ThermochemistryRotSymNumComponent(G16BaseComponent):
@@ -1013,12 +966,7 @@ class G16L716ThermochemistryRotTempComponent(G16BaseComponent):
         rotational_temperatures = _restore_raw_payload(self.payload.get("rotational_temperatures"))
         if rotational_temperatures is None:
             return self.raw_text
-        arr = (
-            rotational_temperatures.m
-            if hasattr(rotational_temperatures, "m")
-            else rotational_temperatures
-        )
-        joined = "".join(f" {float(v):10.4f}" for v in np.asarray(arr).reshape(-1))
+        joined = _rotational_values(rotational_temperatures, "kelvin")
         return f" Rotational temperatures (Kelvin){joined}"
 
 
@@ -1030,8 +978,7 @@ class G16L716ThermochemistryRotConstsComponent(G16BaseComponent):
         rotational_constants = _restore_raw_payload(self.payload.get("rotational_constants"))
         if rotational_constants is None:
             return self.raw_text
-        arr = rotational_constants.m if hasattr(rotational_constants, "m") else rotational_constants
-        joined = "".join(f" {float(v):10.4f}" for v in np.asarray(arr).reshape(-1))
+        joined = _rotational_values(rotational_constants, "GHz")
         return f" Rotational constants (GHZ):{joined}"
 
 
@@ -1061,7 +1008,7 @@ class G16L716ThermochemistryZPEComponent(G16BaseComponent):
     def _render_fakeg(self, **kwargs) -> str:
         zpe = _restore_raw_payload(self.payload.get("ZPVE"))
         if zpe is not None:
-            return f"Zero-point correction= {_format_float(zpe, 6)} (Hartree/Particle)"
+            return f"Zero-point correction= {_thermal_energy(zpe)} (Hartree/Particle)"
         return self.raw_text
 
 
@@ -1078,13 +1025,13 @@ class G16L716ThermochemistryEnergyComponent(G16BaseComponent):
         lines = []
         value = _restore_raw_payload(self.payload.get("TCE"))
         if value is not None:
-            lines.append(f"Thermal correction to Energy= {_format_float(value, 6)}")
+            lines.append(f"Thermal correction to Energy= {_thermal_energy(value)}")
         value = _restore_raw_payload(self.payload.get("U_0"))
         if value is not None:
-            lines.append(f"Sum of electronic and zero-point Energies= {_format_float(value, 6)}")
+            lines.append(f"Sum of electronic and zero-point Energies= {_thermal_energy(value)}")
         value = _restore_raw_payload(self.payload.get("U_T"))
         if value is not None:
-            lines.append(f"Sum of electronic and thermal Energies= {_format_float(value, 6)}")
+            lines.append(f"Sum of electronic and thermal Energies= {_thermal_energy(value)}")
         return "\n".join(lines) if lines else self.raw_text
 
 
@@ -1096,10 +1043,10 @@ class G16L716ThermochemistryEnthalpyComponent(G16BaseComponent):
         lines = []
         value = _restore_raw_payload(self.payload.get("TCH"))
         if value is not None:
-            lines.append(f"Thermal correction to Enthalpy= {_format_float(value, 6)}")
+            lines.append(f"Thermal correction to Enthalpy= {_thermal_energy(value)}")
         value = _restore_raw_payload(self.payload.get("H_T"))
         if value is not None:
-            lines.append(f"Sum of electronic and thermal Enthalpies= {_format_float(value, 6)}")
+            lines.append(f"Sum of electronic and thermal Enthalpies= {_thermal_energy(value)}")
         return "\n".join(lines) if lines else self.raw_text
 
 
@@ -1111,10 +1058,10 @@ class G16L716ThermochemistryGibbsComponent(G16BaseComponent):
         lines = []
         value = _restore_raw_payload(self.payload.get("TCG"))
         if value is not None:
-            lines.append(f"Thermal correction to Gibbs Free Energy= {_format_float(value, 6)}")
+            lines.append(f"Thermal correction to Gibbs Free Energy= {_thermal_energy(value)}")
         value = _restore_raw_payload(self.payload.get("G_T"))
         if value is not None:
-            lines.append(f"Sum of electronic and thermal Free Energies= {_format_float(value, 6)}")
+            lines.append(f"Sum of electronic and thermal Free Energies= {_thermal_energy(value)}")
         return "\n".join(lines) if lines else self.raw_text
 
 
@@ -1138,6 +1085,20 @@ class G16L716ThermochemistryHeatCapacityComponent(G16BaseComponent):
         if value is not None:
             return f"Total Heat Capacity= {_format_float(value, 4)} cal/mol-K"
         return self.raw_text
+
+
+def _thermal_details(thermal: ThermalInformations) -> Iterator[G16SyntheticChildSpec]:
+    """Use the same table fields for full-file and component rendering."""
+    for name, renderer in (
+        ("molecular_mass", G16L716ThermochemistryMassComponent),
+        ("moments_of_inertia", G16L716ThermochemistryMOIComponent),
+        ("rotational_symmetry_number", G16L716ThermochemistryRotSymNumComponent),
+        ("rotational_temperatures", G16L716ThermochemistryRotTempComponent),
+        ("rotational_constants", G16L716ThermochemistryRotConstsComponent),
+        ("vibrational_temperatures", G16L716ThermochemistryVibTempComponent),
+    ):
+        if (value := getattr(thermal, name, None)) is not None:
+            yield G16SyntheticChildSpec(component_cls=renderer, payload={name: value})
 
 
 class G16L716PolarizabilityComponent(G16BaseComponent):

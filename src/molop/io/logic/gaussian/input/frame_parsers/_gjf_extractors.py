@@ -69,9 +69,10 @@ def is_gjf_zmat_variable_label(line: str) -> bool:
     return stripped in {"variables:", "constants:"}
 
 
-def is_gjf_zmat_variable_assignment(line: str) -> bool:
+def _is_variable_assignment(line: str, references: set[str] | None) -> bool:
     normalized = " ".join(normalize_gjf_free_separators(strip_gjf_comment_content(line)).split())
-    return g16_input_patterns.ZMAT_VARIABLE_ASSIGNMENT.match(normalized) is not None
+    matched = g16_input_patterns.ZMAT_VARIABLE_ASSIGNMENT.match(normalized)
+    return matched is not None and (references is None or matched.group("name") in references)
 
 
 def gjf_route_flags(route: GaussianRouteSemantic) -> tuple[bool, bool]:
@@ -87,23 +88,27 @@ def find_gjf_molecule_block_end(lines: list[str], charge_idx: int) -> tuple[int,
     probe_idx = skip_gjf_blank_indices(lines, additional_start)
     if probe_idx >= len(lines):
         return molecule_end, additional_start
-    if not (
-        is_gjf_zmat_variable_label(lines[probe_idx])
-        or is_gjf_zmat_variable_assignment(lines[probe_idx])
-    ):
-        return molecule_end, additional_start
-
+    # An unlabeled name/value pair can also be a solvent or other input option.
+    # Bind only variables referenced in coordinate positions.
+    references = {
+        token.lstrip("+-")
+        for line in lines[charge_idx + 1 : molecule_end]
+        for token in normalize_gjf_free_separators(strip_gjf_comment_content(line)).split()[1:]
+    }
     scan_idx = probe_idx
     seen_assignment = False
+    labeled = False
     while scan_idx < len(lines):
         stripped = lines[scan_idx].strip()
         if not stripped:
+            labeled = False
             scan_idx += 1
             continue
         if is_gjf_zmat_variable_label(stripped):
+            labeled = True
             scan_idx += 1
             continue
-        if is_gjf_zmat_variable_assignment(stripped):
+        if _is_variable_assignment(stripped, None if labeled else references):
             seen_assignment = True
             scan_idx += 1
             continue

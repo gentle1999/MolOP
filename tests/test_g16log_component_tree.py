@@ -199,6 +199,7 @@ def test_g16log_component_tree_builder_requires_declared_frame_fields():
     frame = _parsed_frames()[-1]
     frame.vibrations = None
     frame.thermal_informations = None
+    frame.temperature = frame.pressure = None
 
     tree = G16ComponentTreeBuilder.from_frame_data(frame)
     component_names = tree.component_names(include_synthetic=True)

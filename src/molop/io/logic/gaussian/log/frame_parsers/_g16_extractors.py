@@ -1,16 +1,17 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import numpy as np
 from pint.facets.numpy.quantity import NumpyQuantity
-from pint.facets.plain import PlainQuantity, PlainUnit
+from pint.facets.plain import PlainUnit
 
 from molop.config import moloplogger
 from molop.io.base_models.DataClasses import BondOrderMatrix, BondOrders, EnergyObservation
-from molop.io.base_models.SearchPattern import MolOPPattern
+from molop.io.base_models.SearchPattern import MolOPMatch, MolOPPattern
 from molop.io.logic.gaussian.log.frame_parsers._g16_shared import (
     ARCHIVE_TAIL,
     BERNY_STATE_BACKUP_PART,
@@ -28,9 +29,10 @@ from molop.io.logic.gaussian.log.frame_parsers._g16_shared import (
     STANDARD_COORDS,
     THERMOCHEMISTRY_IN_ARCHIVE_TAIL,
     THERMOCHEMISTRY_PART,
-    _extract_float_tokens,
     _extract_labeled_float_tokens,
     _extract_molecular_orbital_payload_from_text,
+    _finite_value,
+    _fixed_f10_5_fields,
     _summarize_parse_context,
     _temperature_and_pressure_from_block,
     _trim_molecular_orbital_symmetries,
@@ -46,6 +48,7 @@ from molop.io.logic.gaussian.log.parsers._g16log_archive_tail import (
     parse_archive_tail_polarizability,
     parse_archive_tail_thermal_infos,
 )
+from molop.structure.utils import pt
 from molop.unit import atom_ureg
 from molop.utils.functions import fill_symmetric_matrix
 
@@ -68,20 +71,55 @@ def _focus_from_state(pattern: MolOPPattern, state: ParseState) -> tuple[str, in
     return pattern.split_content_from(state.content, state.cursor)
 
 
-def _last_pattern_matches(pattern: MolOPPattern, content: str) -> list[Any]:
-    """Return matches from the last complete occurrence of a delimited table."""
+def _last_population_matches(
+    pattern: MolOPPattern, content: str, atoms: Sequence[int] | None
+) -> list[MolOPMatch]:
+    """Read one complete population column in source atom order."""
 
     cursor = 0
-    latest: list[Any] = []
+    latest: list[MolOPMatch] = []
     while located := pattern.locate_content_from(content, cursor):
         start_start, _start_end, _end_start, end_end = located
-        matches = pattern.find_matches(content[start_start:end_end])
-        if matches:
-            latest = matches
+        latest = pattern.find_matches(content[start_start:end_end])
         if end_end <= cursor:
             break
         cursor = end_end
+    if atoms and len(latest) != len(atoms):
+        return []
+    for index, row in enumerate(latest):
+        if int(row.group("index")) != index + 1:
+            return []
+        if atoms and atoms[index] > 0 and pt.GetElementSymbol(atoms[index]) != row.group("symbol"):
+            return []
     return latest
+
+
+def _npa_populations(content: str, atoms: Sequence[int] | None) -> dict[str, Any]:
+    """Keep the total and spin-resolved NBO summaries in separate columns."""
+    if "Summary of Natural Population Analysis:" not in content:
+        return {}
+    # Gaussian prints the same table heading for all three channels. The
+    # starred spin banners delimit them within the last NBO calculation.
+    content = content.rpartition("Gaussian NBO Version")[2]
+    sections = [("total", 0)]
+    sections.extend(
+        (header.group("spin").lower(), header.start())
+        for header in g16_log_patterns.NBO_SPIN_HEADER.find_matches(content)
+    )
+    populations = {}
+    for i, (spin, start) in enumerate(sections):
+        end = sections[i + 1][1] if i + 1 < len(sections) else len(content)
+        rows = _last_population_matches(g16_log_patterns.NPA_POPULATION, content[start:end], atoms)
+        if rows:
+            key = "npa_charges" if spin == "total" else f"npa_charges_for_{spin}_spin"
+            populations[key] = {
+                "scheme": "npa",
+                "quantity": "charge",
+                "values": [float(row.group("charge")) for row in rows],
+                "spin_channel": spin,
+                "source_label": "Summary of Natural Population Analysis",
+            }
+    return populations
 
 
 def extract_input_coords_from_state(
@@ -115,55 +153,60 @@ def extract_energies_and_total_spin_from_state(
     total_spin_dict: dict[str, float | None] = {}
     observations: dict[str, EnergyObservation] = {}
 
-    def observe(method: str, value: PlainQuantity, source_label: str) -> None:
+    def record_energy(field: str, method: str, raw_value: str, source_label: str) -> None:
+        value = _finite_value(raw_value)
+        if value is None:
+            return
+        energy = value * atom_ureg.hartree
+        scf_energies_dict[field] = energy
         if capture_source_evidence:
             observations[method] = EnergyObservation(
                 method=method,
                 quantity_semantics="total_energy",
-                value=value,
+                value=energy,
                 source_label=source_label,
             )
 
     focus_content, next_cursor = _focus_from_state(SCF_ENERGIES, state)
-    external_matches = g16_log_patterns.EXTERNAL_ENERGY_RESULT.find_matches(state.remaining_content)
-    if focus_content == "" and not external_matches:
-        return None, None
     if focus_content:
         state.advance_to(next_cursor)
     else:
         focus_content = state.remaining_content
-    if matches := g16_log_patterns.SCF_ENERGY_AND_FUNCTIONAL.find_matches(focus_content):
-        reference_energy = float(matches[0].group("energy")) * atom_ureg.hartree
-        scf_energies_dict["reference_energy"] = reference_energy
-        observe("reference", reference_energy, "SCF Done")
-    elif external_matches:
-        reference_energy = (
-            float(external_matches[0].group("energy").replace("D", "E").replace("d", "e"))
-            * atom_ureg.hartree
-        )
-        scf_energies_dict["reference_energy"] = reference_energy
-        observe("reference", reference_energy, "Gaussian External Energy")
+    # Gaussian can include all displaced calculations of a numerical
+    # Hessian in one source frame. Keep the parent geometry's energies.
+    focus_content = focus_content.partition("Re-enter D2Numr:")[0]
     if matches := g16_log_patterns.SPIN_SPIN_SQUERE.find_matches(focus_content):
-        total_spin_dict["spin_square"] = float(matches[0].group("spin_square"))
-        total_spin_dict["spin_quantum_number"] = float(matches[0].group("spin_quantum_number"))
-    if matches := g16_log_patterns.ENERGY_MP2_4.find_matches(focus_content):
-        for matched in matches:
-            method = matched.group("method").upper()
-            energy = float(matched.group("energy").replace("D", "E")) * atom_ureg.hartree
-            scf_energies_dict[f"{method.lower()}_energy"] = energy
-            observe(method, energy, f"EU{method}")
-    if matches := g16_log_patterns.ENERGY_MP5.find_matches(focus_content):
-        mp5_energy = float(matches[0].group("energy").replace("D", "E")) * atom_ureg.hartree
-        scf_energies_dict["mp5_energy"] = mp5_energy
-        observe("MP5", mp5_energy, "MP5")
-    if matches := g16_log_patterns.ENERGY_CCSD.find_matches(focus_content):
-        ccsd_energy = float(matches[0].group("energy").replace("D", "E")) * atom_ureg.hartree
-        scf_energies_dict["ccsd_energy"] = ccsd_energy
-        observe("CCSD", ccsd_energy, "Wavefunction amplitudes converged. E(Corr)")
-    if matches := g16_log_patterns.ENERGY_CCSD_T.find_matches(focus_content):
-        ccsd_t_energy = float(matches[0].group("energy").replace("D", "E")) * atom_ureg.hartree
-        scf_energies_dict["ccsd_t_energy"] = ccsd_t_energy
-        observe("CCSD(T)", ccsd_t_energy, "CCSD(T)")
+        for name in ("spin_square", "spin_quantum_number"):
+            raw_value = matches[0].group(name)
+            if raw_value is not None and (value := _finite_value(raw_value)) is not None:
+                total_spin_dict[name] = value
+        if "spin_square" not in total_spin_dict:
+            total_spin_dict.clear()
+
+    if matches := g16_log_patterns.SCF_ENERGY_AND_FUNCTIONAL.find_matches(focus_content):
+        record_energy("reference_energy", "reference", matches[0].group("energy"), "SCF Done")
+    elif matches := g16_log_patterns.EXTERNAL_ENERGY_RESULT.find_matches(focus_content):
+        record_energy(
+            "reference_energy", "reference", matches[0].group("energy"), "Gaussian External Energy"
+        )
+    else:
+        return None, total_spin_dict or None
+
+    for matched in g16_log_patterns.ENERGY_MP2_4.find_matches(focus_content):
+        method = matched.group("method").upper()
+        record_energy(f"{method.lower()}_energy", method, matched.group("energy"), f"EU{method}")
+    for pattern, field_name, method, label in (
+        (g16_log_patterns.ENERGY_MP5, "mp5_energy", "MP5", "MP5"),
+        (
+            g16_log_patterns.ENERGY_CCSD,
+            "ccsd_energy",
+            "CCSD",
+            "Wavefunction amplitudes converged. E(Corr)",
+        ),
+        (g16_log_patterns.ENERGY_CCSD_T, "ccsd_t_energy", "CCSD(T)", "CCSD(T)"),
+    ):
+        if matches := pattern.find_matches(focus_content):
+            record_energy(field_name, method, matches[0].group("energy"), label)
     if observations:
         scf_energies_dict["observations"] = list(observations.values())
     return scf_energies_dict or None, total_spin_dict or None
@@ -179,7 +222,9 @@ def extract_polarizability_from_state(state: ParseState) -> dict[str, Any] | Non
     return None
 
 
-def extract_nmr_from_state(state: ParseState) -> dict[str, Any] | None:
+def extract_nmr_from_state(
+    state: ParseState, atoms: Sequence[int] | None = None
+) -> dict[str, Any] | None:
     focus_content, next_cursor = _focus_from_state(g16_log_patterns.NMR_SHIELDING, state)
     if focus_content == "":
         return None
@@ -189,34 +234,42 @@ def extract_nmr_from_state(state: ParseState) -> dict[str, Any] | None:
     gauge = header_matches[0].group("gauge") if header_matches else None
     shielding_tensors: list[dict[str, Any]] = []
     component_names = (("xx", "xy", "xz"), ("yx", "yy", "yz"), ("zx", "zy", "zz"))
-    for matched in g16_log_patterns.NMR_SHIELDING.find_matches(focus_content):
-        tensor = np.asarray(
-            [[float(matched.group(component)) for component in row] for row in component_names]
-        )
+    matches = g16_log_patterns.NMR_SHIELDING.find_matches(focus_content)
+    counts = Counter(int(match.group("atom_index")) - 1 for match in matches)
+    for matched in matches:
+        index = int(matched.group("atom_index")) - 1
+        symbol = matched.group("atom_symbol")
+        if index < 0 or counts[index] != 1:
+            continue
+        if atoms is not None and (
+            index >= len(atoms) or pt.GetElementSymbol(atoms[index]) != symbol
+        ):
+            continue
+        numbers = {
+            key: float(value.replace("D", "E").replace("d", "e"))
+            for key, value in matched.groupdict().items()
+            if key not in ("atom_index", "atom_symbol")
+        }
+        if not all(np.isfinite(value) for value in numbers.values()):
+            continue
+        tensor = np.asarray([[numbers[component] for component in row] for row in component_names])
         shielding_tensors.append(
             {
-                "atom_index": int(matched.group("atom_index")) - 1,
-                "atom_symbol": matched.group("atom_symbol"),
+                "atom_index": index,
+                "atom_symbol": symbol,
                 "shielding_tensor": tensor * atom_ureg.ppm,
-                "isotropic": float(matched.group("isotropic")) * atom_ureg.ppm,
-                "anisotropy": float(matched.group("anisotropy")) * atom_ureg.ppm,
-                "principal_values": np.asarray(
-                    [
-                        float(matched.group("eigenvalue_1")),
-                        float(matched.group("eigenvalue_2")),
-                        float(matched.group("eigenvalue_3")),
-                    ]
-                )
+                "isotropic": numbers["isotropic"] * atom_ureg.ppm,
+                "anisotropy": numbers["anisotropy"] * atom_ureg.ppm,
+                "principal_values": np.asarray([numbers[f"eigenvalue_{i}"] for i in (1, 2, 3)])
                 * atom_ureg.ppm,
                 "anisotropy_convention": "Gaussian",
                 "orientation": "unknown",
             }
         )
-    if not shielding_tensors:
-        return None
-
     payload: dict[str, Any] = {"gauge": gauge, "shielding_tensors": shielding_tensors}
-    coupling_size = max(item["atom_index"] for item in shielding_tensors) + 1
+    # Coupling tables have their own axes. A missing or corrupt shielding
+    # label cannot supply their dimensions or dictate an allocation size.
+    coupling_size = len(atoms) if atoms is not None else len(matches)
     component_patterns = {
         "spin_spin_coupling_k_components": (
             ("FC", g16_log_patterns.NMR_COUPLING_FC_K),
@@ -250,6 +303,8 @@ def extract_nmr_from_state(state: ParseState) -> dict[str, Any] | None:
             payload[field_name] = matrix * atom_ureg.Hz
     if any(key.startswith("spin_spin_coupling_") for key in payload):
         payload["coupling_atom_indices"] = list(range(coupling_size))
+    elif not shielding_tensors:
+        return None
     return payload
 
 
@@ -259,25 +314,90 @@ def _extract_nmr_coupling_matrix(content: str, size: int) -> np.ndarray | None:
     matrix = np.full((size, size), np.nan, dtype=float)
     columns: list[int] = []
     for line in content.splitlines():
-        if column_match := g16_log_patterns.NMR_COUPLING_COLUMN_HEADER.match(line):
+        if column_match := g16_log_patterns.MATRIX_COLUMN_HEADER.match(line):
             columns = [int(token) - 1 for token in column_match.group("columns").split()]
+            if len(set(columns)) != len(columns) or any(not 0 <= c < size for c in columns):
+                return None
             continue
         row_match = g16_log_patterns.NMR_COUPLING_ROW.match(line)
-        if row_match is None or not columns:
+        if row_match is None:
             continue
         row_index = int(row_match.group("row")) - 1
         values = [
             float(token.replace("D", "E").replace("d", "e"))
             for token in row_match.group("values").split()
         ]
+        if not 0 <= row_index < size or len(values) > len(columns) or not np.isfinite(values).all():
+            return None
         for column_index, value in zip(columns, values, strict=False):
-            if 0 <= row_index < size and 0 <= column_index < size:
-                matrix[row_index, column_index] = value
-                matrix[column_index, row_index] = value
+            if column_index > row_index or not np.isnan(matrix[row_index, column_index]):
+                return None
+            matrix[row_index, column_index] = matrix[column_index, row_index] = value
     return matrix if np.isfinite(matrix).any() else None
 
 
-def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
+_QUADRUPOLE_COMPONENTS = ("XX", "YY", "ZZ", "XY", "XZ", "YZ")
+_MOMENT_TABLES: tuple[tuple[MolOPPattern, str, tuple[str, ...], PlainUnit], ...] = (
+    (g16_log_patterns.DIPOLE_MOMENT, "dipole", ("X", "Y", "Z"), atom_ureg.debye),
+    (
+        g16_log_patterns.QUADRUPOLE_MOMENT,
+        "quadrupole",
+        _QUADRUPOLE_COMPONENTS,
+        atom_ureg.debye * atom_ureg.angstrom,
+    ),
+    (
+        g16_log_patterns.TRACELESS_QUADRUPOLE_MOMENT,
+        "traceless_quadrupole",
+        _QUADRUPOLE_COMPONENTS,
+        atom_ureg.debye * atom_ureg.angstrom,
+    ),
+    (
+        g16_log_patterns.OCTAPOLE_MOMENT,
+        "octapole",
+        ("XXX", "YYY", "ZZZ", "XYY", "XXY", "XXZ", "XZZ", "YZZ", "YYZ", "XYZ"),
+        atom_ureg.debye * atom_ureg.angstrom**2,
+    ),
+    (
+        g16_log_patterns.HEXADECAPOLE_MOMENT,
+        "hexadecapole",
+        (
+            "XXXX",
+            "YYYY",
+            "ZZZZ",
+            "XXXY",
+            "XXXZ",
+            "YYYX",
+            "YYYZ",
+            "ZZZX",
+            "ZZZY",
+            "XXYY",
+            "XXZZ",
+            "YYZZ",
+            "XXYZ",
+            "YYXZ",
+            "ZZXY",
+        ),
+        atom_ureg.debye * atom_ureg.angstrom**3,
+    ),
+)
+
+
+def _field_independent_moments(content: str) -> dict[str, NumpyQuantity]:
+    """Keep the source component convention without borrowing from later tables."""
+    moments: dict[str, NumpyQuantity] = {}
+    for pattern, key, labels, unit in _MOMENT_TABLES:
+        matches = pattern.match_content(content)
+        if not matches or len(matches) != len(labels):
+            continue
+        values = {m.group("component"): _finite_value(m.group("value")) for m in matches}
+        if values.keys() == set(labels) and None not in values.values():
+            moments[key] = np.array([values[label] for label in labels], dtype=float) * unit
+    return moments
+
+
+def extract_populations_from_state(
+    state: ParseState, atoms: Sequence[int] | None = None
+) -> dict[str, Any]:
     infos: dict[str, Any] = {}
     mo: dict[str, Any] = {}
     pops: dict[str, Any] = {}
@@ -297,11 +417,13 @@ def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
             sub_focus_content, focus_content = pattern.split_content(focus_content)
             if matches := pattern.find_matches(sub_focus_content):
                 mo[key] = [sym for matched in matches for sym in matched.group("symbols").split()]
-        references = g16_log_patterns.SCF_ENERGY_AND_FUNCTIONAL.find_matches(state.content)
+        reference = g16_log_patterns.SCF_ENERGY_AND_FUNCTIONAL.find_first_named_group_value(
+            state.content, "functional"
+        )
         mo.update(
             _extract_molecular_orbital_payload_from_text(
                 focus_content,
-                reference_method=references[-1].group("functional") if references else None,
+                reference_method=reference,
             )
         )
         patterns_and_keys_2: list[tuple[MolOPPattern, str, str, str, str, str | None]] = [
@@ -339,7 +461,7 @@ def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
             ),
         ]
         for pattern, key, group_name, scheme, quantity, spin_channel in patterns_and_keys_2:
-            if matches := _last_pattern_matches(pattern, state.content):
+            if matches := _last_population_matches(pattern, state.content, atoms):
                 pops[key] = {
                     "scheme": scheme,
                     "quantity": quantity,
@@ -354,31 +476,7 @@ def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
             polars["electronic_spatial_extent"] = (
                 float(matches[0].group("value")) * atom_ureg.bohr**2
             )
-        patterns_and_keys_3: list[tuple[MolOPPattern, str, PlainUnit]] = [
-            (g16_log_patterns.DIPOLE_MOMENT, "dipole", atom_ureg.debye),
-            (
-                g16_log_patterns.QUADRUPOLE_MOMENT,
-                "quadrupole",
-                atom_ureg.debye * atom_ureg.angstrom,
-            ),
-            (
-                g16_log_patterns.TRACELESS_QUADRUPOLE_MOMENT,
-                "traceless_quadrupole",
-                atom_ureg.debye * atom_ureg.angstrom,
-            ),
-            (g16_log_patterns.OCTAPOLE_MOMENT, "octapole", atom_ureg.debye * atom_ureg.angstrom**2),
-            (
-                g16_log_patterns.HEXADECAPOLE_MOMENT,
-                "hexadecapole",
-                atom_ureg.debye * atom_ureg.angstrom**3,
-            ),
-        ]
-        for pattern, key, unit in patterns_and_keys_3:
-            sub_focus_content, focus_content = pattern.split_content(focus_content)
-            if matches := pattern.find_matches(sub_focus_content):
-                polars[key] = (
-                    np.array([float(matched.group("value")) for matched in matches]) * unit
-                )
+        polars.update(_field_independent_moments(focus_content))
         if exact_polarizability := _extract_labeled_float_tokens(
             remainder_content, "Exact polarizability:", expected_count=6, decimal_places=3
         ):
@@ -387,7 +485,9 @@ def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
             remainder_content, "Approx polarizability:", expected_count=6, decimal_places=3
         ):
             polars["polarizability_tensor"] = np.array(approx_polarizability) * atom_ureg.bohr**3
-        if matches := _last_pattern_matches(g16_log_patterns.HIRSHFELD_POPULATION, state.content):
+        if matches := _last_population_matches(
+            g16_log_patterns.HIRSHFELD_POPULATION, state.content, atoms
+        ):
             hirshfeld_source = "Hirshfeld charges, spin densities, dipoles, and CM5 charges"
             pops["hirshfeld_charges"] = {
                 "scheme": "hirshfeld",
@@ -408,14 +508,10 @@ def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
                 "values": [float(matched.group("q_cm5")) for matched in matches],
                 "source_label": hirshfeld_source,
             }
-        if matches := _last_pattern_matches(g16_log_patterns.NPA_POPULATION, state.content):
-            pops["npa_charges"] = {
-                "scheme": "npa",
-                "quantity": "charge",
-                "values": [float(matched.group("charge")) for matched in matches],
-                "source_label": "Summary of Natural Population Analysis",
-            }
-        if matches := _last_pattern_matches(g16_log_patterns.ESP_POPULATION, state.content):
+        pops.update(_npa_populations(state.content, atoms))
+        if matches := _last_population_matches(
+            g16_log_patterns.ESP_POPULATION, state.content, atoms
+        ):
             pops["esp_charges"] = {
                 "scheme": "esp",
                 "quantity": "charge",
@@ -437,7 +533,7 @@ def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
             polars["polarizability_tensor"] = (
                 np.array(polarizability_before_force) * atom_ureg.bohr**3
             )
-        if mo:
+        if "alpha_energies" in mo or "beta_energies" in mo:
             mo = _trim_molecular_orbital_symmetries(mo)
             if (
                 mo.get("orbital_basis") == "shared_spatial"
@@ -461,7 +557,9 @@ def extract_populations_from_state(state: ParseState) -> dict[str, Any]:
     return infos
 
 
-def extract_bond_orders_from_state(state: ParseState, num_atoms: int) -> BondOrders | None:
+def extract_bond_orders_from_state(
+    state: ParseState, num_atoms: int, *, atoms: Sequence[int] | None = None
+) -> BondOrders | None:
     """Read NBO atom-pair tables without merging total, alpha and beta channels.
 
     Basis: NBO BNDIDX tables; see docs/en/reference/formats/g16log.md and the NBO manual linked there. Missing cells stay NaN.
@@ -493,13 +591,24 @@ def extract_bond_orders_from_state(state: ParseState, num_atoms: int) -> BondOrd
         for table_line in lines[index + 1 :]:
             if matched := g16_log_patterns.NBO_MATRIX_COLUMNS.match(table_line):
                 columns = [int(value) - 1 for value in matched.group("columns").split()]
-                if any(column < 0 or column >= num_atoms for column in columns):
+                if len(set(columns)) != len(columns) or any(
+                    not 0 <= c < num_atoms for c in columns
+                ):
                     invalid = True
                     break
             elif matched := g16_log_patterns.NBO_MATRIX_ROW.match(table_line):
                 row = int(matched.group("atom")) - 1
-                values = _extract_float_tokens(matched.group("values"))
-                if row < 0 or row >= num_atoms or not columns or len(values) > len(columns):
+                values = _parse_number_row(matched.group("values"))
+                if (
+                    not 0 <= row < num_atoms
+                    or (
+                        atoms is not None
+                        and pt.GetElementSymbol(atoms[row]) != matched.group("symbol")
+                    )
+                    or len(values) > len(columns)
+                    or not np.isfinite(values).all()
+                    or any(not np.isnan(matrix[row, column]) for column in columns[: len(values)])
+                ):
                     invalid = True
                     break
                 for column, value in zip(columns[: len(values)], values, strict=True):
@@ -524,8 +633,11 @@ def extract_bond_orders_from_state(state: ParseState, num_atoms: int) -> BondOrd
 
 
 def _parse_number_row(values: str) -> list[float]:
-    """Convert an already validated, whitespace-separated Gaussian number row."""
-    return list(map(float, values.replace("D", "E").replace("d", "e").split()))
+    """Convert a validated Gaussian row, including adjacent signed fields."""
+    return [
+        float(token.replace("D", "E").replace("d", "e"))
+        for token in g16_log_patterns.NUMBER_TOKEN.find_named_group_values(values, "value")
+    ]
 
 
 def extract_vibrations_from_state(
@@ -536,112 +648,114 @@ def extract_vibrations_from_state(
     Basis: Gaussian Freq and locally calculated water/hydrogen Raman fixtures;
     see docs/en/reference/formats/g16log.md.
     """
-    block = state.content
-    start_index = block.find(
-        "Harmonic frequencies (cm**-1), IR intensities (KM/Mole), Raman scattering",
-        state.cursor,
-    )
-    end_index = block.find("-------------------", start_index)
-    if start_index == -1 or end_index == -1:
-        focus_content, next_cursor = _focus_from_state(FREQUENCY_ANALYSIS, state)
-    else:
-        focus_content = block[start_index:end_index]
-        next_cursor = end_index + 1
+    focus_content, next_cursor = _focus_from_state(FREQUENCY_ANALYSIS, state)
     if focus_content == "":
         return None
     state.advance_to(next_cursor)
-    vib_dict: dict[str, Any] = {"source_program": "Gaussian"}
-    length = 0
+    xtb_g98 = g16_log_patterns.XTB_G98_HEADER.search(state.content) is not None
+    vib_dict: dict[str, Any] = {"source_program": "xTB" if xtb_g98 else "Gaussian"}
+    lines = focus_content.splitlines()
+    labels = [i for i, line in enumerate(lines) if g16_log_patterns.FREQUENCY_LABEL.match(line)]
     frequency_groups = g16_log_patterns.FREQUENCIES.find_matches(focus_content)
-    if frequency_groups:
-        vib_dict["frequencies"] = (
-            np.array(
-                [
-                    value
-                    for matched in frequency_groups
-                    for value in _parse_number_row(matched.group("values"))
-                ]
-            )
-            * atom_ureg.cm_1
-        )
-        length = len(vib_dict["frequencies"])
-        source_indices: list[int] = []
-        lines = focus_content.splitlines()
-        for index, line in enumerate(lines):
-            if not line.strip().startswith("Frequencies --"):
-                continue
-            for previous in reversed(lines[max(0, index - 2) : index]):
-                if header := g16_log_patterns.MODE_INDEX_ROW.match(previous):
-                    source_indices.extend(int(value) for value in header.group("indices").split())
-                    break
-        if len(source_indices) == length:
-            vib_dict["source_mode_indices"] = source_indices
-    if matches := g16_log_patterns.FREQUENCIES_REDUCED_MASS.find_matches(focus_content):
-        vib_dict["reduced_masses"] = (
-            np.array(
-                [
-                    value
-                    for matched in matches
-                    for value in _parse_number_row(matched.group("values"))
-                ]
-            )
-            * atom_ureg.amu
-        )
-    if matches := g16_log_patterns.FREQUENCIES_FORCE_CONSTANTS.find_matches(focus_content):
-        vib_dict["force_constants"] = (
-            np.array(
-                [
-                    value
-                    for matched in matches
-                    for value in _parse_number_row(matched.group("values"))
-                ]
-            )
-            * atom_ureg.mdyne
-            / atom_ureg.angstrom
-        )
-    if matches := g16_log_patterns.FREQUENCIES_IR_INTENSITIES.find_matches(focus_content):
-        vib_dict["IR_intensities"] = (
-            np.array(
-                [
-                    value
-                    for matched in matches
-                    for value in _parse_number_row(matched.group("values"))
-                ]
-            )
-            * atom_ureg.km
-            / atom_ureg.mol
-        )
-    for field in ("reduced_masses", "force_constants", "IR_intensities"):
-        if field in vib_dict and len(vib_dict[field]) != length:
-            del vib_dict[field]
-    if matches := g16_log_patterns.RAMAN_ACTIVITIES.find_matches(focus_content):
-        activities = [
-            value for matched in matches for value in _parse_number_row(matched.group("values"))
-        ]
-        if len(activities) == length:
-            vib_dict["raman_activities"] = np.asarray(activities) * atom_ureg.Unit(
-                "angstrom**4/amu"
-            )
-    for polarization, field in (("P", "polarized"), ("U", "unpolarized")):
-        values = [
-            value
-            for matched in g16_log_patterns.RAMAN_DEPOLARIZATION.find_matches(focus_content)
-            if matched.group("polarization") == polarization
-            for value in _parse_number_row(matched.group("values"))
-        ]
-        if values and len(values) == length:
-            vib_dict[f"raman_depolarization_ratios_{field}"] = (
-                np.asarray(values) * atom_ureg.dimensionless
-            )
-    modes: list[NumpyQuantity] = []
-    for index, group in enumerate(frequency_groups):
+    # Skipping one malformed group can turn a transition state into a minimum.
+    if len(labels) != len(frequency_groups):
+        return None
+    if not frequency_groups:
+        return vib_dict
+    groups: list[tuple[int, str]] = []
+    frequencies: list[float] = []
+    source_indices: list[int] = []
+    for i, group in enumerate(frequency_groups):
+        values = _parse_number_row(group.group("values"))
+        frequencies.extend(values)
         end = (
-            frequency_groups[index + 1].start()
-            if index + 1 < len(frequency_groups)
-            else len(focus_content)
+            frequency_groups[i + 1].start() if i + 1 < len(frequency_groups) else len(focus_content)
         )
-        group_size = len(group.group("values").split())
-        mode_rows = g16_log_patterns.FREQUENCIES_MODE.find_matches(focus_content[group.end() : end])
+        groups.append((len(values), focus_content[group.end() : end]))
+        for previous in reversed(lines[max(0, labels[i] - 2) : labels[i]]):
+            if header := g16_log_patterns.MODE_INDEX_ROW.match(previous):
+                indices = header.group("indices").split()
+                if len(indices) == len(values):
+                    source_indices.extend(int(value) for value in indices)
+                break
+    if not np.isfinite(frequencies).all():
+        return None
+    vib_dict["frequencies"] = np.asarray(frequencies) * atom_ureg.cm_1
+    # fakeG records explicit imaginary markers by its own one-based mode numbers.
+    marker = "MolOP imaginary modes:"
+    if marker in focus_content:
+        marker_rows = [
+            line.strip()[len(marker) :].split() for line in lines if line.strip().startswith(marker)
+        ]
+        if (
+            len(marker_rows) != 1
+            or not marker_rows[0]
+            or any(
+                not token.isdecimal() or len(token) > len(str(len(frequencies)))
+                for token in marker_rows[0]
+            )
+        ):
+            return None
+        marked = {int(token) for token in marker_rows[0]}
+        if len(marked) != len(marker_rows[0]) or min(marked) < 1 or max(marked) > len(frequencies):
+            return None
+        vib_dict["reported_imaginary"] = [i in marked for i in range(1, len(frequencies) + 1)]
+    if len(source_indices) == len(frequencies) == len(set(source_indices)):
+        vib_dict["source_mode_indices"] = source_indices
+
+    # Validate each printed group independently. Equal totals do not imply
+    # alignment if one group is short and another has extra columns.
+    for field, pattern, unit, polarization in (
+        ("reduced_masses", g16_log_patterns.FREQUENCIES_REDUCED_MASS, "amu", None),
+        ("force_constants", g16_log_patterns.FREQUENCIES_FORCE_CONSTANTS, "mdyne/angstrom", None),
+        ("IR_intensities", g16_log_patterns.FREQUENCIES_IR_INTENSITIES, "km/mol", None),
+        ("raman_activities", g16_log_patterns.RAMAN_ACTIVITIES, "angstrom**4/amu", None),
+        ("raman_depolarization_ratios", g16_log_patterns.RAMAN_DEPOLARIZATION, "dimensionless", ""),
+        (
+            "raman_depolarization_ratios_polarized",
+            g16_log_patterns.RAMAN_DEPOLARIZATION,
+            "dimensionless",
+            "P",
+        ),
+        (
+            "raman_depolarization_ratios_unpolarized",
+            g16_log_patterns.RAMAN_DEPOLARIZATION,
+            "dimensionless",
+            "U",
+        ),
+    ):
+        column: list[float] = []
+        for width, body in groups:
+            matches = [
+                match
+                for match in pattern.find_matches(body)
+                if polarization is None or (match.group("polarization") or "") == polarization
+            ]
+            if len(matches) != 1:
+                break
+            values = _parse_number_row(matches[0].group("values"))
+            if len(values) != width:
+                break
+            column.extend(values)
+        if len(column) == len(frequencies) and np.isfinite(column).all():
+            # xTB's Gaussian-like frequency export prints zero placeholders
+            # for these columns even when stdout reports nonzero activities.
+            if (
+                xtb_g98
+                and field
+                in {
+                    "force_constants",
+                    "raman_activities",
+                    "raman_depolarization_ratios",
+                }
+                and not any(column)
+            ):
+                continue
+            vib_dict[field] = atom_ureg.Quantity(np.asarray(column), unit)
+
+    modes: list[NumpyQuantity] = []
+    for group_size, body in groups:
+        mode_rows = g16_log_patterns.FREQUENCIES_MODE.find_matches(body)
         atom_indices = [int(row.group("atom_index")) for row in mode_rows]
         atomic_numbers = [int(row.group("atomic_number")) for row in mode_rows]
         rows = [_parse_number_row(row.group("values")) for row in mode_rows]
@@ -650,12 +764,13 @@ def extract_vibrations_from_state(
             or atom_indices != list(range(1, len(rows) + 1))
             or (atoms is not None and atomic_numbers != list(atoms))
             or any(len(row) != 3 * group_size for row in rows)
+            or not np.isfinite(rows).all()
         ):
             modes.clear()
             break
         vectors = np.asarray(rows).reshape(len(rows), group_size, 3).transpose(1, 0, 2)
         modes.extend(vector * atom_ureg.angstrom for vector in vectors)
-    if modes and len(modes) == length:
+    if modes and len(modes) == len(frequencies):
         vib_dict["vibration_modes"] = modes
         vib_dict.update(
             {
@@ -668,6 +783,19 @@ def extract_vibrations_from_state(
     return vib_dict or None
 
 
+def _principal_moments(raw: str) -> list[float] | None:
+    # Gaussian prints three F10.5 fields. A four-digit moment or an overflow
+    # marker can occupy the full column, leaving no delimiter on its left.
+    fields = raw.split()
+    if len(fields) != 3:
+        fields = _fixed_f10_5_fields(raw)
+        if len(fields) != 3:
+            return None
+    if not all(g16_log_patterns.PRINCIPAL_MOMENT.match(field) for field in fields):
+        return None
+    return [parse_rotational_constant(field) for field in fields]
+
+
 def extract_thermal_infos_from_state(state: ParseState) -> dict[str, Any] | None:
     source_content = state.remaining_content
     focus_content, next_cursor = _focus_from_state(THERMOCHEMISTRY_PART, state)
@@ -678,8 +806,8 @@ def extract_thermal_infos_from_state(state: ParseState) -> dict[str, Any] | None
     thermal_dict.update(_temperature_and_pressure_from_block(source_content))
     if matches := g16_log_patterns.MOLECULAR_MASS.find_matches(source_content):
         thermal_dict["molecular_mass"] = float(matches[0].group("mass")) * atom_ureg.amu
-    if matches := g16_log_patterns.MOMENTS_OF_INERTIA.find_matches(source_content):
-        values = _extract_float_tokens(matches[0].group("values"))
+    if matches := g16_log_patterns.MOMENTS_OF_INERTIA.find_content_matches(source_content):
+        values = _principal_moments(matches[0].group("values"))
         if values:
             thermal_dict["moments_of_inertia"] = (
                 np.array(values) * atom_ureg.amu * atom_ureg.bohr**2
@@ -688,7 +816,10 @@ def extract_thermal_infos_from_state(state: ParseState) -> dict[str, Any] | None
         thermal_dict["rotational_symmetry_number"] = int(matches[0].group("number"))
     if matches := g16_log_patterns.ROTATIONAL_TEMPERATURE.find_matches(source_content):
         thermal_dict["rotational_temperatures"] = (
-            np.array([float(matches[0].group(axis)) for axis in ("a", "b", "c")]) * atom_ureg.K
+            np.array(
+                [parse_rotational_constant(matches[0].group(axis)) for axis in ("a", "b", "c")]
+            )
+            * atom_ureg.K
         )
     if matches := g16_log_patterns.ROTATIONAL_CONST_IN_FREQUENCY_ANALYSIS.find_matches(
         source_content
@@ -727,9 +858,10 @@ def extract_thermal_infos_from_state(state: ParseState) -> dict[str, Any] | None
             ("Thermal", " to Gibbs Free Energy"): "TCG",
         }
         for matched in matches:
-            thermal_dict[correction_mapping[(matched.group("kind"), matched.group("suffix"))]] = (
-                float(matched.group("value")) * atom_ureg.Unit("hartree/particle")
-            )
+            key = correction_mapping.get((matched.group("kind"), matched.group("suffix")))
+            value = _finite_value(matched.group("value"))
+            if key is not None and value is not None:
+                thermal_dict[key] = value * atom_ureg.Unit("hartree/particle")
     if matches := g16_log_patterns.THERMOCHEMISTRY_SUM.find_matches(focus_content):
         summary_mapping: dict[str, str] = {
             "zero-point Energies": "U_0",
@@ -738,59 +870,86 @@ def extract_thermal_infos_from_state(state: ParseState) -> dict[str, Any] | None
             "thermal Free Energies": "G_T",
         }
         for matched in matches:
-            thermal_dict[summary_mapping[matched.group("term")]] = float(
-                matched.group("value")
-            ) * atom_ureg.Unit("hartree/particle")
+            if (value := _finite_value(matched.group("value"))) is not None:
+                thermal_dict[summary_mapping[matched.group("term")]] = value * atom_ureg.Unit(
+                    "hartree/particle"
+                )
     if matches := g16_log_patterns.THERMOCHEMISTRY_CV_S.find_matches(focus_content):
-        thermal_dict["C_V"] = float(matches[0].group("cv")) * atom_ureg.Unit("cal/mol/K")
-        thermal_dict["S"] = float(matches[0].group("entropy")) * atom_ureg.Unit("cal/mol/K")
+        for column, field in (("cv", "C_V"), ("entropy", "S")):
+            if (value := _finite_value(matches[0].group(column))) is not None:
+                thermal_dict[field] = value * atom_ureg.Unit("cal/mol/K")
     return thermal_dict or None
 
 
-def extract_forces_from_state(state: ParseState) -> NumpyQuantity | None:
+def extract_forces_from_state(
+    state: ParseState, atoms: Sequence[int] | None = None
+) -> NumpyQuantity | None:
     focus_content, next_cursor = _focus_from_state(FORCES_IN_CARTESIAN, state)
     if focus_content == "":
         return None
     state.advance_to(next_cursor)
-    if matches := g16_log_patterns.FORCES_IN_CARTESIAN.find_matches(focus_content):
-        return (
-            np.array(
-                [
-                    [
-                        float(matched.group("x")),
-                        float(matched.group("y")),
-                        float(matched.group("z")),
-                    ]
-                    for matched in matches
-                ]
-            )
-            * atom_ureg.hartree
-            / atom_ureg.bohr
-        )
-    return None
+    # The header and data are separated by a rule. A partial force table
+    # cannot be attached to the source geometry without shifting atom IDs.
+    assert FORCES_IN_CARTESIAN.end_pattern_compiled is not None
+    body = FORCES_IN_CARTESIAN.end_pattern_compiled.split(focus_content, maxsplit=2)[1]
+    rows = FORCES_IN_CARTESIAN.find_matches(body)
+    if not rows or len(rows) != sum(bool(line.strip()) for line in body.splitlines()):
+        return None
+    if any(int(row.group("index")) != i for i, row in enumerate(rows, 1)):
+        return None
+    if atoms is not None and [int(row.group("atomic_number")) for row in rows] != list(atoms):
+        return None
+    values = np.asarray(
+        [
+            [float(row.group(axis).replace("D", "E").replace("d", "e")) for axis in "xyz"]
+            for row in rows
+        ]
+    )
+    if not np.isfinite(values).all():
+        return None
+    return values * atom_ureg.hartree / atom_ureg.bohr
 
 
-def extract_hessian_from_state(state: ParseState) -> NumpyQuantity | None:
+def extract_hessian_from_state(
+    state: ParseState, num_atoms: int | None = None
+) -> NumpyQuantity | None:
     focus_content, next_cursor = _focus_from_state(HESSIAN_IN_CARTESIAN, state)
     if focus_content == "":
         return None
     state.advance_to(next_cursor)
-    if matches := g16_log_patterns.HESSIAN_IN_CARTESIAN.find_matches(focus_content):
-        hessian_dict: dict[int, list[float]] = {}
-        for matched in matches:
-            row = int(matched.group("row"))
-            elements = list(map(float, matched.group("values").replace("D", "E").split()))
-            if row not in hessian_dict:
-                hessian_dict[row] = []
-            hessian_dict[row].extend(elements)
-        return (
-            fill_symmetric_matrix(
-                np.array([element for row in hessian_dict.values() for element in row])
-            )
-            * atom_ureg.hartree
-            / atom_ureg.bohr**2
-        )
-    return None
+    # Each lower-triangle block starts at its first printed column. Validate
+    # row and column positions before flattening, not just the total count.
+    rows: list[list[float]] = []
+    first = last = 0
+    for line in focus_content.splitlines()[1:-1]:
+        if not line.strip():
+            continue
+        if header := g16_log_patterns.MATRIX_COLUMN_HEADER.match(line):
+            columns = [int(value) for value in header.group("columns").split()]
+            if columns != list(range(last + 1, last + 1 + len(columns))):
+                return None
+            first, last = columns[0], columns[-1]
+            continue
+        matched = HESSIAN_IN_CARTESIAN.match(line)
+        if not first or matched is None:
+            return None
+        row = int(matched.group("row"))
+        if not first <= row <= len(rows) + 1:
+            return None
+        if row == len(rows) + 1:
+            rows.append([])
+        values = _parse_number_row(matched.group("values"))
+        if len(rows[row - 1]) != first - 1 or len(values) != min(row, last) - first + 1:
+            return None
+        rows[row - 1].extend(values)
+    if not rows or last != len(rows) or any(len(row) != i for i, row in enumerate(rows, 1)):
+        return None
+    if num_atoms is not None and len(rows) != 3 * num_atoms:
+        return None
+    triangle = np.asarray([value for row in rows for value in row])
+    if not np.isfinite(triangle).all():
+        return None
+    return fill_symmetric_matrix(triangle) * atom_ureg.hartree / atom_ureg.bohr**2
 
 
 def extract_berny_from_state(
@@ -863,28 +1022,38 @@ def extract_electric_dipole_and_polarizability_from_state(
     if focus_content == "":
         return None
     state.advance_to(next_cursor)
-    polarizability_dict: dict[str, Any] = {}
-    if matches := g16_log_patterns.ELECTRIC_DIPOLE_MOMENT.find_matches(focus_content):
-        polarizability_dict["dipole"] = (
-            np.array(
-                [float(matched.group("eigenvalue").replace("D", "E")) for matched in matches[1:]]
-            )
-            * atom_ureg.debye
+
+    def components(pattern: MolOPPattern, block: str, column: str) -> dict[str, float]:
+        values: dict[str, float] = {}
+        for matched in pattern.find_matches(block):
+            name = matched.group("component")
+            value = float(matched.group(column).replace("D", "E").replace("d", "e"))
+            if name in values or not np.isfinite(value):
+                return {}
+            values[name] = value
+        return values
+
+    # Link 9999 prints three different units on each row. Later tables can
+    # reuse the component labels, so read only the corresponding blocks.
+    dipole_block, _, polar_block = focus_content.partition("Dipole polarizability, Alpha")
+    polar_block = polar_block.partition("First dipole hyperpolarizability")[0]
+    dipole = components(g16_log_patterns.ELECTRIC_DIPOLE_MOMENT, dipole_block, "debye")
+    polar = components(g16_log_patterns.DIPOLE_POLARIZABILITY, polar_block, "au")
+    response: dict[str, Any] = {}
+    if all(axis in dipole for axis in "xyz"):
+        response["dipole"] = np.array([dipole[axis] for axis in "xyz"]) * atom_ureg.debye
+    for label, key in (
+        ("iso", "isotropic_polarizability"),
+        ("aniso", "anisotropic_polarizability"),
+    ):
+        if label in polar:
+            response[key] = polar[label] * atom_ureg.bohr**3
+    order = ("xx", "yx", "yy", "zx", "zy", "zz")
+    if all(axis in polar for axis in order):
+        response["polarizability_tensor"] = (
+            np.array([polar[axis] for axis in order]) * atom_ureg.bohr**3
         )
-    if matches := g16_log_patterns.DIPOLE_POLARIZABILITY.find_matches(focus_content):
-        polarizability_dict["isotropic_polarizability"] = (
-            float(matches[0].group("frequency_0").replace("D", "E")) * atom_ureg.bohr**3
-        )
-        polarizability_dict["anisotropic_polarizability"] = (
-            float(matches[1].group("frequency_0").replace("D", "E")) * atom_ureg.bohr**3
-        )
-        polarizability_dict["polarizability_tensor"] = (
-            np.array(
-                [float(matched.group("frequency_0").replace("D", "E")) for matched in matches[2:]]
-            )
-            * atom_ureg.bohr**3
-        )
-    return polarizability_dict or None
+    return response or None
 
 
 def extract_tail_metadata_from_state(state: ParseState) -> dict[str, Any]:

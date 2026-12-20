@@ -100,7 +100,11 @@ def test_missing_matrix_serializers_do_not_accept_infinities_or_mutate_data():
     )
     json.dumps(bonds.to_property_bundle().to_unitless_dump_with_unit_keys(), allow_nan=False)
     assert np.isnan(matrix[0, 0])
-    invalid = NMR(spin_spin_coupling_j=np.array([[np.inf]]) * atom_ureg.Hz)
+    with pytest.raises(ValueError, match="finite real"):
+        NMR(spin_spin_coupling_j=np.array([[np.inf]]) * atom_ureg.Hz)
+    # An array can still be edited in place after successful validation.
+    invalid = NMR(spin_spin_coupling_j=np.zeros((1, 1)) * atom_ureg.Hz)
+    invalid.spin_spin_coupling_j.magnitude[0, 0] = np.inf
     with pytest.raises(ValueError, match="non-finite"):
         invalid.to_unitless_dump_with_unit_keys()
 
@@ -123,6 +127,68 @@ def test_gaussian_restricted_sharing_requires_reference_evidence():
     }
     assert extract_fchk_orbitals(records, reference_method="RHF").beta_occupancies == [1, 0]
     assert extract_fchk_orbitals(records, reference_method="UHF").beta_occupancies == [None, None]
+
+
+def test_gaussian_orbital_columns_keep_mixed_precision_and_fixed_width_overflow():
+    text = """Alpha occ. eigenvalues -- -2.00000 -.8D+00 -0.5000001
+Alpha virt. eigenvalues --   0.123451234.56789**********"""
+    orbitals = MolecularOrbitals.model_validate(
+        _extract_molecular_orbital_payload_from_text(text, reference_method="RHF")
+    )
+    np.testing.assert_allclose(
+        orbitals.alpha_energies.m_as("hartree"),
+        [-2, -0.8, -0.5000001, 0.12345, 1234.56789, np.nan],
+        rtol=1e-10,
+    )
+    assert orbitals.total_occupancies == [2, 2, 2, 0, 0, 0]
+    assert (orbitals.HOMO_id, orbitals.LUMO_id) == (2, 3)
+    assert orbitals[5].beta_energy is None
+
+
+@pytest.mark.parametrize("bad", ["-3.00000x", "-0.1E+999", "", "1.2.3", "?? 2.0"])
+def test_gaussian_invalid_orbital_row_cannot_shorten_a_channel(bad):
+    text = f"Alpha occ. eigenvalues -- {bad}\nAlpha virt. eigenvalues -- 0.1\n"
+    assert not _extract_molecular_orbital_payload_from_text(text, reference_method="RHF")
+
+
+@pytest.mark.parametrize("bad", [-1, 3, np.inf, np.nan])
+def test_fchk_rejects_impossible_electron_counts_and_nonfinite_orbitals(bad):
+    label = "Alpha Orbital Energies"
+    count = "Number of alpha electrons"
+    if isinstance(bad, int):
+        records = {
+            label: FCHKRecord(label, "R", [-1.0, 0.2], 2),
+            count: FCHKRecord(count, "I", bad),
+        }
+    else:
+        records = {label: FCHKRecord(label, "R", [bad, 0.2], 2)}
+    assert extract_fchk_orbitals(records, reference_method="RHF") is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"alpha_energies": np.array([np.inf]) * atom_ureg.hartree},
+        {"alpha_occupancies": [np.nan]},
+        {"alpha_occupancies": [-0.1]},
+        {"alpha_occupancies": [1.1]},
+        {"total_occupancies": [2.1]},
+        {"total_occupancies": [np.inf]},
+    ],
+)
+def test_orbital_containers_reject_impossible_entries(changes):
+    payload = {"alpha_energies": np.array([-1.0]) * atom_ureg.hartree, "alpha_occupancies": [1]}
+    with pytest.raises(ValidationError):
+        MolecularOrbitals.model_validate(payload | changes)
+
+
+def test_noncontiguous_occupations_do_not_produce_a_spurious_gap_at_the_first_hole():
+    orbitals = MolecularOrbitals.from_spatial_orbitals(
+        np.array([-2.0, -1.0, 0.0, 0.2]) * atom_ureg.hartree,
+        [2, 0, 2, 0],
+        closed_shell=True,
+    )
+    assert orbitals.HOMO_LUMO_gap is orbitals.beta_HOMO_LUMO_gap is None
 
 
 def test_real_gaussian_log_and_fchk_closed_shell_channels_agree():

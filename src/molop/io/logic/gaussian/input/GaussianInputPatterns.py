@@ -30,11 +30,8 @@ class G16InputPatterns:
     INTEGER_TOKEN = MolOPPattern(
         content_pattern=r"^[+-]?\d+$",
     )
-    CARTESIAN_COORD_START = MolOPPattern(
-        content_pattern=r"^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$",
-    )
     ATOM_SPECIFICATION = MolOPPattern(
-        content_pattern=r"^(?P<element_label>[A-Z][A-Za-z0-9]*)"
+        content_pattern=r"^(?P<element_label>[A-Za-z][A-Za-z0-9]*|\d{1,3})"
         r"(?:-(?P<atom_type>[A-Za-z][A-Za-z0-9]*)"
         r"(?:-(?P<charge>-?\d+(?:\.\d+)?))?)?"
         r"(?:\((?P<params>[A-Za-z][A-Za-z0-9]*=\w+"
@@ -44,7 +41,7 @@ class G16InputPatterns:
         content_pattern=r"(?P<symbol>[A-Z][a-z]?)\d+",
     )
     ZMAT_VARIABLE_ASSIGNMENT = MolOPPattern(
-        content_pattern=r"^(?P<name>[A-Za-z][A-Za-z0-9_]*)\s+"
+        content_pattern=r"^(?P<name>[A-Za-z][A-Za-z0-9_]*)(?:\s*=\s*|\s+)"
         r"(?P<value>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][-+]?\d+)?)$",
     )
     ATOMS = MolOPPattern(

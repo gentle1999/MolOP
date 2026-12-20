@@ -215,48 +215,42 @@ class G16LogFileMixin(GaussianRouteSemanticFieldsMixin):
     def _render_fakeg_multiframe_file(
         cls,
         frames: Sequence[G16LogFileFrameMemory | G16LogFileFrameDisk],
+        *,
+        summarize: bool,
     ) -> str:
-        optimization_frames = [
+        # A single calculation can alternate optimization and frequency
+        # sections. Never gather the frequency frames at the end of the file.
+        steps = [
             frame
             for frame in frames
-            if getattr(frame, "geometry_optimization_status", None) is not None
-            and getattr(getattr(frame, "energies", None), "total_energy", None) is not None
-            and getattr(frame, "vibrations", None) is None
-        ]
-        frequency_frame = next(
-            (frame for frame in reversed(frames) if getattr(frame, "vibrations", None) is not None),
-            None,
-        )
-
-        sections: list[str] = []
-        if optimization_frames:
-            for step_number, frame in enumerate(optimization_frames, start=1):
-                rendered_frame = cls._strip_fakeg_runtime_lines(frame.render_fakeg())
-                optimization_parts = [rendered_frame]
-                if optimization_summary := cls._render_fakeg_optimization_summary(
-                    getattr(frame, "geometry_optimization_status", None),
-                    step_number=step_number,
-                ):
-                    optimization_parts.append(optimization_summary)
-                sections.append("\n\n".join(part for part in optimization_parts if part))
-            sections.append(cls._render_fakeg_termination())
-
-        if frequency_frame is not None:
-            rendered_frequency_frame = cls._strip_fakeg_runtime_lines(
-                frequency_frame.render_fakeg()
+            if frame.vibrations is not None
+            or (
+                frame.geometry_optimization_status is not None
+                and frame.energies is not None
+                and frame.energies.total_energy is not None
             )
-            frequency_parts = [rendered_frequency_frame]
-            if optimization_summary := cls._render_fakeg_optimization_summary(
-                getattr(frequency_frame, "geometry_optimization_status", None),
-                step_number=len(optimization_frames) + 1,
+        ]
+        if not steps:
+            return ""
+        ordered = steps if summarize else frames
+        sections: list[str] = []
+        for step, frame in enumerate(ordered, start=1):
+            sections.append(cls._strip_fakeg_runtime_lines(frame.render_fakeg()))
+            if summary := cls._render_fakeg_optimization_summary(
+                frame.geometry_optimization_status, step_number=step
             ):
-                frequency_parts.append(optimization_summary)
-            sections.append("\n\n".join(part for part in frequency_parts if part))
-            sections.append(cls._render_fakeg_termination())
-
+                sections.append(summary)
+            if (
+                step == len(ordered)
+                or frame.vibrations is not None
+                or ordered[step].vibrations is not None
+            ):
+                sections.append(cls._render_fakeg_termination())
         return "\n\n".join(section for section in sections if section)
 
-    def _render_frames_in_one_file(self, frame_ids: Sequence[int], **kwargs) -> str:
+    def _render_frames_in_one_file(
+        self, frame_ids: Sequence[int], *, _summarize: bool = False, **kwargs
+    ) -> str:
         typed_self = cast(_HasG16RenderedFrames, self)
         selected_frames = [typed_self.frames[index] for index in frame_ids]
         if not selected_frames or any(not frame.atoms for frame in selected_frames):
@@ -268,7 +262,11 @@ class G16LogFileMixin(GaussianRouteSemanticFieldsMixin):
                 == (first.atoms, first.charge, first.multiplicity, first.options)
                 for frame in selected_frames[1:]
             )
-            body = self._render_fakeg_multiframe_file(selected_frames) if same_system else ""
+            body = (
+                self._render_fakeg_multiframe_file(selected_frames, summarize=_summarize)
+                if same_system
+                else ""
+            )
             if not body:
                 # Independent structures need a header per job. This also
                 # carries their individual charges and spin multiplicities.
@@ -307,7 +305,11 @@ class G16LogFileMixin(GaussianRouteSemanticFieldsMixin):
             validate_range=True,
         )
         if embed_in_one_file:
-            return self._render_frames_in_one_file(frame_ids, **kwargs)
+            # The direct all-frame preview summarizes optimization steps.
+            # Registry conversions and explicit selections retain every frame.
+            return self._render_frames_in_one_file(
+                frame_ids, _summarize=isinstance(frame, str) and frame == "all", **kwargs
+            )
         # Direct frame rendering also supports inspecting just the body blocks.
         return [typed_self.frames[index].render_fakeg(**kwargs) for index in frame_ids]
 

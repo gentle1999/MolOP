@@ -12,7 +12,11 @@ from molop.io.base_models.ParseContainers import TextParseContext
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.gaussian.input.GaussianLink0 import GaussianLink0Commands
-from molop.io.logic.gaussian.log.frame_parsers._g16_shared import extract_coords
+from molop.io.logic.gaussian.log.frame_parsers._g16_shared import (
+    _finite_value,
+    _temperature_and_pressure_from_block,
+    extract_coords,
+)
 from molop.io.logic.gaussian.log.parsers._g16_log_patterns import g16_log_patterns
 from molop.io.logic.gaussian.log.parsers._g16_timing import extract_g16_timings
 from molop.io.logic.gaussian.log.parsers._g16log_archive_tail import (
@@ -262,10 +266,13 @@ def extract_g16_solvent(context: TextParseContext) -> ImplicitSolvation | None:
         solvent_dict["atomic_radii"] = matches[0].group("radii")
     if matches := g16_log_patterns.SOLVENT_TYPE.find_matches(focus_content):
         solvent_dict["solvent"] = matches[0].group("solvent")
-    if matches := g16_log_patterns.SOLVENT_EPS.find_matches(focus_content):
-        solvent_dict["solvent_epsilon"] = float(matches[0].group("value"))
-    if matches := g16_log_patterns.SOLVENT_EPS_INF.find_matches(focus_content):
-        solvent_dict["solvent_epsilon_infinite"] = float(matches[0].group("value"))
+    for pattern, field in (
+        (g16_log_patterns.SOLVENT_EPS, "solvent_epsilon"),
+        (g16_log_patterns.SOLVENT_EPS_INF, "solvent_epsilon_infinite"),
+    ):
+        token = pattern.find_first_named_group_value(focus_content, "value")
+        if token and (value := _finite_value(token)) is not None:
+            solvent_dict[field] = value
     if solvent_dict:
         return ImplicitSolvation.model_validate(solvent_dict)
     return None
@@ -273,19 +280,9 @@ def extract_g16_solvent(context: TextParseContext) -> ImplicitSolvation | None:
 
 def extract_g16_temperature_and_pressure(
     content: str,
-) -> tuple[PlainQuantity, PlainQuantity] | tuple[None, None]:
-    index = content.find(" - Thermochemistry -")
-    if index == -1:
-        return None, None
-    focus_content = content[index:]
-    if matches := g16_log_patterns.TEMPEREATURE_PRESSURE.find_content_matches(focus_content):
-        matched = matches[0]
-        temperature, pressure = (
-            float(matched.group("temperature")) * atom_ureg.K,
-            float(matched.group("pressure")) * atom_ureg.atm,
-        )
-        return temperature, pressure
-    return None, None
+) -> tuple[PlainQuantity | None, PlainQuantity | None]:
+    conditions = _temperature_and_pressure_from_block(content)
+    return conditions.get("temperature"), conditions.get("pressure")
 
 
 def extract_g16_running_time(context: TextParseContext) -> PlainQuantity | None:

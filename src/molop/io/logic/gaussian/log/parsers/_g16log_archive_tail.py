@@ -41,7 +41,7 @@ def _normalize_archive_text(text: str) -> str:
 
 def extract_archive_tail_block(content: str) -> tuple[str | None, str]:
     marker = content.find("GINC")
-    if marker < 0 or "@\n" not in content:
+    if marker < 0 or "@" not in content:
         return None, content
     # The first possible archive begins on this line or its leading blank
     # lines. Keep the same exact slice even when an earlier GINC is a title.
@@ -98,7 +98,7 @@ def parse_archive_tail_for_frame(
 
 def parse_archive_tail_energies(content: str) -> dict[str, Any] | None:
     energy_dict: dict[str, Any] = {}
-    normalized_content = content.replace("\r\n ", "").replace("\n ", "")
+    normalized_content = _normalize_archive_text(content)
     header = normalized_content.split("\\", 4)
     is_scan = len(header) > 3 and header[3].casefold() == "scan"
     if matches := g16_log_patterns.ENERGIES_IN_ARCHIVE_TAIL.find_matches(normalized_content):
@@ -109,7 +109,10 @@ def parse_archive_tail_energies(content: str) -> dict[str, Any] | None:
             _, separator, value = matched.group("energy").rpartition(",")
             if separator and not is_scan:
                 continue
-            energies_value = float(value.replace("D", "E").replace("d", "e")) * atom_ureg.hartree
+            number = float(value.replace("D", "E").replace("d", "e"))
+            if not np.isfinite(number):
+                continue
+            energies_value = number * atom_ureg.hartree
             if "HF" in energy_name:
                 energy_dict["reference_energy"] = energies_value
             if "MP2" in energy_name:
@@ -118,6 +121,8 @@ def parse_archive_tail_energies(content: str) -> dict[str, Any] | None:
                 energy_dict["mp3_energy"] = energies_value
             if "MP4" in energy_name:
                 energy_dict["mp4_energy"] = energies_value
+            if energy_name == "MP5":
+                energy_dict["mp5_energy"] = energies_value
             if energy_name == "CCSD":
                 energy_dict["ccsd_energy"] = energies_value
             if energy_name == "CCSD(T)":
@@ -134,87 +139,74 @@ def parse_archive_tail_thermal_infos(content: str) -> dict[str, Any] | None:
         "HTot": "H_T",
         "GTot": "G_T",
     }
-    normalized_content = content.replace("\n ", "")
+    normalized_content = _normalize_archive_text(content)
     if matches := g16_log_patterns.THERMOCHEMISTRY_IN_ARCHIVE_TAIL.find_matches(normalized_content):
         for matched in matches:
             term = matched.group("term")
-            if term in thermal_mapping:
-                thermal_dict[thermal_mapping[term]] = float(
-                    matched.group("value")
-                ) * atom_ureg.Unit("hartree/particle")
+            value = float(matched.group("value").replace("D", "E").replace("d", "e"))
+            if term in thermal_mapping and np.isfinite(value):
+                thermal_dict[thermal_mapping[term]] = value * atom_ureg.Unit("hartree/particle")
     return thermal_dict or None
 
 
 def parse_archive_tail_polarizability(content: str) -> dict[str, Any] | None:
-    polarizability_dict: dict[str, Any] = {}
-    normalized_content = content.replace("\n ", "")
-    if matches := g16_log_patterns.DIPOLE_IN_ARCHIVE_TAIL.find_matches(normalized_content):
-        matched = matches[0]
-        polarizability_dict["dipole"] = (
-            np.array(
-                [
-                    float(matched.group("x")),
-                    float(matched.group("y")),
-                    float(matched.group("z")),
-                ]
-            )
-            * atom_ureg.debye
-        )
-    if matches := g16_log_patterns.POLAR_IN_ARCHIVE_TAIL.find_matches(normalized_content):
-        matched = matches[0]
-        polarizability_dict["polarizability_tensor"] = (
-            np.array(
-                [
-                    float(matched.group("xx")),
-                    float(matched.group("xy")),
-                    float(matched.group("yy")),
-                    float(matched.group("xz")),
-                    float(matched.group("yz")),
-                    float(matched.group("zz")),
-                ]
-            )
-            * atom_ureg.bohr**3
-        )
-    if matches := g16_log_patterns.QUADRUPOLE_IN_ARCHIVE_TAIL.find_matches(normalized_content):
-        matched = matches[0]
-        polarizability_dict["quadrupole"] = (
-            np.array(
-                [
-                    float(matched.group("xx")),
-                    float(matched.group("yy")),
-                    float(matched.group("zz")),
-                    float(matched.group("xy")),
-                    float(matched.group("xz")),
-                    float(matched.group("yz")),
-                ]
-            )
-            * atom_ureg.debye
-            * atom_ureg.angstrom
-        )
-    return polarizability_dict or None
-
-
-def parse_archive_tail_hessian(content: str) -> NumpyQuantity | None:
-    normalized_content = content.replace("\n ", "")
-    focus_content, _remaining_content = g16_log_patterns.HESSIAN_IN_ARCHIVE_TAIL.split_content(
-        normalized_content
+    # The archive vectors match the FCHK atomic units and packed ordering.
+    # Quadrupole is the traceless tensor, as in water_raman_hf_sto3g.log.
+    normalized = _normalize_archive_text(content)
+    fields = (
+        (
+            "dipole",
+            g16_log_patterns.DIPOLE_IN_ARCHIVE_TAIL,
+            atom_ureg.elementary_charge * atom_ureg.bohr,
+        ),
+        ("polarizability_tensor", g16_log_patterns.POLAR_IN_ARCHIVE_TAIL, atom_ureg.bohr**3),
+        (
+            "traceless_quadrupole",
+            g16_log_patterns.QUADRUPOLE_IN_ARCHIVE_TAIL,
+            atom_ureg.elementary_charge * atom_ureg.bohr**2,
+        ),
     )
-    if matches := g16_log_patterns.HESSIAN_IN_ARCHIVE_TAIL.find_matches(focus_content):
-        try:
-            return (
-                fill_symmetric_matrix(
-                    np.array([float(matched.group("value")) for matched in matches])
-                )
-                * atom_ureg.hartree
-                / atom_ureg.bohr**2
+    response = {}
+    for key, pattern, unit in fields:
+        if matched := pattern.search(normalized):
+            values = np.array(
+                [
+                    float(value.replace("D", "E").replace("d", "e"))
+                    for value in matched.groupdict().values()
+                ]
             )
-        except (AssertionError, ValueError) as exc:
-            moloplogger.warning(
-                "Skipping invalid Gaussian archive hessian: %s | values=%d",
-                exc,
-                len(matches),
-            )
-    return None
+            if np.isfinite(values).all():
+                response[key] = values * unit
+    return response or None
+
+
+def parse_archive_tail_hessian(
+    content: str, *, num_atoms: int | None = None
+) -> NumpyQuantity | None:
+    normalized = _normalize_archive_text(content)
+    pattern = g16_log_patterns.HESSIAN_IN_ARCHIVE_TAIL
+    located = pattern.locate_content(normalized)
+    if located is None:
+        return None
+    _, start, end, _ = located
+    # Match entire comma-separated fields. Dropping just one bad token can
+    # leave a different triangular length and shift all subsequent elements.
+    tokens = normalized[start:end].split(",")
+    if num_atoms is not None and len(tokens) != 3 * num_atoms * (3 * num_atoms + 1) // 2:
+        return None
+    number = pattern.content_pattern_compiled
+    if number is None or any(number.fullmatch(token.strip()) is None for token in tokens):
+        return None
+    values = np.array([float(token.replace("D", "E").replace("d", "e")) for token in tokens])
+    if not np.isfinite(values).all():
+        return None
+    try:
+        matrix = fill_symmetric_matrix(values)
+    except AssertionError:
+        return None
+    if len(matrix) % 3:
+        return None
+    return matrix * atom_ureg.hartree / atom_ureg.bohr**2
 
 
 def parse_archive_tail_payload(
@@ -237,7 +229,8 @@ def parse_archive_tail_payload(
         payload["thermal_informations"] = thermal_infos
     if polarizability := parse_archive_tail_polarizability(raw_tail_text):
         payload["polarizability"] = polarizability
-    if (hessian := parse_archive_tail_hessian(raw_tail_text)) is not None:
+    num_atoms = len(metadata["atoms"]) if "atoms" in metadata else None
+    if (hessian := parse_archive_tail_hessian(raw_tail_text, num_atoms=num_atoms)) is not None:
         payload["hessian"] = hessian
     return payload, remaining_tail
 

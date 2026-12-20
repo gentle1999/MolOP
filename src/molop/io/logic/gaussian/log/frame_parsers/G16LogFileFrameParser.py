@@ -4,6 +4,9 @@ from collections.abc import Mapping
 from enum import Enum, auto
 from typing import Any, cast
 
+import numpy as np
+
+from molop.io.base_models.data_classes.vibrations import compatible_mode_count
 from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
 from molop.io.base_models.ParseContainers import ModelParseResult, TextParseContext
 from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import (
@@ -129,6 +132,12 @@ class G16LogFileFrameParserMixin:
                 raise ValueError("Gaussian input and standard orientation atom sequences differ")
             result.set("atoms", atoms)
             result.set("standard_coords", standard_coords)
+            # Both source tables are present. A standard-only frame can have
+            # equal arrays too, but carries no evidence of an input rotation.
+            if coords is not None and np.array_equal(
+                coords.m_as("angstrom"), standard_coords.m_as("angstrom")
+            ):
+                result.set("standard_orientation_transformation_matrix", np.eye(4))
 
         parsed_atoms = result.fields.get("atoms")
         if isinstance(parsed_atoms, list):
@@ -197,23 +206,30 @@ class G16LogFileFrameParserMixin:
     @staticmethod
     def _run_nmr_phase(state: ParseState, result: ModelParseResult) -> G16ParsePhase:
         """Parse per-nucleus magnetic shielding tensors before population analysis."""
-        if (nmr := extract_nmr_from_state(state)) is not None:
+        if (nmr := extract_nmr_from_state(state, result.fields.get("atoms"))) is not None:
             result.set("nmr", nmr)
         return G16ParsePhase.POPULATION
 
     def _run_population_phase(self, state: ParseState, result: ModelParseResult) -> G16ParsePhase:
         """Parse population analysis, orbitals, and any coupled response data in that block."""
-        if populations := extract_populations_from_state(state):
+        if populations := extract_populations_from_state(state, result.fields.get("atoms")):
+            if response := populations.pop("polarizability", None):
+                result.merge_payload_field("polarizability", response, overwrite=True)
             result.update(populations)
-        if bond_orders := extract_bond_orders_from_state(
-            state, len(result.fields.get("atoms", []))
-        ):
+        atoms = result.fields.get("atoms", [])
+        if bond_orders := extract_bond_orders_from_state(state, len(atoms), atoms=atoms):
             result.set("bond_orders", bond_orders)
         return G16ParsePhase.FREQUENCY
 
     def _run_frequency_phase(self, state: ParseState, result: ModelParseResult) -> G16ParsePhase:
         """Parse vibrational frequency blocks if present."""
-        if vibrations := extract_vibrations_from_state(state, result.fields.get("atoms")):
+        atoms = result.fields.get("atoms")
+        vibrations = extract_vibrations_from_state(state, atoms)
+        if (
+            vibrations
+            and atoms
+            and compatible_mode_count(len(atoms), len(vibrations.get("frequencies", ())))
+        ):
             result.set("vibrations", vibrations)
         return G16ParsePhase.THERMOCHEM
 
@@ -243,7 +259,7 @@ class G16LogFileFrameParserMixin:
 
     def _run_forces_phase(self, state: ParseState, result: ModelParseResult) -> G16ParsePhase:
         """Parse Cartesian forces when present."""
-        if (forces := extract_forces_from_state(state)) is not None:
+        if (forces := extract_forces_from_state(state, result.fields.get("atoms"))) is not None:
             result.set("forces", forces)
             result.set("forces_axis_order", ("atom", "cartesian"))
             result.set("forces_atom_order", "source")
@@ -252,7 +268,10 @@ class G16LogFileFrameParserMixin:
 
     def _run_hessian_phase(self, state: ParseState, result: ModelParseResult) -> G16ParsePhase:
         """Parse Hessian / second-derivative blocks."""
-        if (hessian := extract_hessian_from_state(state)) is not None:
+        atoms = result.fields.get("atoms")
+        if (
+            hessian := extract_hessian_from_state(state, len(atoms) if atoms else None)
+        ) is not None:
             result.set("hessian", hessian)
             result.set("hessian_axis_order", ("atom_cartesian", "atom_cartesian"))
             result.set("hessian_atom_order", "source")
@@ -305,8 +324,11 @@ class G16LogFileFrameParserMixin:
         if tail_polarizability := archive_payload.get("polarizability"):
             result.merge_payload_field("polarizability", tail_polarizability)
 
-        if (tail_hessian := archive_payload.get("hessian")) is not None and not result.has_value(
-            "hessian"
+        size = 3 * len(result.fields.get("atoms", []))
+        if (
+            (tail_hessian := archive_payload.get("hessian")) is not None
+            and not result.has_value("hessian")
+            and tail_hessian.shape == (size, size)
         ):
             result.set("hessian", tail_hessian)
             result.set("hessian_axis_order", ("atom_cartesian", "atom_cartesian"))
@@ -359,9 +381,14 @@ class G16LogFileFrameParserMixin:
 
     def _parse_frame(self, block: str, *, context: FrameParseContext) -> Mapping[str, Any]:
         """Return model-ready frame fields from the canonical state-machine result."""
-        _ = context
         typed_self = cast(_HasParseMethod, self)
         result = self._parse_block_to_result(block)
+        if context.source_records and not (
+            result.has_value("coords") and result.has_value("standard_coords")
+        ):
+            matrix = context.source_records.get("standard_orientation_transformation_matrix")
+            if matrix is not None:
+                result.set("standard_orientation_transformation_matrix", matrix.copy())
         if typed_self.capture_source_evidence:
             result.set("coordinate_source", "observed")
             result.set("coordinate_provenance", "Gaussian source geometry via frame.coords")

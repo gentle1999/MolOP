@@ -55,18 +55,17 @@ class G16FchkFileFrameParserMixin:
         self, records: Mapping[str, Any], result: ModelParseResult
     ) -> G16FchkParsePhase:
         atoms, coords = extract_fchk_structure(records)
-        if atoms is not None and coords is not None:
-            result.set("atoms", atoms)
-            result.set("coords", coords)
-            if (atomic_masses := extract_fchk_atomic_masses(records, len(atoms))) is not None:
-                result.set("atomic_masses", atomic_masses)
-                result.set("atomic_masses_source", "gaussian_fchk_real_atomic_weights")
-            if cast(_HasParseMethod, self).capture_source_evidence:
-                result.set("coordinate_source", "observed")
-                result.set(
-                    "coordinate_provenance",
-                    "Gaussian fchk Current cartesian coordinates in source atom order",
-                )
+        result.set("atoms", atoms)
+        result.set("coords", coords)
+        if (atomic_masses := extract_fchk_atomic_masses(records, len(atoms))) is not None:
+            result.set("atomic_masses", atomic_masses)
+            result.set("atomic_masses_source", "gaussian_fchk_real_atomic_weights")
+        if cast(_HasParseMethod, self).capture_source_evidence:
+            result.set("coordinate_source", "observed")
+            result.set(
+                "coordinate_provenance",
+                "Gaussian fchk Current cartesian coordinates in source atom order",
+            )
         return G16FchkParsePhase.STRUCTURE_ONLY_CHECK
 
     def _run_structure_only_check(self) -> G16FchkParsePhase:

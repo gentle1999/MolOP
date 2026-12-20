@@ -31,6 +31,13 @@ HESSIAN_IN_ARCHIVE_TAIL = g16_log_patterns.HESSIAN_IN_ARCHIVE_TAIL
 ARCHIVE_TAIL = g16_log_patterns.ARCHIVE_TAIL
 
 
+def _finite_value(raw: str) -> float | None:
+    if raw.startswith("*"):
+        return None
+    value = float(raw.replace("D", "E").replace("d", "e"))
+    return value if np.isfinite(value) else None
+
+
 def extract_coords(
     table: str,
     pattern: MolOPPattern,
@@ -50,8 +57,11 @@ def extract_coords(
         return None, None
     atoms: list[int] = []
     coords: list[list[float]] = []
-    for matched in coords_match:
-        atoms.append(int(matched.group("atomic_number")))
+    for index, matched in enumerate(coords_match, 1):
+        number = int(matched.group("atomic_number"))
+        if int(matched.group("index")) != index or number > 118:
+            raise ValueError("Invalid Gaussian orientation center index or atomic number")
+        atoms.append(number)
         coords.append(
             [
                 float(matched.group(axis).replace("D", "E").replace("d", "e"))
@@ -94,23 +104,27 @@ def _extract_float_tokens(text: str, *, decimal_places: int | None = None) -> li
     ]
 
 
+def _fixed_f10_5_fields(row: str) -> list[str]:
+    """Recover Gaussian's adjacent fixed-width columns, including overflow."""
+    row = row.strip()
+    padded = row.rjust(((len(row) + 9) // 10) * 10)
+    fields = [padded[i : i + 10].strip() for i in range(0, len(padded), 10)]
+    if not all(g16_log_patterns.F10_5_FIELD.match(field) for field in fields):
+        return []
+    return fields
+
+
 def _parse_orbital_line_values(energies: str) -> list[float]:
-    precise_values = [
-        float(matched.group("value").replace("D", "E").replace("d", "E"))
-        for matched in g16_log_patterns.FLOAT_TOKEN_5DP.find_matches(energies)
+    row = energies.strip()
+    if fields := _fixed_f10_5_fields(row):
+        return [np.nan if field.startswith("*") else float(field) for field in fields]
+    if not g16_log_patterns.ORBITAL_VALUES.match(row):
+        return []
+    values = [
+        float(token.replace("D", "E").replace("d", "E"))
+        for token in g16_log_patterns.NUMBER_TOKEN.find_named_group_values(row, "value")
     ]
-    if precise_values:
-        return precise_values
-    return [
-        float(matched.group("value").replace("D", "E").replace("d", "E"))
-        for matched in g16_log_patterns.FLOAT_TOKEN.find_matches(energies)
-    ]
-
-
-def _parse_frequency_line_values(line: str) -> list[float]:
-    if "--" in line:
-        line = line.split("--", 1)[1]
-    return _parse_orbital_line_values(line)
+    return values if np.isfinite(values).all() else []
 
 
 def _extract_labeled_float_tokens(
@@ -173,6 +187,9 @@ def _extract_molecular_orbital_payload_from_text(
             continue
 
         values = _parse_orbital_line_values(energies)
+        if not values:
+            # A shortened row would renumber all subsequent orbitals.
+            return {}
         if orbital_type == "Alpha":
             temp_alpha_orbitals.extend(values)
             temp_alpha_occupancies.extend([occ_stat == "occ."] * len(values))
@@ -201,6 +218,7 @@ def _extract_molecular_orbital_payload_from_text(
         )
         mo.update(
             shared.model_dump(
+                round_trip=True,
                 exclude_computed_fields=True,
                 exclude={"electronic_state", "alpha_symmetries", "beta_symmetries"},
             )
@@ -236,10 +254,13 @@ def _parse_running_time(block: str) -> PlainQuantity | None:
 def _temperature_and_pressure_from_block(block: str) -> dict[str, Any]:
     if matches := g16_log_patterns.TEMPEREATURE_PRESSURE.find_content_matches(block):
         matched = matches[0]
-        return {
-            "temperature": float(matched.group("temperature")) * atom_ureg.K,
-            "pressure": float(matched.group("pressure")) * atom_ureg.atm,
-        }
+        result = {}
+        for field, unit in (("temperature", atom_ureg.K), ("pressure", atom_ureg.atm)):
+            if raw := matched.group(field):
+                value = float(raw.replace("D", "E").replace("d", "e"))
+                if np.isfinite(value):
+                    result[field] = value * unit
+        return result
     return {}
 
 

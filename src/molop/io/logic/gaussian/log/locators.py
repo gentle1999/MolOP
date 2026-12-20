@@ -30,15 +30,6 @@ def locate_g16_sections(file_content: str) -> tuple[LocatedTextBlock, ...]:
     )
 
 
-def _marker_positions(content: str, marker: str) -> list[int]:
-    positions: list[int] = []
-    start = 0
-    while (position := content.find(marker, start)) >= 0:
-        positions.append(content.rfind("\n", 0, position) + 1)
-        start = position + len(marker)
-    return positions
-
-
 def locate_g16_section_frames(
     file_content: str,
     section: LocatedTextBlock,
@@ -46,19 +37,20 @@ def locate_g16_section_frames(
     """Locate geometry frames within one Link1 section as exact source slices."""
 
     section_content = section.text(file_content)
-    if INPUT_ORIENTATION_MARKER in section_content:
-        marker = INPUT_ORIENTATION_MARKER
-    elif STANDARD_ORIENTATION_MARKER in section_content:
-        marker = STANDARD_ORIENTATION_MARKER
-    else:
-        return ()
-
-    marker_positions = _marker_positions(section_content, marker)
-    if not marker_positions:
-        return ()
-
-    starts = [section.start_char]
-    starts.extend(section.start_char + position for position in marker_positions[1:])
+    starts: list[int] = []
+    input_end: int | None = None
+    for header in g16_log_patterns.ORIENTATION_HEADER.find_matches(section_content):
+        is_input = header.group("kind") == "Input"
+        # Pair adjacent input and standard tables for a single geometry.
+        # A completed SCF between them belongs to an input-only step.
+        paired = (
+            not is_input
+            and input_end is not None
+            and section_content.find("SCF Done:", input_end, header.start()) < 0
+        )
+        if not paired:
+            starts.append(section.start_char + (header.start() if starts else 0))
+        input_end = header.end() if is_input else None
     return tuple(
         LocatedTextBlock(start, starts[index + 1] if index + 1 < len(starts) else section.end_char)
         for index, start in enumerate(starts)

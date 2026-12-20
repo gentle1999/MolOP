@@ -21,6 +21,18 @@ from molop.unit import atom_ureg
 FIXTURE_ROOT = Path(__file__).resolve().parent / "test_files" / "g16log"
 
 
+@pytest.mark.parametrize("exclude_defaults", [False, True])
+def test_standard_only_revalidation_does_not_invent_an_input_transform(exclude_defaults):
+    coords = np.array([[0.2, 1.1, 0.0], [1.8, 1.0, 0.2]]) * atom_ureg.angstrom
+    frame = G16LogFileFrameMemory(atoms=[1, 1], standard_coords=coords)
+    assert frame.standard_orientation_transformation_matrix is None
+    restored = G16LogFileFrameMemory.model_validate(
+        frame.model_dump(round_trip=True, exclude_defaults=exclude_defaults)
+    )
+    np.testing.assert_array_equal(restored.coords.m, coords.m)
+    assert restored.standard_orientation_transformation_matrix is None
+
+
 def _frame_blocks(name: str) -> list[str]:
     text = (FIXTURE_ROOT / name).read_text(encoding="utf-8")
     return [
@@ -239,3 +251,18 @@ def test_g16_energy_payload_merge_deduplicates_full_observation_identity() -> No
         "Gaussian archive reference",
     ]
     assert merged_twice["observations"] == merged["observations"]
+
+
+def test_jointly_printed_matching_orientations_record_an_identity_transform():
+    from molop import AutoFileParser
+
+    path = FIXTURE_ROOT / "dsgdb9nsd_003895.log"
+    frame = AutoFileParser(path)[2]
+    assert frame.vibrations is not None
+    np.testing.assert_array_equal(frame.standard_coords.m, frame.coords.m)
+    for current in (frame, type(frame).model_validate(frame.model_dump(round_trip=True))):
+        np.testing.assert_array_equal(current.standard_orientation_transformation_matrix, np.eye(4))
+        assert current.vibrations.orientation == "input"
+        np.testing.assert_array_equal(
+            current.vibrations.vibration_modes[0].m, frame.vibrations.vibration_modes[0].m
+        )

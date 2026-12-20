@@ -80,6 +80,61 @@ def test_g16_rejects_different_atom_order_between_orientation_tables():
         G16LogFileFrameParserMemory().parse(text)
 
 
+@pytest.mark.parametrize("structure_only", [False, True])
+def test_orientation_tables_take_precedence_over_symbolic_geometry(structure_only):
+    text = FIXTURES[0].with_name("1-isoquin_anion_Opt.log").read_text(encoding="utf-8")
+    # Exaggerate the rounding present in the lower-precision symbolic template.
+    text = text.replace("-1.91412 ", "-1.91 ", 1)
+    parsed = G16LogFileParserMemory(only_extract_structure=structure_only).parse(text)
+    assert np.max(np.abs(parsed.standard_orientation_transformation_matrix - np.eye(4))) > 1e-5
+    np.testing.assert_array_equal(parsed[0].coords.m, parsed[0].standard_coords.m)
+    np.testing.assert_array_equal(parsed[0].standard_orientation_transformation_matrix, np.eye(4))
+
+    standard_only = G16LogFileParserMemory(only_extract_structure=structure_only).parse(
+        text.replace("Input orientation:", "Input geometry omitted:")
+    )
+    for frame in standard_only.frames[:2]:
+        np.testing.assert_array_equal(
+            frame.standard_orientation_transformation_matrix,
+            standard_only.standard_orientation_transformation_matrix,
+        )
+    standard_only[0].standard_orientation_transformation_matrix[0, 3] += 1
+    np.testing.assert_array_equal(
+        standard_only[1].standard_orientation_transformation_matrix,
+        standard_only.standard_orientation_transformation_matrix,
+    )
+
+
+@pytest.mark.parametrize("only_last", [False, True])
+def test_gaussian_mixed_orientation_tables_follow_each_geometry(only_last):
+    def table(title, x):
+        return (
+            f" {title} orientation:\n -----\n Center Atomic Atomic Coordinates (Angstroms)\n"
+            f" Number Number Type X Y Z\n -----\n 1 2 0 {x} 0 0\n -----\n"
+        )
+
+    text = (
+        " Gaussian 16:\n A title mentioning Input orientation: and Standard orientation:\n"
+        + table("Standard", 1)
+        + table("Input", 2)
+        + table("Standard", 2)
+        + table("Input", 3)
+        + " SCF Done:  E(RHF) =  -2.7     A.U. after  1 cycles\n"
+        + table("Standard", 4)
+        + table("Input", 5)
+        + table("Standard", 5)
+        + table("Standard", 6)
+    )
+    parsed = G16LogFileParserMemory(only_last_frame=only_last, capture_source_evidence=True).parse(
+        text
+    )
+    assert [frame.coords.m[0, 0] for frame in parsed] == ([6] if only_last else list(range(1, 7)))
+    assert parsed.source_segments[0].frame_count == 6
+    if not only_last:
+        assert "".join(frame.frame_content for frame in parsed) == text
+        assert parsed[2].energies.total_energy.m == pytest.approx(-2.7)
+
+
 def test_g16log_locator_lifecycle_retains_a_zero_frame_segment() -> None:
     source = "Gaussian 16:\n Error termination via Lnk1e.\n"
 
@@ -304,6 +359,52 @@ def test_g16log_open_shell_mulliken_and_npa_populations_are_both_retained() -> N
     assert len(populations["npa_charges"].values) == 11
     assert sum(populations["mulliken_charges"].values) == pytest.approx(0.0, abs=1.0e-5)
     assert sum(populations["mulliken_spins"].values) == pytest.approx(1.0, abs=1.0e-5)
+    total = populations["npa_charges"]
+    alpha = populations["npa_charges_for_alpha_spin"]
+    beta = populations["npa_charges_for_beta_spin"]
+    assert (total.spin_channel, alpha.spin_channel, beta.spin_channel) == ("total", "alpha", "beta")
+    assert [series.values[0] for series in (total, alpha, beta)] == pytest.approx(
+        [-0.33046, -0.15374, -0.17671]
+    )
+    assert sum(total.values) == pytest.approx(parsed[-1].charge, abs=6.0e-5)
+    np.testing.assert_allclose(total.values, np.add(alpha.values, beta.values), atol=1.1e-5)
+
+
+@pytest.mark.parametrize("replacement", ["O    2", "C    1", "X    1", "O   -1"])
+def test_invalid_npa_atom_does_not_promote_a_spin_channel_to_total(replacement):
+    block = _last_frame_block(OPEN_SHELL_NPA_FIXTURE)
+    marker = "O    1   -0.33046"
+    assert block.count(marker) == 1
+    frame = (
+        G16LogFileFrameParserMemory()
+        ._parse_block_to_result(block.replace(marker, f"{replacement}   -0.33046"))
+        .model_data()
+    )
+    populations = frame["charge_spin_populations"]["populations"]
+    assert "npa_charges" not in populations
+    assert "npa_charges_for_beta_spin" in populations
+    assert "mulliken_charges" in populations
+
+
+def test_gaussian_population_rows_cannot_shift_or_cross_atom_boundaries():
+    source = """
+ Population analysis using the SCF Density.
+ Mulliken charges and spin densities:
+     1  C   -0.100000  +0.800000
+     2  H   +0.100000  +0.200000
+ Sum of Mulliken charges = 0.00000 1.00000
+ N-N= 1.0 E-N=-2.0 KE= 1.0
+ ESP charges:
+     1  C  -0.250000
+     1  H   0.250000
+ Sum of ESP charges = 0.00000
+"""
+    populations = extract_populations_from_state(ParseState(source), [6, 1])[
+        "charge_spin_populations"
+    ]["populations"]
+    assert populations["mulliken_charges"]["values"] == [-0.1, 0.1]
+    assert populations["mulliken_spins"]["values"] == [0.8, 0.2]
+    assert "esp_charges" not in populations
 
 
 def test_g16log_esp_population_uses_extensible_series() -> None:

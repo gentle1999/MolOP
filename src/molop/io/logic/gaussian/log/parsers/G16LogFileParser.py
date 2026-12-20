@@ -88,6 +88,8 @@ class G16MetadataParsePhase(Enum):
 
 class G16LogFileParserMixin:
     format_id: ClassVar[str] = "g16log"
+    # Archive and title continuations can split one UTF-8 character across lines.
+    _reassembles_wrapped_bytes: ClassVar[bool] = True
     _parse_unselected_segment_metadata = True
     _assess_segment_calculation_status = True
     _calculation_configuration_fields: ClassVar[tuple[str, ...]] = (
@@ -228,6 +230,11 @@ class G16LogFileParserMixin:
         metadata = self._parse_segment_metadata_result(segment_content).model_data()
         metadata.pop("qm_software", None)
         metadata.pop("qm_software_version", None)
+        # The symbolic geometry is rounded and describes the start of the
+        # section. Use its transform only when a frame lacks an orientation.
+        matrix = metadata.pop("standard_orientation_transformation_matrix", None)
+        if matrix is not None:
+            metadata["_source_records"] = {"standard_orientation_transformation_matrix": matrix}
         semantic_route = metadata.get("semantic_route")
         if semantic_route is not None:
             metadata["model_chemistry"] = build_gaussian_model_chemistry(
@@ -509,6 +516,7 @@ class G16LogFileParserMixin:
         metadata = dict(artifact_metadata)
         if segment_metadata:
             metadata.update(segment_metadata[0])
+        metadata.update(metadata.pop("_source_records", {}))
         metadata.pop("atomic_masses", None)
         metadata.pop("atomic_masses_source", None)
         metadata.update(accumulate_calculation_timings(segment_metadata))
@@ -631,7 +639,7 @@ class G16LogFileParserDisk(
     G16LogFileParserMixin,
     BaseFileParserDisk[G16LogFileDisk, G16LogFileFrameDisk, G16LogFileFrameParserDisk],
 ):
-    allowed_formats = (".log", ".g16", ".gal", ".out", ".irc", "gau")
+    allowed_formats = (".log", ".g16", ".gal", ".out", ".irc", ".gau", ".g98", ".fakeg")
     _chem_file = G16LogFileDisk
     _frame_parser = G16LogFileFrameParserDisk
 

@@ -8,6 +8,7 @@ import numpy as np
 from rdkit import Chem
 from scipy.constants import alpha
 
+from molop.io.base_models.data_classes.vibrations import compatible_mode_count
 from molop.io.base_models.DataClasses import (
     NMR,
     ChargeSpinPopulations,
@@ -119,13 +120,18 @@ def _value(records: Mapping[str, FCHKRecord], label: str) -> Any | None:
 
 
 def _int_value(records: Mapping[str, FCHKRecord], label: str) -> int | None:
-    value = _value(records, label)
-    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    record = records.get(label)
+    if record is None or record.data_type != "I" or type(record.value) is not int:
+        return None
+    return record.value
 
 
 def _float_value(records: Mapping[str, FCHKRecord], label: str) -> float | None:
-    value = _value(records, label)
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    record = records.get(label)
+    if record is None or record.data_type != "R" or not isinstance(record.value, (int, float)):
+        return None
+    value = float(record.value)
+    return value if math.isfinite(value) else None
 
 
 def _string_value(records: Mapping[str, FCHKRecord], label: str) -> str:
@@ -140,11 +146,18 @@ def _int_array(records: Mapping[str, FCHKRecord], label: str) -> list[int]:
     return [int(item) for item in value]
 
 
-def _float_array(records: Mapping[str, FCHKRecord], label: str) -> list[float]:
-    value = _value(records, label)
-    if not isinstance(value, list):
+def _float_array(
+    records: Mapping[str, FCHKRecord], label: str, *, allow_nonfinite: bool = False
+) -> list[float]:
+    record = records.get(label)
+    if record is None or record.data_type != "R" or not isinstance(record.value, list):
         return []
-    return [float(item) for item in value]
+    values = [float(item) for item in record.value]
+    # Most properties depend on the entire array. The callers that split
+    # independently usable blocks validate each block at its original offset.
+    if not allow_nonfinite and not np.isfinite(values).all():
+        return []
+    return values
 
 
 def _fallback_tasks(job_type: str) -> list[QMTaskRequest]:
@@ -183,6 +196,12 @@ def extract_fchk_metadata(
     header = parse_fchk_header(file_content)
     if records is None:
         records = parse_fchk_records(file_content, wanted_labels=METADATA_LABELS)
+    charge = _int_value(records, "Charge")
+    multiplicity = _int_value(records, "Multiplicity")
+    if "Charge" in records and charge is None:
+        raise FormatMismatchError("FCHK Charge must be an integer.")
+    if "Multiplicity" in records and (multiplicity is None or multiplicity < 1):
+        raise FormatMismatchError("FCHK Multiplicity must be a positive integer.")
     route = _string_value(records, "Route")
     semantic_route = parse_gaussian_route_semantic(route)
     _enrich_route_model_chemistry_from_header(semantic_route, header.method, header.basis_set)
@@ -206,8 +225,8 @@ def extract_fchk_metadata(
         "method": model_chemistry.method or model_chemistry.method_family or "",
         "functional": model_chemistry.functional or "",
         "basis_set": model_chemistry.basis_set or header.basis_set,
-        "charge": _int_value(records, "Charge") or 0,
-        "multiplicity": _int_value(records, "Multiplicity") or 1,
+        "charge": charge if charge is not None else 0,
+        "multiplicity": multiplicity if multiplicity is not None else 1,
         "status": status,
     }
     if model_chemistry.solvation_model or model_chemistry.solvent:
@@ -220,16 +239,23 @@ def extract_fchk_metadata(
 
 def extract_fchk_structure(
     records: Mapping[str, FCHKRecord],
-) -> tuple[list[int], Any] | tuple[None, None]:
-    atoms = _int_array(records, "Atomic numbers")
-    coordinate_values = _float_array(records, "Current cartesian coordinates")
-    declared = _int_value(records, "Number of atoms")
-    if declared is not None and (
-        declared <= 0 or declared != len(atoms) or len(coordinate_values) != 3 * declared
+) -> tuple[list[int], Any]:
+    for label, kind in (
+        ("Number of atoms", "I"),
+        ("Atomic numbers", "I"),
+        ("Current cartesian coordinates", "R"),
     ):
+        if label not in records or records[label].data_type != kind:
+            raise FormatMismatchError(f"Missing or invalid FCHK structure record {label!r}.")
+    atoms = _int_array(records, "Atomic numbers")
+    coordinate_values = _float_array(records, "Current cartesian coordinates", allow_nonfinite=True)
+    declared = _int_value(records, "Number of atoms")
+    if not atoms or declared != len(atoms) or len(coordinate_values) != 3 * len(atoms):
         raise FormatMismatchError("FCHK atom count does not match atomic numbers and coordinates.")
-    if not atoms or len(coordinate_values) != len(atoms) * 3:
-        return None, None
+    if any(number < 0 or number > 118 for number in atoms):
+        raise FormatMismatchError("FCHK atomic numbers must be in the range 0 to 118.")
+    if not np.isfinite(coordinate_values).all():
+        raise FormatMismatchError("FCHK Cartesian coordinates must be finite.")
     coords = (np.asarray(coordinate_values).reshape(-1, 3) * atom_ureg.bohr).to(atom_ureg.angstrom)
     return atoms, coords
 
@@ -314,6 +340,11 @@ def extract_fchk_orbitals(
     beta = _float_array(records, "Beta Orbital Energies")
     alpha_electrons = _int_value(records, "Number of alpha electrons")
     beta_electrons = _int_value(records, "Number of beta electrons")
+    if "Beta Orbital Energies" in records and not beta:
+        return None
+    for count, energies in ((alpha_electrons, alpha), (beta_electrons, beta or alpha)):
+        if count is not None and not 0 <= count <= len(energies):
+            return None
     reference = (reference_method or "").upper()
     shared = not beta and reference.startswith("R")
     if shared:
@@ -413,7 +444,8 @@ def extract_fchk_polarizability(records: Mapping[str, FCHKRecord]) -> Polarizabi
         payload["polarizability_tensor"] = np.asarray(tensor) * atom_ureg.bohr**3
     quadrupole = _float_array(records, "Quadrupole Moment")
     if len(quadrupole) == 6:
-        payload["quadrupole"] = np.asarray(quadrupole) * atomic_charge * atom_ureg.bohr**2
+        # The FCHK components match the LOG traceless quadrupole in atomic units.
+        payload["traceless_quadrupole"] = np.asarray(quadrupole) * atomic_charge * atom_ureg.bohr**2
     return Polarizability.model_validate(payload) if payload else None
 
 
@@ -424,8 +456,8 @@ def extract_fchk_nmr(
     route: str,
 ) -> NMR | None:
     num_atoms = len(atoms)
-    shielding_values = _float_array(records, "NMR shielding")
-    if num_atoms <= 0 or len(shielding_values) != num_atoms * 9:
+    shielding_values = _float_array(records, "NMR shielding", allow_nonfinite=True)
+    if num_atoms <= 0:
         return None
 
     route_matches = fchk_patterns.NMR_ROUTE.find_matches(route)
@@ -438,29 +470,32 @@ def extract_fchk_nmr(
         ),
         None,
     )
-    periodic_table = Chem.GetPeriodicTable()
-    tensors = (
-        np.asarray(shielding_values, dtype=float).reshape(num_atoms, 3, 3).transpose(0, 2, 1)
-        * _FCHK_SHIELDING_AU_TO_PPM
-    )
     shielding_tensors: list[dict[str, Any]] = []
-    for atom_index, (atomic_number, tensor) in enumerate(zip(atoms, tensors, strict=True)):
-        principal_values = np.linalg.eigvalsh((tensor + tensor.T) / 2.0)
-        shielding_tensors.append(
-            {
-                "atom_index": atom_index,
-                "atom_symbol": periodic_table.GetElementSymbol(atomic_number),
-                "shielding_tensor": tensor * atom_ureg.ppm,
-                "isotropic": float(np.trace(tensor) / 3.0) * atom_ureg.ppm,
-                "anisotropy": float(
-                    principal_values[2] - (principal_values[0] + principal_values[1]) / 2.0
-                )
-                * atom_ureg.ppm,
-                "principal_values": principal_values * atom_ureg.ppm,
-                "anisotropy_convention": "Gaussian",
-                "orientation": "unknown",
-            }
+    if len(shielding_values) == num_atoms * 9:
+        periodic_table = Chem.GetPeriodicTable()
+        tensors = (
+            np.asarray(shielding_values, dtype=float).reshape(num_atoms, 3, 3).transpose(0, 2, 1)
+            * _FCHK_SHIELDING_AU_TO_PPM
         )
+        for atom_index, (atomic_number, tensor) in enumerate(zip(atoms, tensors, strict=True)):
+            if not np.isfinite(tensor).all():
+                continue
+            principal_values = np.linalg.eigvalsh((tensor + tensor.T) / 2.0)
+            shielding_tensors.append(
+                {
+                    "atom_index": atom_index,
+                    "atom_symbol": periodic_table.GetElementSymbol(atomic_number),
+                    "shielding_tensor": tensor * atom_ureg.ppm,
+                    "isotropic": float(np.trace(tensor) / 3.0) * atom_ureg.ppm,
+                    "anisotropy": float(
+                        principal_values[2] - (principal_values[0] + principal_values[1]) / 2.0
+                    )
+                    * atom_ureg.ppm,
+                    "principal_values": principal_values * atom_ureg.ppm,
+                    "anisotropy_convention": "Gaussian",
+                    "orientation": "unknown",
+                }
+            )
     payload: dict[str, Any] = {"gauge": gauge, "shielding_tensors": shielding_tensors}
 
     coupling_values = _float_array(records, "Isotropic Spin-Spin Couplings")
@@ -478,6 +513,8 @@ def extract_fchk_nmr(
         payload["spin_spin_coupling_k"] = sum(
             component_matrices.values(), start=np.zeros((num_atoms, num_atoms)) * atom_ureg.Hz
         )
+    if not shielding_tensors and "spin_spin_coupling_k" not in payload:
+        return None
     return NMR.model_validate(payload)
 
 
@@ -487,38 +524,36 @@ def extract_fchk_vibrations(records: Mapping[str, FCHKRecord], num_atoms: int) -
     Basis and derivative-presence gate: docs/en/reference/formats/g16fchk.md.
     """
     num_modes = _int_value(records, "Number of Normal Modes") or 0
-    vib_e2 = _float_array(records, "Vib-E2")
-    if num_modes <= 0 or len(vib_e2) < num_modes:
+    vib_e2 = _float_array(records, "Vib-E2", allow_nonfinite=True)
+    if (
+        num_modes <= 0
+        or not compatible_mode_count(num_atoms, num_modes)
+        or len(vib_e2) < num_modes
+        or len(vib_e2) % num_modes
+        or not np.isfinite(vib_e2[:num_modes]).all()
+    ):
         return None
     payload: dict[str, Any] = {
         "frequencies": np.asarray(vib_e2[:num_modes]) * atom_ureg.cm_1,
         "mode_indices": list(range(num_modes)),
         "source_program": "Gaussian",
     }
-    if len(vib_e2) >= num_modes * 2:
-        payload["reduced_masses"] = np.asarray(vib_e2[num_modes : num_modes * 2]) * atom_ureg.amu
-    if len(vib_e2) >= num_modes * 3:
-        payload["force_constants"] = (
-            np.asarray(vib_e2[num_modes * 2 : num_modes * 3]) * atom_ureg.mdyne / atom_ureg.angstrom
-        )
-    if len(vib_e2) >= num_modes * 4:
-        payload["IR_intensities"] = (
-            np.asarray(vib_e2[num_modes * 3 : num_modes * 4]) * atom_ureg.km / atom_ureg.mol
-        )
-    # Vib-E2 blocks 5/6/7 hold Raman activity and the P/U ratios. Confirm
-    # Raman was calculated using the polarizability derivative record, rather
-    # than interpreting uncomputed zero-filled slots as observed activities.
-    # Basis: matching generated Gaussian log/fchk water fixture (see references).
-    if len(_float_array(records, "Polarizability Derivatives")) == num_atoms * 18:
-        for block, field, unit in (
-            (4, "raman_activities", "angstrom**4/amu"),
-            (5, "raman_depolarization_ratios_polarized", "dimensionless"),
-            (6, "raman_depolarization_ratios_unpolarized", "dimensionless"),
-        ):
-            if len(vib_e2) >= num_modes * (block + 1):
-                payload[field] = atom_ureg.Quantity(
-                    np.asarray(vib_e2[num_modes * block : num_modes * (block + 1)]), unit
-                )
+    # Vib-E2 blocks 5/6/7 are zero-filled even when Raman was not computed.
+    # Require the derivatives before interpreting those blocks as observations.
+    has_raman = len(_float_array(records, "Polarizability Derivatives")) == num_atoms * 18
+    for block, field, unit in (
+        (1, "reduced_masses", "amu"),
+        (2, "force_constants", "mdyne/angstrom"),
+        (3, "IR_intensities", "km/mol"),
+        (4, "raman_activities", "angstrom**4/amu"),
+        (5, "raman_depolarization_ratios_polarized", "dimensionless"),
+        (6, "raman_depolarization_ratios_unpolarized", "dimensionless"),
+    ):
+        if block >= 4 and not has_raman:
+            break
+        values = vib_e2[num_modes * block : num_modes * (block + 1)]
+        if len(values) == num_modes and np.isfinite(values).all():
+            payload[field] = atom_ureg.Quantity(np.asarray(values), unit)
     mode_values = _float_array(records, "Vib-Modes")
     mode_size = num_atoms * 3
     if mode_size and len(mode_values) == num_modes * mode_size:
