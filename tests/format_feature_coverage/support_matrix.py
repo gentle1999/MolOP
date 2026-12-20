@@ -351,7 +351,7 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
         format_id="g16log",
         group="qm-output",
         title="Gaussian output",
-        extensions=(".log", ".out", ".g16", ".gal", ".irc", ".gau"),
+        extensions=(".log", ".out", ".g16", ".gal", ".irc", ".gau", ".g98", ".fakeg"),
         read=True,
         write=False,
         registry_role="reader",
@@ -450,6 +450,7 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                     "tests/test_g16log_numeric_regression.py::test_default_g16log_parser_handles_concatenated_frequency_values",
                     "tests/test_g16log_component_tree.py::test_g16log_component_tree_expands_l716_child_nodes",
                     "tests/test_g16log_component_tree_payloads.py::test_g16log_l716_vibration_mode_children_expose_per_mode_semantics",
+                    "tests/test_g16log_numeric_regression.py::test_gaussian_reader_recovers_xtb_g98_modes_without_placeholder_columns",
                 ),
             ),
             FeatureSupport(
@@ -597,6 +598,8 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                 tests=(
                     "tests/test_g16log_fakeg_render.py::test_g16log_file_model_can_render_fakeg_for_all_frames",
                     "tests/test_g16log_fakeg_render.py::test_g16log_file_format_transform_registers_fakeg_file_renderer_only",
+                    "tests/test_g16log_fakeg_render.py::test_combined_fakeg_transforms_keep_archive_frames_and_requested_repetitions",
+                    "tests/test_g16log_fakeg_render.py::test_fakeg_preserves_each_orca_ts_frequency_frame_and_its_geometry",
                 ),
             ),
             FeatureSupport(
@@ -612,11 +615,12 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
             FeatureSupport(
                 area="Vibrational frequency rendering",
                 support="partial",
-                scope="Renders frequency, reduced-mass, force-constant, IR-intensity, and per-mode displacement sections from parsed vibration data.",
-                limitations="Only covered frequency and IR fields are rendered; Raman/VCD style sections are not advertised.",
+                scope="Renders frequencies, reduced masses, force constants, IR intensities, Raman activities, depolarization ratios and per-atom displacements.",
+                limitations="Missing polarization stays unspecified. VCD and ROA are outside the tested contract.",
                 tests=(
                     "tests/test_g16log_fakeg_render.py::test_g16log_fakeg_render_contains_expected_gaussian_sections",
                     "tests/test_g16log_fakeg_render.py::test_g16log_fakeg_can_render_specific_l716_child_nodes",
+                    "tests/test_g16log_fakeg_render.py::test_fakeg_raman_values_keep_the_printed_polarization",
                 ),
             ),
             FeatureSupport(
