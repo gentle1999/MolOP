@@ -133,6 +133,19 @@ def test_public_time_aliases_validate_units_and_reject_conflicting_wall_values(m
 
 
 @pytest.mark.parametrize("model_class", [BaseCalcFrame, BaseCalcFile])
+@pytest.mark.parametrize("field", ["wall_time", "running_time"])
+def test_time_aliases_stay_in_sync_after_assignment_and_removal(model_class, field):
+    model = model_class(cpu_time=1 * atom_ureg.second, wall_time=3 * atom_ureg.second)
+    setattr(model, field, 2 * atom_ureg.minute)
+    assert model.wall_time == model.running_time == 120 * atom_ureg.second
+    copied = model_class.model_validate(model.model_dump(round_trip=True))
+    assert copied.wall_time == copied.running_time == 120 * atom_ureg.second
+    setattr(model, field, None)
+    assert model.wall_time is model.running_time is None
+    assert model.cpu_time == atom_ureg.second * 1
+
+
+@pytest.mark.parametrize("model_class", [BaseCalcFrame, BaseCalcFile])
 def test_time_aliases_respect_disabled_unit_transformation(model_class):
     model = model_class.model_validate(
         {"cpu_time": 3 * atom_ureg.minute, "wall_time": 1 * atom_ureg.minute},

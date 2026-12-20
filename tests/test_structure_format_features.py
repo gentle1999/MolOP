@@ -4,9 +4,11 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from pydantic import field_serializer
 from rdkit import Chem
 
-from molop.io import AutoParser, ParseOptions
+from molop.io import AutoParser, AutoTextParser, ParseOptions
+from molop.io.base_models.ChemFileFrame import BaseCalcFrame
 from molop.io.base_models.Molecule import Molecule
 from molop.unit import atom_ureg
 
@@ -23,6 +25,35 @@ def test_xyz_frame_writer_uses_explicit_comment_override(tmp_path: Path) -> None
 
     assert rendered.splitlines()[0] == "2"
     assert rendered.splitlines()[1] == "comment custom comment"
+
+
+@pytest.mark.parametrize("target", ["smi", "sdf", "xyz"])
+def test_structure_writers_do_not_serialize_unrelated_calculation_results(target):
+    class FrameWithExternalResults(BaseCalcFrame):
+        @field_serializer("energies")
+        def encode_results(self, value):
+            raise AssertionError("A structure export must not fetch external calculation data")
+
+    source = AutoTextParser("F[C@](Cl)(Br)I", parser_detection="smi")[0]
+    frame = FrameWithExternalResults.model_validate(source.model_dump(round_trip=True))
+    block = frame.format_transform(target)
+    result = AutoTextParser(block, parser_detection=target)[0]
+    assert result.atoms == source.atoms
+    if target != "xyz":
+        assert result.canonical_smiles == source.canonical_smiles
+
+
+def test_custom_structure_writer_adapter_still_receives_extra_source_fields():
+    from molop.io.codecs._shared.writer_helpers import clone_frame
+    from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameMemory
+
+    class LabeledXYZFrame(XYZFileFrameMemory):
+        @classmethod
+        def adapt_writer_payload(cls, data):
+            return {**data, "comment": data["qm_software"]}
+
+    source = BaseCalcFrame(qm_software="Example")
+    assert clone_frame(source, LabeledXYZFrame).comment == "Example"
 
 
 def test_sdf_frame_writer_supports_rdkit_openbabel_engines_and_rejects_unknown_engine(
@@ -157,3 +188,26 @@ def test_openbabel_fallback_preserves_size_indices_and_reconstruction_settings(t
     assert last[0].topology_reconstruction_failure_policy == "return_suspicious"
     assert last[0].topology_make_stereochemistry is False
     assert last[0].topology_make_dative_bonds is False
+
+
+@pytest.mark.parametrize(
+    "smiles", ["[NH3]->[Cu+2]", "[O-]", "[C]", "[13CH3]C", "[Pt@SP3](F)(Cl)(Br)I"]
+)
+def test_openbabel_sdf_roundtrip_preserves_electrons_and_stereo(smiles: str):
+    frame = AutoTextParser(smiles, parser_detection="smi")[0]
+    block = frame.format_transform("sdf", engine="openbabel")
+    if "->" in smiles:
+        assert "V3000" in block
+    restored = AutoTextParser(block, parser_detection="sdf")[0]
+    assert restored.canonical_smiles == frame.canonical_smiles
+    assert restored.formal_num_radicals == frame.formal_num_radicals
+    assert restored.multiplicity == frame.multiplicity
+
+
+def test_openbabel_draws_graph_only_stereo_for_sdf_without_creating_a_conformer():
+    graph = Chem.MolFromSmiles("N[C@@H](O)C(Cl)(Br)I")
+    model = Molecule.from_rdmol(graph)
+    block = model.format_transform("sdf", engine="openbabel")
+    restored = AutoTextParser(block, parser_detection="sdf")[0]
+    assert Chem.MolToSmiles(restored.rdmol) == Chem.MolToSmiles(graph)
+    assert model.rdmol.GetNumConformers() == 0

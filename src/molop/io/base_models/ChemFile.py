@@ -11,6 +11,7 @@ import os
 from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from copy import deepcopy
+from math import isfinite
 from pathlib import Path
 from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast, overload
 
@@ -18,7 +19,7 @@ import pandas as pd
 from molgr import ReconstructionBatchResult
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, PrivateAttr, model_validator
+from pydantic import Field, PrivateAttr
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
@@ -56,15 +57,16 @@ from molop.io.base_models.source import (
     SourceSegmentEvidence,
 )
 from molop.io.base_models.summary import SummaryDict, build_summary_df, summary_column, summary_item
-from molop.io.base_models.timing import resolve_wall_time
+from molop.io.base_models.timing import WallTimeAliasMixin, resolve_wall_time
 from molop.io.frame_selection import (
     FrameSelector,
     integer_indices,
     normalize_frame_selector,
 )
-from molop.structure.ts_export import endpoint_paths
+from molop.structure.ts_export import endpoint_paths, validate_endpoint_export
 from molop.unit import atom_ureg
 from molop.utils.progressbar import is_loky_worker
+from molop.utils.types import Integer
 from molop.visualization.animation import AnimationFormat, render_molecule_animation
 
 
@@ -104,8 +106,8 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         description="Canonical parser format identifier for the source artifact",
         exclude_if=lambda value: value is None,
     )
-    charge: int = Field(default=0, description="charge")
-    multiplicity: int = Field(default=1, description="multiplicity")
+    charge: Integer = Field(default=0, description="charge")
+    multiplicity: Integer = Field(default=1, ge=1, description="multiplicity")
     artifact_sha256: str | None = Field(
         default=None,
         pattern=r"^[0-9a-f]{64}$",
@@ -240,7 +242,13 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
             frame (chem_file_frame): A new frame is attached directly. An existing
                 file member is copied to preserve its index and navigation links.
         """
-        self._sync_file_metadata_from_frame(self._attach_frame(frame))
+        attached = self._attach_frame(frame)
+        if len(self) == 1:
+            if "charge" not in self.model_fields_set:
+                self.charge = attached.charge
+            if "multiplicity" not in self.model_fields_set:
+                self.multiplicity = attached.multiplicity
+        self._sync_file_metadata_from_frame(attached)
 
     def _attach_frame(self, frame: FrameT) -> FrameT:
         """Link one frame without projecting the file's final metadata yet."""
@@ -507,7 +515,37 @@ class BaseQMInputFile(BaseCoordsFile[QMInputFrameT], Generic[QMInputFrameT]):
         self.project_common_qm_fields()
 
 
-class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
+def _optimization_key(
+    frame: BaseCalcFrame,
+) -> tuple[bool, bool, int, int, tuple[float, ...], tuple[float, ...]]:
+    # Status comparison is a partial order. Sorting needs a consistent key
+    # even when one force improves and a displacement gets worse.
+    status = cast(GeometryOptimizationStatus, frame.geometry_optimization_status)
+    ratios: list[float] = []
+    magnitudes: list[float] = []
+    for metric in status.optimization_metrics:
+        value = getattr(status, metric)
+        unit = status.default_units[metric]
+        magnitude = abs(float(value.m_as(unit))) if value is not None else float("inf")
+        magnitudes.append(magnitude if isfinite(magnitude) else float("inf"))
+        threshold = getattr(status, metric + "_threshold")
+        if threshold is None or not isfinite(magnitude):
+            continue
+        limit = float(threshold.m_as(unit)) * status.convergence_multiplier
+        if limit > 0 and isfinite(limit):
+            ratios.append(magnitude / limit)
+    return (
+        status.geometry_optimized is not True,
+        # An explicitly converged final geometry can omit the metric table.
+        not ratios and status.geometry_optimized is not True,
+        status.not_converged_num(),
+        -len(ratios),
+        tuple(sorted(ratios, reverse=True)),
+        tuple(magnitudes),
+    )
+
+
+class BaseCalcFile(WallTimeAliasMixin, BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
     default_units: ClassVar[dict[str, UnitLike]] = {
         "temperature": atom_ureg.K,
         "electron_temperature": atom_ureg.K,
@@ -557,10 +595,9 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
         exclude_if=lambda value: value is None,
     )
 
-    @model_validator(mode="after")
-    def validate_calculation_timings(self) -> Self:
-        self.running_time = self.wall_time = resolve_wall_time(self.running_time, self.wall_time)
-        return self
+    def model_post_init(self, __context: Any) -> None:
+        super().model_post_init(__context)
+        self.wall_time = resolve_wall_time(self.running_time, self.wall_time)
 
     electronic_states: ElectronicStates | None = Field(
         default=None,
@@ -576,6 +613,22 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
         default=None,
         description="Geometry optimization status of the last frame",
     )
+
+    def append(self, frame: CalcFrameT) -> None:
+        """Keep the first available conditions and the latest observed status."""
+        super().append(frame)
+        attached = self.frames[-1]
+        for field in ("solvent", "temperature", "pressure"):
+            value = getattr(attached, field)
+            if getattr(self, field) is None and value is not None:
+                setattr(self, field, deepcopy(value))
+        # A segment can terminate after its last geometry. Keep explicitly
+        # supplied file status authoritative, even across multiple appends.
+        for field in ("status", "geometry_optimization_status"):
+            value = getattr(attached, field)
+            if value is not None and field not in self.model_fields_set:
+                setattr(self, field, deepcopy(value))
+                self.model_fields_set.discard(field)
 
     def _ts_output_paths(
         self, output_dir: os.PathLike[str] | str, format: Literal["xyz", "sdf"]
@@ -603,6 +656,7 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
         ``steps=8``, and ``sampling_method="harmonic_potential"``.
         """
 
+        validate_endpoint_export(format, min_ratio, max_ratio, steps, sampling_method)
         check_model_output_paths(self, self._ts_output_paths(output_dir, format))
         return {
             frame.frame_id: frame.save_pre_post_ts(
@@ -617,45 +671,24 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
             if frame.is_TS
         }
 
+    def _optimization_frames(self) -> Iterator[BaseCalcFrame]:
+        return (frame for frame in self.frames if frame.geometry_optimization_status is not None)
+
     @property
     def sort_by_optimization(self) -> Sequence[BaseCalcFrame]:
-        """
-        Sort the frames by the optimization status. The closer the frame is to the optimized state, the higher the priority.
+        """Rank frames by convergence, failed checks, and worst relative residuals.
 
-        Returns:
-            List[QMMolFrameType]: A list of frames sorted by the optimization status.
+        Frames without optimization status are excluded. Equal keys keep source order.
         """
-        frames = self.frames
-        frames_with_opt = [
-            frame for frame in frames if frame.geometry_optimization_status is not None
-        ]
-        return sorted(
-            frames_with_opt,
-            key=lambda frame: cast(
-                GeometryOptimizationStatus,
-                frame.geometry_optimization_status,
-            ),
-        )
+        return sorted(self._optimization_frames(), key=_optimization_key)
 
     @property
     def closest_optimized_frame(self) -> BaseCalcFrame:
-        """
-        Get the frame with the closest optimization status to the optimized state.
-        Optimized to O(N) complexity using min().
-        """
-        frames_with_opt = [
-            frame for frame in self.frames if frame.geometry_optimization_status is not None
-        ]
-
-        if not frames_with_opt:
+        """Return the first frame of ``sort_by_optimization`` in linear time."""
+        closest = min(self._optimization_frames(), key=_optimization_key, default=None)
+        if closest is None:
             raise ValueError("No frames with optimization status found.")
-        return min(
-            frames_with_opt,
-            key=lambda frame: cast(
-                GeometryOptimizationStatus,
-                frame.geometry_optimization_status,
-            ),
-        )
+        return closest
 
     @property
     def is_error(self) -> bool | None:
@@ -670,7 +703,8 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
         Draw the energy curve of the QM calculation.
 
         Parameters:
-            unit (str, optional): The unit of the energy. Defaults to "hartree".
+            unit (str, optional): Energy per molecule (e.g. "hartree", "eV") or
+                per mole (e.g. "kcal/mol", "kJ/mol"). Defaults to "hartree".
 
         Returns:
             matplotlib.axes.Axes: The axes of the energy curve plot.
@@ -681,11 +715,18 @@ class BaseCalcFile(BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
             raise ImportError(
                 "Seaborn is required for drawing energy curve. Please install it first by `pip install seaborn`."
             ) from e
-        energies = {
-            frame.frame_id: frame.energies.total_energy.to(unit).m
-            for frame in self.frames
-            if frame.energies is not None and frame.energies.total_energy is not None
-        }
+        target = atom_ureg.Unit(unit)
+        molar = target.dimensionality == (atom_ureg.hartree / atom_ureg.mole).dimensionality
+        energies: dict[int, float] = {}
+        for frame in self.frames:
+            energy = frame.energies.total_energy if frame.energies is not None else None
+            if energy is None:
+                continue
+            if molar:
+                energy = energy / atom_ureg.particle
+            value = float(energy.m_as(target))
+            if isfinite(value):
+                energies[frame.frame_id] = value
         if len(energies) == 0:
             raise ValueError("No valid energy data found.")
         temp_df = pd.DataFrame(

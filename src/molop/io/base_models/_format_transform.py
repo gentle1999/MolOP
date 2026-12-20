@@ -6,7 +6,7 @@ from typing import Any, Protocol, cast
 
 from molop.config import molopconfig
 from molop.io import codec_registry
-from molop.io._output_paths import check_output_paths, frame_output_paths
+from molop.io._output_paths import check_output_paths, frame_output_paths, write_rendered_files
 from molop.io.codec_types import GraphPolicy
 from molop.io.frame_selection import FrameSelector, normalize_frame_selector
 from molop.utils.progressbar import is_loky_worker
@@ -68,7 +68,7 @@ class FrameFormatTransformMixin:
         if write_to_disk:
             output_path = cast(str, writer_file_path)
             check_output_paths([_source_file_path(self) or ""], [output_path])
-            _write_rendered(output_path, rendered)
+            write_rendered_files([(output_path, _encode_rendered(output_path, rendered))])
         return rendered
 
     def _render_frame_format(
@@ -97,12 +97,6 @@ def _encode_rendered(path: str, text: str) -> bytes:
     if not text.strip():
         raise ValueError(f"Refusing to write empty output to {path}")
     return text.encode("utf-8")
-
-
-def _write_rendered(path: str, text: str) -> None:
-    data = _encode_rendered(path, text)
-    with open(path, "wb") as handle:
-        handle.write(data)
 
 
 class FormatTransformMixin:
@@ -155,11 +149,8 @@ class FormatTransformMixin:
             blocks = [rendered] if isinstance(rendered, str) else rendered
             if len(blocks) != len(paths):
                 raise ValueError(f"Expected {len(paths)} outputs, got {len(blocks)}")
-            # Validate every selected frame before truncating even the first output.
-            encoded = [
-                _encode_rendered(path, block) for path, block in zip(paths, blocks, strict=True)
-            ]
-            for path, data in zip(paths, encoded, strict=True):
-                with open(path, "wb") as handle:
-                    handle.write(data)
+            write_rendered_files(
+                (path, _encode_rendered(path, block))
+                for path, block in zip(paths, blocks, strict=True)
+            )
         return rendered

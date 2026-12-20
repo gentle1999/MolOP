@@ -23,13 +23,14 @@ def locate_xyz_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
     frames: list[LocatedTextBlock] = []
     while anchor < len(lines):
         try:
-            num_atoms = int(lines[anchor].strip())
+            header = lines[anchor].strip()
+            num_atoms = int(header)
         except ValueError:
             if frames and xyz_patterns.ATOMS.match(lines[anchor]):
                 raise FormatMismatchError("Not an XYZ file: more atoms than declared.") from None
             anchor += 1
             continue
-        if num_atoms <= 0:
+        if num_atoms <= 0 or not header.removeprefix("+").isdecimal():
             raise FormatMismatchError("Not an XYZ file: atom count must be positive.")
         frame_end = anchor + num_atoms + 2
         if frame_end > len(lines):

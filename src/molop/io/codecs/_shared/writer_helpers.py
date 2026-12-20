@@ -67,7 +67,7 @@ def clone_file_and_frames(
     require_graph: bool = False,
 ) -> Any:
     source_file = cast(BaseChemFile, source)
-    file_payload = source_file.model_dump(exclude_computed_fields=True)
+    file_payload = source_file.model_dump(round_trip=True, exclude_computed_fields=True)
     if file_path is not None and issubclass(file_cls, DiskStorageMixin):
         file_payload["file_path"] = file_path
     cloned_file = file_cls.model_validate(file_payload)
@@ -92,7 +92,16 @@ def clone_frame(
         # Keep the attempt and its diagnostics on the selected source frame.
         # A disposable writer clone loses both the input path and frame index.
         _ = source_frame.rdmol
+    # A structure-only writer can discard unused fields before Pydantic
+    # serializes large calculation arrays. Adapters may use extra source fields.
+    fields = None
+    if getattr(frame_cls, "_writer_target_fields_only", False) and not callable(
+        getattr(frame_cls, "adapt_writer_payload", None)
+    ):
+        fields = set(frame_cls.model_fields)
     frame_payload = source_frame.model_dump(
+        round_trip=True,
+        include=fields,
         exclude={"file_path"},
         exclude_computed_fields=True,
     )

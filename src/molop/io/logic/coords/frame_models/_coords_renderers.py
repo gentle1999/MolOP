@@ -46,8 +46,22 @@ def render_sdf_frame(target: Any, *, engine: Literal["rdkit", "openbabel"] = "rd
             cast(RdMol, rdmol), reconstructed=target.topology_reconstruction_status == "succeeded"
         )
     if engine == "openbabel":
+        from openbabel import openbabel as ob
+        from openbabel import pybel
+
         omol = target.omol
-        return str(omol.write("sdf")) if omol else ""
+        if not omol:
+            return ""
+        # The graph converter keeps RDKit's drawing for file export only.
+        # Open Babel needs a 2D flag to write wedge bonds from that drawing.
+        if not omol.dim and omol.OBMol.Has2D():
+            omol = pybel.Molecule(ob.OBMol(omol.OBMol))
+            omol.OBMol.SetDimension(2)
+        # Open Babel adds MDL's dative bond code 9 to the donor's V2000
+        # valence, so an ammonia ligand can be read back as NH12.
+        if any(b.GetBondOrder() == 9 for b in ob.OBMolBondIter(omol.OBMol)):
+            return str(omol.write("sdf", opt={"3": None}))
+        return str(omol.write("sdf"))
     raise ValueError(f"Unsupported engine: {engine}")
 
 
