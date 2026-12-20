@@ -22,7 +22,7 @@ from molop.io.base_models.Bases import (
     mask_missing_values,
 )
 from molop.unit import atom_ureg
-from molop.utils.types import PintArray3
+from molop.utils.types import Integer, PintArray3
 
 from .qm_requests import ActiveSpace
 
@@ -44,7 +44,9 @@ class ElectronicState(BaseDataClassWithUnit):
     }
     set_default_units: ClassVar[bool] = True
 
-    state_index: int | None = Field(default=None, description="0-based electronic state index")
+    state_index: Integer | None = Field(
+        default=None, ge=0, description="0-based electronic state index"
+    )
     is_ground_state: bool | None = Field(
         default=None, description="Explicit ground-state identity; None means unknown"
     )
@@ -82,12 +84,14 @@ class ElectronicStates(BaseDataClassWithUnit, Sequence[ElectronicState]):
         if len(known) != len(set(known)) or any(index < 0 for index in known):
             raise ValueError("state_index must be unique and non-negative")
         used = set(known)
-        for state in self.states:
+        index = 0
+        for position, state in enumerate(self.states):
             if state.state_index is None:
-                index = 0
                 while index in used:
                     index += 1
-                state.state_index = index
+                # The caller can reuse the same state in multiple positions or
+                # containers. Only this entry receives the inferred index.
+                self.states[position] = state.model_copy(update={"state_index": index})
                 used.add(index)
         return self
 
@@ -160,8 +164,8 @@ class ElectronicStates(BaseDataClassWithUnit, Sequence[ElectronicState]):
         return PropertyTable(
             columns=columns,
             row_labels=[
-                state.label or str(state.root) if state.root is not None else str(idx)
-                for idx, state in enumerate(self.states)
+                state.label or str(state.root if state.root is not None else state.state_index)
+                for state in self.states
             ],
             metadata={"source": "ElectronicStates", "index_base": 0},
         )

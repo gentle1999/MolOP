@@ -5,6 +5,7 @@ from __future__ import annotations
 import codecs
 import json
 import re
+import sys
 from bisect import bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -219,6 +220,10 @@ class DecodedSource:
                 return "utf-32-le", len(codecs.BOM_UTF32_LE)
             if raw_bytes.startswith(codecs.BOM_UTF32_BE):
                 return "utf-32-be", len(codecs.BOM_UTF32_BE)
+        if encoding in ("utf-16", "utf-32"):
+            # bytes.decode uses native byte order for a BOM-less stream.
+            # The generic incremental encoders would prepend a new BOM.
+            return f"{encoding}-{'le' if sys.byteorder == 'little' else 'be'}", 0
         return encoding, 0
 
     @staticmethod
@@ -302,9 +307,23 @@ class DecodedSource:
                 raise ValueError(
                     f"encoding {self.encoding!r} cannot reproduce exact source byte offsets"
                 )
+            if position == len(self.text) and end_byte != len(self.raw_bytes):
+                # Some stateful codecs emit a final shift back to ASCII.
+                # Include it in the last span only if present in the artifact.
+                if self.raw_bytes[end_byte:] != encoder.encode("", final=True):
+                    raise ValueError(
+                        f"encoding {self.encoding!r} cannot reproduce exact source byte offsets"
+                    )
+                end_byte = len(self.raw_bytes)
             self.byte_offsets[position] = end_byte
             previous_char = position
             previous_byte = end_byte
+
+    def parser_text(self) -> str:
+        """Give native readers and metadata a Unicode view with unchanged character offsets."""
+        if self.decode_errors == "surrogateescape" and not self.text.isascii():
+            return re.sub(r"[\udc80-\udcff]", "\ufffd", self.text)
+        return self.text
 
     def _byte_offset(self, char_offset: int) -> int:
         if not 0 <= char_offset <= len(self.text):

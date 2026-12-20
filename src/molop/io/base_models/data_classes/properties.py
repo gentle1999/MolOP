@@ -9,7 +9,7 @@ import numpy as np
 from pint._typing import UnitLike
 from pint.facets.numpy.quantity import NumpyQuantity
 from pint.facets.plain import PlainQuantity
-from pydantic import ConfigDict, Field, field_serializer, model_validator
+from pydantic import ConfigDict, Field, SerializationInfo, field_serializer, model_validator
 from typing_extensions import Self
 
 from molop.io.base_models.Bases import (
@@ -42,6 +42,7 @@ class Polarizability(BaseDataClassWithUnit):
         "electric_dipole_moment": atom_ureg.debye,
         "dipole": atom_ureg.debye,
         "quadrupole": atom_ureg.debye * atom_ureg.angstrom,
+        "traceless_quadrupole": atom_ureg.debye * atom_ureg.angstrom,
         "octapole": atom_ureg.debye * atom_ureg.angstrom**2,
         "hexadecapole": atom_ureg.debye * atom_ureg.angstrom**3,
     }
@@ -178,11 +179,13 @@ class BondOrderMatrix(BaseDataClassWithUnit):
     def validate_values(self) -> Self:
         if not self.values.size:
             raise ValueError("Bond-order records require a non-empty matrix")
+        if self.values.dtype.kind not in "iuf" or np.isinf(self.values).any():
+            raise ValueError("Bond orders must be finite real values or NaN for missing entries")
         return self
 
     @field_serializer("values")
-    def serialize_values(self, value: np.ndarray) -> Any:
-        return mask_missing_values(value)
+    def serialize_values(self, value: np.ndarray, info: SerializationInfo) -> Any:
+        return value if info.round_trip else mask_missing_values(value)
 
 
 class BondOrders(BaseDataClassWithUnit):
@@ -321,6 +324,15 @@ class SinglePointProperties(BaseDataClassWithUnit):
     fod: list[float] = Field(
         default_factory=list, description="fractional occupation density population"
     )
+
+    @model_validator(mode="after")
+    def validate_atomic_properties(self) -> Self:
+        observed = [getattr(self, name) for name in self.atomic_property_names]
+        if len({len(column) for column in observed}) > 1:
+            raise ValueError("Atomic property columns must have the same length")
+        if any(not np.isfinite(column).all() for column in observed):
+            raise ValueError("Atomic property columns must contain only finite values")
+        return self
 
     @property
     def atomic_property_names(self) -> list[str]:

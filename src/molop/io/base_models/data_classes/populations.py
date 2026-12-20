@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import Any, Literal, cast
 
 import numpy as np
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, FiniteFloat, model_validator
 from typing_extensions import Self
 
 from molop.io.base_models.Bases import (
@@ -29,7 +29,7 @@ class AtomicPopulationSeries(BaseDataClassWithUnit):
         min_length=1,
         description="Physical quantity, for example charge or spin_density",
     )
-    values: list[float] = Field(min_length=1, description="Values in source atom order")
+    values: list[FiniteFloat] = Field(min_length=1, description="Values in source atom order")
     spin_channel: Literal["alpha", "beta", "total"] | None = Field(
         default=None,
         description="Spin channel when the source resolves one",
@@ -96,6 +96,10 @@ class ChargeSpinPopulations(BaseDataClassWithUnit):
         if atom_symbols is not None:
             columns["atom_symbol"] = list(atom_symbols)
         for population_name, series in population_items:
+            if population_name in columns:
+                raise ValueError(
+                    f"Population name {population_name!r} collides with an atom column"
+                )
             columns[population_name] = cast(PropertyColumnValue, series.values)
 
         return PropertyTable(
