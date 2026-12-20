@@ -5,10 +5,12 @@ import sys
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 from joblib import parallel_config
 from tqdm import tqdm as st_tqdm
@@ -28,6 +30,20 @@ from molop.utils.progressbar import (
     progress_listener,
     register_progress_listener,
 )
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_bad_parallel_mode_is_rejected_before_consuming_input(workers):
+    seen = []
+    with pytest.raises(ValueError, match="return_as"):
+        parallel_map(seen.append, [1], n_jobs=workers, return_as="typo", disable=True)
+    assert seen == []
+
+
+@pytest.mark.parametrize("workers", [True, np.bool_(True), 1.5, 1.0])
+def test_parallel_map_requires_integer_workers(workers):
+    with pytest.raises(TypeError, match="n_jobs"):
+        parallel_map(str, [], n_jobs=workers, disable=True)
 
 
 def test_adaptive_progress_is_iterable_and_yields_input_items(
@@ -315,6 +331,128 @@ def test_native_guard_discards_joblib_reusable_executor() -> None:
         pass
 
     assert reusable_executor._executor is None
+
+
+def test_worker_progress_uses_a_local_lock_without_mutating_tqdm():
+    def inspect_worker(_):
+        from tqdm import tqdm
+
+        original_lock = getattr(tqdm, "_lock", None)
+        events = []
+        bar = AdaptiveProgress(total=2, disable=True, progress_callback=events.append)
+        try:
+            bar.update(2)
+            local = isinstance(bar.get_lock(), type(threading.RLock()))
+        finally:
+            bar.close()
+        return (
+            progressbar_module.is_loky_worker(),
+            local,
+            getattr(tqdm, "_lock", None) is original_lock,
+            [(event.event, event.done) for event in events],
+        )
+
+    assert parallel_map(inspect_worker, [0], n_jobs=2, disable=True) == [
+        (True, True, True, [("start", 0), ("update", 2), ("close", 2)])
+    ]
+
+
+def test_worker_progress_respects_a_caller_provided_write_lock(monkeypatch):
+    class CustomProgress(st_tqdm):
+        pass
+
+    lock = threading.RLock()
+    CustomProgress.set_lock(lock)
+    monkeypatch.setattr(progressbar_module, "is_loky_worker", lambda: True)
+    monkeypatch.setattr(progressbar_module, "_observed_cls_cache", {})
+    observed = progressbar_module._observed_cls_for(CustomProgress)
+    assert observed.get_lock() is CustomProgress.get_lock() is lock
+
+
+@pytest.mark.parametrize("threaded", [False, True])
+def test_native_guard_keeps_an_external_pool_created_while_consuming_results(
+    monkeypatch: pytest.MonkeyPatch, threaded: bool
+) -> None:
+    from joblib.externals.loky import reusable_executor
+
+    class IdleExecutor:
+        _pending_work_items = {}
+        _running_work_items = set()
+        closed = False
+
+        def shutdown(self, **kwargs):
+            self.closed = True
+
+    external = IdleExecutor()
+    monkeypatch.setattr(reusable_executor, "_executor", None)
+    monkeypatch.setattr(reusable_executor, "_executor_kwargs", None)
+    if threaded:
+        with parallel_config(backend="threading"):
+            results = parallel_map(
+                str, [1, 2], n_jobs=2, disable=True, return_as="generator", return_results=True
+            )
+            assert next(results) == "1"
+            reusable_executor._executor = external
+            assert list(results) == ["2"]
+    else:
+        with loky_parallel_guard():
+            reusable_executor._executor = external
+    with native_reconstruction_guard():
+        assert reusable_executor._executor is external
+    assert not external.closed
+
+
+def test_native_guard_checks_the_current_executor_under_lock(monkeypatch: pytest.MonkeyPatch):
+    from joblib.externals.loky import reusable_executor
+
+    pending = SimpleNamespace(
+        _pending_work_items={1: object()}, _running_work_items=set(), shutdown=None
+    )
+    pending.shutdown = lambda **kwargs: pytest.fail("external executor was closed")
+
+    @contextmanager
+    def switch_on_lock():
+        reusable_executor._executor = pending
+        yield
+
+    monkeypatch.setattr(reusable_executor, "_executor", None)
+    monkeypatch.setattr(reusable_executor, "_executor_lock", switch_on_lock())
+    with (
+        pytest.raises(RuntimeError, match="external joblib/loky task"),
+        native_reconstruction_guard(),
+    ):
+        pytest.fail("pending work was missed")
+
+
+@pytest.mark.parametrize("mode", ["generator", "generator_unordered"])
+def test_parallel_stream_closes_results_before_backend_exit(monkeypatch, mode):
+    events = []
+
+    class Parallel:
+        def __init__(self, **kwargs):
+            assert kwargs["return_as"] == mode
+
+        def __enter__(self):
+            events.append("entered")
+            return self
+
+        def __exit__(self, *args):
+            events.append("backend closed")
+
+        def __call__(self, tasks):
+            try:
+                for func, args, kwargs in tasks:
+                    yield func(*args, **kwargs)
+            finally:
+                events.append("results closed")
+
+    monkeypatch.setattr(progressbar_module, "Parallel", Parallel)
+    results = parallel_map(str, [1, 2], n_jobs=2, return_as=mode, disable=True)
+    assert next(results) == "1"
+    results.close()
+    assert events == ["entered", "results closed", "backend closed"]
+    with native_reconstruction_guard():
+        pass
 
 
 def test_worker_detection_covers_joblib_multiprocessing_children(

@@ -5,6 +5,10 @@ class UnsupportedFormatError(ValueError):
     """Raised when no codec supports the requested format."""
 
 
+class UnsupportedVersionError(UnsupportedFormatError):
+    """A reader recognized the input, but cannot read its format version."""
+
+
 class FormatMismatchError(ValueError):
     """Raised when a reader's fast format fingerprint does not match the input."""
 

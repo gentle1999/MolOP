@@ -61,6 +61,13 @@ class BatchParseError(RuntimeError):
         detail = outcome.failure.message if outcome.failure is not None else outcome.status
         super().__init__(f"Parsing failed for {outcome.file_path}: {detail}")
 
+    def __reduce__(
+        self,
+    ) -> tuple[type[BatchParseError], tuple[FileParseOutcome[Any]], dict[str, Any]]:
+        # Exception.args contains the rendered message. Workers must rebuild
+        # this exception from the structured outcome accepted by __init__.
+        return type(self), (self.outcome,), self.__dict__
+
 
 @dataclass(frozen=True, slots=True)
 class BatchParseResult(Generic[B, T]):

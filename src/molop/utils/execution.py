@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import multiprocessing
 import threading
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
+import weakref
+from collections.abc import Callable, Generator, Iterable
+from contextlib import contextmanager, nullcontext, suppress
 from typing import Any, cast
 
 from joblib.externals import loky
@@ -21,7 +22,7 @@ DEFAULT_JOBLIB_BACKEND = "loky"
 
 _parallel_state = threading.Condition()
 _active_loky_threads: dict[int, int] = {}
-_owned_loky_executor_ids: set[int] = set()
+_owned_loky_executor: weakref.ReferenceType[Any] | None = None
 _native_reconstruction_active = False
 _native_reconstruction_owner: int | None = None
 
@@ -46,14 +47,6 @@ def _reusable_loky_executor() -> Any | None:
     return getattr(loky.reusable_executor, "_executor", None)
 
 
-def _remember_owned_loky_executor(previous: Any | None) -> None:
-    """Remember an executor created by a MolOP-managed call."""
-
-    current = _reusable_loky_executor()
-    if current is not None and (previous is None or id(previous) in _owned_loky_executor_ids):
-        _owned_loky_executor_ids.add(id(current))
-
-
 def _shutdown_reusable_loky_executor() -> None:
     """Drain and discard an idle reusable executor owned by MolOP.
 
@@ -62,6 +55,7 @@ def _shutdown_reusable_loky_executor() -> None:
     safely overlap it, regardless of ownership.
     """
 
+    global _owned_loky_executor
     reusable_executor = loky.reusable_executor
     if not hasattr(reusable_executor, "_executor_lock") or not hasattr(
         reusable_executor, "_executor"
@@ -71,13 +65,13 @@ def _shutdown_reusable_loky_executor() -> None:
             "reconstruction; this joblib version is unsupported by the native guard."
         )
     executor_lock = cast(Any, reusable_executor._executor_lock)
-    executor = cast(Any, reusable_executor._executor)
     if executor_lock is None:
         raise NativeReconstructionConcurrencyError(
             "Cannot verify joblib/loky executor state before MolGR native "
             "reconstruction; this joblib version is unsupported by the native guard."
         )
     with cast(Any, executor_lock):
+        executor = cast(Any, reusable_executor._executor)
         if executor is None:
             return
         missing = object()
@@ -95,13 +89,13 @@ def _shutdown_reusable_loky_executor() -> None:
                 "joblib/loky task is still running; consume or close that "
                 "parallel result before prewarming topologies."
             )
-        if id(executor) not in _owned_loky_executor_ids:
+        if _owned_loky_executor is None or _owned_loky_executor() is not executor:
             return
         shutdown(wait=True, kill_workers=False)
         if getattr(reusable_executor, "_executor", None) is executor:
             reusable_executor._executor = None
             reusable_executor._executor_kwargs = None
-        _owned_loky_executor_ids.discard(id(executor))
+        _owned_loky_executor = None
 
 
 def _reject_active_child_processes() -> None:
@@ -135,7 +129,6 @@ def loky_parallel_guard() -> Generator[None, None, None]:
     """Serialize MolOP loky work against native reconstruction."""
 
     thread_id = threading.get_ident()
-    executor_before = _reusable_loky_executor()
     with _parallel_state:
         if _native_reconstruction_active:
             if _native_reconstruction_owner == thread_id:
@@ -160,7 +153,51 @@ def loky_parallel_guard() -> Generator[None, None, None]:
             else:
                 _active_loky_threads.pop(thread_id, None)
             _parallel_state.notify_all()
-        _remember_owned_loky_executor(executor_before)
+
+
+@contextmanager
+def managed_parallel_results(parallel: Any, tasks: Iterable[Any]) -> Generator[Any, None, None]:
+    """Keep iteration, cancellation and backend cleanup inside one parallel guard."""
+
+    global _owned_loky_executor
+    with loky_parallel_guard():
+        previous = _reusable_loky_executor()
+        context = (
+            parallel if callable(getattr(parallel, "__enter__", None)) else nullcontext(parallel)
+        )
+        with context as executor:
+            try:
+                results = executor(tasks)
+                if results is None:
+                    raise ValueError("The parallel map returned None.")
+                # Joblib cancels unfinished tasks on generator.close(). If the
+                # backend exits first, a stopped pool can retain running IDs
+                # and block the next native reconstruction indefinitely.
+                close = getattr(results, "close", None)
+                try:
+                    yield results
+                except BaseException:
+                    # A joblib cancellation warning promoted to an error must
+                    # not replace the original failure (e.g. BatchParseError).
+                    if callable(close):
+                        with suppress(Exception):
+                            close()
+                    raise
+                else:
+                    if callable(close):
+                        close()
+            finally:
+                # A callback or consumer of a lazy generator may start its own
+                # pool. Only claim a newly created executor attached to this
+                # backend. joblib clears _workers on exit and can replace a
+                # failed pool during the call.
+                workers = getattr(getattr(executor, "_backend", None), "_workers", None)
+                if (
+                    workers is not None
+                    and workers is not previous
+                    and workers is _reusable_loky_executor()
+                ):
+                    _owned_loky_executor = weakref.ref(workers)
 
 
 @contextmanager
@@ -212,5 +249,6 @@ __all__ = [
     "NativeReconstructionConcurrencyError",
     "is_loky_worker",
     "loky_parallel_guard",
+    "managed_parallel_results",
     "native_reconstruction_guard",
 ]

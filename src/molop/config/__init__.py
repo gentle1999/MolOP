@@ -17,10 +17,12 @@ from molgr.config import CONFIG as MOLGR_CONFIG
 # RDKit must initialize before Open Babel; loading Open Babel first causes an
 # ELF symbol collision between the bundled native libraries.
 # isort: off
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from rdkit import RDLogger
 from openbabel import pybel
 # isort: on
+
+from molop.utils.functions import integer_index
 
 
 class _LazyDofConfig:
@@ -58,6 +60,18 @@ def available_cpu_count() -> int:
     """Return joblib/loky's process-aware logical CPU limit."""
 
     return max(int(joblib_cpu_count()), 1)
+
+
+def _resolve_job_count(n_jobs: int, limit: int, task_count: int | None) -> int:
+    """Bound automatic pools by work available, preserving explicit process isolation."""
+    n_jobs = integer_index(n_jobs, message="n_jobs must be an integer")
+    if task_count is not None:
+        task_count = integer_index(task_count, message="task_count must be an integer")
+        if task_count < 0:
+            raise ValueError("task_count must be non-negative")
+    if n_jobs > 0:
+        return min(n_jobs, limit)
+    return limit if task_count is None else min(limit, max(1, task_count))
 
 
 class MolOPConfig(BaseModel):
@@ -126,6 +140,18 @@ class MolOPConfig(BaseModel):
         default=True, description="Whether to use DOF effect drawer"
     )
 
+    @field_validator("max_jobs", mode="before")
+    @classmethod
+    def _worker_limit(cls, value: Any) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, str):  # Environment variables arrive as text.
+            return int(value)
+        try:
+            return integer_index(value, message="max_jobs must be an integer")
+        except TypeError as exc:
+            raise ValueError(str(exc)) from exc
+
     def __init__(self, **data: Any):
         """
         Initializes the configuration object and configures the logger based on current settings.
@@ -144,9 +170,7 @@ class MolOPConfig(BaseModel):
         else:
             self.disable_file_logging()
 
-        # ``rdkit-dof`` changes the interpreter recursion limit when imported.
-        # Do not import it during a normal library import; explicit rendering
-        # configuration can still enable it through this method.
+        # Keep the drawing backend lazy during a normal library import.
         if not self.use_dof_effect_drawer:
             self.set_dof_effect_drawer(enable=False)
 
@@ -260,20 +284,19 @@ class MolOPConfig(BaseModel):
         molgr_jobs = max(1, (available_jobs * 2) // 3)
         return min(self.effective_max_jobs, molgr_jobs)
 
-    def set_n_jobs(self, n_jobs: int) -> int:
-        """Resolve automatic or explicit parallelism within the effective worker limit."""
+    def set_n_jobs(self, n_jobs: int, *, task_count: int | None = None) -> int:
+        """Cap jobs by the CPU budget and automatic jobs by the number of tasks."""
 
-        return self.effective_max_jobs if n_jobs <= 0 else min(n_jobs, self.effective_max_jobs)
+        return _resolve_job_count(n_jobs, self.effective_max_jobs, task_count)
 
-    def set_molgr_n_jobs(self, n_jobs: int) -> int:
+    def set_molgr_n_jobs(self, n_jobs: int, *, task_count: int | None = None) -> int:
         """Resolve parallelism for work that may invoke MolGR.
 
         Both automatic (non-positive) and explicit values are capped so a
         caller cannot accidentally bypass the native-runtime safety budget.
         """
 
-        limit = self.effective_molgr_max_jobs
-        return limit if n_jobs <= 0 else min(n_jobs, limit)
+        return _resolve_job_count(n_jobs, self.effective_molgr_max_jobs, task_count)
 
     def apply_molgr_reconstruction_policy(
         self,
@@ -287,12 +310,13 @@ class MolOPConfig(BaseModel):
 
     def set_dof_effect_drawer(self, enable: bool):
         """
-        Set whether to use the DOF effect drawer.
+        Select the drawer for MolOP grids and the RDKit IPython formatter.
 
         Args:
             enable (bool): Whether to use the DOF effect drawer.
         """
         dofconfig.enable_ipython_integration(enable)
+        self.use_dof_effect_drawer = enable
 
 
 # --- Global Configuration Instance ---
