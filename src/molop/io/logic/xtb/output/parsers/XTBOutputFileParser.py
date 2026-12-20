@@ -106,7 +106,13 @@ class XTBOutputFileParserMixin:
                 value = getattr(first_frame, field, None)
                 if value is not None:
                     setattr(chem_file, field, deepcopy(value))
-        for field in ("status", "geometry_optimization_status", "gradient_norm"):
+        for field in (
+            "status",
+            "geometry_optimization_status",
+            "gradient_norm",
+            "gradient_norm_threshold",
+            "final_gradient_norm",
+        ):
             value = getattr(last_frame, field, None)
             if value is not None:
                 setattr(chem_file, field, deepcopy(value))

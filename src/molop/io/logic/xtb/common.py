@@ -22,6 +22,7 @@ class XTBOutputQMFieldsMixin:
     default_units: ClassVar[dict[str, UnitLike]] = {
         "gradient_norm": atom_ureg.Unit("hartree / bohr"),
         "gradient_norm_threshold": atom_ureg.Unit("hartree / bohr"),
+        "final_gradient_norm": atom_ureg.Unit("hartree / bohr"),
     }
 
     qm_software: str = Field(default="xTB")
@@ -29,9 +30,19 @@ class XTBOutputQMFieldsMixin:
         default="",
         description="Coordinate file name printed in the xTB calculation setup",
     )
+    electron_temperature: PlainQuantity | None = Field(
+        default=None,
+        description="Electronic temperature reported by xTB, in K",
+        exclude_if=lambda value: value is None,
+    )
     gradient_norm: PlainQuantity | None = Field(
         default=None,
-        description="Final source-reported xTB gradient norm",
+        description="Gradient norm at the last printed optimization step",
+        exclude_if=lambda value: value is None,
+    )
+    final_gradient_norm: PlainQuantity | None = Field(
+        default=None,
+        description="Gradient norm in the final xTB results for the reference charge state",
         exclude_if=lambda value: value is None,
     )
     gradient_norm_threshold: PlainQuantity | None = Field(
