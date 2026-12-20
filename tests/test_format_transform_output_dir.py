@@ -1,5 +1,11 @@
 import builtins
+import errno
 import importlib
+import os
+import pickle
+import shutil
+import threading
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -431,6 +437,47 @@ def test_export_cannot_truncate_its_own_source(tmp_path, scope):
     assert source.read_bytes() == data
 
 
+@pytest.mark.parametrize("operation", ["file", "frame", "grid", "copy_to", "move_to"])
+@pytest.mark.parametrize("kind", ["direct", "hardlink", "symlink"])
+def test_output_conflicts_detected_before_creating_missing_parent(tmp_path, operation, kind):
+    source = _two_frame_file(tmp_path / "input.xyz")
+    original = source.read_bytes()
+    batch = AutoParser(source, n_jobs=1)
+    directory = tmp_path
+    if kind != "direct":
+        directory = tmp_path / "other"
+        directory.mkdir()
+        target = directory / source.name
+        if kind == "hardlink":
+            target.hardlink_to(source)
+        else:
+            target.symlink_to(source)
+    absent = directory / "missing"
+    output_dir = absent / ".."
+    output = output_dir / source.name
+    with pytest.raises(FileExistsError, match=r"overwrite (?:input|batch key)"):
+        if operation == "grid":
+            # Supply a recognized grid extension even for an XYZ input.
+            (directory / "grid.svg").symlink_to(directory / source.name)
+            batch.draw_grid_image(filename=output_dir / "grid.svg", n_jobs=1)
+        elif operation in {"move_to", "copy_to"}:
+            getattr(batch, operation)(str(output_dir), n_jobs=1)
+        else:
+            item = batch[0] if operation == "file" else batch[0][0]
+            item.format_transform("xyz", file_path=output, write_to_disk=True)
+    assert source.read_bytes() == original and not absent.exists()
+
+
+def test_move_through_a_new_parent_uses_a_reachable_batch_key(tmp_path):
+    source = _two_frame_file(tmp_path / "input.xyz")
+    batch = AutoParser(source, n_jobs=1)
+    output = tmp_path / "missing" / ".." / "actual"
+    assert isinstance(batch.move_to(str(output), n_jobs=1)[0], str)
+    dest = tmp_path / "actual" / source.name
+    assert dest.is_file() and batch[dest] is batch[output / source.name]
+    assert list(batch.keys()) == [str(dest)]
+
+
 @pytest.mark.parametrize("operation", ["copy_to", "move_to", "single", "separate"])
 def test_batch_rejects_duplicate_destinations_before_writing(tmp_path, operation):
     files = [_two_frame_file(tmp_path / name / "a.xyz") for name in ("a", "b")]
@@ -466,6 +513,460 @@ def test_batch_move_updates_paths_and_preserves_requested_order(tmp_path):
         assert batch[moved].file_path == moved
         assert all(frame.file_path == moved for frame in batch[moved])
         assert Path(moved).exists()
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+@pytest.mark.parametrize("move_target", [False, True])
+@pytest.mark.parametrize("absolute", [False, True])
+def test_move_links_keeps_the_selected_molecule(tmp_path, jobs, move_target, absolute):
+    source = _two_frame_file(tmp_path / "source" / "actual.xyz")
+    original = source.read_bytes()
+    link = source.with_name("alias.xyz")
+    link.symlink_to(source if absolute else source.name)
+    other = _two_frame_file(tmp_path / "third.xyz")
+    out = tmp_path / "result"
+    out.mkdir()
+    if not move_target:
+        # Copying the literal link text here would silently change He to Xe.
+        (out / source.name).write_text("1\nother\nXe 0 0 0\n")
+    batch = AutoParser([link, other, *([source] if move_target else [])], n_jobs=1)
+    view = batch[::-1]
+    results = view.move_to(str(out), n_jobs=jobs)
+    assert len(results) == len(batch) and all(isinstance(result, str) for result in results)
+    moved = out / link.name
+    target = out / source.name if move_target else source
+    assert moved.is_symlink() and moved.readlink().is_absolute() == absolute
+    assert moved.samefile(target) and moved.read_bytes() == original
+    assert not link.is_symlink() and not other.exists() and source.exists() != move_target
+    assert batch[moved] is view[moved]
+    assert all(Path(frame.file_path) == moved for frame in batch[moved])
+    for result, item in zip(results, view, strict=True):
+        assert item.filename in result
+
+
+@pytest.mark.parametrize("method", ["copy_to", "move_to"])
+def test_path_only_operations_do_not_send_plugin_state_to_workers(tmp_path, monkeypatch, method):
+    monkeypatch.setattr("molop.config.available_cpu_count", lambda: 8)
+    paths = [_two_frame_file(tmp_path / f"{i}.xyz") for i in range(3)]
+    batch = AutoParser(paths, n_jobs=1)
+    batch[0]._plugin_lock = threading.Lock()
+    batch[1][0]._plugin_lock = threading.Lock()
+    expected = [path.read_bytes() for path in paths]
+    out = tmp_path / "out"
+    results = getattr(batch, method)(str(out), n_jobs=2)
+    assert len(results) == len(paths) and all(isinstance(result, str) for result in results)
+    assert [(out / path.name).read_bytes() for path in paths] == expected
+    assert all(path.exists() == (method == "copy_to") for path in paths)
+
+
+def test_move_keeps_link_chain_and_resolves_relative_paths_from_physical_directory(tmp_path):
+    root = tmp_path / "physical"
+    source = _two_frame_file(root / "actual.xyz")
+    (root / "nested").mkdir()
+    (tmp_path / "parent").symlink_to(root / "nested", target_is_directory=True)
+    (tmp_path / "actual.xyz").write_text("1\nother\nXe 0 0 0\n")
+    first = tmp_path / "first.xyz"
+    first.symlink_to("parent/../actual.xyz")
+    second = tmp_path / "second.xyz"
+    second.symlink_to(first.name)
+    out = tmp_path / "parent" / ".." / "out"
+    batch = AutoParser([first, second], n_jobs=1)
+    assert all(isinstance(r, str) for r in batch.move_to(str(out), n_jobs=1))
+    assert (out / first.name).samefile(source)
+    assert (out / second.name).readlink() == Path(first.name)
+    assert all(Path(f.file_path).samefile(source) for f in batch)
+    assert batch[out / first.name] is batch[0]
+    assert list(batch & (out / first.name)) == [batch[0]]
+    assert list(batch - (out / first.name)) == [batch[1]]
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("move_target", [False, True])
+def test_move_links_across_an_unselected_intermediate_link(tmp_path, move_target):
+    source = _two_frame_file(tmp_path / "source.xyz")
+    first, middle, last = [tmp_path / f"link-{n}.xyz" for n in range(3)]
+    first.symlink_to(source.name)
+    middle.symlink_to(first.name)
+    last.symlink_to(middle.name)
+    out = tmp_path / "out"
+    batch = AutoParser([first, last, *([source] if move_target else [])], n_jobs=1)
+    assert all(isinstance(r, str) for r in batch.move_to(str(out), n_jobs=1))
+    assert middle.is_symlink() and middle.readlink() == Path(first.name)
+    assert (out / last.name).readlink() == Path(first.name)
+    assert (out / last.name).samefile(out / source.name if move_target else source)
+
+
+@pytest.mark.parametrize("entry", ["file", "batch", "stream", "low_level", "xyz"])
+def test_parent_after_directory_symlink_reads_the_requested_structure(tmp_path, entry):
+    from molop.io import AutoFileParser, iter_parse_outcomes
+    from molop.io.FileBatchParserDisk import FileBatchParserDisk
+    from molop.io.logic.coords.parsers.XYZFileParser import XYZFileParserDisk
+
+    root = tmp_path / "physical"
+    source = _two_frame_file(root / "source.xyz")
+    (root / "nested").mkdir()
+    (tmp_path / "via").symlink_to(root / "nested", target_is_directory=True)
+    alias = root / "alias.xyz"
+    alias.symlink_to(source.name)
+    other = tmp_path / alias.name
+    other.write_text("1\nother\nXe 1 2 3\n")
+    path = tmp_path / "via" / ".." / alias.name
+    if entry == "file":
+        parsed = AutoFileParser(path)
+    elif entry == "batch":
+        batch = AutoParser([path, other, alias], n_jobs=1)
+        assert len(batch) == 2
+        parsed = batch[path]
+        assert batch[alias] is parsed and len(batch[other]) == 1
+        batch[path] = parsed
+        assert len(batch) == 2
+        assert batch.pop(path) is parsed and alias not in batch
+    elif entry == "stream":
+        first, second = iter_parse_outcomes([path, path], n_jobs=1)
+        assert first.file_path == second.file_path == str(alias)
+        parsed = first.value
+    elif entry == "low_level":
+        parsed = FileBatchParserDisk(n_jobs=1).parse([path])[0]
+    else:
+        parsed = XYZFileParserDisk().parse(str(path))
+    assert parsed.file_path == str(alias) and len(parsed) == 2
+    assert all(frame.file_path == str(alias) for frame in parsed)
+
+
+def test_nonexistent_parent_cannot_be_elided_to_read_an_unrelated_file(tmp_path):
+    from molop.io import AutoFileParser, iter_parse_outcomes
+
+    existing = _two_frame_file(tmp_path / "existing.xyz")
+    missing = tmp_path / "missing" / ".." / existing.name
+    with pytest.raises(ValueError, match="does not exist"):
+        AutoFileParser(missing)
+    (outcome,) = iter_parse_outcomes(missing, n_jobs=1)
+    assert outcome.status == "missing" and outcome.file_path == str(missing)
+
+
+@pytest.mark.parametrize("conflict", ["link", "target", "dangling"])
+def test_move_link_conflict_leaves_dependent_files_in_place(tmp_path, conflict):
+    source = _two_frame_file(tmp_path / "source" / "actual.xyz")
+    alias = source.with_name("alias.xyz")
+    alias.symlink_to(source.name)
+    other = _two_frame_file(tmp_path / "third.xyz")
+    out = tmp_path / "out"
+    out.mkdir()
+    occupied = out / (alias.name if conflict == "link" else source.name)
+    if conflict == "dangling":
+        occupied.symlink_to("absent.xyz")
+    else:
+        occupied.write_bytes(b"preserve")
+    batch = AutoParser([alias, other, source], n_jobs=1)
+    results = batch.move_to(str(out), n_jobs=1)
+    assert [isinstance(r, Exception) for r in results] == [True, True, False]
+    assert alias.is_symlink() and alias.samefile(source) and alias.readlink() == Path(source.name)
+    assert list(batch.keys()) == [str(source), str(alias), str(out / other.name)]
+    assert sorted(p.name for p in out.iterdir()) == sorted([occupied.name, other.name])
+    if conflict == "dangling":
+        assert occupied.readlink() == Path("absent.xyz")
+    else:
+        assert occupied.read_bytes() == b"preserve"
+
+
+def test_move_link_rolls_back_if_target_move_raises(tmp_path, monkeypatch):
+    source = _two_frame_file(tmp_path / "source" / "actual.xyz")
+    alias = source.with_name("alias.xyz")
+    alias.symlink_to(source.name)
+    batch = AutoParser([alias, source], n_jobs=1)
+    out = tmp_path / "out"
+
+    def fail_move(*args, **kwargs):
+        raise PermissionError("move interrupted")
+
+    monkeypatch.setattr(shutil, "move", fail_move)
+    assert all(isinstance(r, PermissionError) for r in batch.move_to(str(out), n_jobs=1))
+    assert alias.is_symlink() and alias.samefile(source)
+    assert alias.readlink() == Path(source.name)
+    assert not list(out.iterdir())
+
+
+@pytest.mark.parametrize("failure", ["copy", "unlink", None])
+@pytest.mark.parametrize("linked", [False, True])
+def test_cross_device_move_only_publishes_complete_files(tmp_path, monkeypatch, failure, linked):
+    source = _two_frame_file(tmp_path / "source" / "actual.xyz")
+    original = source.read_bytes()
+    alias = source.with_name("alias.xyz")
+    if linked:
+        alias.symlink_to(source.name)
+    batch = AutoParser([source, alias] if linked else [source], n_jobs=1)
+    out = tmp_path / "out"
+    target = out / source.name
+    rename = os.rename
+    unlink = os.unlink
+
+    def cross_device(src, dst, *args, **kwargs):
+        if Path(src) == source:
+            raise OSError(errno.EXDEV, "cross-device link")
+        return rename(src, dst, *args, **kwargs)
+
+    def partial(src, dst, *args, **kwargs):
+        Path(dst).write_bytes(b"partial")
+        raise OSError(errno.ENOSPC, "copy interrupted")
+
+    def cannot_unlink(path, *args, **kwargs):
+        if Path(path) == source:
+            raise PermissionError("cannot remove original")
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "rename", cross_device)
+    if failure == "copy":
+        monkeypatch.setattr(shutil, "copyfile", partial)
+    elif failure == "unlink":
+        monkeypatch.setattr(os, "unlink", cannot_unlink)
+    results = batch.move_to(str(out), n_jobs=1)
+    if failure:
+        assert all(isinstance(r, OSError) for r in results)
+        assert source.read_bytes() == original and source in batch
+        if linked:
+            assert alias.is_symlink() and alias.samefile(source)
+        assert not list(out.iterdir())
+    else:
+        assert all(isinstance(r, str) for r in results)
+        assert not source.exists() and target.read_bytes() == original and target in batch
+        if linked:
+            assert (out / alias.name).samefile(target) and not alias.is_symlink()
+
+
+def test_batch_interrupted_copy_keeps_original_and_previous_destination(tmp_path, monkeypatch):
+    source = _two_frame_file(tmp_path / "source.xyz")
+    original = source.read_bytes()
+    batch = AutoParser([source], n_jobs=1)
+    destination = tmp_path / "copies"
+    destination.mkdir()
+    target = destination / source.name
+    target.write_bytes(b"previous")
+
+    def partial(src, dst, **kwargs):
+        Path(dst).write_bytes(b"partial")
+        raise OSError("write interrupted")
+
+    with monkeypatch.context() as context:
+        context.setattr(shutil, "copyfile", partial)
+        result = batch.copy_to(str(destination), n_jobs=1)
+        assert isinstance(result[0], OSError)
+        assert target.read_bytes() == b"previous"
+        assert source.read_bytes() == original
+        assert list(destination.iterdir()) == [target]
+    assert isinstance(batch.copy_to(str(destination), n_jobs=1)[0], str)
+    assert target.read_bytes() == source.read_bytes() == original
+
+
+@pytest.mark.parametrize("method", ["move_to", "copy_to", "save_pre_post_ts"])
+@pytest.mark.parametrize("invalid", [True, 1.5, 1.0])
+def test_invalid_worker_count_fails_before_writing(tmp_path, method, invalid):
+    source = _two_frame_file(tmp_path / "source.xyz")
+    batch = AutoParser([source], n_jobs=1)
+    dest = tmp_path / "target"
+    with pytest.raises(TypeError, match="n_jobs"):
+        getattr(batch, method)(str(dest), n_jobs=invalid)
+    assert source.exists()
+    assert not dest.exists()
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_moving_a_selection_updates_all_shared_path_lookups(tmp_path, jobs):
+    files = [_two_frame_file(tmp_path / f"{index}.xyz") for index in range(3)]
+    batch = AutoParser(files, n_jobs=1)
+    subgroup = batch[[2, 0]]
+    reverse = batch[::-1]
+    out = tmp_path / "out"
+    out.mkdir()
+    # A failed move must keep its original entry, even in the other batches.
+    (out / "0.xyz").write_text("keep", encoding="utf-8")
+    success, failure = subgroup.move_to(str(out), n_jobs=jobs)
+    assert not isinstance(success, Exception) and isinstance(failure, Exception)
+    assert (out / "0.xyz").read_text(encoding="utf-8") == "keep"
+    assert files[0].exists() and not files[2].exists()
+    moved = out / "2.xyz"
+    for view in (batch, reverse, subgroup):
+        assert files[2] not in view and moved in view
+        assert view[moved] is subgroup[0]
+        assert view[files[0]] is batch[0]
+        assert list(view.keys()) == view.file_paths
+        assert all(key == value.file_path for key, value in view.items())
+    reverse.move_to(str(tmp_path / "again"), n_jobs=jobs)
+    assert list(batch.keys()) == batch.file_paths
+    assert list(subgroup.keys()) == subgroup.file_paths
+
+
+def test_move_cannot_discard_an_entry_by_colliding_with_an_explicit_batch_key(tmp_path):
+    paths = [_two_frame_file(tmp_path / f"{index}.xyz") for index in range(2)]
+    batch = AutoParser(paths, n_jobs=1)
+    destination = tmp_path / "out"
+    alias = destination / "0.xyz"
+    batch[alias] = batch.pop(paths[1])
+    with pytest.raises(FileExistsError, match="key"):
+        batch.move_to(str(destination), n_jobs=1)
+    assert len(batch) == 2 and all(p.exists() for p in paths)
+    assert batch[alias].file_path == str(paths[1])
+
+
+@pytest.mark.parametrize("link", ["direct", "symlink", "hardlink"])
+def test_python_grid_filename_cannot_replace_any_input_even_outside_preview(tmp_path, link):
+    first = tmp_path / "first.smi"
+    last = tmp_path / "last.smi"
+    first.write_text("O\n")
+    last.write_text("CC\n")
+    batch = AutoParser([first, last], n_jobs=1)
+    out = tmp_path / "grid.svg"
+    if link == "direct":
+        out = last
+    elif link == "symlink":
+        out.symlink_to(last)
+    else:
+        out.hardlink_to(last)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        batch.draw_grid_image(filename=out, maxMols=1, n_jobs=1)
+    assert last.read_text() == "CC\n"
+
+
+def test_grid_supports_explicit_raw_png_and_filename(tmp_path):
+    source = tmp_path / "water.smi"
+    source.write_text("O\n")
+    out = tmp_path / "grid.png"
+    batch = AutoParser(source, n_jobs=1)
+    data = batch.draw_grid_image(filename=out, useSVG=False, return_image=False, n_jobs=1)
+    assert data.startswith(b"\x89PNG")
+    assert out.read_bytes() == data
+
+
+@pytest.mark.parametrize("saved_on", ["Draw", "IPythonConsole"])
+def test_standard_grid_uses_full_renderer_without_changing_notebook_hooks(
+    tmp_path, monkeypatch, saved_on
+):
+    import sys
+    from types import SimpleNamespace
+
+    from rdkit.Chem import Draw
+
+    source = tmp_path / "water.smi"
+    source.write_text("O\n")
+    batch = AutoParser(source, n_jobs=1)
+    monkeypatch.setattr(molopconfig, "use_dof_effect_drawer", False)
+
+    def notebook_preview(*args, **kwargs):
+        pytest.fail("The notebook preview truncates grids and wraps raw PNG/SVG data")
+
+    def original(mols, **kwargs):
+        assert len(mols) == 1 and kwargs["returnPNG"]
+        return b"png"
+
+    console = SimpleNamespace(ShowMols=notebook_preview)
+    monkeypatch.setitem(sys.modules, "rdkit.Chem.Draw.IPythonConsole", console)
+    monkeypatch.setattr(Draw, "MolsToGridImage", notebook_preview)
+    monkeypatch.delattr(Draw, "_MolsToGridImageSaved", raising=False)
+    owner = Draw if saved_on == "Draw" else console
+    monkeypatch.setattr(owner, "_MolsToGridImageSaved", original, raising=False)
+    assert batch.draw_grid_image(useSVG=False, return_image=False, n_jobs=1) == b"png"
+    assert Draw.MolsToGridImage is notebook_preview
+    monkeypatch.setattr(Draw, "MolsToGridImage", lambda *args, **kwargs: "custom")
+    assert batch.draw_grid_image(n_jobs=1) == "custom"
+
+
+@pytest.mark.parametrize("dof", [True, False])
+@pytest.mark.parametrize("suffix", ["svg", "png", "jpg"])
+def test_grid_filename_uses_requested_encoder_for_both_drawers(tmp_path, monkeypatch, dof, suffix):
+    from PIL import Image
+
+    monkeypatch.setattr(molopconfig, "use_dof_effect_drawer", dof)
+    source = tmp_path / "water.smi"
+    source.write_text("O\n")
+    batch = AutoParser(source, n_jobs=1)
+    out = tmp_path / "new" / f"grid.{suffix}"
+    result = batch.draw_grid_image(
+        filename=out, molsPerRow=1, subImgSize=(110, 90), return_image=False, n_jobs=1
+    )
+    if suffix == "svg":
+        assert out.read_text(encoding="utf-8") == result and "<svg" in result
+    else:
+        assert result.startswith(b"\x89PNG")
+        with Image.open(out) as image:
+            assert image.format == ("PNG" if suffix == "png" else "JPEG")
+            assert image.size == (110, 90)
+            image.verify()
+
+
+@pytest.mark.parametrize("suffix", ["svg", "png"])
+def test_grid_rejects_conflicting_format_without_modifying_output(tmp_path, suffix):
+    source = tmp_path / "water.smi"
+    source.write_text("O\n")
+    batch = AutoParser(source, n_jobs=1)
+    out = tmp_path / f"grid.{suffix}"
+    out.write_bytes(b"original")
+    with pytest.raises(ValueError, match="SVG"):
+        batch.draw_grid_image(filename=out, useSVG=suffix != "svg", n_jobs=1)
+    assert out.read_bytes() == b"original"
+
+
+@pytest.mark.parametrize("dof", [True, False])
+@pytest.mark.parametrize("prewarm", [True, False])
+def test_grid_keeps_source_coordinates_atom_order_and_highlights(
+    tmp_path, monkeypatch, dof, prewarm
+):
+    import numpy as np
+    import rdkit_dof
+    from rdkit.Chem import Draw
+
+    monkeypatch.setattr(molopconfig, "use_dof_effect_drawer", dof)
+    monkeypatch.setattr(molopconfig, "prewarm_topologies", prewarm)
+    source = {
+        "a.smi": "CO\nOCCC\n",
+        "b.inp": "! HF\n* xyzfile 0 1 external.xyz\n",
+        "c.smi": "NCCC\n",
+        "d.smi": "FCCC\n",
+    }
+    for name, text in source.items():
+        (tmp_path / name).write_text(text)
+    batch = AutoParser([tmp_path / name for name in source], n_jobs=1)
+    captured = {}
+
+    def capture(mols, **kwargs):
+        captured.update(mols=mols, **kwargs)
+        return "<svg/>"
+
+    if dof:
+        monkeypatch.setattr(rdkit_dof, "MolsToGridDofImage", capture)
+    else:
+        monkeypatch.setattr(Draw, "MolsToGridImage", capture)
+    batch.draw_grid_image(
+        maxMols=3,
+        n_jobs=2,
+        legends=["A", "B", "C", "D"],
+        highlightAtomLists=[[0], [], [1], [2]],
+        highlightBondLists=[[0], [], [1]],
+    )
+    assert captured["legends"] == ["A", "C"]
+    assert captured["highlightAtomLists"] == [[0], [1]]
+    assert captured["highlightBondLists"] == [[0], [1]]
+    assert [m.GetAtomWithIdx(0).GetSymbol() for m in captured["mols"]] == ["O", "N"]
+    for model, graph in zip((batch[0], batch[2]), captured["mols"], strict=True):
+        np.testing.assert_allclose(
+            graph.GetConformer().GetPositions(), model[-1].coords.m_as("angstrom"), atol=1e-6
+        )
+    batch.draw_grid_image(maxMols=3, n_jobs=1)
+    assert captured["legends"] == ["a.smi", "c.smi"]
+    with pytest.raises(ValueError, match="highlightAtomLists"):
+        batch.draw_grid_image(n_jobs=1, highlightAtomLists=[[0]])
+    with pytest.raises(TypeError, match="legends"):
+        batch.draw_grid_image(n_jobs=1, legends="abcd")
+
+
+@pytest.mark.parametrize("copy_method", [deepcopy, lambda obj: pickle.loads(pickle.dumps(obj))])
+def test_copied_batch_views_stay_in_sync_without_rekeying_originals(tmp_path, copy_method):
+    source = _two_frame_file(tmp_path / "first.xyz")
+    original = AutoParser(source, n_jobs=1)
+    batch, view = copy_method((original, original[:]))
+    out = tmp_path / "dest"
+    batch.move_to(str(out), n_jobs=1)
+    assert batch[out / source.name] is view[out / source.name]
+    assert list(view.keys()) == batch.file_paths
+    assert original[source].file_path == str(source)
 
 
 def test_cross_format_output_uses_destination_separators(tmp_path):
@@ -526,3 +1027,119 @@ def test_external_coordinates_are_not_exported_as_empty_geometry():
     assert "allcheck" in checkpoint.format_transform("gjf").lower()
     with pytest.raises(ValueError, match="coordinates"):
         checkpoint.format_transform("xyz")
+
+
+def test_split_export_cannot_publish_a_partial_selection_after_write_failure(tmp_path, monkeypatch):
+    original = _two_frame_file(tmp_path / "input.xyz")
+    model = AutoParser(original, n_jobs=1)[0]
+    out = tmp_path / "output.xyz"
+    first, second = tmp_path / "output000.xyz", tmp_path / "output001.xyz"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    write = Path.write_bytes
+
+    def fail_second(path, data):
+        if path.name == second.name:
+            write(path, b"partial")
+            raise OSError("disk full")
+        return write(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_second)
+    with pytest.raises(OSError, match="disk full"):
+        model.format_transform(
+            "xyz", frame="all", file_path=out, embed_in_one_file=False, write_to_disk=True
+        )
+    assert (first.read_bytes(), second.read_bytes()) == (b"first", b"second")
+    assert set(tmp_path.iterdir()) == {original, first, second}
+
+
+def test_batch_update_supports_other_batches_explicit_keys_and_normal_mappings(tmp_path):
+    paths = [_two_frame_file(tmp_path / f"{i}.xyz") for i in range(3)]
+    batch = AutoParser(paths, n_jobs=1)
+    target = batch[:1]
+    more = batch[1:]
+    more["custom"] = more.pop(paths[2])
+    target.update(more)
+    assert list(target.keys()) == [str(paths[0]), str(paths[1]), "custom"]
+    assert target["custom"] is batch[2]
+    target.update({"custom": batch[1]}, extra=batch[2])
+    assert target["custom"] is batch[1] and target["extra"] is batch[2]
+    target.update([(paths[0], batch[2])])
+    assert target[paths[0]] is batch[2]
+    target.update(target)
+    assert list(target) == [batch[2], batch[1], batch[1], batch[2]]
+    assert more["custom"] is batch[2]
+
+
+def test_shallow_batch_copy_owns_keys_but_tracks_moves_of_shared_files(tmp_path):
+    from copy import copy
+
+    paths = [_two_frame_file(tmp_path / f"{i}.xyz") for i in range(2)]
+    batch = AutoParser(paths, n_jobs=1)
+    batch["custom"] = batch.pop(paths[1])
+    copied = copy(batch)
+    assert list(copied.keys()) == list(batch.keys())
+    assert copied["custom"] is batch["custom"]
+    del copied["custom"]
+    assert "custom" in batch
+    out = tmp_path / "out"
+    batch[:1].move_to(str(out), n_jobs=1)
+    destination = out / paths[0].name
+    assert destination in copied and copied[destination] is batch[destination]
+    assert paths[0] not in copied
+    copied.clear()
+    assert len(batch) == 2 and not copied
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_batch_selections_keep_explicit_keys_and_repeated_file_aliases(tmp_path, jobs):
+    paths = [_two_frame_file(tmp_path / f"{i}.xyz") for i in range(2)]
+    batch = AutoParser(paths, n_jobs=1)
+    first = batch.pop(paths[0])
+    batch["first"] = first
+    batch["again"] = first
+    keys = [str(paths[1]), "first", "again"]
+    assert list(batch[::-1].keys()) == keys[::-1]
+    assert list(batch[["again", 0, 1, -1]].keys()) == ["again", str(paths[1]), "first"]
+    assert list(batch[["first", "first"]].keys()) == ["first"]
+    assert list((batch & paths[0]).keys()) == ["first", "again"]
+    assert list((batch - paths[1]).keys()) == ["first", "again"]
+    selected = [
+        batch[:],
+        batch.sample(10, seed=0),
+        batch.filter_by_codec_id("xyz", n_jobs=jobs),
+        batch.filter_custom(lambda _: True, n_jobs=jobs),
+        batch.groupby(lambda _: "all", n_jobs=jobs)["all"],
+    ]
+    for subset in selected:
+        assert len(subset) == len(batch)
+        assert set(subset.keys()) == set(keys)
+        assert subset["first"] is subset["again"] is first
+        assert subset[paths[1]] is batch[paths[1]]
+        del subset["again"]
+        assert list(batch.keys()) == keys
+    singles = batch[["again"]]
+    out = tmp_path / "out"
+    assert isinstance(singles.move_to(str(out), n_jobs=jobs)[0], str)
+    assert list(singles.keys()) == ["again"]
+    assert batch["first"].file_path == str(out / paths[0].name)
+    assert list(batch.keys()) == keys
+
+
+def test_batch_union_deduplicates_by_path_and_preserves_unambiguous_aliases(tmp_path):
+    paths = [_two_frame_file(tmp_path / f"{i}.xyz") for i in range(4)]
+    batch = AutoParser(paths, n_jobs=1)
+    left, right = batch[:2], batch[1:]
+    left["first"] = left.pop(paths[0])
+    left["shared"] = left.pop(paths[1])
+    right["other"] = right.pop(paths[1])
+    right["shared"] = right.pop(paths[2])
+    joined = left + right
+    assert list(joined.keys()) == ["first", str(paths[1]), str(paths[3]), str(paths[2])]
+    assert joined["first"] is left["first"]
+    assert joined[paths[1]] is left["shared"] and joined[paths[2]] is right["shared"]
+    assert list((left + left).keys()) == list(left.keys())
+    assert list((right + left).keys()) == [str(paths[3]), "other", "shared", "first"]
+    # An alias may match the real path of another input.
+    left[paths[3]] = left.pop("first")
+    assert list((left + batch[-1:]).keys()) == ["shared", str(paths[0]), str(paths[3])]

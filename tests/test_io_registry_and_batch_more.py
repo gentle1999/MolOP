@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -16,7 +17,7 @@ from molop.io.codec_registry import Registry
 from molop.io.codec_types import ParseResult, ParseWarning, StructureLevel
 from molop.io.FileBatchModelDisk import FileBatchModelDisk
 from molop.io.FileBatchParserDisk import FileBatchParserDisk
-from molop.io.parse_outcomes import BatchParseResult, FileParseOutcome
+from molop.io.parse_outcomes import BatchParseError, BatchParseResult, FileParseOutcome
 from molop.unit import atom_ureg
 
 
@@ -697,26 +698,86 @@ def test_graph_dependent_callbacks_are_prewarmed_before_parallel_execution(
     assert all(len(call["_diskfiles_snapshot"]) == 2 for call in prewarm_calls)
 
 
+@pytest.mark.parametrize(("count", "workers"), [(1, 1), (3, 3), (12, 8)])
 def test_filter_custom_caps_user_callback_parallelism_for_molgr(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, count: int, workers: int
 ) -> None:
     monkeypatch.setattr(config_module, "available_cpu_count", lambda: 12)
-    batch = cast(
-        Any,
-        FileBatchModelDisk(cast(Any, [FakeDiskFile("/tmp/a.xyz", "xyz", "xyz")])),
-    )
+    paths = [f"/tmp/{i:02d}.xyz" for i in range(count)]
+    files = [FakeDiskFile(path, "xyz", "xyz") for path in paths]
+    batch = cast(Any, FileBatchModelDisk(cast(Any, files)))
     captured: dict[str, Any] = {}
 
     def fake_parallel_execute(_func: Any, _desc: str, n_jobs: int, **_kwargs: Any) -> list[bool]:
         captured["n_jobs"] = n_jobs
-        return [True]
+        return [True] * count
 
     monkeypatch.setattr(batch, "parallel_execute", fake_parallel_execute)
 
     filtered = batch.filter_custom(lambda diskfile: bool(diskfile.file_path), n_jobs=-1)
 
-    assert filtered.file_paths == ["/tmp/a.xyz"]
-    assert captured["n_jobs"] == 8
+    assert filtered.file_paths == paths
+    assert captured["n_jobs"] == workers
+
+
+@pytest.mark.parametrize("requested", [-1, 0, -4, 2])
+def test_batch_automatic_parallelism_tracks_file_tasks_not_native_frame_count(
+    tmp_path, monkeypatch, requested
+):
+    monkeypatch.setattr(config_module, "available_cpu_count", lambda: 12)
+    monkeypatch.setattr(molopconfig, "prewarm_topologies", True)
+    path = tmp_path / "single.smi"
+    path.write_text("C\nO\nN\n")
+    batch = io_module.AutoParser(path, n_jobs=1)
+    assert len(batch) == 1 and len(batch[0]) == 3
+    module = importlib.import_module("molop.io.FileBatchModelDisk")
+    worker_counts = []
+    prewarm_limits = []
+    original = module.parallel_map
+
+    def record(func, items, *, n_jobs, **kwargs):
+        worker_counts.append(n_jobs)
+        return original(func, items, n_jobs=1, **kwargs)
+
+    def prewarm(*_frames, **kwargs):
+        prewarm_limits.append(kwargs["max_workers"])
+        return []
+
+    monkeypatch.setattr(module, "parallel_map", record)
+    monkeypatch.setattr(batch, "_prewarm_topologies", prewarm)
+    monkeypatch.setattr(
+        importlib.import_module("molop.io.base_models.Molecule"),
+        "reconstruct_topologies_batch",
+        prewarm,
+    )
+    args = {"n_jobs": requested}
+    batch.filter_state("normal", **args)
+    batch.filter_value("charge", 0, **args)
+    batch.filter_custom(lambda f: True, **args)
+    batch.filter_by_codec_id("smi", **args)
+    batch.groupby(lambda f: f.file_format, **args)
+    batch.to_summary_df(mode="file", **args)
+    assert len(batch.to_summary_df(frame="all", **args)) == 3
+    for target in ("smi", "xyz"):
+        assert batch.format_transform(target, frame="all", **args)[str(path)]
+    batch.copy_to(tmp_path / "copy", **args)
+    batch.move_to(tmp_path / "move", **args)
+    assert worker_counts == ([1] if requested <= 0 else [2]) * 11
+    assert prewarm_limits == ([8] if requested <= 0 else [2]) * 4
+
+
+def test_batch_automatic_parallelism_uses_empty_or_selected_snapshot(monkeypatch):
+    monkeypatch.setattr(config_module, "available_cpu_count", lambda: 12)
+    module = importlib.import_module("molop.io.FileBatchModelDisk")
+    workers = []
+    monkeypatch.setattr(
+        module, "parallel_map", lambda _f, _items, **kwargs: workers.append(kwargs["n_jobs"])
+    )
+    files = [FakeDiskFile(f"/tmp/{i:02d}.xyz", "xyz", "xyz") for i in range(15)]
+    batch = FileBatchModelDisk(cast(Any, files))
+    for count in (0, 1, 3, 15):
+        batch.parallel_execute(lambda f: None, _diskfiles_snapshot=files[:count])
+    assert workers == [1, 1, 3, 12]
 
 
 def test_to_summary_df_frame_all_returns_every_frame() -> None:
@@ -807,6 +868,47 @@ def test_to_summary_df_missing_frame_error() -> None:
 
     with pytest.raises(IndexError, match="Frame index 3 is out of range"):
         batch.to_summary_df(frame=3, n_jobs=1, on_missing_frame="error")
+
+
+@pytest.mark.parametrize("prewarm", [False, True])
+def test_frame_summary_does_not_serialize_skipped_files_or_unselected_frames(
+    tmp_path, monkeypatch, prewarm
+):
+    monkeypatch.setattr(config_module, "available_cpu_count", lambda: 8)
+    monkeypatch.setattr(molopconfig, "prewarm_topologies", prewarm)
+    for i, lines in enumerate(("C\n", "O\nN\n", "C\nS\nF\n")):
+        (tmp_path / f"input{i}.smi").write_text(lines)
+    batch = io_module.AutoParser(sorted(tmp_path.glob("*.smi")), n_jobs=1)
+    selection = [1, 2, 1]
+    expected = batch.to_summary_df(frame=selection, n_jobs=1, flatten_columns=True)
+    assert len(expected) == 5
+
+    # A plugin can keep process-local state on a file or on an unrelated
+    # frame. Neither participates in the selected summaries.
+    batch[0]._plugin_lock = threading.Lock()
+    batch[1][0]._plugin_lock = threading.Lock()
+    batch[2][0]._plugin_lock = threading.Lock()
+    actual = batch.to_summary_df(frame=selection, n_jobs=2, flatten_columns=True)
+    pd.testing.assert_frame_equal(actual, expected)
+
+
+@pytest.mark.parametrize(("selection", "rows"), [([], 0), (3, 0), ([1, 1], 2), (-2, 1)])
+def test_summary_automatic_jobs_count_only_files_with_selected_frames(monkeypatch, selection, rows):
+    monkeypatch.setattr(config_module, "available_cpu_count", lambda: 12)
+    module = importlib.import_module("molop.io.FileBatchModelDisk")
+    original = module.parallel_map
+    observed = []
+
+    def record(func, tasks, *, n_jobs, **kwargs):
+        observed.append((n_jobs, len(tasks), kwargs["total"]))
+        return original(func, tasks, n_jobs=1, **kwargs)
+
+    monkeypatch.setattr(module, "parallel_map", record)
+    files = [FakeSummaryDiskFile(f"/tmp/{i}.log", length) for i, length in enumerate((1, 1, 2))]
+    batch = FileBatchModelDisk(cast(Any, files))
+    assert len(batch.to_summary_df(frame=selection)) == rows
+    count = int(rows > 0)
+    assert observed == [(1, count, count)]
 
 
 def test_groupby_uses_generator_results_without_index_skew(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -925,6 +1027,28 @@ def test_simple_coordinate_readers_defer_mismatch_to_parse_phase() -> None:
         parser_cls._quick_check_file_format("/tmp/not-treated-as-a-path")
 
 
+@pytest.mark.parametrize(
+    "kwargs", [{"maxMols": -1}, {"molsPerRow": 0}, {"subImgSize": (200, 0)}, {"subImgSize": (100,)}]
+)
+def test_batch_grid_validates_dimensions_even_on_an_empty_selection(kwargs):
+    with pytest.raises(ValueError, match="positive"):
+        FileBatchModelDisk().draw_grid_image(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"maxMols": True}, {"molsPerRow": 1.1}, {"subImgSize": (32, 1.5)}]
+)
+def test_grid_dimensions_must_be_integers(kwargs):
+    with pytest.raises(TypeError, match="integer"):
+        FileBatchModelDisk().draw_grid_image(**kwargs)
+
+
+@pytest.mark.parametrize("n", [True, False, 1.5])
+def test_sample_size_must_be_an_integer(n):
+    with pytest.raises(TypeError, match="integer"):
+        FileBatchModelDisk().sample(n)
+
+
 def test_filter_state_no_img_requires_frequency_frames() -> None:
     batch = cast(
         Any,
@@ -993,6 +1117,32 @@ def test_filebatchparser_parallel_generator_path_filters_results_safely(
     batch = parser.parse(file_paths)
 
     assert batch.file_paths == ["/tmp/b.xyz", "/tmp/c.xyz"]
+
+
+def test_fail_fast_keeps_the_failed_outcome_when_joblib_cancellation_raises(tmp_path, monkeypatch):
+    path = tmp_path / "input.xyz"
+    path.write_text("2\nincomplete\nO 0 0 0\n")
+    failure = FileParseOutcome(file_path=str(path), status="mismatch", input_index=2)
+    closed = []
+
+    class StubParallel:
+        def __init__(self, **kwargs):
+            assert kwargs["return_as"] == "generator_unordered"
+
+        def __call__(self, tasks):
+            try:
+                yield failure
+            finally:
+                closed.append(True)
+                raise UserWarning("unfinished tasks have been cancelled")
+
+    monkeypatch.setattr(config_module, "available_cpu_count", lambda: 4)
+    monkeypatch.setattr(filebatchparserdisk_module, "Parallel", StubParallel)
+    parser = FileBatchParserDisk(n_jobs=2)
+    with pytest.raises(BatchParseError) as error:
+        list(parser.iter_outcomes([path] * 6, parser_detection="xyz", fail_fast=True))
+    assert error.value.outcome is failure
+    assert closed == [True]
 
 
 def test_filebatchparser_progress_updates_after_parse_completion(

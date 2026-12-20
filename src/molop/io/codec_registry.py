@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import inspect
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
-from itertools import count
 from pathlib import Path
+from threading import RLock
 from types import UnionType
 from typing import Any, Literal, Union, cast, get_args, get_origin, get_type_hints
 
@@ -147,14 +148,59 @@ class _LazyReaderCodec:
 
 class Registry:
     def __init__(self, *, autoload_defaults: bool = True) -> None:
-        self._registration_counter = count()
+        self._registration_counter = 0
         self._readers_by_format: dict[str, list[_ReaderSpec]] = {}
         self._readers_by_extension: dict[str, list[_ReaderSpec]] = {}
         self._fallback_readers: list[_ReaderSpec] = []
         self._writers_by_format: dict[str, list[_WriterSpec]] = {}
         self._openbabel_fallback_factory: ReaderFactory | None = None
-        self._default_codecs_registered = False
+        self._activation_lock = RLock()
+        self._activation_groups: set[str] = set()
         self._autoload_defaults = autoload_defaults
+
+    def __getstate__(self) -> dict[str, Any]:
+        with self._activation_lock:
+            return {k: v for k, v in vars(self).items() if k != "_activation_lock"}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        vars(self).update(state)
+        self._activation_lock = RLock()
+
+    def _next_order(self) -> int:
+        with self._activation_lock:
+            order = self._registration_counter
+            self._registration_counter += 1
+            return order
+
+    @contextmanager
+    def _registration(self, group: str | None = None) -> Iterator[bool]:
+        """Register a group once, rolling back its additions on failure."""
+        # A plugin can query this registry while registering. Let it see the
+        # builtins, but make other threads wait for the entire activation.
+        with self._activation_lock:
+            if group is not None and group in self._activation_groups:
+                yield False
+                return
+            groups = self._activation_groups.copy()
+            counter = self._registration_counter
+            readers = {key: specs.copy() for key, specs in self._readers_by_format.items()}
+            extensions = {key: specs.copy() for key, specs in self._readers_by_extension.items()}
+            writers = {key: specs.copy() for key, specs in self._writers_by_format.items()}
+            fallback = self._fallback_readers.copy()
+            openbabel = self._openbabel_fallback_factory
+            if group is not None:
+                self._activation_groups.add(group)
+            try:
+                yield True
+            except BaseException:
+                self._activation_groups = groups
+                self._registration_counter = counter
+                self._readers_by_format = readers
+                self._readers_by_extension = extensions
+                self._writers_by_format = writers
+                self._fallback_readers = fallback
+                self._openbabel_fallback_factory = openbabel
+                raise
 
     def ensure_default_codecs_registered(self) -> None:
         """Idempotently register default codecs.
@@ -162,14 +208,12 @@ class Registry:
         The registry is intentionally empty until this is called.
         """
 
-        if self._default_codecs_registered:
-            return
-        # Do NOT flip the flag before successful activation.
-        from molop.io.codecs import catalog
+        with self._registration("defaults") as needed:
+            if needed:
+                from molop.io.codecs import catalog
 
-        catalog.load_builtin_codecs(self)
-        catalog.load_plugin_codecs(self)
-        self._default_codecs_registered = True
+                catalog.load_builtin_codecs(self)
+                catalog.load_plugin_codecs(self)
 
     def register_reader(self, codec: ReaderCodec, *, fallback: bool = False) -> None:
         self.register_reader_factory(
@@ -198,7 +242,7 @@ class Registry:
             extensions=normalized_extensions,
             priority=priority,
             factory=factory,
-            order=next(self._registration_counter),
+            order=self._next_order(),
         )
         self._readers_by_format.setdefault(normalized_format_id, []).append(spec)
         self._readers_by_format[normalized_format_id].sort(key=_reader_sort_key)
@@ -237,7 +281,7 @@ class Registry:
             or _default_graph_policy_for_level(required_level),
             priority=priority,
             factory=factory,
-            order=next(self._registration_counter),
+            order=self._next_order(),
         )
         self._writers_by_format.setdefault(normalized_format_id, []).append(spec)
         self._writers_by_format[normalized_format_id].sort(key=_writer_sort_key)

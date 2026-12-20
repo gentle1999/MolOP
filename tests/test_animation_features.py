@@ -770,3 +770,298 @@ def test_endpoint_pair_is_serialized_before_either_file_is_opened(tmp_path):
         )
     assert original.read_text(encoding="utf-8") == "existing"
     assert not (tmp_path / "example_post.xyz").exists()
+
+
+@pytest.mark.parametrize("fmt", ["gif", "svg"])
+def test_failed_animation_encode_leaves_existing_file_intact(tmp_path, monkeypatch, fmt):
+    import rdkit_dof
+
+    def fail_after_partial_write(mols, **kwargs):
+        Path(kwargs["filename"]).write_bytes(b"partial")
+        raise OSError("encoder failed")
+
+    renderer = "MolsToDofGif" if fmt == "gif" else "MolsToDofSvgAnimation"
+    monkeypatch.setattr(rdkit_dof, renderer, fail_after_partial_write)
+    path = tmp_path / f"render.{fmt}"
+    path.write_bytes(b"original")
+    movie = BaseCoordsFile()
+    movie.append(_water_frame(0.0))
+    with pytest.raises(OSError, match="encoder failed"):
+        movie.draw_animation(image_format=fmt, file_path=path)
+    assert path.read_bytes() == b"original"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("duration", True),
+        ("duration", [20.5]),
+        ("duration", [False]),
+        ("loop", -1),
+        ("loop", True),
+        ("loop", 1.5),
+    ],
+)
+def test_invalid_animation_options_are_rejected_before_rendering(field, value):
+    movie = BaseCoordsFile()
+    movie.append(_water_frame(0.0))
+    with pytest.raises((TypeError, ValueError), match=field):
+        movie.draw_animation(image_format="svg", **{field: value})
+
+
+def test_animation_accepts_numpy_timing_and_keeps_exact_gif_delays(tmp_path):
+    movie = BaseCoordsFile()
+    for shift in [0.0, 0.1]:
+        movie.append(_water_frame(shift))
+    path = tmp_path / "images" / "traj.gif"
+    data = movie.draw_animation(
+        file_path=path, duration=np.int64(80), loop=np.int32(3), return_image=False
+    )
+    assert path.read_bytes() == data
+    with Image.open(path) as image:
+        assert image.n_frames == 2 and image.info["loop"] == 3
+        for index in range(2):
+            image.seek(index)
+            assert image.info["duration"] == 80
+
+
+def test_animation_skips_untrusted_topologies():
+    movie = BaseCoordsFile()
+    frame = _water_frame(0)
+    assert frame.rdmol is not None
+    frame.topology_reconstruction_status = "suspicious_fallback"
+    assert frame.rdmol is not None
+    movie.append(frame)
+    with pytest.raises(ValueError, match="No animation frames"):
+        movie.draw_animation()
+
+
+def test_gif_duration_resolution_and_svg_milliseconds(tmp_path):
+    from xml.etree import ElementTree
+
+    movie = BaseCoordsFile()
+    for shift in [0.0, 0.1]:
+        movie.append(_water_frame(shift))
+    gif = tmp_path / "short.gif"
+    movie.draw_animation(file_path=gif, duration=[1, 27])
+    with Image.open(gif) as image:
+        assert image.n_frames == 2
+        for i, delay in enumerate([10, 20]):
+            image.seek(i)
+            assert image.info["duration"] == delay
+    svg = movie.draw_animation(image_format="svg", duration=[1, 27], return_image=False)
+    assert {node.get("dur") for node in ElementTree.fromstring(svg).findall(".//{*}animate")} == {
+        "0.028s"
+    }
+
+
+@pytest.mark.parametrize("duration", [0, 655351, [40, 655360], 10**100])
+def test_gif_invalid_duration_preserves_existing_file(tmp_path, duration):
+    movie = BaseCoordsFile()
+    for shift in [0.0, 0.1]:
+        movie.append(_water_frame(shift))
+    gif = tmp_path / "output.gif"
+    gif.write_bytes(b"original")
+    with pytest.raises(ValueError, match="duration"):
+        movie.draw_animation(file_path=gif, duration=duration)
+    assert gif.read_bytes() == b"original"
+
+
+def test_gif_coalesced_identical_frames_cannot_overflow_the_delay():
+    from molop.visualization import render_molecule_animation
+
+    frame = _water_frame(0)
+    with pytest.raises(ValueError, match="duration"):
+        render_molecule_animation([frame, frame], duration=400000)
+
+
+def test_both_vibration_sampling_entry_points_require_integer_step_counts(ts_frame):
+    from molop.structure.ts_analysis import sample_vibration_amplitudes
+
+    for steps in (True, 1.5):
+        with pytest.raises(TypeError, match="steps"):
+            ts_frame.ts_vibration(steps=steps)
+        with pytest.raises(TypeError, match="steps"):
+            sample_vibration_amplitudes(0.6, 1.4, steps, "amplitude")
+
+
+@pytest.mark.parametrize(
+    "kwargs,message",
+    [
+        ({"format": "png"}, "format"),
+        ({"steps": 0}, "steps"),
+        ({"steps": 1.5}, "steps"),
+        ({"min_ratio": np.nan}, "min_ratio"),
+        ({"min_ratio": True}, "min_ratio"),
+        ({"max_ratio": np.bool_(True)}, "max_ratio"),
+        ({"max_ratio": 0.01}, "max_ratio"),
+        ({"sampling_method": "other"}, "sampling_method"),
+    ],
+)
+def test_endpoint_export_validates_even_without_ts_frames(tmp_path, kwargs, message):
+    from molop.io.FileBatchModelDisk import FileBatchModelDisk
+
+    destination = tmp_path / "unused"
+    for target in (BaseCalcFile(), FileBatchModelDisk()):
+        with pytest.raises((ValueError, TypeError), match=message):
+            target.save_pre_post_ts(destination, **kwargs)
+        assert not destination.exists()
+
+
+@pytest.mark.parametrize("scale", [1e-200, 1e200])
+def test_harmonic_sampling_is_stable_for_finite_ranges(scale):
+    from molop.structure.ts_analysis import sample_vibration_amplitudes
+
+    actual = sample_vibration_amplitudes(scale, 2 * scale, 3, "harmonic_potential")
+    np.testing.assert_allclose(actual / scale, [1, np.sqrt(2.5), 2])
+
+
+@pytest.mark.parametrize("bad", [True, np.bool_(True), 1j, np.nan])
+def test_displacement_rejects_invalid_amplitudes(ts_frame, bad):
+    with pytest.raises(ValueError, match="ratio"):
+        ts_frame.ts_vibration(ratio=bad, steps=1)
+
+
+@pytest.mark.parametrize("post_x,message", [(np.nan, "finite"), (0.8, "opposite")])
+def test_additional_sampling_requires_two_finite_sides(post_x, message):
+    frame = BaseCalcFrame(
+        atoms=[6, 6],
+        coords=np.zeros((2, 3)) * atom_ureg.angstrom,
+        vibrations=Vibrations(
+            frequencies=np.array([-20.0]) / atom_ureg.cm,
+            vibration_modes=[np.array([[1.0, 0, 0], [0, 0, 0]]) * atom_ureg.angstrom],
+        ),
+    )
+    pre = _marked_topology("C.C", 0.9)
+    post = _marked_topology("CC", post_x)
+    with pytest.raises(ValueError, match=message):
+        frame.additional_pre_post_ts(pre, post, steps=1)
+
+
+@pytest.mark.parametrize(
+    "unit,factor",
+    [("hartree", 1.0), ("eV", 27.211386), ("kJ/mol", 2625.49964), ("kcal / mole", 627.509474)],
+)
+def test_energy_curve_keeps_zero_and_converts_per_molecule_or_mole(monkeypatch, unit, factor):
+    import sys
+
+    def lineplot(*, x, y, data):
+        assert x == "frame_id"
+        assert y == f"total_energy ({unit})"
+        assert list(data[x]) == [0, 2]
+        np.testing.assert_allclose(data[y], [0.0, -factor], rtol=1e-7)
+        return axes
+
+    axes = object()
+    monkeypatch.setitem(sys.modules, "seaborn", SimpleNamespace(lineplot=lineplot))
+    job = BaseCalcFile()
+    for value in (0.0, None, -1.0, float("inf"), float("nan")):
+        job.append(
+            BaseCalcFrame(
+                energies=Energies()
+                if value is None
+                else Energies(electronic_energy=value * atom_ureg.hartree)
+            )
+        )
+    assert job.draw_energy_curve(unit=unit) is axes
+    assert job[2].energies.total_energy.m_as("hartree") == -1.0
+
+
+def test_energy_curve_handles_optional_dependency_and_empty_data(monkeypatch):
+    import sys
+
+    job = BaseCalcFile()
+    monkeypatch.setitem(sys.modules, "seaborn", None)
+    with pytest.raises(ImportError, match="seaborn"):
+        job.draw_energy_curve()
+    monkeypatch.setitem(sys.modules, "seaborn", SimpleNamespace())
+    with pytest.raises(ValueError, match="No valid energy"):
+        job.draw_energy_curve()
+
+
+@pytest.mark.parametrize("alias", ["source", "symlink", "hardlink"])
+def test_public_animation_helpers_protect_original_inputs(tmp_path, alias):
+    from molop.visualization import render_molecule_animation, render_vibration_animation
+
+    source = tmp_path / "molecules.smi"
+    payload = b"CC\nCO\n"
+    source.write_bytes(payload)
+    frames = list(AutoParser(source, n_jobs=1)[0])
+    output = tmp_path / "result.gif"
+    if alias == "source":
+        output = source
+    elif alias == "symlink":
+        output.symlink_to(source)
+    else:
+        output.hardlink_to(source)
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        render_molecule_animation(frames, file_path=output)
+    assert source.read_bytes() == payload
+
+    class VibrationSource:
+        file_path = str(source)
+
+        def vibrate(self, **kwargs):
+            raise AssertionError("output paths should be checked before computing geometries")
+
+    with pytest.raises(FileExistsError, match="overwrite input"):
+        render_vibration_animation(VibrationSource().vibrate, file_path=output)
+    assert source.read_bytes() == payload
+
+
+@pytest.mark.parametrize(
+    "option", [{"duration": b"ab"}, {"legends": "ab"}, {"highlightAtomLists": "ab"}]
+)
+def test_animation_sequences_reject_accidental_text_or_binary_options(option):
+    from molop.visualization import render_molecule_animation
+
+    with pytest.raises(TypeError, match=next(iter(option))):
+        render_molecule_animation([_water_frame(0.0), _water_frame(0.3)], **option)
+
+
+def _qrc_frame(frequencies):
+    return BaseCalcFrame(
+        atoms=[1, 8, 1],
+        coords=np.array([[0.0, 0, 0], [1.0, 0, 0], [1.0, 1.0, 0]]) * atom_ureg.angstrom,
+        vibrations=Vibrations(
+            frequencies=np.array(frequencies) / atom_ureg.cm,
+            vibration_modes=[
+                np.array([[0.1 * (i + 1), 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+                * atom_ureg.angstrom
+                for i in range(len(frequencies))
+            ],
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "frequencies,index", [([-120, 95, 130], 0), ([120, -95, 130], 1), ([120, 95, -130], 2)]
+)
+def test_qrc_selects_the_unique_imaginary_mode_and_handles_unsigned_scale(frequencies, index):
+    frame = _qrc_frame(frequencies)
+    original = frame.coords.m.copy()
+    with np.errstate(over="raise"):
+        negative, positive = frame.get_QRC(ratio=np.uint8(1))
+    mode = frame.vibrations.vibration_modes[index].m
+    np.testing.assert_allclose(negative.coords.m, original - mode)
+    np.testing.assert_allclose(positive.coords.m, original + mode)
+    np.testing.assert_array_equal(frame.coords.m, original)
+
+
+def test_qrc_requires_explicit_choice_between_multiple_imaginary_modes():
+    frame = _qrc_frame([-120, -95, 130])
+    with pytest.raises(ValueError, match="vibration_id"):
+        frame.get_QRC()
+    a, b = frame.get_QRC(vibration_id=np.int32(1), ratio=1)
+    assert a.coords.m[0, 0] == pytest.approx(-0.2)
+    assert b.coords.m[0, 0] == pytest.approx(0.2)
+    with pytest.raises(ValueError, match="imaginary"):
+        frame.get_QRC(vibration_id=2)
+
+
+@pytest.mark.parametrize("ratio", [0, 10])
+def test_qrc_never_returns_coincident_or_one_sided_endpoints(ratio):
+    frame = _qrc_frame([-120, 95, 130])
+    with pytest.raises(ValueError, match="two distinct"):
+        frame.get_QRC(ratio=ratio)

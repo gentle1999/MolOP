@@ -35,10 +35,6 @@ class CodecPluginWarning(RuntimeWarning):
     pass
 
 
-_loaded_builtin_registries: set[int] = set()
-_loaded_plugin_registries: set[int] = set()
-
-
 def _discover_builtin_codec_module_names() -> list[str]:
     """Return candidate builtin codec module names (unsorted).
 
@@ -136,7 +132,8 @@ def _load_plugins_from_entry_points(registry: Any) -> None:
             )
             continue
         try:
-            register(registry)
+            with registry._registration():
+                register(registry)
         except Exception as exc:
             warnings.warn(
                 f"Codec plugin entry point {name!r} ({value}) register() failed: {exc}",
@@ -148,11 +145,9 @@ def _load_plugins_from_entry_points(registry: Any) -> None:
 def load_plugin_codecs(registry) -> None:
     """Load and register third-party codecs discovered via entry points."""
 
-    reg_id = id(registry)
-    if reg_id in _loaded_plugin_registries:
-        return
-    _load_plugins_from_entry_points(registry)
-    _loaded_plugin_registries.add(reg_id)
+    with registry._registration("plugins") as needed:
+        if needed:
+            _load_plugins_from_entry_points(registry)
 
 
 def load_builtin_codecs(registry) -> None:
@@ -161,17 +156,14 @@ def load_builtin_codecs(registry) -> None:
     This function is idempotent per-registry instance.
     """
 
-    reg_id = id(registry)
-    if reg_id in _loaded_builtin_registries:
-        return
-
-    module_names = sorted(set(_discover_builtin_codec_module_names()))
-    for module_name in module_names:
-        _register_module_codecs(module_name, registry)
-    _register_cml_writer(registry)
-    _register_openbabel_fallback(registry)
-
-    _loaded_builtin_registries.add(reg_id)
+    with registry._registration("builtins") as needed:
+        if not needed:
+            return
+        module_names = sorted(set(_discover_builtin_codec_module_names()))
+        for module_name in module_names:
+            _register_module_codecs(module_name, registry)
+        _register_cml_writer(registry)
+        _register_openbabel_fallback(registry)
 
 
 __all__ = [

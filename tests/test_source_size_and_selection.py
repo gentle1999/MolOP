@@ -16,7 +16,7 @@ XYZ = "2\r\n分子\r\nH 0 0 0\r\nH 0 0 0.74\r\n"
 TRAJECTORY = XYZ + XYZ.replace("0.74", "0.76")
 
 
-@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-8", "gbk"])
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-8", "gbk", "utf-16", "utf-32"])
 @pytest.mark.parametrize("capture", [False, True])
 def test_source_size_survives_release_and_copy(tmp_path, encoding, capture):
     data = TRAJECTORY.encode(encoding)
@@ -37,6 +37,12 @@ def test_source_size_survives_release_and_copy(tmp_path, encoding, capture):
         assert model.file_size == len(data)
         assert model.artifact_size_bytes == (len(data) if capture else None)
         assert model.to_summary_dict()[("General", "FileSize", "")] == f"{len(data):.2f} B"
+        if capture:
+            span = model[-1].source_span
+            assert span is not None
+            assert span.start_byte == len(XYZ.encode(encoding))
+            assert span.end_byte == len(data)
+            assert model[-1].source_block_sha256 == sha256(data[span.start_byte :]).hexdigest()
 
 
 @pytest.fixture
@@ -45,6 +51,15 @@ def xyz_batch(tmp_path, monkeypatch):
     for name in ("a.xyz", "b.xyz", "c.xyz"):
         Path(name).write_bytes(TRAJECTORY.encode())
     return AutoParser("*.xyz", n_jobs=1)
+
+
+def test_sample_normalizes_numpy_seed_and_rejects_boolean_and_float(xyz_batch):
+    assert (
+        xyz_batch.sample(2, seed=np.int64(5)).file_paths == xyz_batch.sample(2, seed=5).file_paths
+    )
+    for seed in (True, 1.5):
+        with pytest.raises(TypeError, match="seed"):
+            xyz_batch.sample(2, seed=seed)
 
 
 def test_batch_operations_preserve_user_order_and_accept_paths(xyz_batch):
@@ -134,6 +149,53 @@ def test_invalid_filters_fail_even_for_empty_batches():
         batch.filter_value("charge", 0, compare="=")
     with pytest.raises(ValueError, match="on_missing"):
         batch.filter_by_codec_id("xyz", on_missing="typo")
+
+
+@pytest.mark.parametrize("target", ["charge", "multiplicity"])
+@pytest.mark.parametrize("value", [True, np.bool_(False), "normal", np.nan, "inf", "-1e999"])
+def test_invalid_numeric_filters_are_rejected_before_dispatch(target, value):
+    with pytest.raises(ValueError, match="finite number"):
+        FileBatchModelDisk().filter_value(target, value)
+
+
+def test_format_filter_requires_an_extension_string():
+    with pytest.raises(ValueError, match="extension"):
+        FileBatchModelDisk().filter_value("format", 0.001)
+
+
+@pytest.mark.parametrize("n_jobs", [1, 2])
+def test_filters_match_last_frame_values_and_keep_batch_order(tmp_path, n_jobs):
+    for name, smiles in (("a", "[NH4+]"), ("b", "C\n[Cl-]"), ("c", "[CH3]")):
+        (tmp_path / f"{name}.smi").write_text(smiles + "\n", encoding="utf-8")
+    batch = AutoParser(str(tmp_path / "*.smi"), n_jobs=1)[[2, 1, 0]]
+    for op, value, expected in [
+        ("==", "0", ["c.smi"]),
+        ("!=", "0e0", ["b.smi", "a.smi"]),
+        (">", "0.5", ["a.smi"]),
+        ("<", np.int32(0), ["b.smi"]),
+        (">=", np.float32(0.0), ["c.smi", "a.smi"]),
+        ("<=", "0.0", ["c.smi", "b.smi"]),
+    ]:
+        assert batch.filter_value("charge", value, compare=op, n_jobs=n_jobs).file_names == expected
+    assert batch.filter_value("multiplicity", "2", n_jobs=n_jobs).file_names == ["c.smi"]
+    assert batch.filter_value("format", ".smi", n_jobs=n_jobs).file_names == batch.file_names
+
+
+def test_all_state_filters_and_complements_use_observed_evidence():
+    directory = Path(__file__).parent / "test_files" / "orca" / "output_files" / "local"
+    ts, water, opt = "test_ts_reopt_optts_orca.out", "H2O_hess_orca.out", "opt_orca.out"
+    batch = AutoParser([str(directory / n) for n in (ts, water, opt)], n_jobs=1)
+    for state, names in {
+        "ts": {ts},
+        "no-img": {water},
+        "opt": {ts, opt},
+        "thermal": {ts, water},
+        "normal": {ts, water, opt},
+        "error": set(),
+    }.items():
+        for negate in (False, True):
+            expected = [name for name in batch.file_names if (name in names) != negate]
+            assert batch.filter_state(state, negate=negate, n_jobs=1).file_names == expected
 
 
 @pytest.mark.parametrize(

@@ -40,6 +40,23 @@ CALCULATION_CASES = (
         FIXTURE_ROOT / "orca" / "output_files" / "local" / "H2_sp_orca.out",
     ),
 )
+
+
+@pytest.mark.parametrize("name", ["max_workers", "queue_size", "batch_size"])
+@pytest.mark.parametrize("invalid", [True, np.bool_(True), 1.0, 1.3])
+def test_batch_reconstruction_checks_counts_before_consuming_inputs(name, invalid):
+    seen = []
+
+    def inputs():
+        seen.append(1)
+        yield Molecule()
+
+    with pytest.raises(TypeError, match=name):
+        reconstruct_topologies_batch(inputs(), **{name: invalid})
+    assert seen == []
+    assert reconstruct_topologies_batch([], **{name: np.int32(1)}) == []
+
+
 WATER_ATOMS = [8, 1, 1]
 WATER_COORDS = np.asarray(
     [
@@ -53,6 +70,31 @@ WATER_COORDS = np.asarray(
 def _fresh_worker_rdmol(_value: int) -> bool:
     molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
     return molecule.rdmol is not None
+
+
+def test_molecule_dictionary_key_stays_lazy_and_survives_geometry_edits():
+    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    keys = {molecule: "water"}
+    assert molecule.topology_reconstruction_status is None
+    assert keys[molecule.model_copy()] == "water"
+    assert molecule.rdmol is not None
+    assert keys[molecule] == "water"
+    molecule.coords.m[0, 0] += 0.1
+    assert molecule.topology_reconstruction_status is None
+    assert keys.pop(molecule) == "water"
+    assert molecule.topology_reconstruction_status is None
+
+
+def test_shallow_molecule_copy_compares_coordinate_arrays_without_reconstruction():
+    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    clone = molecule.model_copy()
+    clone.coords = molecule.coords.copy()
+    assert molecule == clone and clone == molecule
+    assert hash(molecule) == hash(clone)
+    edited = molecule.model_copy(update={"coords": molecule.coords * 1.1})
+    assert molecule != edited and edited != molecule
+    assert molecule.topology_reconstruction_status is None
+    assert clone.topology_reconstruction_status is None
 
 
 @pytest.mark.parametrize(("parser_cls", "fixture"), CALCULATION_CASES)
@@ -147,10 +189,25 @@ def test_molgr_backends_preserve_source_atom_order(
 
     assert rdmol is not None
     assert [atom.GetAtomicNum() for atom in rdmol.GetAtoms()] == WATER_ATOMS
-    np.testing.assert_allclose(rdmol.GetConformer().GetPositions(), WATER_COORDS, atol=1e-5)
+    np.testing.assert_array_equal(rdmol.GetConformer().GetPositions(), WATER_COORDS)
+    np.testing.assert_array_equal(molecule.rdmol.GetConformer().GetPositions(), WATER_COORDS)
     assert molecule.source_to_topology_atom_permutation == [0, 1, 2]
     assert molecule.topology_reconstruction_backend == backend
     assert molecule.topology_reconstruction_status == "succeeded"
+
+
+@pytest.mark.parametrize("backend", ["cpp", "python"])
+def test_batch_topology_preserves_source_precision_in_result_and_cache(backend):
+    coords = WATER_COORDS + np.array([0.123456789012, -0.001234567891, 0.0])
+    molecule = Molecule.from_coords(WATER_ATOMS, coords)
+    molecule.coords = molecule.coords.to("bohr")
+    expected = molecule.coords.m_as("angstrom")
+    (result,) = reconstruct_topologies_batch([molecule], backend=backend, max_workers=1)
+    assert molecule.source_to_topology_atom_permutation == [0, 1, 2]
+    for graph in (result.result, molecule.rdmol, molecule.model_copy(deep=True).rdmol):
+        np.testing.assert_array_equal(graph.GetConformer().GetPositions(), expected)
+    result.result.GetConformer().SetAtomPosition(0, (0.0, 0.0, 0.0))
+    np.testing.assert_array_equal(molecule.rdmol.GetConformer().GetPositions(), expected)
 
 
 @pytest.mark.parametrize(
@@ -959,6 +1016,12 @@ def test_ambiguous_same_element_reordering_does_not_guess_permutation(
     assert frame.rdmol is not None
     assert [atom.GetAtomicNum() for atom in frame.rdmol.GetAtoms()] == frame.atoms
     assert frame.source_to_topology_atom_permutation is None
+    np.testing.assert_allclose(
+        frame.rdmol.GetConformer().GetPositions(),
+        frame.coords.m_as("angstrom")[[0, 2, 1]],
+        atol=1e-10,
+        rtol=0,
+    )
     assert frame.topology_v3000_molblock is None
     assert frame.bonds == []
     assert frame.formal_charges == []
