@@ -24,9 +24,14 @@ print(len(frame.atoms), frame.coords.shape, frame.charge, frame.multiplicity)
 
     A three-atom neutral singlet prints `3 (3, 3) 0 1`.
 
+Atom labels accept case-insensitive element symbols or atomic numbers.
 The `*` symbol represents a wildcard attachment atom (atomic number 0). Replace
 these atoms with real elements before generating a Gaussian or ORCA input.
 Extra coordinate rows beyond the declared atom count raise a format error.
+
+Start the comment with `charge -1 multiplicity +2` to specify an electronic state.
+The charge must be an integer and the multiplicity must be a positive integer.
+An invalid declaration raises a format error. Free-form comments are also accepted.
 
 XYZ stores neither energy nor a complete molecular graph.
 

@@ -38,8 +38,34 @@ give the process count from `%pal nprocs` or `! PAL4`. With `%MaxCore 700`,
 If the echoed input omits parallel directives, MolOP uses one process.
 If the input echo or `%MaxCore` is missing, the total stays `None`.
 
-ORCA output parsing for user-facing result attributes such as energies, forces,
-vibrations, populations, solvation, excited states, and response properties.
+With `only_extract_structure=True`, the reader keeps coordinates and atomic masses and
+skips results such as energies, gradients and vibrations. During full parsing, `frame.solvent`
+uses the frame's printed CPCM dielectric constant and fills missing solvent settings from the input echo.
+An interrupted output can still be identified by the `* O   R   C   A *` banner and the
+`Program Version` record. Check `frame.is_normal` separately for termination status.
+
+MolOP counts a mode as imaginary if its frequency is negative or ORCA prints
+`***imaginary mode***`. When any marker is present, `frame.vibrations.reported_imaginary`
+records its presence for each mode. A marked mode still counts when its printed value
+rounds to `0.00` or `-0.00`. The frequency retains its printed value.
+MolOP uses the original mode numbers to match displacements and spectra, including blocks with
+symmetry labels such as `1-Au`. The reader removes five or six leading external modes
+only when they print as unmarked zeros starting at mode 0. A complete 3N-row table with exactly
+three leading unmarked zeros is treated as a translation-only projection, keeping modes from
+index 3 onwards. Even very small nonzero frequencies are retained.
+A damaged frequency row or a missing or repeated mode number
+invalidates that table. A damaged displacement or intensity table leaves valid frequencies available.
+Spectral arrays require one row for each mode. For example, if a transition state's IR table lists
+only real modes, `IR_intensities` is empty. The imaginary frequency and its displacement remain
+available in `frequencies` and `vibration_modes` when printed.
+Malformed rows in the printed Cartesian coordinate table raise an error.
+
+If the last `FINAL SINGLE POINT ENERGY` record in a frame is malformed or overflows,
+the value stays missing. MolOP never substitutes a numeric prefix or an earlier iteration.
+
+In electronic absorption spectra, distinct roots retain their own oscillator strengths
+and transition dipoles even at identical energies. Matching favors `STATE` rows with
+compatible energy, multiplicity, symmetry and root number. Each row is used at most once.
 
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |

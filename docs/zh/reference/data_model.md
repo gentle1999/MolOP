@@ -57,6 +57,10 @@ MolOP 将不同程序的输入和输出映射到公共数据容器。读取 Gaus
 笛卡尔结构直接保存在帧的 `atoms`、`coords`、`charge`、`multiplicity` 中；
 `coords` 的形状为 `(N, 3)`。原始坐标、内坐标转换结果、SMILES 生成的二维坐标应按来源区分。
 
+已有坐标时，增删原子会使原子数与坐标行数不符，MolOP 会在修改前抛出 `ValueError`。
+若需更改原子数，请用匹配的原子和坐标创建新结构。单纯换算坐标单位（如
+`frame.coords.ito("bohr")`）会保留已有的分子图和输入文件的内坐标表示。
+
 ### 能量、热化学、溶剂与状态
 
 | 容器 | 常用入口 | 用途 |
@@ -265,7 +269,8 @@ xTB 的 `frequency_method` 与 `raman_activity_method` 可不同；未打印的�
 
 ### NMR 与电响应
 
-`ShieldingTensor.atom_index` 是源原子顺序的零基编号；`coupling_atom_indices` 明确耦合矩阵的轴。
+`ShieldingTensor.atom_index` 是源原子顺序的零基编号。`coupling_atom_indices` 列出耦合矩阵各行和各列对应的原子。
+在含 N 个原子的帧中，省略编号的矩阵必须为 N × N。只给出部分原子时，需按矩阵顺序列出这些原子的编号。
 K、J 及 FC/SD/PSO/DSO 分量独立保留。FCHK 缺少同位素依据时，不由 K 补造 J。
 
 屏蔽张量与已打印的各向同性值、主值、各向异性分别保留；缺少标量时可由张量推导。
@@ -276,6 +281,7 @@ K、J 及 FC/SD/PSO/DSO 分量独立保留。FCHK 缺少同位素依据时，不
 ### 电子态、状态与缺失值
 
 `ElectronicState.state_index` 是内部唯一的非负编号，`root` 保留程序根编号。
+构建 `ElectronicStates` 时，缺少编号的条目按顺序取得尚未使用的最小编号。传入的对象保留原值。
 `is_ground_state=True` / `False` / `None` 分别表示明确基态、激发态和未知；
 列表首项或 root 为零都不能单独证明基态。只保存激发态的集合仍可导出跃迁；
 未保存基态记录时，跃迁内部初态编号可为空，来源标签仍随跃迁保留。

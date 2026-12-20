@@ -5,7 +5,7 @@
 | 项目 | 值 |
 | ---- | -- |
 | 格式 ID | `g16log` |
-| 扩展名 | `.log`, `.out`, `.g16`, `.gal`, `.irc`, `.gau` |
+| 扩展名 | `.log`, `.out`, `.g16`, `.gal`, `.irc`, `.gau`, `.g98`, `.fakeg` |
 | 读取 | 是 |
 | 写入 | 否 |
 | Registry 角色 | Reader |
@@ -36,9 +36,38 @@ Gaussian 输出语法。
 日志缺少开头的版本信息时，前 20,000 个字符内需要同时有 Gaussian 坐标表头和
 `SCF Done` 能量记录。若任务开头缺失，MolOP 可从同一计算段的归档记录中恢复
 关键词、电荷和多重度。`only_extract_structure=True` 也会使用这些信息。
+同一计算段可以交替出现成对的坐标表和单独的标准坐标表。两种方向都已打印时，
+MolOP 按本帧的坐标确定变换矩阵。两张表完全相同时，矩阵为单位矩阵。
 若某帧只有标准方向的坐标表，两种读取模式都优先用该帧归档中原子顺序一致的坐标
 填充 `coords`，并将标准方向的坐标保存在 `standard_coords` 中。
 完整坐标表中存在无法解析的原子行，或两张坐标表的原子序列不一致时，解析会报错。
+
+归档结束符 `@` 后可以没有换行。读取能量时，MolOP 区分 `HF` 和投影能量 `PUHF`，
+并保留数值微分位移前原结构的能量。能量和自旋字段支持 `D`、`d`、`E` 和 `e` 指数。
+指数残缺或溢出时，该值不可用。
+
+坐标表中的中心编号必须从 1 开始连续排列。MolOP 按原子顺序核对力表，按行列编号核对 Hessian。
+约化质量、力常数和光谱强度等属性的列数必须与每组频率逐组对应。
+若某一行频率无法读取，整张频率表无效，`no-img` 筛选不会仅凭该帧判定文件没有虚频。
+若模式数与原子数不匹配，MolOP 略过频率表，保留可独立读取的坐标、能量和热化学数据。
+频率表可以在文件末尾直接结束。用 Gaussian 日志解析器读取 xTB 生成的仿 Gaussian 98
+频率文本时，振动数据的 `source_program` 为 `xTB`。力常数、拉曼活性和退偏振比的全零占位列
+会留空。需要拉曼活性时，请解析 xTB 的主输出。
+
+Gaussian 的主惯性矩和轨道能量使用定宽列，相邻两列之间可能没有空格。
+MolOP 按列保留溢出位置。主惯性矩、转动温度和转动常数的星号在内存中记为正无穷，
+导出为 JSON 时记为 `null`。轨道能量中的十个连续星号表示该列能量缺失，
+后续轨道的编号保持不变。
+
+开壳层 NBO 计算中，`npa_charges` 保存各原子的总电荷。α 和 β 自旋表分别保存在
+`npa_charges_for_alpha_spin` 和 `npa_charges_for_beta_spin`。
+每张表的原子编号和元素都要与结构一致。若缺少总电荷表，即使两张自旋表齐全，
+`npa_charges` 也保持缺失。
+
+输入方向的电响应表直接读取 Debye 列。归档段的偶极矩和无迹四极矩使用原子单位，
+MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.dipole` 和
+`polarizability.traceless_quadrupole`。完整四极矩 `quadrupole` 来自正文中单独打印的完整张量。
+正文中各阶多极矩按表头、单位和分量标签分别读取。分量缺失、重复或溢出时，MolOP 跳过该表，继续读取其余完整的表。
 
 | 能力 | 支持程度 | 可提取信息 | 边界 |
 | ---- | -------- | ---------- | ---- |
@@ -88,7 +117,7 @@ Gaussian 输出语法。
 | Mulliken / spin population | 部分 | `charge_spin_populations` | Raw/不支持 | 不支持 | 支持独立表和开壳层合并 charge/spin 表；表头、总和及打印精度不保留。 |
 | APT / Lowdin population | 部分 | `charge_spin_populations` | Raw/不支持 | 不支持 | 只覆盖已有样例的标准表格。 |
 | Hirshfeld / CM5 | 部分 | `populations["hirshfeld_charges"]`、`populations["hirshfeld_spins"]`、`populations["cm5_charges"]` | Raw/不支持 | 不支持 | 提取 Hirshfeld charge/spin 和 CM5 charge series。 |
-| NPA / ESP 原子电荷 | 部分 | `populations["npa_charges"]`、`populations["esp_charges"]` | Raw/不支持 | 不支持 | 保留 frame 中最后一份完整 NPA summary 和 ESP 原子电荷表；不解析详细 NBO 轨道；键级矩阵单独保存在 `bond_orders`。 |
+| NPA / ESP 原子电荷 | 部分 | `populations["npa_charges"]`、`populations["esp_charges"]` | Raw/不支持 | 不支持 | 分别读取总 NPA 电荷表和 α、β 自旋电荷表。NBO 键级矩阵单独保存在 `bond_orders`。 |
 | electronic spatial extent | 部分 | `polarizability.electronic_spatial_extent` | Raw/不支持 | 不支持 | 只覆盖 population 区段中的标准 scalar 行。 |
 | dipole 和高阶多极矩 | 部分 | `polarizability` 的 dipole、quadrupole、traceless quadrupole、octapole、hexadecapole | Raw/不支持 | 不支持 | 支持已识别的 field-independent/response 打印；不保证全部单位和频率依赖变体。 |
 | polarizability | 部分 | isotropic、anisotropic、tensor 字段 | Raw/不支持 | 不支持 | 合并 population、response 和 archive 来源；后出现的明确 response 数据可覆盖早期近似值。 |
@@ -98,7 +127,7 @@ Gaussian 输出语法。
 | temperature 和 pressure | 部分 | frame `temperature`、`pressure` | 支持 | 不支持 | 来自 frequency/thermochemistry 标准行；archive 不凭空补造缺失的温压。 |
 | molecular mass、惯性矩和转动数据 | 部分 | `thermal_informations` | 支持 | 不支持 | 覆盖 mass、moments、symmetry number、rotational temperatures/constants。 |
 | vibrational temperatures | 部分 | `thermal_informations.vibrational_temperatures` 及 mode indices | 支持 | 不支持 | 优先映射正频 mode；数量无法一致时只保留可证明的数组关系。 |
-| ZPVE 和 thermal corrections | 部分 | `thermal_informations` 的 ZPVE/TCE/TCH/TCG | 支持 | 不支持 | 使用 Hartree/particle 归一化；不包含所有分项 partition-function 诊断。 |
+| ZPVE 和 thermal corrections | 部分 | `thermal_informations` 的 ZPVE/TCE/TCH/TCG | 支持 | 不支持 | 原文单位为 Hartree/粒子，模型默认单位为 kcal/mol。 |
 | U0、UT、H、G、entropy、Cv | 部分 | `thermal_informations` | 支持 | 不支持 | 覆盖 Gaussian 标准 thermochemistry summary；不是完整热化学原文模型。 |
 | Cartesian forces | 部分 | `forces` 和 axis/order/orientation metadata | Raw/不支持 | 不支持 | 数组形状固定为 `(N, 3)`、source atom order；orientation 当前通常为 `unknown`。 |
 | Cartesian Hessian | 部分 | `hessian` 和 axis/order/orientation metadata | Raw/不支持 | 不支持 | 主 second-derivative block 优先，archive 可回填；矩阵要求 `(3N, 3N)`。 |

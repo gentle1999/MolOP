@@ -78,6 +78,10 @@ candidates = ts_frame.ts_vibration(ratio=1.75, steps=7)
 print("候选几何数：", len(candidates))
 ```
 
+`ts_frame.get_QRC(ratio=1.0)` 沿唯一虚频依次返回负向和正向位移后的两个结构。
+有多个虚频时，用 `vibration_id` 指定从 0 开始的模式索引。
+若两个结构重合，或任意一侧没有通过拥挤检查，调用会抛出 `ValueError`。
+
 ??? example "虚频位移候选（图像输出）"
 
     ![沿虚频模式生成并重建的候选结构](../../assets/examples/ts_imaginary_mode.svg)
@@ -137,8 +141,9 @@ if difference is not None:
     红色标出前后体候选之间发生变化的键。中央面板来自 `to_diff_rdmol()`；其中的零阶键
     是 MolOP 的可机读差异标记，生成脚本只在用于绘图的副本中把它们转换为可见线段。
 
-`possible_pre_post_ts` 返回基于几何的前后体候选，不是优化后的真实反应物和产物。
-`to_diff_rdmol` 在无法推断出支持的断键差异时可能返回 `None`。自动反应流程使用这些结果前，
+`possible_pre_post_ts` 从位移后的几何结构推断前后体候选。`to_diff_rdmol` 按源原子编号
+逐对比较，用零阶键标出成键、断键和键型变化。即使只增减一根键，也会标出该原子对。
+推断失败或没有上述变化时返回 `None`。自动反应流程使用这些结果前，
 仍需检查原子映射、连接关系和原始计算结果。
 
 默认情况下，前后体推断会在虚频振动的正、负两侧分别采样 8 个振幅，范围为

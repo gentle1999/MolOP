@@ -91,6 +91,10 @@ if energies:
 
 Do not treat `total_energy` as one theory level that can be compared blindly across methods.
 
+With Seaborn installed, call `job.draw_energy_curve(unit="kcal/mol")` on a parsed file
+to plot absolute total energy by frame. The method also accepts `kJ/mol`, `hartree`
+and `eV`. It skips frames without a finite total energy and keeps the original frame IDs.
+
 ## Thermochemistry
 
 ```python
@@ -266,6 +270,14 @@ The single-point sample prints:
     ```
 
 `None` means the source did not provide enough evidence; do not force it to mean `False`.
+
+For an optimization trajectory, `job.closest_optimized_frame` selects the first frame
+in `job.sort_by_optimization`. Both skip frames without optimization status and rank
+converged frames first. Frames with neither confirmed convergence nor usable
+thresholds come last. Fewer failed checks rank higher, followed by more checks with usable thresholds.
+For a tie, MolOP compares absolute values divided by their effective thresholds,
+starting with the largest ratio. It then compares the individual metrics in their
+default units. Equal results keep file order.
 
 ## Next steps
 

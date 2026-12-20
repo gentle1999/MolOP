@@ -33,6 +33,13 @@ MolOP reads textual formatted checkpoints produced by Gaussian `formchk`. The
 reader decodes fixed-width records and `N=` array lengths without depending on
 adjacent field ordering. Unknown records are skipped.
 
+The atom count and atomic numbers must be integer records. Each atom needs an atomic
+number from 0 to 118 and three finite Cartesian coordinates in a real-valued record.
+Invalid geometry raises an error even with `only_extract_structure=True`.
+Nonfinite values in a gradient, Hessian or vibrational property invalidate that array.
+The number of modes must agree with the atom count and divide the length of `Vib-E2`
+into whole blocks. Otherwise MolOP omits the vibration table and keeps independent fields.
+
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
 | <!-- feature-area:File recognition and fixture inventory -->Text records and file recognition | Partial | Reads fixed-width scalar and array records into one result frame for the current geometry. | Binary `.chk` is not accepted; unmapped records do not produce structured properties. |
@@ -44,6 +51,16 @@ adjacent field ordering. Unknown records are skipped.
 | <!-- feature-area:NMR shielding and spin-spin coupling -->NMR shielding and spin-spin coupling | Partial | Parses per-atom shielding tensors and isotropic, anisotropic, and principal values; FC, SD, PSO, and DSO reduced-coupling matrices; and their total K matrix in Hz. | Requires the corresponding NMR records. fchk lacks the isotope information needed to reconstruct J; referenced chemical shifts and EPR data are not mapped. |
 
 ## Capability Coverage Matrix
+
+Each file describes one checkpoint. Repeated geometry, charge or multiplicity
+records raise a format error. An invalid optional value affects only the property
+that uses it. For example, a nonfinite shielding tensor leaves the other atoms'
+shielding tensors and a valid coupling matrix available.
+
+Gaussian's `Quadrupole Moment` record contains the traceless tensor.
+Read `frame.polarizability.traceless_quadrupole` in Debye·Å. Code that previously
+read this record from `quadrupole` should switch fields. The full tensor remains
+unavailable from this record.
 
 | fchk capability | Read | Structured result | Current boundary |
 | --------------- | ---- | ----------------- | ---------------- |

@@ -48,7 +48,8 @@ file 级对象。`AutoTextParser` 和 `AutoBytesParser` 用于显式区分输入
 时应使用 `parser_detection`；默认的 `"auto"` 会尝试已注册的内存 reader 及其内容探测。二进制
 解析使用 `source_encoding` 解码；设置 `capture_source_evidence=True` 时仍保留精确源字节信息。
 默认严格解码。对仅有局部非法字节的 UTF-8 文件，可通过 `ParseOptions(source_decode_errors="surrogateescape")`
-保留这些原始字节并继续解析；此模式支持精确原文偏移，不会像 `ignore` 一样丢弃字节。
+保留原始字节及其精确偏移。提取出的文本字段用 U+FFFD 表示无法解码的字节，便于按 UTF-8
+保存。Gaussian 日志解析器会先拼接跨行的归档记录，恢复被换行拆开的字符。
 
 ```python
 from molop import AutoParser, ParseOptions
@@ -172,7 +173,9 @@ animation = parsed_file.draw_animation(
 
 `draw_animation` 会渲染所有能够得到 RDKit 分子图的 frame；无法绘制的 frame 会被跳过。默认
 legend 保留 frame ID，并在可用时加入 TS 标记和总能量。`image_format` 支持 `"gif"` 与
-`"svg"`；`duration` 可以是一个正整数，也可以按原始 frame 提供序列。发生跳帧时，
+`"svg"`。`duration` 使用正整数毫秒，也可以按原始 frame 提供序列。SVG 保留毫秒值。
+GIF 向下取整到 10 毫秒的倍数，最短为 10 毫秒，单帧最大为 655350 毫秒。
+编码器合并连续相同画面时，合并后的时长也受此上限约束。发生跳帧时，
 `duration`、`legends` 和 highlight 列表等按 frame 对齐的序列会同步过滤。
 
 ## `save_pre_post_ts`

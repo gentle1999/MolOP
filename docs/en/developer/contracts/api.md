@@ -54,8 +54,9 @@ readers and their content probes. Binary parsing decodes with `source_encoding`
 and preserves exact source bytes when `capture_source_evidence=True`.
 Decoding is strict by default. For UTF-8 files with only localized invalid
 bytes, `ParseOptions(source_decode_errors="surrogateescape")` preserves those
-bytes and allows parsing to continue, while retaining exact source offsets
-(unlike `ignore`, no bytes are discarded).
+bytes and their exact source offsets. Extracted text fields use U+FFFD for undecodable
+bytes so they can be encoded as UTF-8. The Gaussian log reader first rejoins wrapped
+archive records to recover characters that span two lines.
 
 ```python
 from molop import AutoParser, ParseOptions
@@ -189,7 +190,10 @@ animation = parsed_file.draw_animation(
 
 `draw_animation` renders every frame with a usable RDKit graph. Invalid frames are skipped, and
 default legends retain frame IDs, TS status, and total energy when available. `image_format` accepts
-`"gif"` or `"svg"`; `duration` may be one positive integer or one value per original frame. When
+`"gif"` or `"svg"`. Specify `duration` in positive integer milliseconds, once or per original frame.
+SVG preserves milliseconds. GIF rounds down to a multiple of 10 ms with a minimum of 10 ms.
+The maximum delay is 655350 ms per GIF frame, including consecutive identical images that
+the encoder merges into one frame. When
 frames are skipped, frame-aligned sequences such as `duration`, `legends`, and highlight lists are
 filtered to the retained frames.
 

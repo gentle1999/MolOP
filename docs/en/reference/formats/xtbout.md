@@ -30,10 +30,24 @@ print(len(frame.atoms), frame.coords.shape)
 
 MolOP does not implicitly read adjacent coordinate files.
 
+When the command omits the charge or unpaired electron count, MolOP reads `net charge`
+and `unpaired electrons` from the setup table or the legacy `charge` and `spin` fields.
+The unpaired electron count must be a nonnegative integer. Only the fallback based on
+printed `total charge` allows a deviation of up to 10⁻⁶ elementary charges from an integer.
+Task `source_keywords` preserve options such as `--opt=Tight`. With `--hess` or `--ohess`,
+`--raman` adds `raman` to the frequency task's `properties`.
+
+An incomplete printed `$coord`, XYZ or V2000 final structure raises an error.
+MolOP matches reduced masses, IR intensities and Raman activities to the printed mode
+numbers independently. A missing IR table therefore leaves valid masses and Raman data available.
+The reader treats leading `-0.00` and `0.00` as projected zeros when removing five or six
+external modes. A reported value of `-0.01` cm⁻¹ still counts as an imaginary frequency.
+
 MolOP parses command-line standard output from xTB major version 5 and versions
 `>=6`. The reader covers both the legacy xTB 5/6.1 print family and the modern
-xTB `>=6` print
-family. It does not define a separate xTB input format because xTB calculations
+xTB `>=6` print family. File and memory parsers raise `UnsupportedFormatError`
+for xTB versions below 5. Batch reports mark those inputs as `unsupported` and
+include the version in the failure message. It does not define a separate xTB input format because xTB calculations
 normally receive coordinates and options directly from the command line.
 
 | Feature | Support | Scope | Limits |
@@ -46,6 +60,23 @@ normally receive coordinates and options directly from the command line.
 | <!-- feature-area:xTB analysis properties -->xTB analysis properties | Partial | Parses vertical IP, vertical EA, global electrophilicity index, and atom-resolved Fukui indices when requested and printed. | Additional xTB workflows such as FOD, metadynamics, MD, ONIOM, GFN-FF topology, and JSON/sidecar outputs are outside the current stdout contract. |
 
 ## xTB 5 / xTB >=6 Capability Coverage Matrix
+
+In runs with explicit `vertical delta SCC IP` or `EA` sections, the frame retains
+the reference energy and orbital data. Earlier versions could overwrite them
+with the ion's final printout. Read the ion's observed energy, orbitals, charges,
+bond orders and dipole from `frame.vertical_states.get("ip")` or
+`frame.vertical_states.get("ea")`. A section containing only an energy difference
+sets `single_point_properties.vip` or `.vea` without adding an ion record.
+The dipole components are converted from atomic units to Debye.
+
+`electron_temperature` reads the `T(el)` or `electronic temp.` setting.
+`temperature` uses the thermochemistry table's `VIB` temperature when present
+and the solvent temperature otherwise. Both use kelvin.
+
+`gradient_norm` and `gradient_norm_threshold` give the last optimization step's
+gradient norm and its convergence limit. `final_gradient_norm` records the norm
+from the results summary, including for single points. All three use Hartree/Bohr.
+The matching `vertical_states` entry holds the summary norm for an ion.
 
 The table below defines the field-level contract of the stdout reader. Statuses
 have the following meanings:
@@ -72,7 +103,7 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 | Modern XYZ final structure | Unverified | Supported | `atoms`, Angstrom `coords`, coordinate precision, and observed provenance | Only the final XYZ after `final structure:` is read from stdout; intermediate optimization geometries are not retained. |
 | Embedded V2000 SDF final structure | Unverified | Supported | Atoms and coordinates | Only the atom block is used; bonds, formal charges, and SDF property blocks are not reconstructed by this reader. |
 | External coordinates and sidecars such as `xtbopt.xyz` | Unsupported | Unsupported | Only the printed coordinate-file name is retained | Adjacent files are not read implicitly, preserving a single-source contract for stdout spans and hashes. |
-| Final total energy | Partial | Supported | Hartree `energies.total_energy`; an `EnergyObservation` when source evidence is enabled | The last recognized final-energy print form is selected; individual SCC iterations are not represented as an energy trajectory. |
+| Final total energy | Partial | Supported | Hartree `energies.total_energy` with an optional `EnergyObservation` | Each charge state uses its own last total-energy record. A malformed or overflowing value stays missing. |
 | SCC and energy-decomposition tables | Unsupported | Unsupported | No dedicated decomposition fields | Isotropic electrostatic, dispersion, repulsion, and similar components are not structured. |
 | SCC and termination status | Partial | Supported | `status.scf_converged`, `status.normal_terminated` | SCC success may be inferred from a convergence line or final energy; a `finished run` or normal termination marker indicates success. An explicit abnormal termination or error stop takes precedence. Missing termination evidence leaves the status unknown. |
 | CPU and wall time | Partial | Supported | Independent second-valued `cpu_time` / `wall_time`; `running_time` aliases wall time | File totals aggregate selected segments separately. Printed total timing takes priority; a missing kind in a total block stays unknown. Without total timing, use the last matching row independently. Detailed module timings and scheduler time are not exposed. |
@@ -97,8 +128,11 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 xTB commonly prints only the coordinate file path for single-point jobs. MolOP
 does not silently read that adjacent file: doing so would mix a second source
 artifact into a parser result whose source spans and hashes describe only the
-stdout file. Optimization outputs that print a final structure do expose normal
-coordinate fields.
+stdout file. A printed final structure takes precedence. When it is absent,
+the reader can use the complete xTB 5/6.1 `Cart. coordinates` table from setup.
+These are starting coordinates in Bohr. With `capture_source_evidence=True`,
+`coordinate_provenance` identifies the source. A final `$coord` block uses Bohr
+by default and accepts an explicit `angs` unit for Å.
 
 ## Version Boundary
 
@@ -124,7 +158,7 @@ References: [xTB CLI manual](https://github.com/grimme-lab/xtb/blob/v6.7.1/man/x
 | Property | File marker or data source | Reading or writing convention |
 | -------- | -------------------------- | ----------------------------- |
 | <!-- parsing-basis:Version scope, setup, tasks, and status -->Versions, setup, tasks and status | `Version banners`; `program call`; `Hamiltonian`; `charge/spin`; `OMP`; `solvent`; `T(el)`; `normal/converged/failure labels`; `total/component wall-time` | Map software/method/task/resource/solvation requests and conditions. Multiplicity derives from unpaired-electron setup plus one, not observed <S²>. Each banner establishes a run; Selected xTB 5 legacy layouts and xTB 6 modern layouts are supported; compatibility with later major versions is unconfirmed. `cpu_time` and `wall_time` independently read printed CPU/wall totals in seconds; `running_time` aliases wall time. If a total block exists, its missing quantities stay unknown; otherwise each kind uses its last printed row. Electron and vibrational temperatures are distinct. |
-| <!-- parsing-basis:Geometry availability -->Available geometry | `final structure: XYZ / $coord / V2000 atom block`; `legacy setup coordinates` | XYZ/SDF positions use Å; legacy Bohr positions convert to Å. Only printed final geometry is observed; an external filename or an atom-population table is not coordinates. No adjacent file is loaded automatically. |
+| <!-- parsing-basis:Geometry availability -->Available geometry | `final structure: XYZ / $coord / V2000 atom block`; `legacy setup coordinates` | XYZ/SDF positions use Å; legacy Bohr positions convert to Å. A printed final structure takes precedence over legacy setup coordinates; an external filename or an atom-population table is not coordinates. No adjacent file is loaded automatically. |
 | <!-- parsing-basis:Energies and geometry optimization -->Energies and geometry optimization | `TOTAL ENERGY / total energy / total E`; `energy/gradient changes and limits`; `optimization convergence` | Use the last matching final total in Eh; optimization value/threshold booleans remain separate from normal program termination. The scalar gradient norm is not an atom-resolved force array. |
 | <!-- parsing-basis:Orbitals, populations, and dipole -->Orbitals, populations, dipole and bond orders | `occ./eps and modern orbital tables`; `HOMO/LUMO labels/ellipsis`; `GFN1 Mulliken/CM5 or GFN2 q`; `dipole full`; `rotational constants`; `Wiberg/Mayer heading with Wiberg subheading` | Preserve total occupations, omitted orbital ranges and reported frontiers; spin splitting requires evidence. Charge schemes remain labeled; dipole full components use atomic units before public conversion. Rotation cm⁻¹ converts to GHz. Wiberg AO matrices retain threshold/unknown pairs and first-printed reciprocal rounding policy; complete WBO row indices can establish axes without coordinates. |
 | <!-- parsing-basis:Vibrations and thermochemistry -->Vibrations and thermochemistry | `Projected eigval`; `indexed masses/IR/Raman`; `Hessian/intensity method labels`; `ZPVE/TOTAL ENTHALPY/FREE ENERGY`; `TOT CV/S`; `thermodynamic settings` | cm⁻¹/amu/km/mol and explicit Å⁴/amu Raman activities; old undefined (amu) arrays and g98 zero placeholders are omitted. A leading 5/6 near-zero external-mode prefix is removed with aligned indices as MolOP policy. Preserve GFN2-xTB/PTB method distinction, K temperature, RRHO/QRRHO conditions and HO/rotor reference. No missing displacement vectors, depolarization ratios or pressure are invented. Thermal energy quantities use printed Eh/particle, converted to kcal/mol; C_V/S use cal/mol/K. |

@@ -73,12 +73,12 @@ rendered = frame.format_transform(
 | TD、SCRF、Pop、Geom 选项 | 部分 | 部分 | 支持 | 不适用 | 已识别选项进入对应语义容器；未识别参数仍在 raw route 中。 |
 | title card | 支持 | 支持 | 支持 | 不支持 | 最多五行；模型会清理规定的非法字符，空标题渲染时使用文件名或 `title`。 |
 | 电荷与自旋多重度 | 支持 | 支持 | 支持 | 不支持 | 单 fragment 和多 fragment charge/multiplicity 均有结构化模型，输出统一使用规范空白。 |
-| 笛卡尔坐标 | 支持 | 支持 | 支持 | 不支持 | 支持整数、小数、科学计数法和冻结标记 `-1`、`0`。写出时保留六位小数。 |
+| 笛卡尔坐标 | 支持 | 支持 | 支持 | 不支持 | 支持整数、小数、科学计数法和冻结标记 `-1`、`0`。默认写出六位小数，若会损失精度则使用至多 15 位有效数字。 |
 | [坐标单位](https://theochem.mercer.edu/chm295/g09ur/k_units.htm) | 支持 | 支持 | 支持 | 不支持 | 模型用 Å 和度表示分子几何。写出时按目标 Route 的 `Units` 换算距离和角度，例如 `Units=(AU,Rad)` 使用 bohr 和弧度。附加输入区的数值不会随 Route 自动换算。 |
 | atom label、atom type、原子电荷和参数 | 部分 | 部分 | 部分 | 不支持 | 保存 Gaussian atom specification 的 label、type、charge、`(...)` 参数和 frozen tag；未覆盖所有 ONIOM/MM 扩展语法。 |
-| dummy atom 和 ghost atom | 部分 | 部分 | 部分 | 不支持 | `X` 和 `Bq` 形式可投影；包含 dummy/ghost 时拒绝 Cartesian 与 internal 的隐式互转。 |
+| dummy atom 和 ghost atom | 部分 | 部分 | 部分 | 不支持 | 输入中保留 `X`、`X1`、`Bq` 和 `He-Bq` 等中心，真实原子和坐标数组排除这些中心。此时不支持在笛卡尔坐标和内坐标之间自动转换。 |
 | 数值 Z-matrix | 支持 | 支持 | 支持 | 不支持 | 支持普通 dihedral 和尾部 `0/1` alternate-angle 标记，并校验长度、角度和引用 domain。 |
-| Z-matrix 变量 | 部分 | 部分 | 部分 | 不支持 | 支持已覆盖的 labeled/unlabeled 变量区段；解析时变量被数值替换，writer 不恢复原变量名。 |
+| Z-matrix 变量 | 部分 | 部分 | 部分 | 不支持 | 带标签或无标签的变量区段可用 `R 1.2` 或 `R=1.2` 赋值。变量在解析时替换为数值，写出时不恢复原变量名。 |
 | free-format 坐标分隔符 | 部分 | 部分 | 支持 | 不支持 | 已覆盖逗号、tab 和 `/` 等形式；输出统一为空格分隔。 |
 | 笛卡尔坐标与内坐标互转 | 不适用 | 支持 | 部分 | 不适用 | 转换含虚原子或幽灵原子的结构会抛出 `ValueError`。生成 Z 矩阵时，若坐标被冻结或参考原子共线，请保留笛卡尔坐标。 |
 | 多片段分子 | 部分 | 支持 | 支持 | 不支持 | 每个原子须声明 `Fragment=n`，片段编号从 1 开始且连续。片段交错时保留原子顺序，Z 矩阵可以跨片段引用原子。 |

@@ -69,6 +69,16 @@ Gaussian 用星号（`***`）标示超出打印范围的转动常数。模型中
 只需要电荷和坐标时，使用 `frame.to_unitless_dump_with_unit_keys(include={"charge", "coords"})`
 可以避免触发拓扑重建。选择 `bonds` 时，MolOP 会按需恢复分子图。
 
+如果要在 Python 中用 `type(frame).model_validate(...)` 重新构造模型，先调用
+`frame.model_dump(round_trip=True)`。导出的字段保留单位、数值缺失标记和溢出标记。
+加上 `exclude_defaults=True` 可以省略与默认值相同的字段，包括空数组。
+回读时需要用类型标签区分 Gaussian 的附加输入段，因此这些标签仍会保留。
+
+如果帧已有可信分子图，且图中的原子顺序与来源一致，导出结果还包含
+`topology_v3000_molblock`。回读时，MolOP 用它恢复同位素和立体化学信息。
+这个操作不会触发拓扑重建。私有缓存和 SMILES 等其他计算属性不会导出。
+传入 `exclude_computed_fields=True` 可省略 V3000 字段，此时仅凭键表可能无法恢复完整分子图。
+
 | 对象 | 用途 | 稳定字段 |
 | --- | --- | --- |
 | 文件 payload | 文件 identity、来源、parser provenance | `schema_version`、`source_format`、`parser_provenance` |
