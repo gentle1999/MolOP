@@ -224,6 +224,11 @@ in that group is already in use, the group stays in place. Check each returned
 result for exceptions. Unrelated files may still move. Links outside the selection
 are left untouched and can break if you move their target.
 
+Paths containing a directory link followed by `..` follow the host filesystem's
+rules. On POSIX, `link/../file.xyz` uses the parent of the linked directory.
+Windows normally resolves `..` before following the link. For portable batches,
+use the intended directory directly.
+
 MolOP uses `rdkit-dof` by default. Pass `render_mode="publication"` and `hydrogen_mode="polar"`
 to `draw_grid_image()` to style a single grid without changing the defaults.
 The grid uses the final frame's RDKit graph and preserves its conformer and atom order.

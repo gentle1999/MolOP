@@ -209,6 +209,10 @@ print(type(grid).__name__, ElementTree.fromstring(grid).tag.rsplit("}", 1)[-1])
 其他文件仍可移动，请逐项检查返回结果中是否有异常。
 未选中的软链接不会更新，单独移动它的目标文件可能使链接失效。
 
+目录软链接后面带 `..` 时，路径按本机文件系统的规则解析。
+在 POSIX 系统中，`link/../file.xyz` 指向链接目标目录的上一级中的文件。
+Windows 通常在跟随软链接前先处理 `..`。跨平台使用同一批次时，建议直接写明目标目录。
+
 MolOP 默认使用 `rdkit-dof`。调用 `draw_grid_image()` 时传入 `render_mode="publication"`
 和 `hydrogen_mode="polar"`，只改变本次绘图的样式。
 网格图使用各文件末帧的 RDKit 分子图，保留原有构象和原子顺序。

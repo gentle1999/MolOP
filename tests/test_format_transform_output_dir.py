@@ -566,11 +566,16 @@ def test_move_keeps_link_chain_and_resolves_relative_paths_from_physical_directo
     (tmp_path / "parent").symlink_to(root / "nested", target_is_directory=True)
     (tmp_path / "actual.xyz").write_text("1\nother\nXe 0 0 0\n")
     first = tmp_path / "first.xyz"
-    first.symlink_to("parent/../actual.xyz")
+    # Win32 normalizes '..' before traversing directory links. Use a native
+    # relative link to the same source and exercise '..' in the output path.
+    relative = Path("physical/actual.xyz") if os.name == "nt" else Path("parent/../actual.xyz")
+    first.symlink_to(relative)
     second = tmp_path / "second.xyz"
     second.symlink_to(first.name)
     out = tmp_path / "parent" / ".." / "out"
+    assert first.samefile(source) and second.samefile(source)
     batch = AutoParser([first, second], n_jobs=1)
+    assert len(batch) == 2
     assert all(isinstance(r, str) for r in batch.move_to(str(out), n_jobs=1))
     assert (out / first.name).samefile(source)
     assert (out / second.name).readlink() == Path(first.name)
@@ -578,7 +583,8 @@ def test_move_keeps_link_chain_and_resolves_relative_paths_from_physical_directo
     assert batch[out / first.name] is batch[0]
     assert list(batch & (out / first.name)) == [batch[0]]
     assert list(batch - (out / first.name)) == [batch[1]]
-    assert not (tmp_path / "out").exists()
+    assert out.samefile((tmp_path if os.name == "nt" else root) / "out")
+    assert not ((root if os.name == "nt" else tmp_path) / "out").exists()
 
 
 @pytest.mark.parametrize("move_target", [False, True])
@@ -611,33 +617,45 @@ def test_parent_after_directory_symlink_reads_the_requested_structure(tmp_path, 
     other = tmp_path / alias.name
     other.write_text("1\nother\nXe 1 2 3\n")
     path = tmp_path / "via" / ".." / alias.name
+    # Ask the filesystem which file an ordinary open() would read. Windows
+    # folds '..' before following 'via', whereas POSIX follows 'via' first.
+    expected = other if path.samefile(other) else alias
+    assert path.samefile(expected)
     if entry == "file":
         parsed = AutoFileParser(path)
     elif entry == "batch":
         batch = AutoParser([path, other, alias], n_jobs=1)
         assert len(batch) == 2
         parsed = batch[path]
-        assert batch[alias] is parsed and len(batch[other]) == 1
+        assert batch[expected] is parsed
+        assert len(batch[alias]) == 2 and len(batch[other]) == 1
         batch[path] = parsed
         assert len(batch) == 2
-        assert batch.pop(path) is parsed and alias not in batch
+        assert batch.pop(path) is parsed and expected not in batch
     elif entry == "stream":
         first, second = iter_parse_outcomes([path, path], n_jobs=1)
-        assert first.file_path == second.file_path == str(alias)
+        assert first.file_path == second.file_path == str(expected)
         parsed = first.value
     elif entry == "low_level":
         parsed = FileBatchParserDisk(n_jobs=1).parse([path])[0]
     else:
         parsed = XYZFileParserDisk().parse(str(path))
-    assert parsed.file_path == str(alias) and len(parsed) == 2
-    assert all(frame.file_path == str(alias) for frame in parsed)
+    assert parsed.file_path == str(expected) and len(parsed) == (2 if expected == alias else 1)
+    assert all(frame.file_path == str(expected) for frame in parsed)
 
 
-def test_nonexistent_parent_cannot_be_elided_to_read_an_unrelated_file(tmp_path):
+def test_missing_parent_traversal_matches_native_file_access(tmp_path):
     from molop.io import AutoFileParser, iter_parse_outcomes
 
     existing = _two_frame_file(tmp_path / "existing.xyz")
     missing = tmp_path / "missing" / ".." / existing.name
+    if missing.is_file():
+        # Win32 resolves this path even though 'missing' does not exist.
+        assert missing.samefile(existing)
+        assert AutoFileParser(missing).file_path == str(existing)
+        (outcome,) = iter_parse_outcomes(missing, n_jobs=1)
+        assert outcome.succeeded and outcome.file_path == str(existing)
+        return
     with pytest.raises(ValueError, match="does not exist"):
         AutoFileParser(missing)
     (outcome,) = iter_parse_outcomes(missing, n_jobs=1)
@@ -716,7 +734,8 @@ def test_cross_device_move_only_publishes_complete_files(tmp_path, monkeypatch, 
 
     monkeypatch.setattr(os, "rename", cross_device)
     if failure == "copy":
-        monkeypatch.setattr(shutil, "copyfile", partial)
+        # copy2 can use CopyFile2 directly on Windows, bypassing copyfile.
+        monkeypatch.setattr(shutil, "copy2", partial)
     elif failure == "unlink":
         monkeypatch.setattr(os, "unlink", cannot_unlink)
     results = batch.move_to(str(out), n_jobs=1)

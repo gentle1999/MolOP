@@ -46,9 +46,12 @@ def group_move_sources(sources: Sequence[str]) -> list[list[str]]:
     return list(groups.values())
 
 
-def _entry_path(path: Path) -> Path:
-    """Resolve parent directories without dereferencing the final link."""
-    return path.parent.resolve(strict=True) / path.name
+def _entry_key(path: Path) -> tuple[int, int, str]:
+    """Identify the directory entry without dereferencing the final link."""
+    # Windows readlink() can return an extended-length absolute target even
+    # when the very same entry was selected using a plain drive-letter path.
+    parent = path.parent.stat()
+    return parent.st_dev, parent.st_ino, os.path.normcase(path.name)
 
 
 def _move_regular_file(source: Path, directory: Path) -> None:
@@ -79,7 +82,7 @@ def move_file_group(sources: Sequence[str], output_dir: Path) -> None:
         return
 
     directory = output_dir.resolve(strict=True)
-    destinations = {_entry_path(path): directory / path.name for path in paths}
+    destinations = {_entry_key(path): directory / path.name for path in paths}
     links: dict[Path, Path] = {}
     regular = None
     # Compute every target before unlinking anything. A link may itself be
@@ -91,13 +94,15 @@ def move_file_group(sources: Sequence[str], output_dir: Path) -> None:
                 continue
             path.stat()  # Reject broken or cyclic chains before walking them.
             original = path.readlink()
-            immediate = _entry_path(path.parent / original)
+            immediate = path.parent / original
             # A skipped intermediate link can lose its own target during
             # this move. Follow the chain up to the first selected entry.
             current = immediate
-            while current not in destinations and current.is_symlink():
-                current = _entry_path(current.parent / current.readlink())
-            target = destinations.get(current, immediate)
+            while _entry_key(current) not in destinations and current.is_symlink():
+                current = current.parent / current.readlink()
+            target = destinations.get(_entry_key(current))
+            if target is None:
+                target = immediate.parent.resolve(strict=True) / immediate.name
             if not original.is_absolute():
                 target = Path(os.path.relpath(target, directory))
             new_link = directory / path.name
