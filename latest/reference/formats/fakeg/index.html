@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/fakeg/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/reference/formats/fakeg/">
       
       
         <link rel="prev" href="../cml/">
@@ -3622,6 +3622,8 @@
 </table>
 <p><code>fakeg</code> 将已解析的 Gaussian 输出数据渲染为 Gaussian-like 文本，适合人工检查、
 兼容性测试和下游工具衔接。它不是 Gaussian log 的逐字复现器。</p>
+<p>用 <code>AutoFileParser(path)</code> 重新打开 <code>.fakeg</code> 文件时，MolOP 通过 <code>g16log</code> 读取
+已写出的几何结构、频率和能量等数据。格式 ID <code>fakeg</code> 仅用于写出。</p>
 <p><code>format_transform("fakeg")</code> 遵循通用转换默认值 <code>frame=-1</code>；需要全文件
 Gaussian-like 渲染时传入 <code>frame="all"</code>。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParser</span>
@@ -3639,10 +3641,21 @@ Gaussian-like 渲染时传入 <code>frame="all"</code>。</p>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>str
 </span></code></pre></div>
 </details>
-<p><code>G16LogFile.render_fakeg()</code> 的默认 frame 是 <code>"all"</code>，与 <code>format_transform()</code> 的默认值不同。</p>
+<p><code>format_transform("fakeg", frame="all")</code> 写出每个选中的帧，包括优化结束后重复打印几何的归档帧。
+传入索引列表时，<code>format_transform()</code> 和 <code>render_fakeg()</code> 都保留给定顺序和重复项。
+例如，<code>frame=[2, 0, 2]</code> 会写出三帧，即使三帧都包含频率。</p>
+<p><code>G16LogFile.render_fakeg()</code> 默认使用 <code>frame="all"</code>。合并同一体系的优化轨迹时，
+这个入口只汇总有能量的优化步和所有频率帧。需要逐帧回读时，请使用上面的格式转换入口。</p>
 <p>仅有坐标的多帧文件按所选顺序逐帧生成独立的 Link1 任务，保留各帧的电荷和多重度。
 所选帧的原子序列、电荷、多重度或 Link0 指令不同时，也按独立任务写出。每帧都需要实际坐标。
 同一体系的优化和频率数据仍按下表中的分组规则写出。</p>
+<p>热化学修正量和电子能量与热修正的和按 Hartree/粒子写出。汇总表中，
+<code>E (Thermal)</code> 使用 kcal/mol，熵和定容热容使用 cal/(mol·K)。
+温度、压力和各项能量可以单独写出。汇总表中的缺项用星号占位，回读后仍然缺失。</p>
+<p>当源文件明确标记虚频时，<code>MolOP imaginary modes:</code> 一行记录这些模式在当前频率块中的编号，
+从 1 开始。MolOP 回读时据此识别舍入为零的虚频。其他读取器可能忽略这一扩展行。</p>
+<p>每次访问 <code>frame.component_tree</code> 都会生成当前帧的快照。修改帧后，已经保存的组件树
+保留原值，<code>render_fakeg()</code> 和 <code>format_transform("fakeg")</code> 使用修改后的字段。</p>
 <table>
 <thead>
 <tr>
@@ -3668,8 +3681,8 @@ Gaussian-like 渲染时传入 <code>frame="all"</code>。</p>
 <tr>
 <td><!-- feature-area:Vibrational frequency rendering -->振动数据写出</td>
 <td>部分支持</td>
-<td>frequency、reduced mass、force constant、IR intensity 和逐模式位移区段。</td>
-<td>当前只声明 frequency 与 IR 相关字段；不声明 Raman/VCD 区段。</td>
+<td>频率、约化质量、力常数、红外强度、拉曼活性、退偏比和位移。</td>
+<td>暂不支持 VCD 和 ROA。</td>
 </tr>
 <tr>
 <td><!-- feature-area:Thermochemistry rendering -->热化学数据写出</td>
@@ -3725,12 +3738,12 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 <td>模型方法可直接渲染单 frame，与 registry frame writer 是不同接口。</td>
 </tr>
 <tr>
-<td>frame 选择</td>
-<td><code>frame</code> selector</td>
+<td>帧选择</td>
+<td><code>frame</code></td>
 <td>支持</td>
 <td>不适用</td>
 <td>不适用</td>
-<td><code>format_transform()</code> 默认 <code>-1</code>；<code>G16LogFile.render_fakeg()</code> 默认 <code>"all"</code>，支持 int/slice/list/all。</td>
+<td>支持整数、整数序列和 <code>"all"</code>。<code>format_transform()</code> 默认选最后一帧。</td>
 </tr>
 <tr>
 <td>分离输出</td>
@@ -3789,12 +3802,12 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 <td>当前不会为这些字段生成对应 Gaussian post-HF energy 行。</td>
 </tr>
 <tr>
-<td>total spin</td>
+<td>总自旋</td>
 <td><code>total_spin</code></td>
 <td>支持</td>
 <td>部分</td>
 <td>不支持</td>
-<td>可生成 <code>S**2</code> 和 <code>S</code>；不重建 spin-contamination 诊断。</td>
+<td>可以写出并回读 <code>S**2</code> 和随附的 <code>S</code>，不重建自旋污染诊断。</td>
 </tr>
 <tr>
 <td>MO 和 population</td>
@@ -3837,12 +3850,12 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 <td>完整频率块按原子写出位移向量，保留 6 位小数。存在方向变换矩阵时，写出器把输入方向的向量旋转到标准方向。回读时只做逆旋转，不平移向量。</td>
 </tr>
 <tr>
-<td>Raman / VCD / ROA</td>
-<td>无对应稳定字段</td>
+<td>拉曼</td>
+<td><code>raman_activities</code>、<code>raman_depolarization_ratios*</code></td>
+<td>支持</td>
+<td>支持</td>
 <td>不支持</td>
-<td>不支持</td>
-<td>不支持</td>
-<td>frequency header 含 Gaussian 惯用 Raman 文案，但当前不输出 Raman activity 或 depolarization 数值。</td>
+<td>P、U 退偏比分别保留原标签。原文未指明偏振约定时，fakeG 用无标签的 <code>Depolar --</code> 行保留退偏比。</td>
 </tr>
 <tr>
 <td>thermochemistry header</td>
@@ -3909,20 +3922,20 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 <td>文件级多帧渲染会生成 step number、四项 convergence；单 frame 主要依赖 component 内容。</td>
 </tr>
 <tr>
-<td>多帧 optimization 选择</td>
-<td>optimization status + total energy + 无 vibrations</td>
+<td>多帧优化</td>
+<td><code>geometry_optimization_status</code> 和能量</td>
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>只纳入满足条件的 optimization frames；其他选中 frame 可能不会出现在合并 body。</td>
+<td><code>render_fakeg()</code> 默认汇总有能量的优化步。格式转换及显式索引列表保留所有选中帧。</td>
 </tr>
 <tr>
-<td>frequency frame 选择</td>
-<td>最后一个含 vibrations 的 frame</td>
+<td>频率帧</td>
+<td>含 <code>vibrations</code> 的帧</td>
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>多帧合并只选择最后一个 frequency frame，不保证逐 frame 完整输出。</td>
+<td>保留每次频率计算在轨迹中的位置和振动数据。</td>
 </tr>
 <tr>
 <td>runtime</td>
@@ -4003,8 +4016,8 @@ fakeG 可以脱离原始 Gaussian log 合成该区段。</p>
 </tr>
 <tr>
 <td><!-- parsing-basis:Vibrational frequency rendering -->振动数据写出</td>
-<td><code>Vibrations</code> 中的频率、质量、力常数、IR 强度与位移数组</td>
-<td>由存储数组生成频率组与位移行；支持频率与 IR 写出；不提供完整 Raman、VCD 或 ROA 写出。</td>
+<td><code>Vibrations</code> 中的频率、质量、力常数、红外、拉曼和位移字段</td>
+<td>每组最多三个模式，按已有属性逐行写出。小数值必要时使用科学计数法，保留虚频的负号。</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Thermochemistry rendering -->热化学数据写出</td>

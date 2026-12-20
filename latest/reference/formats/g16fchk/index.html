@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/g16fchk/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/reference/formats/g16fchk/">
       
       
         <link rel="prev" href="../g16log/">
@@ -3679,6 +3679,11 @@
 <p>fchk 只产生一个当前几何 frame，不包含 log 中的完整优化轨迹。</p>
 <p>MolOP 读取 Gaussian <code>formchk</code> 生成的文本格式化检查点。解析器按 fchk 固定宽度
 record 和 <code>N=</code> 数组长度解码，不依赖字段相邻顺序；未知 record 会被跳过。</p>
+<p>原子数和原子序数必须使用整数记录。每个原子需要一个 0 至 118 的原子序数，
+以及实数记录中的三个有限笛卡尔坐标值。即使设置 <code>only_extract_structure=True</code>，
+几何数据无效也会报错。梯度、Hessian 或振动属性中出现非有限值时，会略过对应数组。
+模式数必须与原子数相符，且 <code>Vib-E2</code> 的长度必须是模式数的整数倍。
+不满足时略过振动表，保留其他独立字段。</p>
 <table>
 <thead>
 <tr>
@@ -3734,6 +3739,12 @@ record 和 <code>N=</code> 数组长度解码，不依赖字段相邻顺序；�
 </tbody>
 </table>
 <h2 id="_2">能力覆盖矩阵<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>一个文件只描述一个检查点。几何、电荷或多重度记录重复时，解析器会报告格式错误。
+可选属性出现非有限值时，解析器会保留独立的有效数据。例如，一个原子的屏蔽张量含有
+非有限值时，仍可读取其他原子的屏蔽张量和完整的耦合矩阵。</p>
+<p>Gaussian 的 <code>Quadrupole Moment</code> 记录给出无迹四极矩，单位换算后为 Debye·Å。
+原先从 <code>quadrupole</code> 读取这条记录的代码，请改读
+<code>frame.polarizability.traceless_quadrupole</code>。仅凭这条记录无法恢复完整四极矩。</p>
 <table>
 <thead>
 <tr>

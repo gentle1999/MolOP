@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/smi/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/reference/formats/smi/">
       
       
         <link rel="prev" href="../sdf/">
@@ -3609,6 +3609,9 @@
 <p>输入 <code>CCO ethanol</code> 时输出类似 <code>CCO (3, 3)</code>。</p>
 </details>
 <p>行尾名称不属于解析契约，三维坐标不会保留。</p>
+<p>孤立原子只有零个或一个电子时，未配对电子数等于电子总数。例如 <code>[Li+2]</code> 有一个
+未配对电子，自旋多重度为 2。若未配对电子数超过按原子序数和形式电荷算出的电子总数，
+解析会报错。</p>
 <table>
 <thead>
 <tr>

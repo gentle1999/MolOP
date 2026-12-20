@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/gjf/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/reference/formats/gjf/">
       
       
         <link rel="prev" href="../smi/">
@@ -3792,7 +3792,7 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 <td>支持</td>
 <td>支持</td>
 <td>不支持</td>
-<td>支持整数、小数、科学计数法和冻结标记 <code>-1</code>、<code>0</code>。写出时保留六位小数。</td>
+<td>支持整数、小数、科学计数法和冻结标记 <code>-1</code>、<code>0</code>。默认写出六位小数，若会损失精度则使用至多 15 位有效数字。</td>
 </tr>
 <tr>
 <td><a href="https://theochem.mercer.edu/chm295/g09ur/k_units.htm">坐标单位</a></td>
@@ -3816,7 +3816,7 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 <td>部分</td>
 <td>部分</td>
 <td>不支持</td>
-<td><code>X</code> 和 <code>Bq</code> 形式可投影；包含 dummy/ghost 时拒绝 Cartesian 与 internal 的隐式互转。</td>
+<td>输入中保留 <code>X</code>、<code>X1</code>、<code>Bq</code> 和 <code>He-Bq</code> 等中心，真实原子和坐标数组排除这些中心。此时不支持在笛卡尔坐标和内坐标之间自动转换。</td>
 </tr>
 <tr>
 <td>数值 Z-matrix</td>
@@ -3832,7 +3832,7 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 <td>部分</td>
 <td>部分</td>
 <td>不支持</td>
-<td>支持已覆盖的 labeled/unlabeled 变量区段；解析时变量被数值替换，writer 不恢复原变量名。</td>
+<td>带标签或无标签的变量区段可用 <code>R 1.2</code> 或 <code>R=1.2</code> 赋值。变量在解析时替换为数值，写出时不恢复原变量名。</td>
 </tr>
 <tr>
 <td>free-format 坐标分隔符</td>

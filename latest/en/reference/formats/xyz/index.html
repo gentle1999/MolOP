@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/xyz/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/en/reference/formats/xyz/">
       
       
         <link rel="prev" href="../../data_model/">
@@ -3610,9 +3610,13 @@
 <summary>Output</summary>
 <p>A three-atom neutral singlet prints <code>3 (3, 3) 0 1</code>.</p>
 </details>
-<p>The <code>*</code> symbol represents a wildcard attachment atom (atomic number 0). Replace
+<p>Atom labels accept case-insensitive element symbols or atomic numbers.
+The <code>*</code> symbol represents a wildcard attachment atom (atomic number 0). Replace
 these atoms with real elements before generating a Gaussian or ORCA input.
 Extra coordinate rows beyond the declared atom count raise a format error.</p>
+<p>Start the comment with <code>charge -1 multiplicity +2</code> to specify an electronic state.
+The charge must be an integer and the multiplicity must be a positive integer.
+An invalid declaration raises a format error. Free-form comments are also accepted.</p>
 <p>XYZ stores neither energy nor a complete molecular graph.</p>
 <table>
 <thead>

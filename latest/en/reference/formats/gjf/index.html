@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/gjf/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/en/reference/formats/gjf/">
       
       
         <link rel="prev" href="../smi/">
@@ -3798,7 +3798,7 @@ same calculation meaning in structured fields.</p>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Supports integers, decimals, scientific notation, and freeze codes <code>-1</code> and <code>0</code>. The writer uses six decimal places.</td>
+<td>Supports integers, decimals, scientific notation, and freeze codes <code>-1</code> and <code>0</code>. The writer uses six decimal places when exact and up to 15 significant digits otherwise.</td>
 </tr>
 <tr>
 <td><a href="https://theochem.mercer.edu/chm295/g09ur/k_units.htm">Coordinate units</a></td>
@@ -3822,7 +3822,7 @@ same calculation meaning in structured fields.</p>
 <td>Partial</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td>Covered <code>X</code> and <code>Bq</code> forms project to the model; implicit Cartesian/internal conversion is rejected when dummy or ghost atoms are present.</td>
+<td>The input retains centers such as <code>X</code>, <code>X1</code>, <code>Bq</code> and <code>He-Bq</code>. Real atom and coordinate arrays exclude them. Their presence prevents automatic conversion between Cartesian and internal coordinates.</td>
 </tr>
 <tr>
 <td>Numeric Z-matrix</td>
@@ -3838,7 +3838,7 @@ same calculation meaning in structured fields.</p>
 <td>Partial</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td>Covered labeled and unlabeled variable sections are resolved to numbers during parsing; the writer does not restore variable names.</td>
+<td>Labeled and unlabeled sections accept assignments such as <code>R 1.2</code> and <code>R=1.2</code>. The reader resolves variables to numbers. The writer does not restore their names.</td>
 </tr>
 <tr>
 <td>Free-format coordinate delimiters</td>

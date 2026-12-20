@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/developer/extensions/plugins/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/developer/extensions/plugins/">
       
       
         <link rel="prev" href="../../">
@@ -3898,7 +3898,12 @@
 <p>CLI 的动态 writer 选项由 <code>write()</code> 以及关联 file/frame 类 <code>_render()</code> 的具名参数推导。为参数提供准确类型、默认值和 docstring；<code>Literal</code> 会生成候选值，<code>bool</code> 会生成布尔开关。不要通过 <code>**kwargs</code> 隐藏需要暴露给用户的选项。</p>
 <h2 id="_4">加载与优先级<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
 <p>Reader 和 writer 按 <code>priority</code> 从高到低选择；相同优先级按确定性的注册顺序排列。插件应只在确有覆盖意图时使用高于内置 codec 的优先级，并为扩展名冲突增加测试。</p>
-<p>第三方 entry point 会按名称和值稳定排序后加载。单个插件导入失败、缺少可调用的 <code>register()</code> 或注册失败时，MolOP 会发出 <code>CodecPluginWarning</code> 并跳过该插件，不会阻止其他 codec 激活。插件测试应把这些 warning 当作安装或兼容性错误处理。</p>
+<p>每个 <code>Registry</code> 独立加载内置格式和插件。多个线程首次访问同一实例时只会触发一次加载。
+插件可在 <code>register()</code> 中查询当前实例里已经注册的格式。</p>
+<p>第三方 entry point 按名称和值排序后加载。插件导入失败、缺少可调用的 <code>register()</code>
+或注册失败时，MolOP 会发出 <code>CodecPluginWarning</code> 并继续加载其余插件。
+如果 <code>register()</code> 抛出异常，MolOP 会撤销本次调用对当前注册表的修改。
+插件自行写入的文件或对外部状态的修改仍由插件处理。插件测试应把这些警告当作安装或兼容性错误处理。</p>
 <h2 id="_5">验证清单<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <p>至少覆盖以下行为：</p>
 <ol>

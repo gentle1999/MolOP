@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/guides/results/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/guides/results/">
       
       
         <link rel="prev" href="../parsing/">
@@ -3837,6 +3837,9 @@ CCSD(T) 时直接读取对应字段：</p>
 </span></code></pre></div>
 </details>
 <p>不要把 <code>total_energy</code> 当作跨方法可直接比较的统一理论水平。</p>
+<p>安装 Seaborn 后，在解析得到的文件对象上调用 <code>job.draw_energy_curve(unit="kcal/mol")</code>，
+可以按帧绘制绝对总能量。单位还可以选 <code>kJ/mol</code>、<code>hartree</code> 或 <code>eV</code>。
+绘图会跳过总能量缺失或非有限的帧，保留其余帧的原始编号。</p>
 <h2 id="_5">热化学<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">thermal</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">thermal_informations</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;thermal available:&quot;</span><span class="p">,</span> <span class="n">thermal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)</span>
@@ -3968,6 +3971,11 @@ CCSD(T) 时直接读取对应字段：</p>
 </span></code></pre></div>
 </details>
 <p><code>None</code> 表示源文件没有足够证据，不应当强制解释为 <code>False</code>。</p>
+<p>处理优化轨迹时，<code>job.closest_optimized_frame</code> 与 <code>job.sort_by_optimization</code> 的首帧一致。
+两者都跳过没有优化状态的帧，优先选择已收敛的帧。既未确认收敛又没有可用阈值的帧排在最后。
+同组内依次比较未通过的指标数和有可用阈值的指标数，前者越少越好，后者越多越好。
+若仍相同，MolOP 将各指标的绝对值除以对应的有效阈值，从最大的比值开始逐项比较，
+比值越小越好。最后按默认单位比较各项指标的绝对值。完全相同时保留文件顺序。</p>
 <h2 id="_11">下一步<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../../reference/model_fields/">按科学性质查找字段</a></li>

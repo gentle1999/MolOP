@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/guides/results/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/en/guides/results/">
       
       
         <link rel="prev" href="../parsing/">
@@ -3841,6 +3841,9 @@ method-specific fields when reference, MP2, or CCSD(T) energies must remain dist
 </span></code></pre></div>
 </details>
 <p>Do not treat <code>total_energy</code> as one theory level that can be compared blindly across methods.</p>
+<p>With Seaborn installed, call <code>job.draw_energy_curve(unit="kcal/mol")</code> on a parsed file
+to plot absolute total energy by frame. The method also accepts <code>kJ/mol</code>, <code>hartree</code>
+and <code>eV</code>. It skips frames without a finite total energy and keeps the original frame IDs.</p>
 <h2 id="thermochemistry">Thermochemistry<a class="headerlink" href="#thermochemistry" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">thermal</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">thermal_informations</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;thermal available:&quot;</span><span class="p">,</span> <span class="n">thermal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)</span>
@@ -3973,6 +3976,13 @@ needed to reconstruct J. Consult the format page for exact limitations.</p>
 </span></code></pre></div>
 </details>
 <p><code>None</code> means the source did not provide enough evidence; do not force it to mean <code>False</code>.</p>
+<p>For an optimization trajectory, <code>job.closest_optimized_frame</code> selects the first frame
+in <code>job.sort_by_optimization</code>. Both skip frames without optimization status and rank
+converged frames first. Frames with neither confirmed convergence nor usable
+thresholds come last. Fewer failed checks rank higher, followed by more checks with usable thresholds.
+For a tie, MolOP compares absolute values divided by their effective thresholds,
+starting with the largest ratio. It then compares the individual metrics in their
+default units. Equal results keep file order.</p>
 <h2 id="next_steps">Next steps<a class="headerlink" href="#next_steps" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../../reference/model_fields/">Find fields by scientific property</a></li>

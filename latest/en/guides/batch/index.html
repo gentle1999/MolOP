@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/guides/batch/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/en/guides/batch/">
       
       
         <link rel="prev" href="../results/">
@@ -3845,12 +3845,19 @@ produces one row; inputs that do not parse produce no row.</p>
 </span></code></pre></div>
 <!-- notebook-output: summary dataframe written to normal.csv -->
 
-<p><code>n_jobs=-1</code> follows the process-aware CPU limit. Parsing and operations that do not enter MolGR use
-the full <code>effective_max_jobs</code> value. Graph-dependent operations, including <code>to_summary_df</code>, graph
-format transforms, TS endpoint export, grouping, and <code>filter_custom</code>, use the stricter
-<code>floor(2 * available_cpu_count / 3)</code> MolGR budget, also capped by <code>molopconfig.max_jobs</code>. Use
-<code>n_jobs=1</code> while diagnosing a parser or a native-library failure. CLI parse and operation commands
-have the same independent default.</p>
+<p>Automatic parallelism (<code>n_jobs &lt;= 0</code>) limits the worker count to the files in the operation.
+For one file, filtering, summaries, and conversions run in the calling process, including custom
+callbacks. A multi-frame file still counts as one file task. Topology prewarming distributes work
+by frame and can process several frames in parallel.</p>
+<p>Parsing and general batch operations use at most <code>effective_max_jobs</code> workers. Frame summaries,
+graph-dependent conversions, TS endpoint export, grouping, and <code>filter_custom</code> also respect the
+MolGR limit of <code>max(1, floor(2 * available_cpu_count / 3))</code>. These caps apply to explicit positive
+values too. Use <code>n_jobs=1</code> when diagnosing a parser or native-library failure. CLI parsing and
+subsequent operations each default to <code>-1</code>.</p>
+<p><code>filter_value</code> compares the final frame&rsquo;s charge or multiplicity with a finite number.
+For example, <code>batch.filter_value("charge", "0")</code> selects the same files as
+<code>batch.filter_value("charge", 0)</code>. The <code>format</code> target compares the filename extension
+as text, including its leading dot.</p>
 <p>For a custom per-file operation, use <code>parallel_execute</code> and return explicit values:</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a><span class="k">def</span><span class="w"> </span><span class="nf">file_format</span><span class="p">(</span><span class="n">parsed_file</span><span class="p">):</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>    <span class="k">return</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">filename</span><span class="p">,</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">detected_format_id</span>
@@ -3953,7 +3960,9 @@ before MkDocs embeds the saved HTML.</p>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>(1, 19) (1, 19) (2, 19)
 </span></code></pre></div>
 </details>
-<p>The default <code>on_missing_frame="skip"</code> omits unavailable indices. Use
+<p>The default <code>on_missing_frame="skip"</code> omits unavailable indices. Frame summaries send only the
+selected frames to workers and skip files with no matches. The order and repetitions in your
+selection are preserved, so <code>[0, -1]</code> returns two rows for a one-frame file. Use
 <code>on_missing_frame="error"</code> when a missing frame should fail the operation.</p>
 <h2 id="brief_and_full_fields">Brief and full fields<a class="headerlink" href="#brief_and_full_fields" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">brief</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">to_summary_df</span><span class="p">(</span><span class="n">brief</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">flatten_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -3969,7 +3978,10 @@ columns for the shared sample are:</p>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3"></a><a href="#__codelineno-9-3"><span class="linenos" data-linenos="3 "></span></a> &#39;General.FrameID&#39;]
 </span></code></pre></div>
 </details>
-<p>The full summary adds available <code>Energy.*</code>, <code>Thermal.*</code>, and <code>Vibration.*</code> columns.</p>
+<p>The full summary adds available <code>Energy.*</code>, <code>Thermal.*</code>, and <code>Vibration.*</code> columns.
+With <code>capture_source_evidence=True</code>, the <code>Energy.observations</code> column keeps the source
+records. Each record stores its value under <code>value (hartree)</code> so the unit survives
+<code>to_json(orient="records")</code>.</p>
 <h2 id="flat_and_multiindex_columns">Flat and MultiIndex columns<a class="headerlink" href="#flat_and_multiindex_columns" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1"></a><a href="#__codelineno-10-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">flat</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">to_summary_df</span><span class="p">(</span><span class="n">flatten_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2"></a><a href="#__codelineno-10-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">flat</span><span class="p">[</span><span class="s2">&quot;General.Charge&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
@@ -3987,28 +3999,66 @@ columns for the shared sample are:</p>
 three-level group, field, and unit meaning matters.</p>
 <h2 id="group_sample_and_preview">Group, sample, and preview<a class="headerlink" href="#group_sample_and_preview" title="Permanent link">&para;</a></h2>
 <p>These operations keep the batch model and are useful before committing to a full export:</p>
-<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">groups</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="k">lambda</span> <span class="n">parsed_file</span><span class="p">:</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">detected_format_id</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos="3 "></span></a>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4"></a><a href="#__codelineno-12-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">sample</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5"></a><a href="#__codelineno-12-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="o">.</span><span class="n">file_names</span><span class="p">)</span>
-</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6"></a><a href="#__codelineno-12-6"><span class="linenos" data-linenos="6 "></span></a>
-</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7"></a><a href="#__codelineno-12-7"><span class="linenos" data-linenos="7 "></span></a><span class="n">grid</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">draw_grid_image</span><span class="p">(</span><span class="n">maxMols</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">useSVG</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8"></a><a href="#__codelineno-12-8"><span class="linenos" data-linenos="8 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">grid</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()[:</span><span class="mi">4</span><span class="p">])</span>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">xml.etree</span><span class="w"> </span><span class="kn">import</span> <span class="n">ElementTree</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos=" 2 "></span></a>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos=" 3 "></span></a><span class="n">groups</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="k">lambda</span> <span class="n">parsed_file</span><span class="p">:</span> <span class="n">parsed_file</span><span class="o">.</span><span class="n">detected_format_id</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4"></a><a href="#__codelineno-12-4"><span class="linenos" data-linenos=" 4 "></span></a><span class="nb">print</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5"></a><a href="#__codelineno-12-5"><span class="linenos" data-linenos=" 5 "></span></a>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6"></a><a href="#__codelineno-12-6"><span class="linenos" data-linenos=" 6 "></span></a><span class="n">sample</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7"></a><a href="#__codelineno-12-7"><span class="linenos" data-linenos=" 7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="o">.</span><span class="n">file_names</span><span class="p">)</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8"></a><a href="#__codelineno-12-8"><span class="linenos" data-linenos=" 8 "></span></a>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9"></a><a href="#__codelineno-12-9"><span class="linenos" data-linenos=" 9 "></span></a><span class="n">grid</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">draw_grid_image</span><span class="p">(</span><span class="n">maxMols</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">useSVG</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10"></a><a href="#__codelineno-12-10"><span class="linenos" data-linenos="10 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">ElementTree</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">&quot;}&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
 </span></code></pre></div>
 <p>For the bundled sample, the textual output is:</p>
 <details class="example">
 <summary>Output</summary>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>{&#39;orcaout&#39;: 1}
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2"></a><a href="#__codelineno-13-2"><span class="linenos" data-linenos="2 "></span></a>[&#39;water_mp2.out&#39;]
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a>str &lt;svg
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a>str svg
 </span></code></pre></div>
 </details>
-<p>With <code>useSVG=True</code>, <code>grid</code> is an SVG string that can be embedded in a notebook or written to an
-<code>.svg</code> file. MolOP uses <code>rdkit-dof</code> by default for depth-aware drawing; set
-<code>molopconfig.use_dof_effect_drawer = False</code> to use the standard RDKit drawer. Set <code>useSVG=False</code>
-for a raster image. The CLI equivalent is <code>draw-grid-image --out structures.svg</code> or
-<code>draw-grid-image --out structures.png</code>.</p>
+<p>With <code>useSVG=True</code>, the default return value is an SVG string. The example reads the
+root element so it works with or without an XML declaration. Set <code>useSVG=False</code> for
+a raster image. In IPython the standard RDKit drawer respects <code>maxMols</code> even when
+it exceeds the notebook preview&rsquo;s default limit of 50 molecules.
+The CLI equivalents are <code>draw-grid-image --out structures.svg</code> and
+<code>draw-grid-image --out structures.png</code>.
+Both drawers accept <code>filename</code> and infer the output format from its extension.
+An explicit <code>useSVG</code> must agree with that extension. For a raster grid,
+<code>return_image=False</code> returns PNG bytes even when the file is saved as JPEG.
+The grid cannot overwrite any input in the batch, even through a link or when
+the preview shows only a subset. Grid images and CLI summaries replace existing
+files only after encoding succeeds.</p>
+<p><code>copy_to()</code> and <code>move_to()</code> pass only paths to worker processes. Copies, including
+those required for moves between filesystems, finish before the destination appears.
+Before creating parent directories, MolOP checks whether the resulting path would
+overwrite an input, including through <code>..</code>, a symbolic link or a hard link.
+Slices, samples, filters, groups and <code>copy.copy(batch)</code> preserve explicit aliases.
+Each batch owns its keys and shares the original file objects.
+<code>batch.update(other_batch)</code> updates entries by key, replacing values for matching keys.
+<code>left + right</code> keeps the first entry for each file path. If two files share an alias
+or an alias matches another file&rsquo;s path, conflicting aliases revert to file paths.
+After <code>move_to()</code>, all batches that share those objects update the path keys of
+successfully moved files.
+Explicit aliases stay unchanged. Files that failed to move retain their original paths.</p>
+<p><code>move_to()</code> adjusts relative symbolic links so they still point to the same file.
+Select both the link and its target to move them together. If a destination name
+in that group is already in use, the group stays in place. Check each returned
+result for exceptions. Unrelated files may still move. Links outside the selection
+are left untouched and can break if you move their target.</p>
+<p>Paths containing a directory link followed by <code>..</code> follow the host filesystem&rsquo;s
+rules. On POSIX, <code>link/../file.xyz</code> uses the parent of the linked directory.
+Windows normally resolves <code>..</code> before following the link. For portable batches,
+use the intended directory directly.</p>
+<p>MolOP uses <code>rdkit-dof</code> by default. Pass <code>render_mode="publication"</code> and <code>hydrogen_mode="polar"</code>
+to <code>draw_grid_image()</code> to style a single grid without changing the defaults.
+The grid uses the final frame&rsquo;s RDKit graph and preserves its conformer and atom order.
+Supply <code>legends</code>, <code>highlightAtomLists</code> and <code>highlightBondLists</code> in batch order.
+MolOP applies <code>maxMols</code> first, then skips files with no usable graph and the corresponding
+labels and highlights. Indices refer to the graph, including any explicit hydrogen atoms.
+Set <code>molopconfig.use_dof_effect_drawer = False</code> to use the standard RDKit drawer for grids.
+To change the IPython display of RDKit molecules as well, call <code>molopconfig.set_dof_effect_drawer(False)</code>.</p>
 <h2 id="export_json">Export JSON<a class="headerlink" href="#export_json" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1"></a><a href="#__codelineno-14-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">summary</span><span class="o">.</span><span class="n">to_json</span><span class="p">(</span><span class="s2">&quot;summary.json&quot;</span><span class="p">,</span> <span class="n">orient</span><span class="o">=</span><span class="s2">&quot;records&quot;</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2"></a><a href="#__codelineno-14-2"><span class="linenos" data-linenos="2 "></span></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;summary.json&quot;</span><span class="p">)</span>

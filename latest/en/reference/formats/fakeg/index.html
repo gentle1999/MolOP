@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/en/reference/formats/fakeg/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/en/reference/formats/fakeg/">
       
       
         <link rel="prev" href="../cml/">
@@ -3625,6 +3625,9 @@
 <p><code>fakeg</code> renders parsed Gaussian output data as Gaussian-like text for human
 inspection, compatibility testing, and downstream-tool handoff. It is not a
 byte-for-byte Gaussian log reproducer.</p>
+<p><code>AutoFileParser(path)</code> uses the <code>g16log</code> reader to reopen <code>.fakeg</code> files and
+recover data such as the geometries, frequencies and energies included in the
+output. Use the <code>fakeg</code> format ID only for writing.</p>
 <p><code>format_transform("fakeg")</code> follows the general transform default <code>frame=-1</code>;
 pass <code>frame="all"</code> when full-file Gaussian-like rendering is required.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParser</span>
@@ -3642,12 +3645,28 @@ pass <code>frame="all"</code> when full-file Gaussian-like rendering is required
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>str
 </span></code></pre></div>
 </details>
-<p><code>G16LogFile.render_fakeg()</code> defaults to <code>frame="all"</code>, unlike <code>format_transform()</code>.</p>
+<p><code>format_transform("fakeg", frame="all")</code> writes every selected frame, including archive
+frames that repeat the geometry at the end of an optimization. Both <code>format_transform()</code>
+and <code>render_fakeg()</code> preserve the order and repetitions of an explicit index list.
+For example, <code>frame=[2, 0, 2]</code> writes three frames even when all three contain frequencies.</p>
+<p><code>G16LogFile.render_fakeg()</code> defaults to <code>frame="all"</code>. Its combined preview of an
+optimization trajectory for one system summarizes optimization steps with energies
+and all frequency frames. Use the format conversion above to retain every frame.</p>
 <p>For coordinate-only files, each selected frame becomes a separate Link1 job
 in selection order, with its own charge and multiplicity. Frames with different
 atom sequences, charges, multiplicities or Link0 directives also become separate jobs. Each frame
 requires coordinates. Optimization and frequency frames for the same system
 follow the grouping rules below.</p>
+<p>Thermal corrections and sums of electronic and thermal energies use Hartree per particle.
+In the totals table, <code>E (Thermal)</code> uses kcal/mol and entropy and heat capacity use
+cal/(mol·K). Temperature, pressure and each energy can appear independently.
+Asterisks in missing cells of the totals table reparse as missing values.</p>
+<p>When the source explicitly flags imaginary modes, <code>MolOP imaginary modes:</code> lists their
+one-based indices in the rendered frequency block. MolOP uses this extension to recover
+flags even when a frequency rounds to zero. Other readers may ignore the extra line.</p>
+<p>Each access to <code>frame.component_tree</code> returns a snapshot. A tree you keep for inspection
+retains its original values. After you edit the frame, <code>render_fakeg()</code> and
+<code>format_transform("fakeg")</code> use the updated fields.</p>
 <table>
 <thead>
 <tr>
@@ -3673,8 +3692,8 @@ follow the grouping rules below.</p>
 <tr>
 <td><!-- feature-area:Vibrational frequency rendering -->Vibrational data output</td>
 <td>Partial</td>
-<td>Frequency, reduced-mass, force-constant, IR-intensity, and per-mode displacement sections.</td>
-<td>Current coverage is limited to frequency and IR-related fields; Raman/VCD sections are not advertised.</td>
+<td>Frequencies, reduced masses, force constants, IR intensities, Raman activities, depolarization ratios and displacements.</td>
+<td>VCD and ROA remain unsupported.</td>
 </tr>
 <tr>
 <td><!-- feature-area:Thermochemistry rendering -->Thermochemistry output</td>
@@ -3736,7 +3755,7 @@ Gaussian log.</p>
 <td>Supported</td>
 <td>Not applicable</td>
 <td>Not applicable</td>
-<td><code>format_transform()</code> defaults to <code>-1</code>; <code>G16LogFile.render_fakeg()</code> defaults to <code>"all"</code> and accepts int/slice/list/all.</td>
+<td>Accepts integers, integer sequences and <code>"all"</code>. The default for <code>format_transform()</code> is the last frame.</td>
 </tr>
 <tr>
 <td>Separate output</td>
@@ -3800,7 +3819,7 @@ Gaussian log.</p>
 <td>Supported</td>
 <td>Partial</td>
 <td>Unsupported</td>
-<td><code>S**2</code> and <code>S</code> can render; spin-contamination diagnostics are not reconstructed.</td>
+<td>The writer and reader preserve <code>S**2</code> and its accompanying <code>S</code>. Spin-contamination diagnostics are omitted.</td>
 </tr>
 <tr>
 <td>MO and populations</td>
@@ -3843,12 +3862,12 @@ Gaussian log.</p>
 <td>Full frequency blocks write per-atom vectors to six decimal places. If a transformation is available, the writer rotates input-oriented vectors to the standard axes. The reader reverses the rotation without translating vectors.</td>
 </tr>
 <tr>
-<td>Raman / VCD / ROA</td>
-<td>No stable fields</td>
+<td>Raman</td>
+<td><code>raman_activities</code>, <code>raman_depolarization_ratios*</code></td>
+<td>Supported</td>
+<td>Supported</td>
 <td>Unsupported</td>
-<td>Unsupported</td>
-<td>Unsupported</td>
-<td>The frequency header uses Gaussian Raman wording, but no Raman activity or depolarization values are emitted.</td>
+<td>P and U ratios keep their labels. A plain <code>Depolar --</code> row in fakeG preserves a ratio whose source omits the polarization.</td>
 </tr>
 <tr>
 <td>Thermochemistry header</td>
@@ -3916,19 +3935,19 @@ Gaussian log.</p>
 </tr>
 <tr>
 <td>Multiframe optimization selection</td>
-<td>Optimization status + total energy + no vibrations</td>
+<td>Optimization status and energy</td>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Only matching optimization frames enter the body; other selected frames may be omitted.</td>
+<td>The default <code>render_fakeg()</code> preview summarizes optimization steps with energies. Format conversions and explicit index lists keep every selected frame.</td>
 </tr>
 <tr>
 <td>Frequency-frame selection</td>
-<td>Last frame containing vibrations</td>
+<td>Frames containing vibrations</td>
 <td>Supported</td>
 <td>Supported</td>
 <td>Unsupported</td>
-<td>Multiframe rendering selects only the last frequency frame and is not a complete frame-by-frame dump.</td>
+<td>Each frequency calculation retains its position in the trajectory and its vibration data.</td>
 </tr>
 <tr>
 <td>Runtime</td>
@@ -4011,8 +4030,8 @@ semantics</a> for shared units, indices and missing values.</p>
 </tr>
 <tr>
 <td><!-- parsing-basis:Vibrational frequency rendering -->Vibrational data output</td>
-<td><code>Vibrations frequency/mass/force constant/IR/displacement fields</code></td>
-<td>Render frequency groups and displacement rows from stored arrays. Frequency and IR output are supported; full Raman, VCD and ROA output are unavailable.</td>
+<td><code>Vibrations</code> frequency, mass, force constant, IR, Raman and displacement fields</td>
+<td>Render groups of up to three modes, with a row for each available property. Small values use scientific notation when needed to preserve their sign.</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Thermochemistry rendering -->Thermochemistry output</td>

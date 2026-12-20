@@ -7,11 +7,16 @@
     ]
   },
   {
-    "version": "0.2.23",
-    "title": "MolOP 0.2.23",
+    "version": "0.2.24",
+    "title": "MolOP 0.2.24",
     "aliases": [
       "latest"
     ]
+  },
+  {
+    "version": "0.2.23",
+    "title": "MolOP 0.2.23",
+    "aliases": []
   },
   {
     "version": "0.2.22",

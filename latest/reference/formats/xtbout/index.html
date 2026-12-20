@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.23/reference/formats/xtbout/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.24/reference/formats/xtbout/">
       
       
         <link rel="prev" href="../orcaout/">
@@ -3700,8 +3700,20 @@
 几何，最后一行可能是 <code>0 (0, 3)</code>。</p>
 </details>
 <p>MolOP 不会隐式读取相邻坐标文件。</p>
+<p>若命令行未指定电荷或未配对电子数，解析器会读取设置表中的 <code>net charge</code> 和
+<code>unpaired electrons</code>，也兼容旧版的 <code>charge</code> 和 <code>spin</code>。未配对电子数必须是非负整数。
+只有用输出的 <code>total charge</code> 推断电荷时，才允许与整数相差至多 10⁻⁶ 个元电荷。
+任务的 <code>source_keywords</code> 保留 <code>--opt=Tight</code> 这类完整选项。
+与 <code>--hess</code> 或 <code>--ohess</code> 同时出现的 <code>--raman</code> 会记录在频率任务的 <code>properties</code> 中。</p>
+<p>若输出中的 <code>$coord</code>、XYZ 或 V2000 最终结构残缺，解析会报错。
+约化质量、红外强度和拉曼活性分别按模式编号与频率对应。
+即使缺少红外强度表，也能读取完整的约化质量和拉曼活性数据。
+移除开头五个或六个平移和转动模式时，<code>-0.00</code> 和 <code>0.00</code> 均视为零频，
+<code>-0.01</code> cm⁻¹ 仍计为虚频。</p>
 <p>MolOP 解析 xTB 5 和 <code>&gt;=6</code> 的命令行标准输出，同时覆盖 xTB &#8538;.1 的 legacy
-打印族和 xTB <code>&gt;=6</code> 的 modern 打印族。由于 xTB 通常直接从命令行接收坐标文件与选项，
+打印族和 xTB <code>&gt;=6</code> 的 modern 打印族。对于早于 xTB 5 的输出，文件和内存解析入口
+都会抛出 <code>UnsupportedFormatError</code>。批处理报告将其标为 <code>unsupported</code>，并在错误消息中注明版本。
+由于 xTB 通常直接从命令行接收坐标文件与选项，
 因此不单独定义 xTB 输入文件格式。</p>
 <table>
 <thead>
@@ -3752,6 +3764,17 @@
 </tbody>
 </table>
 <h2 id="xtb_5_xtb_6">xTB 5 / xTB &gt;=6 能力覆盖矩阵<a class="headerlink" href="#xtb_5_xtb_6" title="Permanent link">&para;</a></h2>
+<p>若输出明确标出 <code>vertical delta SCC IP</code> 或 <code>EA</code> 计算段，主帧保留参考态的能量和轨道。
+旧版本可能用最后打印的离子数据覆盖这些结果。现在可以通过
+<code>frame.vertical_states.get("ip")</code> 或 <code>frame.vertical_states.get("ea")</code>
+读取相应离子的能量、轨道、电荷、键级和偶极矩。若某段只打印能量差，解析器只填写
+<code>single_point_properties.vip</code> 或 <code>.vea</code>，该段没有对应的离子记录。
+偶极矩分量从原子单位换算为 Debye。</p>
+<p><code>electron_temperature</code> 读取计算设置中的 <code>T(el)</code> 或 <code>electronic temp.</code>。
+<code>temperature</code> 优先取热化学表的 <code>VIB</code> 温度，未打印时才使用溶剂温度。两者都用 K 表示。</p>
+<p><code>gradient_norm</code> 和 <code>gradient_norm_threshold</code> 分别记录最后一个优化步的梯度范数和收敛阈值。
+<code>final_gradient_norm</code> 记录结果汇总表中的梯度范数，单位均为 Hartree/Bohr。
+单点计算也可能有汇总值。离子段中的汇总值保存在对应的 <code>vertical_states</code> 条目中。</p>
 <p>下表描述 stdout reader 的字段级合同。状态含义如下：</p>
 <ul>
 <li><strong>支持</strong>：可以读取对应版本族的所列输出形式。</li>
@@ -3854,8 +3877,8 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 <td>最终总能量</td>
 <td>部分</td>
 <td>支持</td>
-<td>Hartree <code>energies.total_energy</code>；启用 source evidence 时附带 <code>EnergyObservation</code></td>
-<td>选择最后一个已知 final-energy 打印形式；不把每个 SCC iteration 作为能量轨迹。</td>
+<td><code>energies.total_energy</code> 使用 Hartree，启用来源记录时附带 <code>EnergyObservation</code></td>
+<td>每个电荷态分别使用本段最后一条总能量记录。数值损坏或溢出时留空。</td>
 </tr>
 <tr>
 <td>SCC/能量分解表</td>
@@ -3987,8 +4010,11 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 </table>
 <h2 id="_2">坐标边界<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <p>xTB 单点任务通常只打印坐标文件路径。MolOP 不会静默读取这个相邻文件，因为这会把
-第二个源文件混入只描述 stdout 的 source span 和哈希合同。优化输出实际打印 final
-structure 时，正常提供坐标字段。</p>
+第二个源文件混入只描述 stdout 的 source span 和哈希合同。解析器优先使用输出中打印的最终结构。
+如果没有最终结构，解析器可以从 xTB 5 和 6.1 的完整 <code>Cart. coordinates</code> 表读取
+以 Bohr 为单位的初始坐标。设置 <code>capture_source_evidence=True</code> 后，可通过
+<code>coordinate_provenance</code> 区分坐标来源。最终结构的 <code>$coord</code> 块默认使用 Bohr，
+显式标注 <code>angs</code> 时按 Å 读取。</p>
 <h2 id="_3">版本边界<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <p>parser 接受 major version <code>5</code>，并把所有 <code>&gt;=6</code> 版本交给 modern 解析合同。对于识别为
 xTB、但 major version 小于 <code>5</code> 的输出，会明确报告版本不受支持，而不是继续交给
@@ -4019,7 +4045,7 @@ Gaussian 或 ORCA reader。</p>
 <tr>
 <td><!-- parsing-basis:Geometry availability -->可用几何</td>
 <td><code>final structure: XYZ / $coord / V2000 atom block</code>; <code>legacy setup coordinates</code></td>
-<td>XYZ/SDF 坐标为 Å，旧式 Bohr 坐标转为 Å；仅打印的最终几何算作观测，文件名或布居表不是坐标，不自动读取相邻文件。</td>
+<td>XYZ/SDF 坐标为 Å，旧式 Bohr 坐标转为 Å；优先使用打印的最终结构，缺失时可读取旧版初始坐标表，文件名或布居表不是坐标，不自动读取相邻文件。</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Energies and geometry optimization -->能量与几何优化</td>
