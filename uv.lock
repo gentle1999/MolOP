@@ -1633,11 +1633,11 @@ requires-dist = [
     { name = "joblib", specifier = ">=1.5.1" },
     { name = "molgr", specifier = ">=0.1.12" },
     { name = "pandas", specifier = ">=2.3.1" },
-    { name = "pint", specifier = ">=0.24.2" },
+    { name = "pint", specifier = ">=0.24.4" },
     { name = "psutil", specifier = ">=5.9" },
-    { name = "pydantic", specifier = ">=2.11.7" },
+    { name = "pydantic", specifier = ">=2.12.0" },
     { name = "rdkit", specifier = ">=2023.9.6" },
-    { name = "rdkit-dof", specifier = ">=0.2.2" },
+    { name = "rdkit-dof", specifier = ">=0.3.0" },
     { name = "regex", specifier = "<=2025.7.33" },
     { name = "scipy", specifier = ">=1.10.1" },
     { name = "tabulate", specifier = ">=0.9.0" },
@@ -3168,16 +3168,16 @@ wheels = [
 
 [[package]]
 name = "rdkit-dof"
-version = "0.2.2"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "rdkit" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a4/23/4ed91ba3dca6df7bf61084a1cfe5016610b7c210ec4a44872f15219c2107/rdkit_dof-0.2.2.tar.gz", hash = "sha256:a1cc0cd20c91785e33ee881f9a44c4a1dfe9643ebb2923d407ce040f8db1e3d1", size = 1024053, upload-time = "2026-08-12T13:43:46.766Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d4/07/4e217eed55d7519f42d5a781918c24b2072cf1d6ebe40bece1c67707175e/rdkit_dof-0.3.0.tar.gz", hash = "sha256:495bffb6a675c80affbb30d20ea09b55de7ed4aaf4ad2cdc58018340c23d4b4d", size = 1172352, upload-time = "2026-12-12T13:30:47.829Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/91/05/a0ca2b68d4812843be4883bb2caf7ed84e48b59c56b84cb2128e46be388a/rdkit_dof-0.2.2-py3-none-any.whl", hash = "sha256:d303b269b9d60f45ca381c14866663431e8564d324a61d7f48531abbdd3d3999", size = 14977, upload-time = "2026-08-12T13:43:45.557Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/53/8ead6d075b1882bfc21c447bebca616db8a1f1d66f6bebe1e452787c2cc7/rdkit_dof-0.3.0-py3-none-any.whl", hash = "sha256:36daa60bf7c105cb29c29c1a3d9829485a7551ad5a17fd700bf6188c939d2344", size = 26041, upload-time = "2026-12-12T13:30:46.526Z" },
 ]
 
 [[package]]
