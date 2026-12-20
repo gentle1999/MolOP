@@ -16,6 +16,51 @@ from .substitution_sites import SUPPORTED_BOND_TYPES
 from .utils import bond_type_mapping
 
 
+_STEREO_NEIGHBORS = ("_MolOPBeginStereoNeighbor", "_MolOPEndStereoNeighbor")
+
+
+def prepare_attachment_stereo(mol: Chem.RWMol, cuts: dict[int, int]) -> None:
+    """Preserve the departing neighbor's stereo role when its bond is appended last."""
+    for index, leaving in cuts.items():
+        atom = mol.GetAtomWithIdx(index)
+        if atom.GetChiralTag() in (
+            Chem.ChiralType.CHI_TETRAHEDRAL_CW,
+            Chem.ChiralType.CHI_TETRAHEDRAL_CCW,
+        ):
+            neighbors = [other.GetIdx() for other in atom.GetNeighbors()]
+            if (len(neighbors) - 1 - neighbors.index(leaving)) % 2:
+                atom.InvertChirality()
+
+    # Removing a reference bond clears both stereo atom indices in RDKit.
+    # Neighbor positions survive fragmentation and renumbering, atom IDs do not.
+    for bond in mol.GetBonds():
+        if bond.GetBondType() != Chem.BondType.DOUBLE:
+            continue
+        ends = (bond.GetBeginAtom(), bond.GetEndAtom())
+        refs = bond.GetStereoAtoms()
+        if len(refs) != 2 or not any(end.GetIdx() in cuts for end in ends):
+            continue
+        for key, end, ref in zip(_STEREO_NEIGHBORS, ends, refs, strict=True):
+            neighbors = [other.GetIdx() for other in end.GetNeighbors()]
+            departing = cuts.get(end.GetIdx())
+            if departing is not None:
+                neighbors.remove(departing)
+                neighbors.append(departing)
+            bond.SetIntProp(key, neighbors.index(ref))
+
+
+def _restore_attachment_stereo(mol: Chem.RWMol) -> None:
+    for bond in mol.GetBonds():
+        if not bond.HasProp(_STEREO_NEIGHBORS[0]):
+            continue
+        refs = []
+        ends = (bond.GetBeginAtom(), bond.GetEndAtom())
+        for key, end in zip(_STEREO_NEIGHBORS, ends, strict=True):
+            refs.append(end.GetNeighbors()[bond.GetIntProp(key)].GetIdx())
+            bond.ClearProp(key)
+        bond.SetStereoAtoms(*refs)
+
+
 def cut_scaffold(mol: RdMol, site: ReplacementSite) -> ScaffoldFragment:
     """Cut one replacement edge and retain every component except the substituent side."""
     working = Chem.RWMol(mol)
@@ -28,6 +73,7 @@ def cut_scaffold(mol: RdMol, site: ReplacementSite) -> ScaffoldFragment:
         raise ValueError(f"unsupported replacement bond type: {bond.GetBondType()}")
 
     radical_delta = int(round(bond_type_mapping[bond.GetBondType()]))
+    prepare_attachment_stereo(working, {site.scaffold_atom: site.substituent_atom})
     working.RemoveBond(site.scaffold_atom, site.substituent_atom)
     for atom_idx in (site.scaffold_atom, site.substituent_atom):
         atom = working.GetAtomWithIdx(atom_idx)
@@ -100,6 +146,7 @@ def combine_scaffold_and_replacement(
     # open valence.  It is intentionally zero here, rather than subtracted a
     # second time during graph assembly.
     result.GetAtomWithIdx(0).SetNumRadicalElectrons(0)
+    _restore_attachment_stereo(result)
     return result, new_scaffold_atom
 
 
@@ -122,6 +169,9 @@ def cut_multisite_scaffold(mol: RdMol, site: ReplacementSiteSet) -> MultiScaffol
         if bond.GetBondType() != Chem.rdchem.BondType.SINGLE:
             raise ValueError("the experimental multi-anchor prototype supports single bonds only")
 
+    prepare_attachment_stereo(
+        working, {anchor.scaffold_atom: anchor.substituent_atom for anchor in site.anchors}
+    )
     for anchor in site.anchors:
         working.RemoveBond(anchor.scaffold_atom, anchor.substituent_atom)
         for atom_idx in (anchor.scaffold_atom, anchor.substituent_atom):
@@ -212,4 +262,5 @@ def combine_scaffold_and_multisite_replacement(
         replacement_atom = result.GetAtomWithIdx(new_replacement_atom)
         if replacement_atom.GetNumRadicalElectrons() > 0:
             replacement_atom.SetNumRadicalElectrons(replacement_atom.GetNumRadicalElectrons() - 1)
+    _restore_attachment_stereo(result)
     return result

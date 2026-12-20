@@ -8,10 +8,25 @@ Description: 请填写简介
 
 from functools import lru_cache
 
+import numpy as np
 from rdkit import Chem
 
 
 pt = Chem.GetPeriodicTable()
+ATOMIC_NUMBERS = {pt.GetElementSymbol(number): number for number in range(119)}
+
+
+def atomic_number(value: object) -> int:
+    """Resolve an element or dummy atom before crossing RDKit's integer boundary."""
+    if isinstance(value, str):
+        if value not in ATOMIC_NUMBERS:
+            raise ValueError(f"Unknown element symbol: {value!r}")
+        return ATOMIC_NUMBERS[value]
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or not 0 <= value <= 118:
+        raise ValueError(f"Expected an atomic number between 0 and 118, got {value!r}")
+    return int(value)
+
+
 HETEROATOM = (9, 8, 17, 7, 35, 54, 16, 34, 15)
 
 bond_stereo_mapping = {

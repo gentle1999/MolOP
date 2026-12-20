@@ -17,6 +17,7 @@ import numpy.typing as npt
 from rdkit import Chem
 
 from molop.io.base_models.data_classes.vibrations import Vibration, Vibrations
+from molop.utils.functions import integer_index
 from molop.utils.types import PintArrayNx3, RdMol
 
 
@@ -74,6 +75,34 @@ def most_frequent_topology(candidates: Sequence[RdMol], *, side: str) -> RdMol:
     return representative
 
 
+def _finite_ratio(value: float, name: str) -> float:
+    if isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool):
+        ratio = float(value)
+        if np.isfinite(ratio):
+            return ratio
+    raise ValueError(f"{name} must be a finite real number")
+
+
+def validate_vibration_sampling(
+    min_ratio: float, max_ratio: float, steps: int, sampling_method: VibrationSamplingMethod
+) -> tuple[float, float, int]:
+    """Check sampling options without allocating samples or reading any frames."""
+    min_ratio = _finite_ratio(min_ratio, "min_ratio")
+    max_ratio = _finite_ratio(max_ratio, "max_ratio")
+    if min_ratio <= 0:
+        raise ValueError("min_ratio must be greater than 0")
+    if max_ratio < min_ratio:
+        raise ValueError("max_ratio must be greater than or equal to min_ratio")
+    steps = integer_index(steps, message="steps must be an integer")
+    if steps < 1:
+        raise ValueError("steps must be >= 1")
+    if sampling_method not in ("amplitude", "harmonic_potential"):
+        raise ValueError(
+            f"Unsupported sampling_method: {sampling_method!r}. Use 'amplitude' or 'harmonic_potential'."
+        )
+    return min_ratio, max_ratio, steps
+
+
 def sample_vibration_amplitudes(
     min_ratio: float,
     max_ratio: float,
@@ -88,13 +117,9 @@ def sample_vibration_amplitudes(
     obtained by spacing squared amplitudes linearly.
     """
 
-    if not np.isfinite(min_ratio) or min_ratio <= 0:
-        raise ValueError("min_ratio must be a finite value greater than 0")
-    if not np.isfinite(max_ratio) or max_ratio < min_ratio:
-        raise ValueError("max_ratio must be finite and greater than or equal to min_ratio")
-    if steps < 1:
-        raise ValueError("steps must be >= 1")
-
+    min_ratio, max_ratio, steps = validate_vibration_sampling(
+        min_ratio, max_ratio, steps, sampling_method
+    )
     if sampling_method == "amplitude":
         return np.linspace(
             min_ratio,
@@ -103,12 +128,9 @@ def sample_vibration_amplitudes(
             endpoint=True,
             dtype=np.float64,
         )
-    if sampling_method == "harmonic_potential":
-        return np.sqrt(np.linspace(min_ratio**2, max_ratio**2, num=steps, endpoint=True))
-    raise ValueError(
-        "Unsupported sampling_method: "
-        f"{sampling_method!r}. Use 'amplitude' or 'harmonic_potential'."
-    )
+    # hypot avoids squaring the large or small amplitudes themselves.
+    fraction = np.linspace(0.0, 1.0, num=steps)
+    return np.hypot(min_ratio * np.sqrt(1.0 - fraction), max_ratio * np.sqrt(fraction))
 
 
 def bond_change_pairs(first: RdMol, second: RdMol) -> set[tuple[int, int]]:
@@ -190,14 +212,14 @@ def generate_vibration_geometries(
         if vibration_id < 0 or vibration_id >= len(frame.vibrations):
             raise IndexError(f"Invalid vibration id {vibration_id}")
         vibration = frame.vibrations[vibration_id]
+    steps = integer_index(steps, message="steps must be an integer")
     if steps < 1:
         raise ValueError("steps must be >= 1")
-    if not np.isfinite(ratio):
-        raise ValueError("ratio must be finite")
+    ratio = _finite_ratio(ratio, "ratio")
     ts_coords, mode_coords = _displacement_arrays(frame, vibration)
 
     molecules: list[Any] = []
-    for displacement in np.linspace(-ratio, ratio, num=steps, endpoint=True):
+    for displacement in ratio * np.linspace(-1.0, 1.0, num=steps, endpoint=True):
         coordinates = ts_coords - mode_coords * displacement
         coordinate_rdmol = _coordinate_rdmol(frame, coordinates)
         if not crowding_checker(coordinate_rdmol):
@@ -357,10 +379,14 @@ def infer_additional_ts_endpoints(
         endpoint_coords = np.asarray(endpoint.GetConformer().GetPositions(), dtype=float)
         if endpoint_coords.shape != ts_coords.shape:
             raise ValueError("TS endpoint and source coordinates must have matching shapes")
+        if not np.isfinite(endpoint_coords).all():
+            raise ValueError("TS endpoint coordinates must be finite")
         projection = float(np.sum((endpoint_coords - ts_coords) * mode_coords))
-        if np.isclose(projection, 0.0):
+        if not np.isfinite(projection) or projection == 0.0:
             raise ValueError("Could not determine the vibration direction of a TS endpoint")
         endpoint_directions.append(1.0 if projection > 0.0 else -1.0)
+    if endpoint_directions[0] == endpoint_directions[1]:
+        raise ValueError("TS endpoints must lie on opposite sides of the imaginary mode")
 
     additional_endpoints: list[RdMol] = []
     for side, direction, endpoint in zip(
@@ -400,4 +426,5 @@ __all__ = [
     "resample_ts_endpoint_side",
     "sample_vibration_amplitudes",
     "topology_frequency_key",
+    "validate_vibration_sampling",
 ]

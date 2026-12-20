@@ -19,7 +19,12 @@ from rdkit.Chem.rdDistGeom import EmbedMolecule
 
 from molop.config import moloplogger
 from molop.utils.decorators import experimental
-from molop.utils.functions import find_rigid_transform, invert_transform_coords, transform_coords
+from molop.utils.functions import (
+    find_rigid_transform,
+    integer_index,
+    invert_transform_coords,
+    transform_coords,
+)
 from molop.utils.types import RdMol
 
 from . import GeometryTransformation
@@ -46,10 +51,11 @@ from .substitution_topology import (
     combine_scaffold_and_replacement,
     cut_multisite_scaffold,
     cut_scaffold,
+    prepare_attachment_stereo,
 )
 from .topology import reset_atom_index
 from .utils import bond_stereo_mapping, estimate_bond_length
-from .validation import check_crowding, get_crowding_score
+from .validation import check_crowding, get_crowding_score, validate_distance_threshold
 
 
 DEBUG_TAG = "[STRUCTURE]"
@@ -74,6 +80,14 @@ class SubstituentReplacementError(RuntimeError):
 
 def _copy_mol(mol: RdMol) -> Chem.Mol:
     return Chem.Mol(mol)
+
+
+def _first_geometry(mol: RdMol) -> RdMol:
+    # Placement uses the first conformer. CombineMols pairs conformers by ID,
+    # which need not be zero, unique or even present in the other molecule.
+    if mol.GetNumConformers() and (mol.GetNumConformers() > 1 or mol.GetConformer().GetId() != 0):
+        return GeometryTransformation.unique_conformer(mol, -1)
+    return mol
 
 
 def _ensure_conformer(mol: Chem.Mol, random_seed: int) -> None:
@@ -102,7 +116,10 @@ def _resolve_dummy_indices(
     if requested_indices is None:
         selected = dummy_indices
     else:
-        selected = tuple(int(index) for index in requested_indices)
+        selected = tuple(
+            integer_index(index, message="replacement dummy indices must be integers")
+            for index in requested_indices
+        )
         if len(set(selected)) != len(selected):
             raise ValueError("replacement dummy indices must be distinct")
         if set(selected) != set(dummy_indices):
@@ -176,6 +193,7 @@ def _remove_dummy_markers(
     if len(dummy_indices) != len(attachment_indices):
         raise ValueError("replacement dummy and attachment index counts must match")
     working = Chem.RWMol(replacement)
+    prepare_attachment_stereo(working, dict(zip(attachment_indices, dummy_indices, strict=True)))
     for dummy_idx in sorted(dummy_indices, reverse=True):
         working.RemoveAtom(dummy_idx)
     adjusted_indices = tuple(
@@ -793,7 +811,12 @@ def _finalize_atom_order(mol: Chem.RWMol | RdMol, replacement_count: int) -> Che
     """Return scaffold atoms first while preserving the generated coordinates."""
     atom_count = mol.GetNumAtoms()
     mapping = list(range(replacement_count, atom_count)) + list(range(replacement_count))
-    return reset_atom_index(mol, mapping)
+    result = reset_atom_index(mol, mapping)
+    # The connecting double bond now has its stereo references. Refresh
+    # directional bonds for SMILES and CIP priorities after the ligand change.
+    Chem.SetDoubleBondNeighborDirections(result)
+    Chem.AssignStereochemistry(result, cleanIt=True, force=True)
+    return result
 
 
 def replace_substituent_once(
@@ -900,18 +923,14 @@ def replace_multisite_substituent(
     replaced by one coordinate-bearing replacement assembly.
     Two anchors sample axial rotation; three or more anchors require
     non-collinear anchor geometries and use one rigid fit. The parent scaffold
-    coordinates are frozen.
+    coordinates are frozen. The first conformer of each input is used.
     """
-    if anchor_tolerance < 0:
-        raise ValueError("anchor_tolerance must be >= 0")
-    replacement_mol = normalize_replacement(replacement)
+    validate_distance_threshold(anchor_tolerance, "anchor_tolerance")
+    mol = _first_geometry(mol)
+    replacement_mol = _first_geometry(normalize_replacement(replacement))
     replacement_marker_indices = _resolve_dummy_indices(
         replacement_mol,
-        requested_indices=(
-            tuple(int(index) for index in replacement_absolute_indices)
-            if replacement_absolute_indices is not None
-            else None
-        ),
+        requested_indices=replacement_absolute_indices,
     )
     if len(replacement_marker_indices) < 2:
         raise ValueError("the experimental prototype requires at least two [*] markers")
@@ -978,13 +997,18 @@ def replace_substituent(
     scaffold. Alternatively, ``start_idx`` and ``end_idx`` explicitly name
     the scaffold and substituent sides of one bond. The replacement SMILES
     must contain exactly one ``[*]`` marker; the atom next to that marker is
-    connected to the retained scaffold.
+    connected to the retained scaffold. Placement uses the first conformer of
+    each input and returns a single conformer. Existing tetrahedral and alkene
+    stereochemistry follow the retained neighbor positions.
     """
+    if not isinstance(replace_all, (bool, np.bool_)):
+        raise ValueError("replace_all must be a boolean")
     if (start_idx is None) != (end_idx is None):
         raise ValueError("start_idx and end_idx must be provided together")
     if replace_all and (start_idx is not None or bind_idx is not None):
         raise ValueError("replace_all cannot be combined with explicit site selection")
-    replacement_mol = normalize_replacement(replacement)
+    mol = _first_geometry(mol)
+    replacement_mol = _first_geometry(normalize_replacement(replacement))
     query_mol: RdMol | None = None
     options = ReplacementOptions(
         attempt_num=attempt_num,

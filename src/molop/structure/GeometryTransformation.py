@@ -5,7 +5,7 @@ Including functions related to the three-dimensional structure of molecules
 import itertools
 from collections.abc import Iterable, Sequence
 from copy import deepcopy
-from typing import Literal, Protocol, overload
+from typing import Literal, overload
 
 import numpy as np
 from rdkit import Chem
@@ -13,8 +13,32 @@ from rdkit.Chem import rdMolTransforms
 from rdkit.Geometry import Point3D
 from scipy.spatial.transform import Rotation as R
 
+from ..utils.functions import integer_index
 from ..utils.types import RdMol, RWMol
 from .utils import pt
+from .validation import validate_distance_threshold
+
+
+def _copy_mols_for_merge(mols: list[RdMol | RWMol]) -> list[RdMol | RWMol]:
+    # CombineMols matches IDs. Missing matches can silently leave atoms at the origin.
+    copies: list[RdMol | RWMol] = []
+    first_ids: set[int] = set()
+    for index, mol in enumerate(mols):
+        ids = {conf.GetId() for conf in mol.GetConformers()}
+        if not ids:
+            raise ValueError(f"Molecule {index} has no conformer")
+        if len(ids) != mol.GetNumConformers():
+            raise ValueError(f"Molecule {index} has duplicate conformer IDs")
+        if index == 0:
+            first_ids = ids
+        elif ids != first_ids and not (len(ids) == len(first_ids) == 1):
+            raise ValueError(f"Molecule {index} has incompatible conformer IDs")
+        # A repeated input object still represents distinct molecules to place.
+        copy = deepcopy(mol)
+        if len(ids) == 1:
+            copy.GetConformer().SetId(mols[0].GetConformer().GetId())
+        copies.append(copy)
+    return copies
 
 
 def merge_mols_directly(mols: list[RdMol | RWMol]):
@@ -24,14 +48,14 @@ def merge_mols_directly(mols: list[RdMol | RWMol]):
     Parameters:
         mols (List[RdMol | RWMol]):
             List of RDkit molecules.
-            All molecules must have conformers.
+            Each molecule must have one conformer or all must have the same conformer IDs.
 
     Returns:
         Chem.rdchem.Mol: merged RDkit molecules
     """
     if not mols:
         return Chem.Mol()
-    mols_copy = deepcopy(mols)
+    mols_copy = _copy_mols_for_merge(mols)
     merged_mols = mols_copy[0]
     for mol in mols_copy[1:]:
         merged_mols = Chem.CombineMols(merged_mols, mol)
@@ -47,11 +71,11 @@ def merge_mols(
     Parameters:
         mols (List[RdMol | RWMol]):
             List of RDkit molecules.
-            All molecules must have conformers.
+            Each molecule must have one conformer or all must have the same conformer IDs.
         scale (float):
             intermolecular scale
         overlap_threshold (float):
-            maximum atomic spacing allowed between molecules
+            Fraction of the sum of covalent radii below which atoms overlap.
         random_state (int):
             random number generator seed
 
@@ -60,24 +84,22 @@ def merge_mols(
     """
     if not mols:
         return Chem.Mol()
-    if not np.isfinite(scale) or scale <= 0:
+    validate_distance_threshold(scale, "scale")
+    if scale == 0:
         raise ValueError("scale must be finite and positive")
-    if not np.isfinite(overlap_threshold) or overlap_threshold < 0:
-        raise ValueError("overlap_threshold must be finite and non-negative")
-    for index, mol in enumerate(mols):
-        if not mol.GetNumConformers():
-            raise ValueError(f"Molecule {index} has no conformer")
+    validate_distance_threshold(overlap_threshold, "overlap_threshold")
+    mols_copy = _copy_mols_for_merge(mols)
+    for index, mol in enumerate(mols_copy):
         if is_overlap(mol, threshold=overlap_threshold):
             raise ValueError(f"Molecule {index} contains overlapping fragments that move together")
 
+    random_state = integer_index(random_state, message="random_state must be an integer")
     rng = np.random.RandomState(random_state)
-    # A repeated input object still represents distinct molecules to place.
-    mols_copy = [deepcopy(mol) for mol in mols]
     seed = rng.randint(0, min(random_state * 100, 65535) or 65535)
     points = fibonacci_sphere(len(mols_copy), seed)
     # Increase the translation step for very small starting distances. Never
     # scale intramolecular coordinates or loop indefinitely on bad inputs.
-    step = scale
+    step = float(scale)
     for attempt in range(64):
         for mol, point in zip(mols_copy, points, strict=True):
             for conformer in mol.GetConformers():
@@ -94,29 +116,30 @@ def merge_mols(
 
 def is_overlap(mol: RdMol | RWMol, threshold=0.9) -> bool:
     """
-    Determine whether the molecular complexes overlap.
-    Based on whether there is an atomic spacing between molecules that is less than the threshold value.
+    Determine whether any conformer contains overlapping fragments.
 
     Parameters:
         mol (RdMol | RWMol):
             molecule to be determined whether overlap or not
         threshold (float):
-            maximum atomic spacing allowed between molecules
+            Fraction of the sum of covalent radii below which atoms overlap.
 
     Returns:
         bool: True if overlap, False otherwise
     """
+    validate_distance_threshold(threshold, "threshold")
     frags = Chem.GetMolFrags(mol)
-    for frag1, frag2 in itertools.combinations(frags, 2):
-        for atid1, atid2 in itertools.product(frag1, frag2):
-            if Point3D.Distance(
-                mol.GetConformer().GetAtomPosition(atid1),
-                mol.GetConformer().GetAtomPosition(atid2),
-            ) < threshold * (
-                pt.GetRcovalent(mol.GetAtomWithIdx(atid1).GetAtomicNum())
-                + pt.GetRcovalent(mol.GetAtomWithIdx(atid2).GetAtomicNum())
-            ):
-                return True
+    if len(frags) > 1 and not mol.GetNumConformers():
+        raise ValueError("Cannot check overlap without a conformer")
+    radii = [pt.GetRcovalent(atom.GetAtomicNum()) for atom in mol.GetAtoms()]
+    for conf in mol.GetConformers():
+        if not np.isfinite(conf.GetPositions()).all():
+            raise ValueError("Conformer coordinates must be finite")
+        for frag1, frag2 in itertools.combinations(frags, 2):
+            for i, j in itertools.product(frag1, frag2):
+                distance = Point3D.Distance(conf.GetAtomPosition(i), conf.GetAtomPosition(j))
+                if distance < threshold * (radii[i] + radii[j]):
+                    return True
     return False
 
 
@@ -132,7 +155,47 @@ def xyz_to_point(xyz: Sequence | np.ndarray) -> Point3D:
     """
     if np.shape(xyz) != (3,):
         raise AssertionError("xyz must have length 3")
-    return Point3D(*map(float, xyz))
+    return Point3D(*map(float, _xyz_vector(xyz)))
+
+
+def _xyz_vector(value: Point3D | Sequence | np.ndarray) -> np.ndarray:
+    vector = np.asarray(value)
+    if vector.shape != (3,) or vector.dtype.kind not in "iuf" or not np.isfinite(vector).all():
+        raise ValueError("Expected a finite real xyz vector of length 3")
+    return vector
+
+
+def _conformer_id(value: object) -> int:
+    index = integer_index(value, message="Conformer ID must be an integer")
+    if not -1 <= index <= 2**31 - 1:
+        raise ValueError("Conformer ID must be -1 or a non-negative RDKit index")
+    return index
+
+
+def _conformer(mol: RdMol, conformer_id: int) -> Chem.Conformer:
+    index = _conformer_id(conformer_id)
+    if (
+        index >= 0
+        and mol.GetNumConformers() > 1
+        and sum(c.GetId() == index for c in mol.GetConformers()) > 1
+    ):
+        raise ValueError(f"Cannot select a duplicate conformer ID: {index}")
+    return mol.GetConformer(index)
+
+
+def _checked_positions(positions: np.ndarray, num_atoms: int) -> np.ndarray:
+    array = np.asarray(positions)
+    if array.dtype.kind not in "iuf":
+        raise ValueError("positions must contain real xyz coordinates")
+    array = np.asarray(array, dtype=float)
+    if array.shape != (num_atoms, 3) or not np.isfinite(array).all():
+        raise ValueError("positions must contain one finite xyz vector per atom")
+    return array
+
+
+def _write_positions(conformer: Chem.Conformer, positions: np.ndarray) -> None:
+    for index, position in enumerate(positions):
+        conformer.SetAtomPosition(index, Point3D(*map(float, position)))
 
 
 def set_conformer_position(mol: RdMol, positions: np.ndarray, conformer_id=0):
@@ -147,16 +210,13 @@ def set_conformer_position(mol: RdMol, positions: np.ndarray, conformer_id=0):
         conformer_id (int):
             conformer id
     """
-    positions = np.asarray(positions, dtype=float)
-    if positions.shape != (mol.GetNumAtoms(), 3) or not np.isfinite(positions).all():
-        raise ValueError("positions must contain one finite xyz vector per atom")
+    positions = _checked_positions(positions, mol.GetNumAtoms())
+    conformer_id = _conformer_id(conformer_id)
     if not mol.GetNumConformers():
         conformer = Chem.Conformer(mol.GetNumAtoms())
         conformer.SetId(max(0, conformer_id))
         mol.AddConformer(conformer)
-    target = mol.GetConformer(conformer_id)
-    for index, position in enumerate(positions):
-        target.SetAtomPosition(index, xyz_to_point(position))
+    _write_positions(_conformer(mol, conformer_id), positions)
 
 
 def get_random_vector(scale=5.0, random_state=3407) -> Point3D:
@@ -170,10 +230,13 @@ def get_random_vector(scale=5.0, random_state=3407) -> Point3D:
     Returns:
         rdkit.Geometry.Point3D: A Point3D object representing the scaled random vector.
     """
-    rng = np.random.RandomState(random_state)
+    validate_distance_threshold(scale, "scale")
+    rng = np.random.RandomState(
+        integer_index(random_state, message="random_state must be an integer")
+    )
     vec = rng.rand(3) - 0.5
     unit_vec = vec / np.linalg.norm(vec)
-    return xyz_to_point(unit_vec) * scale
+    return xyz_to_point(unit_vec) * float(scale)
 
 
 def fibonacci_sphere(samples=1, random_state=3407) -> list[tuple[float, float, float]]:
@@ -190,11 +253,14 @@ def fibonacci_sphere(samples=1, random_state=3407) -> list[tuple[float, float, f
         List[Tuple[float, float, float]]:
             list of points in format (x, y, z)
     """
+    samples = integer_index(samples, message="samples must be an integer")
     if samples < 0:
         raise ValueError("samples must be non-negative")
     if samples == 0:
         return []
-    rng = np.random.RandomState(random_state)
+    rng = np.random.RandomState(
+        integer_index(random_state, message="random_state must be an integer")
+    )
     rnd = rng.random() * samples
 
     points = []
@@ -222,11 +288,10 @@ def translate_mol(mol: RdMol, vector: Point3D, conformer_id=0):
         conformer_id (int):
             The conformer ID to translate. Defaults to 0.
     """
-    for at in mol.GetAtoms():
-        mol.GetConformer(conformer_id).SetAtomPosition(
-            at.GetIdx(),
-            mol.GetConformer(conformer_id).GetAtomPosition(at.GetIdx()) + vector,
-        )
+    target = _conformer(mol, conformer_id)
+    with np.errstate(over="ignore", invalid="ignore"):
+        translated = target.GetPositions() + _xyz_vector(vector)
+    _write_positions(target, _checked_positions(translated, target.GetNumAtoms()))
 
 
 def translate_sub_mol(mol: RdMol, vector: Point3D, idx: Iterable[int], conformer_id=0) -> RdMol:
@@ -247,16 +312,22 @@ def translate_sub_mol(mol: RdMol, vector: Point3D, idx: Iterable[int], conformer
         Chem.rdchem.Mol: A copy of the molecule with the specified atoms translated.
     """
     mol_copy = deepcopy(mol)
-    for at_idx in idx:
-        mol_copy.GetConformer(conformer_id).SetAtomPosition(
-            at_idx, mol_copy.GetConformer(conformer_id).GetAtomPosition(at_idx) + vector
-        )
+    conformer = _conformer(mol_copy, conformer_id)
+    indices = [integer_index(i, message="Atom indices must be integers") for i in idx]
+    if any(i < 0 or i >= conformer.GetNumAtoms() for i in indices):
+        raise IndexError("Atom index is out of range.")
+    positions = conformer.GetPositions()
+    # Translate a selected atom once, even if several groups include it.
+    with np.errstate(over="ignore", invalid="ignore"):
+        positions[indices] += _xyz_vector(vector)
+    _write_positions(conformer, _checked_positions(positions, conformer.GetNumAtoms()))
     return mol_copy
 
 
 def _anchor_point(pos: np.ndarray, idx: int | Sequence[int]) -> np.ndarray:
     if pos.ndim != 2 or pos.shape[1] != 3:
         raise ValueError("pos must have shape (atom, 3)")
+    pos = _checked_positions(pos, len(pos))
     if isinstance(idx, (int, np.integer)) and not isinstance(idx, bool):
         return pos[int(idx)]
     message = "idx must be int or sequence of int"
@@ -290,11 +361,9 @@ def translate_mol_anchor(mol: RdMol, idx: int | Sequence[int], conformer_id=0):
         conformer_id (int):
             The conformer of id to be translated
     """
-    set_conformer_position(
-        mol,
-        translate_anchor(mol.GetConformer(conformer_id).GetPositions(), idx),
-        conformer_id,
-    )
+    target = _conformer(mol, conformer_id)
+    positions = translate_anchor(target.GetPositions(), idx)
+    _write_positions(target, _checked_positions(positions, target.GetNumAtoms()))
 
 
 @overload
@@ -342,11 +411,9 @@ def rotate_mol_anchor_to_axis(
         conformer_id (int):
             The conformer of id to be rotated
     """
-    set_conformer_position(
-        mol,
-        rotate_anchor_to_axis(mol.GetConformer(conformer_id).GetPositions(), idx, axis),
-        conformer_id,
-    )
+    target = _conformer(mol, conformer_id)
+    positions = rotate_anchor_to_axis(target.GetPositions(), idx, axis)
+    _write_positions(target, _checked_positions(positions, target.GetNumAtoms()))
 
 
 @overload
@@ -403,11 +470,19 @@ def rotate_mol_anchor_to_plane(
         conformer_id (int):
             The conformer of id to be rotated
     """
-    set_conformer_position(
-        mol,
-        rotate_anchor_to_plane(mol.GetConformer(conformer_id).GetPositions(), idx, plane),
-        conformer_id,
-    )
+    target = _conformer(mol, conformer_id)
+    positions = rotate_anchor_to_plane(target.GetPositions(), idx, plane)
+    _write_positions(target, _checked_positions(positions, target.GetNumAtoms()))
+
+
+def _oriented_positions(conformer: Chem.Conformer, anchors: Sequence[int]) -> np.ndarray:
+    positions = _checked_positions(conformer.GetPositions(), conformer.GetNumAtoms())
+    positions = translate_anchor(positions, anchors[0])
+    if len(anchors) > 1:
+        positions = rotate_anchor_to_axis(positions, anchors[1], "x")
+    if len(anchors) > 2:
+        positions = rotate_anchor_to_plane(positions, anchors[2], "xy")
+    return _checked_positions(positions, conformer.GetNumAtoms())
 
 
 def standard_orient(mol: RdMol, idx_list: Sequence[int], conformer_id=0):
@@ -424,16 +499,9 @@ def standard_orient(mol: RdMol, idx_list: Sequence[int], conformer_id=0):
             The conformer of id to be oriented
     """
 
-    class _StandardOrientMethod(Protocol):
-        def __call__(self, mol: RdMol, idx: int, *, conformer_id: int = 0) -> None: ...
-
-    methods: tuple[_StandardOrientMethod, ...] = (
-        translate_mol_anchor,
-        rotate_mol_anchor_to_axis,
-        rotate_mol_anchor_to_plane,
-    )
-    for method, idx in zip(methods, idx_list, strict=False):
-        method(mol, idx, conformer_id=conformer_id)
+    if len(idx_list):
+        target = _conformer(mol, conformer_id)
+        _write_positions(target, _oriented_positions(target, idx_list))
 
 
 def standard_orient_all_conformer(mol: RdMol, idx_list: Sequence[int]):
@@ -448,31 +516,26 @@ def standard_orient_all_conformer(mol: RdMol, idx_list: Sequence[int]):
         idx_list (Sequence[int]):
             A list of indices of the atoms to be translated, rotated, and rotated again
     """
-    conformers = mol.GetConformers()
-    if len(conformers) == 0:
+    conformers = list(mol.GetConformers())
+    if not conformers:
         raise ValueError("Molecule must have at least one conformer")
-    for conformer in conformers:
-        standard_orient(mol, idx_list, conformer_id=conformer.GetId())
+    if not len(idx_list):
+        return
+    # IDs need not be unique. Validate every transformation before editing
+    # the first conformer, and write through the actual conformer objects.
+    transformed = [_oriented_positions(conf, idx_list) for conf in conformers]
+    for conformer, positions in zip(conformers, transformed, strict=True):
+        _write_positions(conformer, positions)
 
 
 def unique_conformer(mol: RdMol, idx: int) -> RdMol:
-    """
-    Remove all conformers except for the specified conformer index.
-
-    Parameters:
-        mol (RdMol): The molecule object.
-        idx (int): The index of the conformer to keep.
-
-    Returns:
-        Chem.rdchem.Mol: The molecule object with only the specified conformer.
-    """
-    temp_mol = deepcopy(mol)
-    conformer_idx = [conf.GetId() for conf in temp_mol.GetConformers()]
-    for conformer_id in conformer_idx:
-        if conformer_id != idx:
-            temp_mol.RemoveConformer(conformer_id)
-    temp_mol.GetConformer(idx).SetId(0)
-    return temp_mol
+    """Copy one conformer by ID, using -1 for the first, and reset its ID to zero."""
+    selected = Chem.Conformer(_conformer(mol, idx))
+    selected.SetId(0)
+    result = deepcopy(mol)
+    result.RemoveAllConformers()
+    result.AddConformer(selected)
+    return result
 
 
 def get_geometry_info(mol: RdMol | Chem.Conformer, atom_idxs: Sequence[int]) -> float:
@@ -491,6 +554,9 @@ def get_geometry_info(mol: RdMol | Chem.Conformer, atom_idxs: Sequence[int]) -> 
             - If the length of atom_idxs is 4, the dihedral angle with unit degree between the four atoms will be returned.
     """
     conformer = mol if isinstance(mol, Chem.Conformer) else mol.GetConformer()
+    atom_idxs = [integer_index(i, message="Atom indices must be integers") for i in atom_idxs]
+    if any(i < 0 or i >= conformer.GetNumAtoms() for i in atom_idxs):
+        raise IndexError("Geometry atom index is out of range.")
     if len(atom_idxs) == 2:
         return rdMolTransforms.GetBondLength(conformer, *atom_idxs)
     elif len(atom_idxs) == 3:
