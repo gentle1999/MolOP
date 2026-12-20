@@ -243,6 +243,36 @@ def test_orcainp_writer_requires_explicit_keywords_for_cross_format_input() -> N
         frame.format_transform("orcainp")
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "g16gjf/water_raman_hf_sto3g.gjf",
+        "g16log/water_raman_hf_sto3g.log",
+        "g16fchk/water_raman_hf_sto3g.fchk",
+        "xtbout/water_raman_ptb_6_7_1.out",
+    ],
+)
+def test_foreign_model_chemistry_cannot_repopulate_orca_keywords(source):
+    model = AutoParser(Path(__file__).parent / "test_files" / source, n_jobs=1)[0]
+    frame = model[-1]
+    foreign = frame.model_chemistry.raw_keywords
+    assert foreign
+    for value in (frame, model):
+        with pytest.raises(ValueError, match="requires at least one keyword line"):
+            value.format_transform("orcainp")
+        rendered = value.format_transform("orcainp", keywords="! SP HF def2-SVP")
+        assert foreign not in rendered
+        parsed = ORCAInpFileParserMemory().parse(rendered)[0]
+        assert parsed.keywords == "SP HF def2-SVP"
+        assert parsed.atoms == frame.atoms
+        assert parsed.charge == frame.charge
+        assert parsed.multiplicity == frame.multiplicity
+        np.testing.assert_allclose(
+            parsed.coords.m_as("angstrom"), frame.coords.m_as("angstrom"), rtol=0, atol=1e-10
+        )
+    assert frame.keywords == frame.model_chemistry.raw_keywords == foreign
+
+
 def test_autoparser_orcainp_new_job_splits_frames(tmp_path: Path) -> None:
     path = _write_orcainp(
         tmp_path,

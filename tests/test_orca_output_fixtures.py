@@ -533,3 +533,44 @@ def test_last_echoed_input_line_can_share_the_end_marker():
     fixture = ORCA_OUTPUT_FIXTURE_DIR / "cclib/basicORCA6.0/dvb_adc2.log"
     _, text = extract_orca_printed_input(fixture.read_text())
     assert text.splitlines()[-1] == "*"
+
+
+@pytest.mark.parametrize("bad", ["-12.3D-", "1.2e+999", ".2junk", "-0.2.3", "1_000", "****"])
+@pytest.mark.parametrize("capture", [True, False])
+def test_energy_records_reject_partial_or_nonfinite_tokens(bad, capture):
+    body = f"""Total Energy : -7.5d+01 Eh
+MP2 TOTAL ENERGY: {bad} Eh
+E(MP2) = {bad} EC(MP2)= {bad}
+E(MP3) = {bad} EC(MP3)= {bad} E3= {bad}
+E(CCSD) ... {bad}
+E(CCSD(T)) ... {bad}
+Triples Correction (T) ... {bad}
+Final correlation energy ... {bad}
+FINAL SINGLE POINT ENERGY -74.9
+FINAL SINGLE POINT ENERGY {bad}
+"""
+    data = extract_orca_energies(body, capture_source_evidence=capture)
+    assert list(data.energy) == ["reference_energy"]
+    assert data.reference_energy.m_as("hartree") == pytest.approx(-75)
+    assert [item.source_label for item in data.observations] == (
+        ["Total Energy"] if capture else []
+    )
+
+
+def test_energy_records_do_not_read_across_lines_or_from_other_labels():
+    assert (
+        extract_orca_energies(
+            "Other Total Energy: 500 Eh\nSOME(MP2) = 30\nFINAL SINGLE POINT ENERGY\n -0.25\n"
+        )
+        is None
+    )
+    result = extract_orca_energies(
+        "FINAL SINGLE POINT ENERGY    -1.23D+01    (SCF not fully converged!)\n"
+        "E(MP3) = -1.2d+01  EC(MP3) = -.2E0  E3= +.3e-3\n",
+        capture_source_evidence=True,
+    )
+    assert result.electronic_energy.m_as("hartree") == pytest.approx(-12.3)
+    assert result.mp3_energy.m_as("hartree") == pytest.approx(-12)
+    assert [item.value.m_as("hartree") for item in result.observations] == pytest.approx(
+        [-12, -0.2, 0.0003, -12.3]
+    )

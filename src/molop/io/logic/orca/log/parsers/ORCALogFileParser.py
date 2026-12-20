@@ -144,6 +144,10 @@ class ORCALogFileParserMixin:
         artifact_metadata: Mapping[str, Any],
     ) -> dict[str, Any]:
         metadata = self._parse_segment_metadata_result(segment_content).model_data()
+        # The input echo describes the requested model. A frame can also
+        # report a dielectric constant and other observed solvent parameters.
+        if solvent := metadata.pop("solvent", None):
+            metadata["_source_records"] = {"solvent": solvent.model_dump(exclude_none=True)}
         if not metadata.get("qm_software_version") and artifact_metadata.get("qm_software_version"):
             metadata["qm_software_version"] = artifact_metadata["qm_software_version"]
         return metadata
@@ -156,6 +160,7 @@ class ORCALogFileParserMixin:
         metadata = dict(artifact_metadata)
         if segment_metadata:
             metadata.update(segment_metadata[0])
+        metadata.pop("_source_records", None)
         metadata.update(accumulate_calculation_timings(segment_metadata))
         if segment_metadata:
             # An unfinished final job cannot inherit an earlier job's termination.
