@@ -703,7 +703,9 @@ def test_finite_difference_hessian_reproduces_projected_frequencies():
     assert frame.thermal_informations.TCH.m_as("kcal/mol") == 12.933
     assert frame.thermal_informations.S.m_as("cal/mol/K") == 69.607
     assert not frame.thermal_variants
-    crlf = AutoMemoryParser(path.read_bytes().replace(b"\n", b"\r\n"), only_last_frame=True)
+    crlf = AutoMemoryParser(
+        path.read_text(encoding="utf-8").replace("\n", "\r\n").encode(), only_last_frame=True
+    )
     np.testing.assert_array_equal(crlf[0].hessian.magnitude, hessian)
 
 

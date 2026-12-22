@@ -82,7 +82,7 @@ def test_irc_branches_keep_trials_and_exclude_the_restored_ts():
 
 @pytest.mark.parametrize("path", [IRC, SCAN, GRID])
 def test_path_selection_and_structure_only_preserve_source_indices(path):
-    data = path.read_bytes().replace(b"\n", b"\r\n")
+    data = path.read_text(encoding="utf-8").replace("\n", "\r\n").encode()
     all_frames = AutoMemoryParser(data, capture_source_evidence=True, release_file_content=False)
     assert "".join(f.frame_content for f in all_frames).encode() == data
     assert all_frames[-1].path_point == AutoFileParser(path)[-1].path_point
