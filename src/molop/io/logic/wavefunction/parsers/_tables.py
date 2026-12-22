@@ -157,7 +157,7 @@ def attach_wavefunction(fields: dict[str, Any], wf: Wavefunction | None) -> None
             else orbitals
         )
         size = len(data.get("alpha_energies", ()))
-        offset = 1 if wf.source_format == "g16log" else 0
+        offset = 1 if wf.source_format in {"g16log", "qchemout"} else 0
         positions = [index - offset for index in wf.source_indices]
         if positions and min(positions) >= 0 and max(positions) < size:
             coefficients: list[np.ndarray | None] = [None] * size

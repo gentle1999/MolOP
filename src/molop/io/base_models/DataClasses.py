@@ -31,6 +31,7 @@ from .data_classes.orbitals import (  # noqa: F401
     NaturalBondOrbital,
     NaturalBondOrbitals,
 )
+from .data_classes.paths import IRCPoint, PathPoint, ScanCoordinate, ScanPoint  # noqa: F401
 from .data_classes.populations import (  # noqa: F401
     AtomicPopulationSeries,
     ChargeSpinPopulations,

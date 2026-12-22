@@ -43,6 +43,7 @@ describe purpose and access; see the [Python API](api/io.md) for full signatures
 | `QMBasisSet` | Records in `model_chemistry.basis_sets` | Basis roles and scopes: orbital, auxiliary, ECP and element/atom-specific assignments. |
 | `QMResourceRequest` | `resource_request` | CPU count, memory, program-specific options and raw directives. |
 | `QMTaskRequest` | Records in `task_requests` | Single point, optimization, frequency, scan, derivative order, target state and requested properties. |
+| `ScanCoordinate` | `task_requests[0].scan_coordinates` | Ordered scan axes with zero-based atom indices, start, stop, increment and optional restraint force constant. |
 | `ExcitedStateRequest` | Records in `excited_state_requests` | Method, requested roots, target root, spin channels and root following. |
 | `ActiveSpace` | `active_space` in requests or results | Active electrons, orbital count and active/inactive/frozen orbital lists. |
 | `MultireferenceStateBlock` | Records in `MultireferenceRequest.state_blocks` | Root counts, reference space and active space grouped by multiplicity and symmetry. |
@@ -75,10 +76,11 @@ preserves the supplied graph and the input file's internal coordinates.
 | --------- | ------------- | ------- |
 | `Energies` | `frame.energies` | Reference, electronic and method-resolved energies; `total_energy` selects an available total. |
 | `EnergyObservation` | Records in `energies.observations` | `method`, `quantity_semantics` and `source_label` distinguish totals, correlation corrections and components. |
-| `ThermalInformations` | `frame.thermal_informations` | Zero-point energy, thermal corrections, U/H/G, entropy, heat capacity and temperature/pressure/low-frequency conditions. |
+| `ThermalInformations` | `frame.thermal_informations`, `frame.thermal_variants` | Zero-point energy, thermal corrections, U/H/G, entropy, heat capacity and temperature/pressure/low-frequency conditions. Additional models or conditions follow in source order. |
 | `ImplicitSolvation` | `solvent` | Recognized output solvent, model, atomic-radius scheme and dielectric constants. |
 | `Status` | `status` | SCF convergence and normal termination as separate fields. |
 | `GeometryOptimizationStatus` | `geometry_optimization_status` | Completion, energy/force/displacement criteria, thresholds and source-reported convergence. |
+| `IRCPoint`, `ScanPoint` | `frame.path_point`, `job.path_frames` | IRC steps with direction and distances or scan points with axis values. Trial frames have `path_point` set to `None`. |
 
 ### Orbitals, populations, bond orders and total spin
 
@@ -111,9 +113,9 @@ Forces and Hessians reside in `frame.forces` and `frame.hessian`. Their
 
 | Container | Common access or relationship | Purpose |
 | --------- | ----------------------------- | ------- |
-| `ElectronicConfiguration` | Records in `ElectronicState.configurations` | Configurations, coefficients, weights, occupations and orbital indices. |
-| `ElectronicState` | Records in `ElectronicStates.states` | Total/excitation energy, root, spin/symmetry, oscillator strength, transition dipole and explicit ground-state identity. |
-| `ElectronicStates` | `frame.electronic_states` | States and views as a state table, transitions or electronic spectrum. |
+| `ElectronicConfiguration` | Records in `ElectronicState.configurations` | Configurations, coefficients, weights, occupations and orbital indices. `amplitude_type` and `spin_channel` preserve printed X/Y and spin labels. |
+| `ElectronicState` | Records in `ElectronicStates.states` | Total/excitation energy, root, spin/symmetry, oscillator strength, permanent and transition dipoles, state populations and explicit ground-state identity. |
+| `ElectronicStates` | `frame.electronic_states` | States and views as a state table, transitions or electronic spectrum. `preliminary_states` keeps the initial solve separate. |
 | `MultireferenceResult` | `frame.multireference_result` | Output method, active space, states, corrections and diagnostics. |
 
 ### Generic representations and export

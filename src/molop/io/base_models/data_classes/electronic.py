@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from typing import Any, ClassVar, overload
+from typing import Any, ClassVar, Literal, overload
 
 import numpy as np
 from pint._typing import UnitLike
@@ -24,12 +24,21 @@ from molop.io.base_models.Bases import (
 from molop.unit import atom_ureg
 from molop.utils.types import Integer, PintArray3
 
+from .populations import ChargeSpinPopulations
 from .qm_requests import ActiveSpace
 
 
 class ElectronicConfiguration(BaseDataClassWithUnit):
     label: str | None = Field(default=None, description="Configuration label")
     coefficient: float | None = Field(default=None, description="CI or configuration coefficient")
+    amplitude_type: Literal["X", "Y"] | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Excitation or de-excitation amplitude",
+    )
+    spin_channel: Literal["alpha", "beta"] | None = Field(
+        default=None, exclude_if=lambda v: v is None, description="Explicit orbital spin channel"
+    )
     weight: float | None = Field(default=None, description="Configuration weight")
     occupation: list[float] = Field(default_factory=list, description="Orbital occupation pattern")
     orbital_indices: list[int] = Field(default_factory=list, description="0-based orbital indices")
@@ -41,6 +50,7 @@ class ElectronicState(BaseDataClassWithUnit):
         "energy": atom_ureg.hartree,
         "excitation_energy": atom_ureg.eV,
         "transition_dipole": atom_ureg.debye,
+        "dipole": atom_ureg.debye,
     }
     set_default_units: ClassVar[bool] = True
 
@@ -59,6 +69,12 @@ class ElectronicState(BaseDataClassWithUnit):
     energy: PlainQuantity | None = Field(default=None, description="State total energy")
     excitation_energy: PlainQuantity | None = Field(default=None, description="Excitation energy")
     oscillator_strength: float | None = Field(default=None, description="Oscillator strength")
+    dipole: PintArray3 | None = Field(
+        default=None, exclude_if=lambda v: v is None, description="Permanent dipole of this state"
+    )
+    charge_spin_populations: ChargeSpinPopulations | None = Field(
+        default=None, exclude_if=lambda v: v is None, description="State and transition populations"
+    )
     transition_dipole: PintArray3 | None = Field(
         default=None, description="Transition dipole vector"
     )
@@ -74,6 +90,11 @@ class ElectronicState(BaseDataClassWithUnit):
 class ElectronicStates(BaseDataClassWithUnit, Sequence[ElectronicState]):
     states: list[ElectronicState] = Field(
         default_factory=list, description="Electronic states ordered by source output"
+    )
+    preliminary_states: list[ElectronicState] = Field(
+        default_factory=list,
+        exclude_if=lambda rows: not rows,
+        description="Preliminary CIS or TDA roots preceding a full response calculation. Excluded from the final spectrum.",
     )
 
     @model_validator(mode="after")

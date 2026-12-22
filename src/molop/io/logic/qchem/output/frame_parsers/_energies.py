@@ -7,6 +7,7 @@ from typing import Any
 from molop.io.base_models.DataClasses import Energies, EnergyObservation
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.qchem.output._shared import NUMBER, number
+from molop.io.logic.qchem.output.frame_parsers._sections import QChemSections
 from molop.unit import atom_ureg
 
 
@@ -32,12 +33,12 @@ _FIELDS = {
 }
 
 
-def energies(text: str, method: str | None, *, evidence: bool) -> Energies | None:
+def energies(sections: QChemSections, method: str | None, *, evidence: bool) -> Energies | None:
     totals: dict[str, Any] = {}
     observations = []
     requested = (method or "").upper().replace("-", "").removeprefix("RI")
     full_basis = set()
-    for match in _ENERGY.find_iter(text) or ():
+    for match in sections.matches("energy", _ENERGY):
         key = (
             match.group("scf")
             or match.group("method")

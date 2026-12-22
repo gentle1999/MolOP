@@ -177,6 +177,12 @@ class ThermalInformations(BaseDataClassWithUnit):
         "pressure": atom_ureg.atm,
         "low_frequency_cutoff": atom_ureg.cm_1,
         "rotor_reference_frequency": atom_ureg.cm_1,
+        "translational_enthalpy": atom_ureg.kcal / atom_ureg.mol,
+        "translational_entropy": atom_ureg.calorie / atom_ureg.mol / atom_ureg.kelvin,
+        "rotational_enthalpy": atom_ureg.kcal / atom_ureg.mol,
+        "rotational_entropy": atom_ureg.calorie / atom_ureg.mol / atom_ureg.kelvin,
+        "vibrational_enthalpy": atom_ureg.kcal / atom_ureg.mol,
+        "vibrational_entropy": atom_ureg.calorie / atom_ureg.mol / atom_ureg.kelvin,
         "imaginary_frequency_cutoff": atom_ureg.cm_1,
     }
     set_default_units: ClassVar[bool] = True
@@ -200,6 +206,19 @@ class ThermalInformations(BaseDataClassWithUnit):
         default=None, description="HO/rotor entropy interpolation reference frequency"
     )
     imaginary_frequency_cutoff: PlainQuantity | None = None
+    rotor_damping_exponent: float | None = Field(
+        default=None, exclude_if=lambda x: x is None, description="qRRHO interpolation exponent"
+    )
+    translational_enthalpy: PlainQuantity | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    translational_entropy: PlainQuantity | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    rotational_enthalpy: PlainQuantity | None = Field(default=None, exclude_if=lambda x: x is None)
+    rotational_entropy: PlainQuantity | None = Field(default=None, exclude_if=lambda x: x is None)
+    vibrational_enthalpy: PlainQuantity | None = Field(default=None, exclude_if=lambda x: x is None)
+    vibrational_entropy: PlainQuantity | None = Field(default=None, exclude_if=lambda x: x is None)
 
     ZPVE: PlainQuantity | None = Field(
         default=None,
@@ -331,6 +350,13 @@ class ThermalInformations(BaseDataClassWithUnit):
                 "frequency_scale_factor": self.frequency_scale_factor,
                 "low_frequency_cutoff": self.low_frequency_cutoff,
                 "rotor_reference_frequency": self.rotor_reference_frequency,
+                "rotor_damping_exponent": self.rotor_damping_exponent,
+                "translational_enthalpy": self.translational_enthalpy,
+                "translational_entropy": self.translational_entropy,
+                "rotational_enthalpy": self.rotational_enthalpy,
+                "rotational_entropy": self.rotational_entropy,
+                "vibrational_enthalpy": self.vibrational_enthalpy,
+                "vibrational_entropy": self.vibrational_entropy,
                 "imaginary_frequency_cutoff": self.imaginary_frequency_cutoff,
             }.items()
             if value is not None

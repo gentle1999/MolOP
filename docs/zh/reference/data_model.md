@@ -37,6 +37,7 @@ MolOP 将不同程序的输入和输出映射到公共数据容器。读取 Gaus
 | `QMBasisSet` | `model_chemistry.basis_sets` 中的记录 | 按角色和作用范围区分轨道基组、辅助基组、ECP 及元素/原子级覆盖。 |
 | `QMResourceRequest` | `resource_request` | CPU 数、内存和程序特有资源选项；保留原始指令。 |
 | `QMTaskRequest` | `task_requests` 中的记录 | 单点、优化、频率、扫描等任务及导数阶数、目标态和性质请求。 |
+| `ScanCoordinate` | `task_requests[0].scan_coordinates` | 扫描轴的原子索引、起止值、增量及可选的约束力常数。原子索引从 0 开始。 |
 | `ExcitedStateRequest` | `excited_state_requests` 中的记录 | 激发态方法、请求根数、目标根、自旋通道和 root following。 |
 | `ActiveSpace` | 多参考请求或结果中的 `active_space` | 活性电子数、轨道数及活性、非活性、冻结轨道列表。 |
 | `MultireferenceStateBlock` | `MultireferenceRequest.state_blocks` 中的记录 | 按多重度和对称性划分的根数、参考空间及活性空间。 |
@@ -67,10 +68,11 @@ MolOP 将不同程序的输入和输出映射到公共数据容器。读取 Gaus
 | ---- | -------- | ---- |
 | `Energies` | `frame.energies` | 参考、电子及方法分辨能量；`total_energy` 提供当前可用的总能量。 |
 | `EnergyObservation` | `energies.observations` 中的记录 | 通过 `method`、`quantity_semantics`、`source_label` 区分总能量、相关修正和分量。 |
-| `ThermalInformations` | `frame.thermal_informations` | 零点能、热修正、内能/焓/自由能、熵、热容，以及温压和低频处理条件。 |
+| `ThermalInformations` | `frame.thermal_informations`、`frame.thermal_variants` | 零点能、热修正、内能/焓/自由能、熵、热容，以及温压和低频处理条件。其他模型和温压条件按原文顺序保留。 |
 | `ImplicitSolvation` | `solvent` | 输出中识别的溶剂、模型、原子半径方案及介电常数。 |
 | `Status` | `status` | SCF 收敛和程序正常终止分别记录。 |
 | `GeometryOptimizationStatus` | `geometry_optimization_status` | 优化完成状态、能量/力/位移判据、阈值，以及程序报告的收敛结论。 |
+| `IRCPoint`、`ScanPoint` | `frame.path_point`、`job.path_frames` | 带方向和距离的 IRC 步或带坐标值的扫描点。试探帧的 `path_point` 为 `None`。 |
 
 ### 轨道、布居、键级与总自旋
 
@@ -102,9 +104,9 @@ MolOP 将不同程序的输入和输出映射到公共数据容器。读取 Gaus
 
 | 容器 | 常用入口或关系 | 用途 |
 | ---- | -------------- | ---- |
-| `ElectronicConfiguration` | `ElectronicState.configurations` 中的记录 | 电子组态、系数、权重、占据模式与轨道编号。 |
-| `ElectronicState` | `ElectronicStates.states` 中的记录 | 总能量、激发能、根编号、自旋/对称性、振子强度、跃迁偶极及明确的基态身份。 |
-| `ElectronicStates` | `frame.electronic_states` | 态集合及态表、跃迁和电子光谱视图。 |
+| `ElectronicConfiguration` | `ElectronicState.configurations` 中的记录 | 电子组态、系数、权重、占据模式与轨道编号。`amplitude_type` 和 `spin_channel` 保留打印的 X/Y 和自旋通道。 |
+| `ElectronicState` | `ElectronicStates.states` 中的记录 | 总能量、激发能、根编号、自旋/对称性、振子强度、永久偶极矩、跃迁偶极矩、各态布居及基态标识。 |
+| `ElectronicStates` | `frame.electronic_states` | 态集合及态表、跃迁和电子光谱视图。初步求解的态单独保存在 `preliminary_states`。 |
 | `MultireferenceResult` | `frame.multireference_result` | 多参考输出的方法、活性空间、电子态、修正及诊断。 |
 
 ### 通用表示与导出

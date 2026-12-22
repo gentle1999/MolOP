@@ -40,7 +40,7 @@ boundaries. The coverage statements are tested against the registered codecs.
 | `gjf` | `.gjf`, `.gif`, `.com`, `.gau`, `.gjc` | Yes | Yes | [Gaussian input](formats/gjf.md) |
 | `g16log` | `.log`, `.out`, `.g16`, `.gal`, `.irc`, `.gau`, `.g98`, `.fakeg` | Yes | No | [Gaussian output](formats/g16log.md) |
 | `g16fchk` | `.fchk`, `.fch`, `.fck` | Yes | No | [Gaussian formatted checkpoint](formats/g16fchk.md) |
-| `qchemout` | `.out`, `.log`, `.qcout`, `.qchemout` | Yes | No | [Q-Chem output](formats/qchemout.md) |
+| `qchemout` | `.out`, `.log`, `.qcout`, `.qout`, `.qchemout` | Yes | No | [Q-Chem output](formats/qchemout.md) |
 | `qchemfchk` | `.fchk`, `.fch`, `.fck` | Yes | No | [Q-Chem formatted checkpoint](formats/qchemfchk.md) |
 | `orcainp` | `.inp` | Yes | Yes | [ORCA input](formats/orcainp.md) |
 | `orcaout` | `.out`, `.log`, `.orcaout` | Yes | No | [ORCA output](formats/orcaout.md) |

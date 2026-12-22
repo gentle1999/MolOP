@@ -10,7 +10,8 @@ from molop.io.base_models.DataClasses import GeometryOptimizationStatus
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import ParseError
 from molop.io.logic.qchem.output._shared import NUMBER, number
-from molop.io.logic.qchem.output.locators import orientations
+from molop.io.logic.qchem.output.frame_parsers._sections import QChemSections
+from molop.io.logic.qchem.output.locators import OPT_COORDS, ORIENTATION
 from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
@@ -27,25 +28,33 @@ _METRICS = {
     "displacement": "max_displacement",
     "energy change": "energy_change",
 }
-_GRADIENT = MolOPPattern(
-    content_pattern=r"(?i)^(?:Full Analytical )?Gradient of (?:the )?(?:SCF|MP2|RI-MP2|DFT|total) energy\b"
-)
-_HESSIAN = MolOPPattern(
-    content_pattern=r"(?i)^Hessian of (?:the )?(?:SCF|MP2|RI-MP2|DFT|total) energy\b"
-)
 
 
 def geometry(text: str, *, evidence: bool) -> tuple[dict[str, Any], str]:
-    markers = orientations(text)
-    if not markers:
+    marker = ORIENTATION.search(text)
+    standard = marker is not None
+    if marker is not None:
+        # The first LIBOPT3 frame includes the input geometry and the evaluated one.
+        setup = text.find("STARTING GEOMETRY OPTIMIZER USING LIBOPT3", marker.end())
+        if setup >= 0:
+            marker = ORIENTATION.search(text, setup) or marker
+    else:
+        marker = OPT_COORDS.search(text)
+    if marker is None:
         raise ParseError("Missing Q-Chem Standard Nuclear Orientation")
-    marker = markers[0]
-    output = text[marker.end() :]
+    cursor = marker.end()
     atoms: list[int] = []
     points = []
-    for line in output.splitlines():
+    while cursor < len(text):
+        end = text.find("\n", cursor)
+        if end < 0:
+            end = len(text)
+        line = text[cursor:end].strip()
+        cursor = end + 1
         row = line.split()
-        if not row or line.strip().startswith("---"):
+        if not standard and atoms and line.startswith("Point Group:"):
+            break
+        if not row or line.startswith("---"):
             if atoms:
                 break
             continue
@@ -67,7 +76,8 @@ def geometry(text: str, *, evidence: bool) -> tuple[dict[str, Any], str]:
     if evidence:
         fields["coordinate_source"] = "observed"
         fields["coordinate_provenance"] = marker.group().strip()
-    return fields, output
+    # For the optimizer-only table the SCF and gradient precede the coordinates.
+    return fields, text[marker.end() :] if standard else text
 
 
 def _matrix_rows(lines: list[str], start: int, rows: int, columns: int) -> np.ndarray | None:
@@ -106,22 +116,19 @@ def blocked_matrix(lines: list[str], start: int, rows: int, columns: int) -> np.
     return np.hstack(blocks)
 
 
-def derivatives(lines: list[str], n: int, *, evidence: bool) -> dict[str, Any]:
+def derivatives(sections: QChemSections, n: int, *, evidence: bool) -> dict[str, Any]:
     fields: dict[str, Any] = {}
     gradient = None
     label = ""
-    for index, line in enumerate(lines):
-        if _GRADIENT.match(line):
-            components = blocked_matrix(lines, index + 1, 3, n)
-            gradient = components.T if components is not None else None
-            label = line
-        elif line.startswith("-- total gradient after adding PCM contribution"):
+    for lines in sections.tables("derivative"):
+        line = lines[0]
+        if line.startswith("--"):
             # The solvent-corrected total is atom-major. A truncated total
             # must not fall back to the earlier gas-phase contribution.
-            gradient = _matrix_rows(lines, index + 4, n, 3)
+            gradient = _matrix_rows(lines, 4, n, 3)
             label = line
-        elif _HESSIAN.match(line):
-            hessian = blocked_matrix(lines, index + 1, 3 * n, 3 * n)
+        elif line.lower().startswith(("hessian", "final hessian")):
+            hessian = blocked_matrix(lines, 1, 3 * n, 3 * n)
             if hessian is not None and np.allclose(hessian, hessian.T, rtol=0, atol=1e-6):
                 fields.update(
                     hessian=hessian * atom_ureg.hartree / atom_ureg.bohr**2,
@@ -129,6 +136,10 @@ def derivatives(lines: list[str], n: int, *, evidence: bool) -> dict[str, Any]:
                     hessian_atom_order="source",
                     hessian_orientation="source",
                 )
+        else:
+            components = blocked_matrix(lines, 1, 3, n)
+            gradient = components.T if components is not None else None
+            label = line
     if gradient is not None:
         fields.update(
             forces=-gradient * atom_ureg.hartree / atom_ureg.bohr,
@@ -143,10 +154,10 @@ def derivatives(lines: list[str], n: int, *, evidence: bool) -> dict[str, Any]:
     return fields
 
 
-def optimization(text: str) -> GeometryOptimizationStatus | None:
+def optimization(sections: QChemSections) -> GeometryOptimizationStatus | None:
     metrics: dict[str, Any] = {}
     decisions, labels = {}, {}
-    for match in _METRIC.find_iter(text) or ():
+    for match in sections.matches("metric", _METRIC):
         label = match.group("label")
         key = _METRICS[label.lower()]
         unit = GeometryOptimizationStatus.default_units[key]
@@ -155,11 +166,9 @@ def optimization(text: str) -> GeometryOptimizationStatus | None:
         metrics[key + "_threshold"] = atom_ureg.Quantity(number(match.group("limit")), unit)
         if "*" not in match.group("value"):
             metrics[key] = atom_ureg.Quantity(number(match.group("value")), unit)
-    upper = text.upper()
-    if "OPTIMIZATION CONVERGED" in upper:
-        metrics["geometry_optimized"] = True
-    elif "MAXIMUM OPTIMIZATION CYCLES REACHED" in upper or "OPTIMIZATION FAILED" in upper:
-        metrics["geometry_optimized"] = False
+    if decisions_at := sections.spans.get("decision"):
+        start, end = decisions_at[-1]
+        metrics["geometry_optimized"] = "OPTIMIZATION CONVERGED" in sections.text[start:end].upper()
     if not metrics:
         return None
     return GeometryOptimizationStatus(source_labels=labels, source_converged=decisions, **metrics)

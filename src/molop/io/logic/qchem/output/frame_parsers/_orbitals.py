@@ -10,15 +10,15 @@ import numpy as np
 from molop.io.base_models.data_classes.wavefunction import OrbitalSpin
 from molop.io.base_models.DataClasses import MolecularOrbitals, Wavefunction
 from molop.io.base_models.SearchPattern import MolOPPattern
-from molop.io.logic.qchem.output._shared import number
+from molop.io.logic.qchem.output._shared import ELECTRONS, number
 from molop.io.logic.qchem.output.frame_parsers._geometry import blocked_matrix
+from molop.io.logic.qchem.output.frame_parsers._printed_orbitals import printed_orbitals
+from molop.io.logic.qchem.output.frame_parsers._sections import QChemSections
+from molop.io.logic.wavefunction.parsers._tables import attach_wavefunction
 from molop.unit import atom_ureg
 
 
 _BASIS = MolOPPattern(content_pattern=r"There are\s+\d+ shells and\s+(?P<n>\d+) basis functions")
-_ELECTRONS = MolOPPattern(
-    content_pattern=r"There are\s+(?P<a>\d+) alpha and\s+(?P<b>\d+) beta electrons"
-)
 
 
 @dataclass
@@ -28,10 +28,10 @@ class _Channel:
     symmetries: list[str | None] = field(default_factory=list)
 
 
-def _channel(lines: list[str], start: int) -> _Channel:
+def _channel(lines: list[str]) -> _Channel:
     channel = _Channel()
     occupation = None
-    for index in range(start, len(lines)):
+    for index in range(1, len(lines)):
         line = lines[index]
         if line == "-- Occupied --":
             occupation = 1.0
@@ -59,23 +59,24 @@ def _channel(lines: list[str], start: int) -> _Channel:
     return channel
 
 
-def _levels(lines: list[str], spin: str | None, text: str) -> MolecularOrbitals | None:
+def _levels(sections: QChemSections, spin: str | None) -> MolecularOrbitals | None:
     alpha, beta = _Channel(), _Channel()
-    for index, line in enumerate(lines):
+    for lines in sections.tables("levels"):
+        line = lines[0]
         if line.startswith("Alpha MOs"):
-            alpha, beta = _channel(lines, index + 1), _Channel()
+            alpha, beta = _channel(lines), _Channel()
             if "Unrestricted" in line:
                 spin = "U"
             elif "Restricted" in line:
                 spin = spin or "R"
         elif line.startswith("Beta MOs"):
-            beta = _channel(lines, index + 1)
+            beta = _channel(lines)
     if not alpha.levels:
         return None
     shared = spin in {"R", "RO"}
     if shared and not beta.levels:
         # With symmetry disabled, restricted output only prints the alpha table.
-        if counts := _ELECTRONS.search(text):
+        if counts := ELECTRONS.search(sections.text):
             n_beta = int(counts.group("b"))
             beta = _Channel(
                 alpha.levels,
@@ -105,7 +106,7 @@ def _levels(lines: list[str], spin: str | None, text: str) -> MolecularOrbitals 
 
 
 def _matrices(
-    lines: list[str],
+    sections: QChemSections,
     atoms: list[int],
     orbitals: MolecularOrbitals,
     width: int,
@@ -114,13 +115,13 @@ def _matrices(
         return None
     resolved = orbitals.orbital_basis == "spin_resolved"
     channels = ("Alpha", "Beta") if resolved else ("Alpha",)
-    locations = {line: i + 1 for i, line in enumerate(lines) if line.startswith("Final ")}
+    tables = {lines[0]: lines for lines in sections.tables("matrix")}
     spins: list[OrbitalSpin] = []
     blocks, energies, occupations = [], [], []
     densities = {}
     for channel in channels:
-        start = locations.get(f"Final {channel} MO Coefficients")
-        if start is None or (block := blocked_matrix(lines, start, width, width)) is None:
+        lines = tables.get(f"Final {channel} MO Coefficients")
+        if lines is None or (block := blocked_matrix(lines, 1, width, width)) is None:
             return None
         # Q-Chem prints AO rows with MOs across columns. MolOP stores one MO per row.
         blocks.append(block.T)
@@ -137,14 +138,14 @@ def _matrices(
             return None
         occupations.extend(occ)
         levels = getattr(orbitals, channel.lower() + "_energies").m_as("hartree")
-        if start := locations.get(f"Final {channel} MO Eigenvalues"):
-            detailed = blocked_matrix(lines, start, 1, width)
+        if eigenvalues := tables.get(f"Final {channel} MO Eigenvalues"):
+            detailed = blocked_matrix(eigenvalues, 1, 1, width)
             if detailed is not None and np.allclose(detailed[0], levels, atol=5.1e-4, rtol=0):
                 levels = detailed[0]
         energies.extend(levels)
         label = f"Final {channel} Density Matrix"
-        if (start := locations.get(label)) and (
-            density := blocked_matrix(lines, start, width, width)
+        if (matrix := tables.get(label)) and (
+            density := blocked_matrix(matrix, 1, width, width)
         ) is not None:
             densities[label] = density
     return Wavefunction(
@@ -155,6 +156,7 @@ def _matrices(
         spin_resolved=resolved,
         coefficients=np.vstack(blocks),
         spins=spins,
+        source_indices=list(range(1, width + 1)) * len(channels),
         density_matrices=densities,
         energies=np.asarray(energies) * atom_ureg.hartree if np.isfinite(energies).all() else None,
         occupations=np.asarray(occupations),
@@ -162,19 +164,62 @@ def _matrices(
     )
 
 
-def orbital_fields(
-    text: str, lines: list[str], atoms: list[int], spin: str | None
-) -> dict[str, Any]:
-    orbitals = _levels(lines, spin, text)
+def _same_ao_order(full: Wavefunction, printed: Wavefunction) -> bool:
+    """Verify the AO columns without assuming a common MO phase or tie order."""
+    if (
+        full.spin_resolved != printed.spin_resolved
+        or full.energies is None
+        or printed.energies is None
+    ):
+        return False
+    indices = np.array(
+        [
+            i - 1 + (full.n_functions if spin == "beta" else 0)
+            for i, spin in zip(printed.source_indices, printed.spins, strict=True)
+        ]
+    )
+    if np.max(indices) >= full.n_orbitals:
+        return False
+    detailed = full.coefficients[indices]
+    rounded = printed.coefficients
+    # Most rows agree in place. Symmetry analysis can interchange nearly
+    # degenerate MOs or reverse a whole column of the original printout.
+    same = np.max(abs(detailed - rounded), axis=1) <= 5.1e-6
+    if same.all():
+        return True
+    energies = full.energies.m_as("hartree")[indices]
+    levels = printed.energies.m_as("hartree")
+    unused = set(np.flatnonzero(~same).tolist())
+    for i in tuple(unused):
+        for j in unused:
+            if printed.spins[i] != printed.spins[j] or abs(levels[i] - energies[j]) > 5.1e-4:
+                continue
+            if (
+                np.max(abs(detailed[j] - rounded[i])) <= 5.1e-6
+                or np.max(abs(detailed[j] + rounded[i])) <= 5.1e-6
+            ):
+                unused.remove(j)
+                break
+        else:
+            return False
+    return True
+
+
+def orbital_fields(sections: QChemSections, atoms: list[int], spin: str | None) -> dict[str, Any]:
+    orbitals = _levels(sections, spin)
     if orbitals is None:
         return {}
     fields: dict[str, Any] = {"molecular_orbitals": orbitals}
-    if (
-        "Final Alpha MO Coefficients" in text
-        and (basis := _BASIS.search(text))
-        and (wavefunction := _matrices(lines, atoms, orbitals, int(basis.group("n"))))
-    ):
-        fields["wavefunction"] = wavefunction
-        if not wavefunction.spin_resolved:
-            orbitals.coefficients = list(wavefunction.coefficients)
+    if "matrix" not in sections.spans and "printed" not in sections.spans:
+        return fields
+    if not (basis := _BASIS.search(sections.text)):
+        return fields
+    width = int(basis.group("n"))
+    full = _matrices(sections, atoms, orbitals, width)
+    printed = printed_orbitals(sections, atoms, orbitals, width)
+    if full is not None and printed is not None and _same_ao_order(full, printed):
+        full.ao_center_indices = printed.ao_center_indices
+        full.ao_labels = printed.ao_labels
+        full.basis = printed.basis
+    attach_wavefunction(fields, full if full is not None else printed)
     return fields
