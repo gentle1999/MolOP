@@ -1027,8 +1027,9 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         return _FileParsePhase.FINALIZE
 
     def _run_finalize_phase(self, state: _FileParseState[FileT]) -> _FileParsePhase:
-        # Only the final frame contributes the file's projected QM fields.
-        if state.model.frames:
+        # A failed setup can leave the last job without a geometry. Never
+        # replace its metadata with the preceding job's method or results.
+        if state.model.frames and state.segments[-1].layout.frames:
             state.model._sync_file_metadata_from_frame(state.model.frames[-1])
         self._update_file_metadata_from_frames(state.model, state.metadata)
         if state.options.capture_source_evidence:

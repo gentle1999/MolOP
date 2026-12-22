@@ -13,7 +13,7 @@ from click.testing import CliRunner
 from rdkit import Chem
 from rdkit.Chem import rdDetermineBonds
 
-from molop import AutoParser, molopconfig
+from molop import AutoFileParser, AutoParser, molopconfig
 from molop.cli.app import app
 
 
@@ -121,6 +121,30 @@ def _executable_markdown_blocks(text: str) -> list[tuple[int, int, str]]:
         blocks.append((start, index, "\n".join(content)))
         index += 1
     return blocks
+
+
+def test_psi4_reference_downloads_reproduce_examples() -> None:
+    examples = EXAMPLE_DIR / "psi4"
+    fixtures = Path("tests/test_files/psi4")
+    for name in ("water_optfreq.out", "water_cp_dft.out", "water_cp_dft.fchk"):
+        assert (examples / name).read_bytes() == (fixtures / name).read_bytes()
+
+    job = AutoFileParser(examples / "water_optfreq.out", capture_source_evidence=True)
+    assert [stage.frame_count for stage in job.calculation.stages] == [5, 1]
+    frame = job.calculation.results
+    assert frame.vibrations.frequencies.m_as("1/cm") == pytest.approx(
+        [2170.0369, 4139.9617, 4391.0368]
+    )
+    assert frame.thermal_informations.G_T.m_as("hartree/particle") == pytest.approx(
+        -74.95926012, abs=1e-8
+    )
+
+    calc = AutoFileParser(
+        examples / "water_cp_dft.out", sidecars=True, capture_source_evidence=True
+    ).calculation
+    assert calc.results.functional == "B3LYP"
+    assert calc.results.wavefunction.coefficients.shape == (19, 19)
+    assert [s.kind for s in calc.sources_for("wavefunction.coefficients")] == ["psi4fchk"]
 
 
 def test_quickstart_orca_example_exposes_structure_energy_and_summary() -> None:

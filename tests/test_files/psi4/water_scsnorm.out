@@ -1,0 +1,715 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+O 0.000 0.000 0.000
+H 0.000 -0.753 0.585
+H 0.000  0.753 0.585
+symmetry c1
+}
+set {
+ basis sto-3g
+ reference rhf
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+
+}
+energy('mp2')
+energy('scs-mp2')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:06:24 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025830
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: STO-3G
+    Blend: STO-3G
+    Number of shells: 5
+    Number of basis functions: 7
+    Number of Cartesian functions: 7
+    Spherical Harmonics?: true
+    Max angular momentum: 1
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               5
+      Number of primitives:             15
+      Number of atomic orbitals:         7
+      Number of basis functions:         7
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 812 doubles for integral storage.
+  We computed 120 shell quartets total.
+  Whereas there are 120 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 3.3977905758E-01.
+  Reciprocal condition number of the overlap matrix is 1.7548034381E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A          7       7
+   -------------------------
+    Total       7       7
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -74.23146085880992   -7.42315e+01   0.00000e+00
+   @RHF iter   1:   -74.91348110010003   -6.82020e-01   3.53917e-02 ADIIS/DIIS
+   @RHF iter   2:   -74.96151497791685   -4.80339e-02   5.31327e-03 ADIIS/DIIS
+   @RHF iter   3:   -74.96235585032071   -8.40872e-04   1.24960e-03 ADIIS/DIIS
+   @RHF iter   4:   -74.96242229590767   -6.64456e-05   1.22924e-04 ADIIS/DIIS
+   @RHF iter   5:   -74.96242340961248   -1.11370e-06   7.97729e-06 DIIS
+   @RHF iter   6:   -74.96242341321928   -3.60680e-09   4.17977e-07 DIIS
+   @RHF iter   7:   -74.96242341322915   -9.86233e-12   1.63516e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.241600     2A     -1.270558     3A     -0.619538
+       4A     -0.453938     5A     -0.391653
+
+    Virtual:
+
+       6A      0.609712     7A      0.746164
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -74.96242341322915
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258297
+    One-Electron Energy =                -122.4318150906459408
+    Two-Electron Energy =                  38.2386193153909630
+    Total Energy =                        -74.9624234132291463
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.2923726            0.9737721            0.6813995
+ Magnitude           :                                                    0.6813995
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.19 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.19 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+
+*** tstart() called on host
+*** at Wed Dec 23 03:06:24 2026
+
+
+  //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
+  //               DFMP2               //
+  //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<//
+
+   => Loading Basis Set <=
+
+    Name: (STO-3G AUX)
+    Role: RIFIT
+    Keyword: DF_BASIS_MP2
+    atoms 1   entry O          line   233 file /opt/psi4/share/psi4/basis/def2-svp-ri.gbs
+    atoms 2-3 entry H          line    22 file /opt/psi4/share/psi4/basis/def2-svp-ri.gbs
+
+	 --------------------------------------------------------
+	                          DF-MP2
+	      2nd-Order Density-Fitted Moller-Plesset Theory
+	              RMP2 Wavefunction,   1 Threads
+
+	        Rob Parrish, Justin Turney, Andy Simmonett,
+	           Ed Hohenstein, and C. David Sherrill
+	 --------------------------------------------------------
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (STO-3G AUX)
+    Blend: DEF2-SVP-RI
+    Number of shells: 28
+    Number of basis functions: 76
+    Number of Cartesian functions: 85
+    Spherical Harmonics?: true
+    Max angular momentum: 3
+
+	 --------------------------------------------------------
+	                 NBF =     7, NAUX =    76
+	 --------------------------------------------------------
+	   CLASS    FOCC     OCC    AOCC    AVIR     VIR    FVIR
+	   PAIRS       0       5       5       2       2       0
+	 --------------------------------------------------------
+
+	-----------------------------------------------------------
+	 ==================> DF-MP2 Energies <====================
+	-----------------------------------------------------------
+	 Reference Energy          =     -74.9624234132291463 [Eh]
+	 Singles Energy            =      -0.0000000000000000 [Eh]
+	 Same-Spin Energy          =      -0.0020088732592806 [Eh]
+	 Opposite-Spin Energy      =      -0.0332037232185395 [Eh]
+	 Correlation Energy        =      -0.0352125964778201 [Eh]
+	 Total Energy              =     -74.9976360097069659 [Eh]
+	-----------------------------------------------------------
+	 ================> DF-SCS-MP2 Energies <==================
+	-----------------------------------------------------------
+	 SCS Same-Spin Scale       =       0.3333333333333333 [-]
+	 SCS Opposite-Spin Scale   =       1.2000000000000000 [-]
+	 SCS Same-Spin Energy      =      -0.0006696244197602 [Eh]
+	 SCS Opposite-Spin Energy  =      -0.0398444678622474 [Eh]
+	 SCS Correlation Energy    =      -0.0405140922820076 [Eh]
+	 SCS Total Energy          =     -75.0029375055111558 [Eh]
+	-----------------------------------------------------------
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.20 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+
+Scratch directory: scratch/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:06:24 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025832
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: STO-3G
+    Blend: STO-3G
+    Number of shells: 5
+    Number of basis functions: 7
+    Number of Cartesian functions: 7
+    Spherical Harmonics?: true
+    Max angular momentum: 1
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               5
+      Number of primitives:             15
+      Number of atomic orbitals:         7
+      Number of basis functions:         7
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 812 doubles for integral storage.
+  We computed 120 shell quartets total.
+  Whereas there are 120 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 3.3977905758E-01.
+  Reciprocal condition number of the overlap matrix is 1.7548034381E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A          7       7
+   -------------------------
+    Total       7       7
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -74.23146085880992   -7.42315e+01   0.00000e+00
+   @RHF iter   1:   -74.91348110009996   -6.82020e-01   3.53917e-02 ADIIS/DIIS
+   @RHF iter   2:   -74.96151497791685   -4.80339e-02   5.31327e-03 ADIIS/DIIS
+   @RHF iter   3:   -74.96235585032068   -8.40872e-04   1.24960e-03 ADIIS/DIIS
+   @RHF iter   4:   -74.96242229590757   -6.64456e-05   1.22924e-04 ADIIS/DIIS
+   @RHF iter   5:   -74.96242340961246   -1.11370e-06   7.97729e-06 DIIS
+   @RHF iter   6:   -74.96242341321917   -3.60671e-09   4.17977e-07 DIIS
+   @RHF iter   7:   -74.96242341322906   -9.89075e-12   1.63515e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.241600     2A     -1.270558     3A     -0.619538
+       4A     -0.453938     5A     -0.391653
+
+    Virtual:
+
+       6A      0.609712     7A      0.746164
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -74.96242341322906
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258315
+    One-Electron Energy =                -122.4318150906459977
+    Two-Electron Energy =                  38.2386193153911123
+    Total Energy =                        -74.9624234132290610
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Z            :         -0.2923726            0.9737721            0.6813995
+ Magnitude           :                                                    0.6813995
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.06 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.28 seconds =       0.00 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+ MINTS: Wrapper to libmints.
+   by Justin Turney
+
+   Calculation information:
+      Number of threads:                 1
+      Number of atoms:                   3
+      Number of AO shells:               5
+      Number of SO shells:               5
+      Number of primitives:             15
+      Number of atomic orbitals:         7
+      Number of basis functions:         7
+
+      Number of irreps:                  1
+      Integral cutoff                 1.00e-12
+      Number of functions per irrep: [   7 ]
+
+ OEINTS: Overlap, kinetic, potential, dipole, and quadrupole integrals
+         stored in file 35.
+
+      Computing two-electron integrals...done
+      Computed 228 non-zero two-electron integrals.
+        Stored in file 33.
+
+
+*** tstart() called on host
+*** at Wed Dec 23 03:06:24 2026
+
+
+
+  Module OCC Options:
+  ----------------------------------------------------------------------------
+  ACTIVE                        => (empty)
+  BASIS_RELATIVISTIC            => (empty)
+  BENCH                         => (empty)
+  CACHELEVEL                    => (empty)
+  CCL_ENERGY                    => (empty)
+  CC_MAXITER                    => (empty)
+  CC_TYPE                       => (empty)
+  CEPA_OS_SCALE                 => (empty)
+  CEPA_SOS_SCALE                => (empty)
+  CEPA_SS_SCALE                 => (empty)
+  CEPA_TYPE                     => (empty)
+  CI_TYPE                       => (empty)
+  CUBEPROP_BASIS_FUNCTIONS      => (empty)
+  CUBEPROP_FILEPATH             => (empty)
+  CUBEPROP_ISOCONTOUR_THRESHOLD => (empty)
+  CUBEPROP_ORBITALS             => (empty)
+  CUBEPROP_TASKS                => (empty)
+  CUBIC_BASIS_TOLERANCE         => (empty)
+  CUBIC_BLOCK_MAX_POINTS        => (empty)
+  CUBIC_GRID_OVERAGE            => (empty)
+  CUBIC_GRID_SPACING            => (empty)
+  CUTOFF                        => (empty)
+  DDX                           => (empty)
+  DEBUG                         => (empty)
+  DERTYPE                       => (empty)
+  DF_BASIS_CC                   => (empty)
+  DIE_IF_NOT_CONVERGED          => (empty)
+  DIIS_MAX_VECS                 => (empty)
+  DIIS_MIN_VECS                 => (empty)
+  DKH_ORDER                     => (empty)
+  DOCC                          => (empty)
+  DO_DIIS                       => (empty)
+  DO_LEVEL_SHIFT                => (empty)
+  DO_SCS                        => (empty)
+  DO_SOS                        => (empty)
+  E3_SCALE                      => (empty)
+  EA_POLES                      => (empty)
+  EKT_EA                        => (empty)
+  EKT_IP                        => (empty)
+  EP_EA_POLES                   => (empty)
+  EP_IP_POLES                   => (empty)
+  EP_MAXITER                    => (empty)
+  EXTERNAL_POTENTIAL_SYMMETRY   => (empty)
+  E_CONVERGENCE                 => 1e-09           !
+  FREEZE_CORE                   => (empty)
+  FREEZE_CORE_POLICY            => (empty)
+  FROZEN_DOCC                   => (empty)
+  FROZEN_UOCC                   => (empty)
+  INTEGRAL_PACKAGE              => (empty)
+  IP_POLES                      => (empty)
+  LEVEL_SHIFT                   => (empty)
+  LITERAL_CFOUR                 => (empty)
+  LS_THC_BASIS_TOLERANCE        => (empty)
+  LS_THC_DF                     => (empty)
+  LS_THC_PRUNING_SCHEME         => (empty)
+  LS_THC_RADIAL_POINTS          => (empty)
+  LS_THC_SPHERICAL_POINTS       => (empty)
+  LS_THC_S_EPSILON              => (empty)
+  LS_THC_WEIGHTS_TOLERANCE      => (empty)
+  MAT_NUM_COLUMN_PRINT          => (empty)
+  MAX_MOGRAD_CONVERGENCE        => (empty)
+  MAX_RADIAL_MOMENT             => (empty)
+  MBIS_D_CONVERGENCE            => (empty)
+  MBIS_MAXITER                  => (empty)
+  MBIS_PRUNING_SCHEME           => (empty)
+  MBIS_RADIAL_POINTS            => (empty)
+  MBIS_SPHERICAL_POINTS         => (empty)
+  MOGRAD_DAMPING                => (empty)
+  MOLDEN_WITH_VIRTUAL           => (empty)
+  MO_MAXITER                    => (empty)
+  MO_READ                       => (empty)
+  MO_STEP_MAX                   => (empty)
+  MO_WRITE                      => (empty)
+  MP2_OS_SCALE                  => (empty)
+  MP2_SOS_SCALE                 => (empty)
+  MP2_SOS_SCALE2                => (empty)
+  MP2_SS_SCALE                  => (empty)
+  MP2_TYPE                      => (empty)
+  MP_TYPE                       => (empty)
+  NAT_ORBS                      => (empty)
+  NUM_FROZEN_DOCC               => (empty)
+  NUM_FROZEN_UOCC               => (empty)
+  NUM_GPUS                      => (empty)
+  OCC_ORBS_PRINT                => (empty)
+  OEPROP                        => (empty)
+  OPT_METHOD                    => (empty)
+  ORBITAL_OPTIMIZER_PACKAGE     => (empty)
+  ORB_OPT                       => FALSE           !
+  ORB_RESP_SOLVER               => (empty)
+  ORTH_TYPE                     => (empty)
+  OS_SCALE                      => (empty)
+  PARENT_SYMMETRY               => (empty)
+  PCG_BETA_TYPE                 => (empty)
+  PCG_CONVERGENCE               => (empty)
+  PCG_MAXITER                   => (empty)
+  PCM                           => (empty)
+  PE                            => (empty)
+  PRINT                         => (empty)
+  PRINT_NOONS                   => (empty)
+  PROPERTIES                    => (empty)
+  PROPERTIES_ORIGIN             => (empty)
+  PUREAM                        => (empty)
+  QC_MODULE                     => (empty)
+  RAS1                          => (empty)
+  RAS2                          => (empty)
+  RAS3                          => (empty)
+  RAS4                          => (empty)
+  RELATIVISTIC                  => (empty)
+  RELAXED                       => (empty)
+  REMP_A                        => (empty)
+  RESTRICTED_DOCC               => (empty)
+  RESTRICTED_UOCC               => (empty)
+  RMS_MOGRAD_CONVERGENCE        => (empty)
+  R_CONVERGENCE                 => (empty)
+  SCF_TYPE                      => PK              !
+  SCREENING                     => (empty)
+  SCS_TYPE                      => (empty)
+  SOCC                          => (empty)
+  SOS_TYPE                      => (empty)
+  SPIN_SCALE_TYPE               => SCS             !
+  SS_SCALE                      => (empty)
+  SYMMETRIZE                    => (empty)
+  TPDM_ABCD_TYPE                => (empty)
+  WFN                           => (empty)
+  WFN_TYPE                      => OMP2            !
+  WRITER_FILE_LABEL             => (empty)
+  ZORA_BASIS_TOLERANCE          => (empty)
+  ZORA_NR_DEBUG                 => (empty)
+  ZORA_PRUNING_SCHEME           => (empty)
+  ZORA_RADIAL_POINTS            => (empty)
+  ZORA_SPHERICAL_POINTS         => (empty)
+
+
+ ==============================================================================
+ ==============================================================================
+ ==============================================================================
+
+                             MP2
+                    Program Written by Ugur Bozkaya,
+              Additional Contributions by J. P. Misiewicz
+
+ ==============================================================================
+ ==============================================================================
+ ==============================================================================
+
+	MO spaces per irreps...
+
+	IRREP   FC    OCC   VIR  FV
+	==============================
+	   A     0     5     2    0
+	==============================
+
+	Memory is    500 MB
+	Cost of iabc is      0 MB
+	Cost of abcd is      0 MB
+	Switching to the incore algorithm for iabc..
+	Switching to the incore algorithm for abcd..
+
+	Computing MP2 energy using SCF MOs (Canonical MP2)...
+	==============================================================================
+	Nuclear Repulsion Energy (a.u.)    :     9.23077236202583
+	SCF Energy (a.u.)                  :   -74.96242341322906
+	REF Energy (a.u.)                  :   -74.96242341322906
+	Alpha-Alpha Contribution (a.u.)    :    -0.00100458704902
+	Alpha-Beta Contribution (a.u.)     :    -0.03321465689145
+	Beta-Beta Contribution (a.u.)      :    -0.00100458704902
+	Scaled_SS Correlation Energy (a.u.):    -0.00066972469935
+	Scaled_OS Correlation Energy (a.u.):    -0.03985758826973
+	SCS-MP2 Total Energy (a.u.)        :   -75.00295072619815
+	SOS-MP2 Total Energy (a.u.)        :   -75.00228100149880
+	SCSN-MP2 Total Energy (a.u.)       :   -74.96595955964162
+	SCS-MP2-VDW Total Energy (a.u.)    :   -75.00594276109912
+	SOS-PI-MP2 Total Energy (a.u.)     :   -75.00892393287708
+	MP2 Correlation Energy (a.u.)      :    -0.03522383098949
+	MP2 Total Energy (a.u.)            :   -74.99764724421854
+	==============================================================================
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.00 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.28 seconds =       0.00 minutes
+	system time =       0.02 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:00.34
+
+*** Psi4 exiting successfully. Buy a developer a beer!

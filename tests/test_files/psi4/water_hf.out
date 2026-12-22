@@ -1,0 +1,322 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+O 0.000 0.000 0.000
+H 0.000 -0.753 0.585
+H 0.000  0.753 0.585
+symmetry c1
+}
+set {
+ basis sto-3g
+ reference rhf
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+
+}
+e, w = energy('hf', return_wfn=True)
+oeprop(w, 'DIPOLE', 'QUADRUPOLE', 'MULLIKEN_CHARGES', 'LOWDIN_CHARGES', 'MAYER_INDICES', 'WIBERG_LOWDIN_INDICES')
+molden(w, 'water_hf.molden')
+fchk(w, 'water_hf.fchk')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 02:57:56 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025830
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: STO-3G
+    Blend: STO-3G
+    Number of shells: 5
+    Number of basis functions: 7
+    Number of Cartesian functions: 7
+    Spherical Harmonics?: true
+    Max angular momentum: 1
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               5
+      Number of primitives:             15
+      Number of atomic orbitals:         7
+      Number of basis functions:         7
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 812 doubles for integral storage.
+  We computed 120 shell quartets total.
+  Whereas there are 120 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 3.3977905758E-01.
+  Reciprocal condition number of the overlap matrix is 1.7548034381E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A          7       7
+   -------------------------
+    Total       7       7
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -74.23146085880992   -7.42315e+01   0.00000e+00
+   @RHF iter   1:   -74.91348110010003   -6.82020e-01   3.53917e-02 DIIS/ADIIS
+   @RHF iter   2:   -74.96151497791685   -4.80339e-02   5.31327e-03 DIIS/ADIIS
+   @RHF iter   3:   -74.96235585032071   -8.40872e-04   1.24960e-03 DIIS/ADIIS
+   @RHF iter   4:   -74.96242229590767   -6.64456e-05   1.22924e-04 DIIS/ADIIS
+   @RHF iter   5:   -74.96242340961248   -1.11370e-06   7.97729e-06 DIIS
+   @RHF iter   6:   -74.96242341321928   -3.60680e-09   4.17977e-07 DIIS
+   @RHF iter   7:   -74.96242341322915   -9.86233e-12   1.63516e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.241600     2A     -1.270558     3A     -0.619538
+       4A     -0.453938     5A     -0.391653
+
+    Virtual:
+
+       6A      0.609712     7A      0.746164
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -74.96242341322915
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258297
+    One-Electron Energy =                -122.4318150906459408
+    Two-Electron Energy =                  38.2386193153909630
+    Total Energy =                        -74.9624234132291463
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.2923726            0.9737721            0.6813995
+ Magnitude           :                                                    0.6813995
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.22 seconds =       0.00 minutes
+	system time =       0.05 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       0.22 seconds =       0.00 minutes
+	system time =       0.05 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+OEProp: No title given, name of density matrix used for the following properties is 'SCF density'
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.2923726            0.9737721            0.6813995
+ Magnitude           :                                                    0.6813995
+
+ L = 2.  Multiply by 1.3450342976 to convert [e a0^2] to [Debye ang]
+ Quadrupole XX       :         -4.5286958            0.0000000           -4.5286958
+ Quadrupole XY       :         -0.0000000            0.0000000           -0.0000000
+ Quadrupole XZ       :          0.0000000            0.0000000            0.0000000
+ Quadrupole YY       :         -7.2954760            4.0496518           -3.2458242
+ Quadrupole YZ       :          0.0000000            0.0000000            0.0000000
+ Quadrupole ZZ       :         -5.9251224            2.0501955           -3.8749269
+ Traceless XX        :          1.3877356           -2.0332824           -0.6455468
+ Traceless YY        :         -1.3790446            2.0163694            0.6373248
+ Traceless ZZ        :         -0.0086910            0.0169130            0.0082221
+
+ ------------------------------------------------------------------------------------
+  Mulliken Charges: (a.u.)
+   Center  Symbol    Alpha    Beta     Spin     Total
+       1     O     4.18475  4.18475  0.00000 -0.36950
+       2     H     0.40763  0.40763  0.00000  0.18475
+       3     H     0.40763  0.40763  0.00000  0.18475
+
+   Total alpha =  5.00000, Total beta =  5.00000, Total charge = -0.00000
+
+  Lowdin Charges: (a.u.)
+   Center  Symbol    Alpha    Beta     Spin     Total
+       1     O     4.12758  4.12758  0.00000 -0.25516
+       2     H     0.43621  0.43621  0.00000  0.12758
+       3     H     0.43621  0.43621  0.00000  0.12758
+
+  Total alpha =  5.00000, Total beta =  5.00000, Total charge = -0.00000
+
+
+  Mayer Bond Indices:
+
+  Irrep: 1 Size: 3 x 3
+
+                 1                   2                   3
+
+    1     0.00000000000000     0.95343591709348     0.95343591709348
+    2     0.95343591709348     0.00000000000000     0.01243160256228
+    3     0.95343591709348     0.01243160256228     0.00000000000000
+
+
+
+  Atomic Valences:
+
+ #  #
+ Irrep: 1
+      1:    1.906871834186958
+      2:    0.965867519655759
+      3:    0.965867519655759
+
+
+
+  Wiberg Bond Indices using Orthogonal Lowdin Orbitals:
+
+  Irrep: 1 Size: 3 x 3
+
+                 1                   2                   3
+
+    1     0.00000000000000     0.98312438813837     0.98312438813837
+    2     0.98312438813837     0.00000000000000     0.00059936695820
+    3     0.98312438813837     0.00059936695820     0.00000000000000
+
+
+
+  Atomic Valences:
+
+ #  #
+ Irrep: 1
+      1:    1.966248776276743
+      2:    0.983723755096571
+      3:    0.983723755096575
+
+FCHKWriter: !WARNING! method 'HF'' renamed to label 'HF'.
+FCHKWriter: Writing water_hf.fchk with label ' SCF Density'.
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:00.30
+
+*** Psi4 exiting successfully. Buy a developer a beer!

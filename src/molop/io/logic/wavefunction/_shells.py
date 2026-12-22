@@ -74,6 +74,28 @@ def _contracted(basis: GaussianBasis, coefficients: np.ndarray, *, wfn: bool) ->
         if basis.spherical_phase == "orca" and pure:
             # ORCA reverses the real harmonics with |m| = 3 or 4.
             mo[:, 5:9] *= -1
+        if basis.normalization == "shell_normalized":
+            if not pure and degree >= 2:
+                # Psi4 uses the x**l normalization throughout a shell. Convert
+                # mixed components (xy, xyz, ...) to unit Cartesian functions.
+                unit = np.ones(1)
+                reference_norm = primitive_norm(unit, (degree, 0, 0))
+                mo *= np.concatenate(
+                    [
+                        reference_norm / primitive_norm(unit, xyz)
+                        for xyz, _ in order
+                        if xyz is not None
+                    ]
+                )
+            if wfn:
+                # PRINT_MOS lists input contractions. WFN absorbs the radial
+                # normalization in each uncontracted MO coefficient.
+                pair = alpha[:, None]
+                overlap = (2 * np.sqrt(pair * alpha) / (pair + alpha)) ** (degree + 1.5)
+                norm2 = weights @ overlap @ weights
+                if not norm2 > 0:
+                    raise ValueError("Invalid Gaussian contraction norm")
+                weights = weights / np.sqrt(norm2)
         if basis.normalization == "included_in_contraction_coefficients":
             # orca_2mkl uses the xy, xyz and xxyz primitive norms for pure d/f/g.
             reference = (degree, 0, 0)

@@ -77,6 +77,7 @@ class GaussianBasis(BaseDataClassWithUnit):
     normalization: Literal[
         "source",
         "normalized_primitives",
+        "shell_normalized",  # Common x**l primitive factor for all Cartesian components.
         "included_in_contraction_coefficients",
         "included_in_mo_coefficients",
     ] = "source"

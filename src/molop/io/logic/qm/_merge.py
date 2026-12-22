@@ -57,7 +57,7 @@ def _check_electronic_state(
     fields: dict[str, Any], extra: dict[str, Any], metadata: Mapping[str, Any], trace: SidecarTrace
 ) -> None:
     keys = ["method", "basis_set", "functional"]
-    if metadata.get("source_format") == "qchemout":
+    if metadata.get("source_format") in {"qchemout", "psi4out"}:
         keys.append("spin_treatment")
     for name in keys:
         a = getattr(metadata.get("model_chemistry"), name, None)
@@ -216,6 +216,16 @@ def _merge_orbitals(
             or (
                 previous.n_orbitals == incoming.n_orbitals
                 and (previous.basis is not None or incoming.basis is None)
+                # The matching Psi4 checkpoint supplies a full-precision
+                # normalized basis. Replace the whole set, never individual AO
+                # arrays, as the program reorders and rescales components.
+                and not (
+                    previous.source_format == "psi4out"
+                    and incoming.source_format == "psi4fchk"
+                    and incoming.basis is not None
+                    and previous.n_functions == incoming.n_functions
+                    and previous.spin_resolved == incoming.spin_resolved
+                )
             )
         ):
             fields["wavefunction"] = _with_ao_data(previous, incoming, trace, use_incoming=False)
@@ -229,7 +239,18 @@ def _merge_orbitals(
         fields["wavefunction"] = incoming
     if other is None:
         return
-    if main is None or len(other) > len(main):
+    # A spin-resolved export can supersede a printed set of shared
+    # spatial MOs. Its AO order need not match the previous coefficients.
+    replace_spatial = (
+        main is not None
+        and incoming is not None
+        and previous is not None
+        and bool(main.coefficients)
+        and incoming.spin_resolved
+        and other.orbital_basis == "spin_resolved"
+        and len(other) == len(main)
+    )
+    if main is None or len(other) > len(main) or replace_spatial:
         fields["molecular_orbitals"] = other
         trace.provided.add("molecular_orbitals")
     elif other.coefficients and len(other) == len(main):

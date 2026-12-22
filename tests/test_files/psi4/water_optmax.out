@@ -1,0 +1,724 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+O 0.000 0.000 0.000
+H 0.000 -0.753 0.585
+H 0.000  0.753 0.585
+symmetry c1
+}
+set {
+ basis sto-3g
+ reference rhf
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+ geom_maxiter 2
+}
+optimize('scf')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 02:58:12 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025830
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: STO-3G
+    Blend: STO-3G
+    Number of shells: 5
+    Number of basis functions: 7
+    Number of Cartesian functions: 7
+    Spherical Harmonics?: true
+    Max angular momentum: 1
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               5
+      Number of primitives:             15
+      Number of atomic orbitals:         7
+      Number of basis functions:         7
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 812 doubles for integral storage.
+  We computed 120 shell quartets total.
+  Whereas there are 120 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 3.3977905758E-01.
+  Reciprocal condition number of the overlap matrix is 1.7548034381E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A          7       7
+   -------------------------
+    Total       7       7
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -74.23146085880992   -7.42315e+01   0.00000e+00
+   @RHF iter   1:   -74.91348110010003   -6.82020e-01   3.53917e-02 ADIIS/DIIS
+   @RHF iter   2:   -74.96151497791685   -4.80339e-02   5.31327e-03 ADIIS/DIIS
+   @RHF iter   3:   -74.96235585032071   -8.40872e-04   1.24960e-03 ADIIS/DIIS
+   @RHF iter   4:   -74.96242229590767   -6.64456e-05   1.22924e-04 ADIIS/DIIS
+   @RHF iter   5:   -74.96242340961248   -1.11370e-06   7.97729e-06 DIIS
+   @RHF iter   6:   -74.96242341321928   -3.60680e-09   4.17977e-07 DIIS
+   @RHF iter   7:   -74.96242341322915   -9.86233e-12   1.63516e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.241600     2A     -1.270558     3A     -0.619538
+       4A     -0.453938     5A     -0.391653
+
+    Virtual:
+
+       6A      0.609712     7A      0.746164
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -74.96242341322915
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258297
+    One-Electron Energy =                -122.4318150906459408
+    Two-Electron Energy =                  38.2386193153909630
+    Total Energy =                        -74.9624234132291463
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.2923726            0.9737721            0.6813995
+ Magnitude           :                                                    0.6813995
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.20 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       0.20 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+*** tstart() called on host
+*** at Wed Dec 23 02:58:13 2026
+
+
+         ------------------------------------------------------------
+                                   SCF GRAD
+                          Rob Parrish, Justin Turney,
+                       Andy Simmonett, and Alex Sokolov
+         ------------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Nuclear repulsion =    9.230772362025830
+
+  ==> Basis Set <==
+
+  Basis Set: STO-3G
+    Blend: STO-3G
+    Number of shells: 5
+    Number of basis functions: 7
+    Number of Cartesian functions: 7
+    Spherical Harmonics?: true
+    Max angular momentum: 1
+
+  ==> DirectJKGrad: Integral-Direct SCF Gradients <==
+
+    Gradient:                    1
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Integrals threads:           1
+    Schwarz Cutoff:          1E-12
+
+
+  -Total Gradient:
+     Atom            X                  Y                   Z
+    ------   -----------------  -----------------  -----------------
+       1        0.000000000000     0.000000000000     0.067740905743
+       2       -0.000000000000     0.028879919950    -0.033870452871
+       3       -0.000000000000    -0.028879919950    -0.033870452871
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.21 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+                        -----------------------------------------
+
+                         OPTKING 3.0: for geometry optimizations
+
+                             By R.A. King, Bethel University
+
+                                with contributions from
+
+                            A.V. Copan, J. Cayton, A. Heide
+
+                        -----------------------------------------
+
+
+	                            ===> Fragment 1 <==
+
+	 Z (Atomic Numbers)          Masses                          Geom
+	       8.000000            15.994915          0.00000000  0.00000000 -0.12372075
+	       1.000000             1.007825          0.00000000 -1.42296377  0.98176903
+	       1.000000             1.007825          0.00000000  1.42296377  0.98176903
+
+	 - Coordinate -           - BOHR/RAD -       - ANG/DEG -
+	 R(1,2)           =         1.801925           0.953538
+	 R(1,3)           =         1.801925           0.953538
+	 B(2,1,3)         =         1.820610         104.313273
+
+
+	        --- Internal Coordinate Step in ANG or DEG, aJ/ANG or AJ/DEG ---
+	-------------------------------------------------------------------------------
+	           Coordinate      Previous         Force          Change          New
+	           ----------      --------        ------          ------        ------
+	               R(1,2)       0.95354        0.35909        0.03997       0.99351
+	               R(1,3)       0.95354        0.35909        0.03997       0.99351
+	             B(2,1,3)     104.31327       -0.00124       -5.54358      98.76970
+	-------------------------------------------------------------------------------
+
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	----------------------------------------------------------------------------------------------~
+	   Step    Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp   ~
+	----------------------------------------------------------------------------------------------~
+	  Convergence Criteria     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o~
+	----------------------------------------------------------------------------------------------~
+	     1     -74.96242341   -7.50e+01      4.36e-02      3.68e-02 o    9.68e-02      8.32e-02 o  ~
+	----------------------------------------------------------------------------------------------
+
+Next Geometry in Ang
+	Fragment 1 (Ang)
+
+	    O   0.0000000000  -0.0000000000  -0.1066365805
+	    H   0.0000000000  -0.7541719519   0.5401129890
+	    H   0.0000000000   0.7541719519   0.5401129890
+
+
+    Structure for next step:
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+    O            0.000000000000    -0.000000000000    -0.072380896118
+    H            0.000000000000    -0.754171951949     0.574368673363
+    H            0.000000000000     0.754171951949     0.574368673363
+
+
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 02:58:13 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000    -0.000000000000    -0.072380896118    15.994914619570
+         H            0.000000000000    -0.754171951949     0.574368673363     1.007825032230
+         H            0.000000000000     0.754171951949     0.574368673363     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     22.51409  B =     14.70417  C =      8.89486 [cm^-1]
+  Rotational constants: A = 674955.54448  B = 440820.01916  C = 266661.07929 [MHz]
+  Nuclear repulsion =    8.872985036988968
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is READ.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: STO-3G
+    Blend: STO-3G
+    Number of shells: 5
+    Number of basis functions: 7
+    Number of Cartesian functions: 7
+    Spherical Harmonics?: true
+    Max angular momentum: 1
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+  Reading orbitals from file scratch/water_optmax.default.16.180.npy, no projection.
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               5
+      Number of primitives:             15
+      Number of atomic orbitals:         7
+      Number of basis functions:         7
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 812 doubles for integral storage.
+  We computed 120 shell quartets total.
+  Whereas there are 120 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 3.6592046001E-01.
+  Reciprocal condition number of the overlap matrix is 1.9202767384E-01.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Orbitals guess was supplied from a previous computation.
+
+   -------------------------------------------------------
+    Irrep   Nso     Nmo     Nalpha   Nbeta   Ndocc  Nsocc
+   -------------------------------------------------------
+     A          7       7       5       5       5       0
+   -------------------------------------------------------
+    Total       7       7       5       5       5       0
+   -------------------------------------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter   0:   -74.92905637081594   -7.49291e+01   1.51955e-02
+   @RHF iter   1:   -74.96561248051806   -3.65561e-02   1.61921e-03 ADIIS/DIIS
+   @RHF iter   2:   -74.96576765939730   -1.55179e-04   6.82822e-04 ADIIS/DIIS
+   @RHF iter   3:   -74.96580456292574   -3.69035e-05   7.99194e-05 DIIS
+   @RHF iter   4:   -74.96580499836850   -4.35443e-07   1.74535e-06 DIIS
+   @RHF iter   5:   -74.96580499848676   -1.18263e-10   3.55011e-07 DIIS
+   @RHF iter   6:   -74.96580499849129   -4.53326e-12   3.03598e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.253552     2A     -1.256914     3A     -0.589617
+       4A     -0.462128     5A     -0.393235
+
+    Virtual:
+
+       6A      0.579756     7A      0.684841
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -74.96580499849129
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              8.8729850369889682
+    One-Electron Energy =                -121.7666877797399962
+    Two-Electron Energy =                  37.9278977442597309
+    Total Energy =                        -74.9658049984913077
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.4035979            1.0765584            0.6729605
+ Magnitude           :                                                    0.6729605
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.04 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.27 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+*** tstart() called on host
+*** at Wed Dec 23 02:58:13 2026
+
+
+         ------------------------------------------------------------
+                                   SCF GRAD
+                          Rob Parrish, Justin Turney,
+                       Andy Simmonett, and Alex Sokolov
+         ------------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000    -0.000000000000    -0.072380896118    15.994914619570
+         H            0.000000000000    -0.754171951949     0.574368673363     1.007825032230
+         H            0.000000000000     0.754171951949     0.574368673363     1.007825032230
+
+  Nuclear repulsion =    8.872985036988968
+
+  ==> Basis Set <==
+
+  Basis Set: STO-3G
+    Blend: STO-3G
+    Number of shells: 5
+    Number of basis functions: 7
+    Number of Cartesian functions: 7
+    Spherical Harmonics?: true
+    Max angular momentum: 1
+
+  ==> DirectJKGrad: Integral-Direct SCF Gradients <==
+
+    Gradient:                    1
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Integrals threads:           1
+    Schwarz Cutoff:          1E-12
+
+
+  -Total Gradient:
+     Atom            X                  Y                   Z
+    ------   -----------------  -----------------  -----------------
+       1       -0.000000000000     0.000000000000    -0.009983011478
+       2        0.000000000000    -0.000925678383     0.004991505739
+       3       -0.000000000000     0.000925678383     0.004991505739
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.00 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.27 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+                        -----------------------------------------
+
+                         OPTKING 3.0: for geometry optimizations
+
+                             By R.A. King, Bethel University
+
+                                with contributions from
+
+                            A.V. Copan, J. Cayton, A. Heide
+
+                        -----------------------------------------
+
+
+	                            ===> Fragment 1 <==
+
+	 Z (Atomic Numbers)          Masses                          Geom
+	       8.000000            15.994915          0.00000000 -0.00000000 -0.13678007
+	       1.000000             1.007825          0.00000000 -1.42517844  1.08539949
+	       1.000000             1.007825          0.00000000  1.42517844  1.08539949
+
+	 - Coordinate -           - BOHR/RAD -       - ANG/DEG -
+	 R(1,2)           =         1.877460           0.993509
+	 R(1,3)           =         1.877460           0.993509
+	 B(2,1,3)         =         1.723856          98.769697
+
+
+	        --- Internal Coordinate Step in ANG or DEG, aJ/ANG or AJ/DEG ---
+	-------------------------------------------------------------------------------
+	           Coordinate      Previous         Force          Change          New
+	           ----------      --------        ------          ------        ------
+	               R(1,2)       0.99351       -0.03256       -0.00270       0.99080
+	               R(1,3)       0.99351       -0.03256       -0.00270       0.99080
+	             B(2,1,3)      98.76970        0.00046        1.77416     100.54385
+	-------------------------------------------------------------------------------
+
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	----------------------------------------------------------------------------------------------
+	   Step    Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	----------------------------------------------------------------------------------------------
+	  Convergence Criteria     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	----------------------------------------------------------------------------------------------
+	     2     -74.96580500   -3.38e-03      5.98e-03      4.73e-03 o    3.10e-02      1.84e-02 o  ~
+	----------------------------------------------------------------------------------------------
+
+Next Geometry in Ang
+	Fragment 1 (Ang)
+
+	    O   0.0000000000  -0.0000000000  -0.0633927507
+	    H   0.0000000000  -0.7620141941   0.5698746006
+	    H   0.0000000000   0.7620141941   0.5698746006
+
+
+    Structure for next step:
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+    O            0.000000000000    -0.000000000000    -0.070872035380
+    H            0.000000000000    -0.762014194138     0.562395315934
+    H            0.000000000000     0.762014194138     0.562395315934
+
+
+PsiException: Could not converge geometry optimization in 2 iterations.
+
+
+Traceback (most recent call last):
+  File "/opt/psi4/bin/psi4", line 375, in <module>
+    exec(content)
+  File "<string>", line 29, in <module>
+  File "psi4/driver/driver.py", line 1371, in optimize
+    raise OptimizationConvergenceError("""geometry optimization""", n - 1, wfn)
+
+psi4.driver.p4util.exceptions.OptimizationConvergenceError: Could not converge geometry optimization in 2 iterations.
+
+
+Printing out the relevant lines from the Psithon --> Python processed input file:
+    core.set_global_option("REFERENCE", "rhf")
+    core.set_global_option("SCF_TYPE", "pk")
+    core.set_global_option("E_CONVERGENCE", 1e-9)
+    core.set_global_option("D_CONVERGENCE", 1e-8)
+    core.set_global_option("GEOM_MAXITER", 2)
+--> optimize('scf')
+
+!------------------------------------------------------------!
+!                                                            !
+!  Could not converge geometry optimization in 2 iterations. !
+!                                                            !
+!------------------------------------------------------------!
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:00.69
+
+*** Psi4 encountered an error. Buy a developer more coffee!
+*** Resources and help at github.com/psi4/psi4.

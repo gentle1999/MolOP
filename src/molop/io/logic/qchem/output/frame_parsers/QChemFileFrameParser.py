@@ -24,7 +24,7 @@ from molop.io.logic.qchem.output.frame_parsers._properties import properties
 from molop.io.logic.qchem.output.frame_parsers._sections import QChemSections
 from molop.io.logic.qchem.output.frame_parsers._vibrations import thermochemistry, vibrations
 from molop.io.logic.qchem.output.locators import principal_output
-from molop.io.logic.qchem.output.parsers._checkpoint import QCHEM_SIDECARS, checkpoint_results
+from molop.io.logic.qchem.output.parsers._checkpoint import QCHEM_CHECKPOINT
 
 
 class QChemParsePhase(Enum):
@@ -55,15 +55,8 @@ _TABLE_PHASES = (
 )
 
 
-def _sidecars(block: str, fields: dict[str, Any], context: FrameParseContext) -> None:
-    if context.additional_data.get("source_format") == "qchemout":
-        QCHEM_SIDECARS(block, fields, context)
-    elif context.parse_options and context.parse_options.sidecars is not True:
-        raise ValueError("qchemfchk does not support explicit sidecars")
-
-
 class QChemFileFrameParserMixin:
-    sidecar_handler: ClassVar[SidecarHandler | None] = _sidecars
+    sidecar_handler: ClassVar[SidecarHandler | None] = QCHEM_CHECKPOINT.sidecars
 
     def _run_orientation_phase(
         self, state: QChemSections, result: ModelParseResult
@@ -93,7 +86,7 @@ class QChemFileFrameParserMixin:
         parser = cast(_HasParseMethod, self)
         assert context.source_records is not None
         result.update(
-            checkpoint_results(
+            QCHEM_CHECKPOINT.results(
                 text,
                 context.source_records,
                 structure_only=parser.only_extract_structure,

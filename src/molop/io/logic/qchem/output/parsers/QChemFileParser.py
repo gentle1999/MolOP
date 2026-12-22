@@ -19,8 +19,6 @@ from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.base_models.timing import accumulate_calculation_timings
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
-from molop.io.logic.gaussian.fchk.output.locators import locate_fchk_content
-from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import ensure_fchk_content
 from molop.io.logic.qchem.output._shared import job_status, timing
 from molop.io.logic.qchem.output.frame_models.QChemFileFrame import (
     QChemFileFrameDisk,
@@ -32,11 +30,7 @@ from molop.io.logic.qchem.output.frame_parsers.QChemFileFrameParser import (
 )
 from molop.io.logic.qchem.output.locators import check_qchem_output, locate_qchem_jobs
 from molop.io.logic.qchem.output.models.QChemFile import QChemFileDisk, QChemFileMemory
-from molop.io.logic.qchem.output.parsers._checkpoint import (
-    check_checkpoint,
-    checkpoint_header,
-    checkpoint_records,
-)
+from molop.io.logic.qchem.output.parsers._checkpoint import QCHEM_CHECKPOINT
 from molop.io.logic.qchem.output.parsers._metadata import (
     QChemMetadataState,
     read_input,
@@ -44,6 +38,11 @@ from molop.io.logic.qchem.output.parsers._metadata import (
     read_requests,
 )
 from molop.io.logic.qchem.output.parsers._paths import path_points
+from molop.io.logic.qm.common import QMFrameRoles
+from molop.io.logic.qm.parsers.CheckpointFileParser import (
+    CheckpointFileParserMixin,
+    CheckpointReader,
+)
 
 
 if TYPE_CHECKING:
@@ -58,8 +57,6 @@ class QChemMetadataParsePhase(Enum):
     REQUESTS = auto()
     PATH = auto()
     TIMING_STATUS = auto()
-    CHECKPOINT_HEADER = auto()
-    CHECKPOINT_RECORDS = auto()
     DONE = auto()
 
 
@@ -217,60 +214,13 @@ class QChemOutFileParserMixin:
                     setattr(chem_file, key, deepcopy(value))
 
 
-class QChemFchkFileParserMixin:
-    format_id: ClassVar[str] = "qchemfchk"
-    _quick_check_file_format = staticmethod(check_checkpoint)
-
-    def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
-        return locate_fchk_content(file_content)
-
-    @staticmethod
-    def _run_header_metadata_phase(text: str, result: ModelParseResult) -> QChemMetadataParsePhase:
-        result.update(checkpoint_header(text))
-        return QChemMetadataParsePhase.CHECKPOINT_RECORDS
-
-    def _run_records_metadata_phase(
-        self, text: str, result: ModelParseResult
-    ) -> QChemMetadataParsePhase:
-        result.update(
-            checkpoint_records(
-                text, structure_only=cast(_HasFileParseMethod, self).only_extract_structure
-            )
-        )
-        return QChemMetadataParsePhase.DONE
-
-    def _parse_segment_metadata_result(self, text: str) -> ModelParseResult:
-        result = ModelParseResult()
-        phase = QChemMetadataParsePhase.CHECKPOINT_HEADER
-        while phase is not QChemMetadataParsePhase.DONE:
-            if phase is QChemMetadataParsePhase.CHECKPOINT_HEADER:
-                phase = self._run_header_metadata_phase(text, result)
-            elif phase is QChemMetadataParsePhase.CHECKPOINT_RECORDS:
-                phase = self._run_records_metadata_phase(text, result)
-            else:
-                raise AssertionError(f"Unexpected Q-Chem checkpoint phase {phase!r}")
-        return result
-
-    def _parse_segment_metadata(
-        self,
-        segment_content: str,
-        *,
-        artifact_metadata: Mapping[str, Any],
-    ) -> dict[str, Any]:
-        return self._parse_segment_metadata_result(segment_content).model_data()
-
-
-class _QChemRoles:
-    def _source_frame_role(self, frame: Any, *, frame_index: int, frame_count: int) -> str:
-        if frame_count == 1 and any(t.task_type == "sp" for t in frame.task_requests):
-            return "single_point"
-        if frame_index == frame_count - 1:
-            return "terminal"
-        return "initial" if frame_index == 0 else "intermediate"
+class _QChemCheckpoint(CheckpointFileParserMixin):
+    format_id: ClassVar[str] = QCHEM_CHECKPOINT.format_id
+    checkpoint: ClassVar[CheckpointReader] = QCHEM_CHECKPOINT
 
 
 class _QChemMemory(
-    _QChemRoles,
+    QMFrameRoles,
     BaseFileParserMemory[
         QChemFileMemory,
         QChemFileFrameMemory,
@@ -282,7 +232,7 @@ class _QChemMemory(
 
 
 class _QChemDisk(
-    _QChemRoles,
+    QMFrameRoles,
     BaseFileParserDisk[
         QChemFileDisk,
         QChemFileFrameDisk,
@@ -300,16 +250,10 @@ class QChemOutFileParserDisk(QChemOutFileParserMixin, _QChemDisk):
     allowed_formats = (".out", ".log", ".qcout", ".qout", ".qchemout")
 
 
-class QChemFchkFileParserMemory(QChemFchkFileParserMixin, _QChemMemory): ...
+class QChemFchkFileParserMemory(_QChemCheckpoint, _QChemMemory): ...
 
 
-class QChemFchkFileParserDisk(QChemFchkFileParserMixin, _QChemDisk):
-    allowed_formats = (".fchk", ".fch", ".fck")
-
-    @classmethod
-    def _quick_check_file_prefix(cls, prefix: str) -> None:
-        # The distinguishing records can follow a very large MO matrix.
-        ensure_fchk_content(prefix, partial=True)
+class QChemFchkFileParserDisk(_QChemCheckpoint, _QChemDisk): ...
 
 
 def register(registry: Registry) -> None:

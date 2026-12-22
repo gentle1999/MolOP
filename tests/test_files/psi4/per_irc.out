@@ -1,0 +1,1479 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+H 0 0.97 -0.83
+O 0 0.70 0.07
+O 0 -0.70 0.07
+H 0 -0.97 -0.83
+symmetry c2
+}
+set {
+ basis sto-3g
+ reference rhf
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+ opt_type irc
+ irc_direction backward
+ irc_points 3
+ full_hess_every 0
+ geom_maxiter 16
+}
+optimize('hf')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:03 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.000000000000     0.970000000000    -0.846653154281     1.007825032230
+         O           -0.000000000000     0.700000000000     0.053346845719    15.994914619570
+         O            0.000000000000    -0.700000000000     0.053346845719    15.994914619570
+         H            0.000000000000    -0.970000000000    -0.846653154281     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =     10.97573  B =      0.95937  C =      0.88225 [cm^-1]
+  Rotational constants: A = 329044.03516  B =  28761.22221  C =  26449.32800 [MHz]
+  Nuclear repulsion =   37.937667565767498
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74072248450869
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.9376675657674980
+    One-Electron Energy =                -281.9919160950354922
+    Two-Electron Energy =                  95.3135260447592714
+    Total Energy =                       -148.7407224845087228
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Z            :          0.4748461           -1.5869103           -1.1120642
+ Magnitude           :                                                    1.1120642
+
+ ------------------------------------------------------------------------------------
+
+[...]
+  Based on options and gradient (rms=4.99E-02), recommend projecting translations and not projecting rotations.
+hessian() will perform analytic frequency computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:03 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.000000000000     0.970000000000    -0.846653154281     1.007825032230
+         O           -0.000000000000     0.700000000000     0.053346845719    15.994914619570
+         O            0.000000000000    -0.700000000000     0.053346845719    15.994914619570
+         H            0.000000000000    -0.970000000000    -0.846653154281     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =     10.97573  B =      0.95937  C =      0.88225 [cm^-1]
+  Rotational constants: A = 329044.03516  B =  28761.22221  C =  26449.32800 [MHz]
+  Nuclear repulsion =   37.937667565767498
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74072248450884
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.9376675657674980
+    One-Electron Energy =                -281.9919160950355490
+    Two-Electron Energy =                  95.3135260447592430
+    Total Energy =                       -148.7407224845088081
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Z            :          0.4748461           -1.5869103           -1.1120642
+ Magnitude           :                                                    1.1120642
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     1          0         -148.74072248   -1.49e+02      8.58e-02      5.00e-02 o    1.75e-01      7.16e-02 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.026993249797     0.972823134454    -0.843399576872     1.007825032230
+         O            0.037323921125     0.699004238122     0.053141840764    15.994914619570
+         O           -0.037323921125    -0.699004238122     0.053141840764    15.994914619570
+         H            0.026993249797    -0.972823134454    -0.843399576872     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =     10.98009  B =      0.95869  C =      0.88274 [cm^-1]
+  Rotational constants: A = 329174.82527  B =  28740.73709  C =  26463.77247 [MHz]
+  Nuclear repulsion =   37.936771341306603
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74105851309230
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.9367713413066028
+    One-Electron Energy =                -281.9906410895691806
+    Two-Electron Energy =                  95.3128112351702725
+    Total Energy =                       -148.7410585130922982
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.4732528           -1.5808120           -1.1075593
+ Magnitude           :                                                    1.1075593
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------~
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp   ~
+	------------------------------------------------------------------------------------------------------------------~
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o~
+	------------------------------------------------------------------------------------------------------------------~
+	     1          1         -148.74105851   -3.36e-04      2.15e-02      1.31e-02 o    8.26e-02      5.33e-02 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.014931408426     0.973691718423    -0.881732317535     1.007825032230
+         O            0.020544960995     0.699660508152     0.055557151912    15.994914619570
+         O           -0.020544960995    -0.699660508152     0.055557151912    15.994914619570
+         H            0.014931408426    -0.973691718423    -0.881732317535     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =     10.09916  B =      0.95865  C =      0.87585 [cm^-1]
+  Rotational constants: A = 302765.11237  B =  28739.60830  C =  26257.32047 [MHz]
+  Nuclear repulsion =   37.543066676747920
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74905369666163
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.5430666767479195
+    One-Electron Energy =                -281.3080680620067255
+    Two-Electron Energy =                  95.0159476885971799
+    Total Energy =                       -148.7490536966616332
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.5645948           -1.6526604           -1.0880656
+ Magnitude           :                                                    1.0880656
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     1          2         -148.74905370   -8.00e-03      5.07e-04      2.98e-04 o    2.53e-03      1.63e-03 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.014724062687     0.976019202661    -0.881475537308     1.007825032230
+         O            0.020203055832     0.699535160457     0.055540972423    15.994914619570
+         O           -0.020203055832    -0.699535160457     0.055540972423    15.994914619570
+         H            0.014724062687    -0.976019202661    -0.881475537308     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =     10.10561  B =      0.95848  C =      0.87575 [cm^-1]
+  Rotational constants: A = 302958.71349  B =  28734.57830  C =  26254.31313 [MHz]
+  Nuclear repulsion =   37.539356231001491
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74905496684656
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.5393562310014914
+    One-Electron Energy =                -281.3030537907721964
+    Two-Electron Energy =                  95.0146425929241332
+    Total Energy =                       -148.7490549668465860
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.5638761           -1.6521791           -1.0883030
+ Magnitude           :                                                    1.0883030
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     1          3         -148.74905497   -1.27e-06      8.68e-05 *    5.03e-05 o    2.27e-04 *    1.37e-04 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.014722474470     0.975803227970    -0.881503485450     1.007825032230
+         O            0.020205589502     0.699542213685     0.055542733410    15.994914619570
+         O           -0.020205589502    -0.699542213685     0.055542733410    15.994914619570
+         H            0.014722474470    -0.975803227970    -0.881503485450     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =     10.10498  B =      0.95851  C =      0.87577 [cm^-1]
+  Rotational constants: A = 302939.63894  B =  28735.44558  C =  26254.89241 [MHz]
+  Nuclear repulsion =   37.539861556404659
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74905498417999
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.5398615564046594
+    One-Electron Energy =                -281.3038330274758323
+    Two-Electron Energy =                  95.0149164868911669
+    Total Energy =                       -148.7490549841799918
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Z            :          0.5639460           -1.6522315           -1.0882854
+ Magnitude           :                                                    1.0882854
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     2          0         -148.74905498   -1.73e-08 *    1.41e-03      8.84e-04 o    1.43e-01      8.31e-02 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.017197610748     0.984667196578    -0.953069823164     1.007825032230
+         O            0.023461274430     0.699109758941     0.060052063302    15.994914619570
+         O           -0.023461274430    -0.699109758941     0.060052063302    15.994914619570
+         H            0.017197610748    -0.984667196578    -0.953069823164     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      8.64147  B =      0.95740  C =      0.86231 [cm^-1]
+  Rotational constants: A = 259064.79323  B =  28702.17762  C =  25851.33889 [MHz]
+  Nuclear repulsion =   36.823206818500729
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74488931316841
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             36.8232068185007293
+    One-Electron Energy =                -280.0184633904653992
+    Two-Electron Energy =                  94.4503672587962484
+    Total Energy =                       -148.7448893131684144
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.7431016           -1.7863706           -1.0432691
+ Magnitude           :                                                    1.0432691
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     2          1         -148.74488931    4.17e-03      5.22e-02      3.08e-02 o    8.20e-02      5.51e-02 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.027707661085     0.970698032243    -0.913409566592     1.007825032230
+         O            0.038656924893     0.700730616664     0.057553106583    15.994914619570
+         O           -0.038656924893    -0.700730616664     0.057553106583    15.994914619570
+         H            0.027707661085    -0.970698032243    -0.913409566592     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      9.36795  B =      0.95476  C =      0.86751 [cm^-1]
+  Rotational constants: A = 280843.95057  B =  28623.05432  C =  26007.34190 [MHz]
+  Nuclear repulsion =   37.164810860011627
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.75060558816116
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.1648108600116274
+    One-Electron Energy =                -280.6255704438056000
+    Two-Electron Energy =                  94.7101539956327656
+    Total Energy =                       -148.7506055881611928
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.6488921           -1.7120341           -1.0631420
+ Magnitude           :                                                    1.0631420
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     2          2         -148.75060559   -5.72e-03      8.23e-03      5.32e-03 o    1.47e-02      8.51e-03 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.027213469648     0.967547019700    -0.906700212022     1.007825032230
+         O            0.038094592765     0.700688185854     0.057130356250    15.994914619570
+         O           -0.038094592765    -0.700688185854     0.057130356250    15.994914619570
+         H            0.027213469648    -0.967547019700    -0.906700212022     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      9.50836  B =      0.95561  C =      0.86936 [cm^-1]
+  Rotational constants: A = 285053.40269  B =  28648.44417  C =  26062.87601 [MHz]
+  Nuclear repulsion =   37.247503743224897
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.75077527294181
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.2475037432248968
+    One-Electron Energy =                -280.7728380342007313
+    Two-Electron Energy =                  94.7745590180340116
+    Total Energy =                       -148.7507752729418087
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Z            :          0.6319304           -1.6994585           -1.0675282
+ Magnitude           :                                                    1.0675282
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     2          3         -148.75077527   -1.70e-04      4.35e-04      2.81e-04 o    7.86e-04 *    4.63e-04 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.027220792687     0.967325300573    -0.906351735854     1.007825032230
+         O            0.038113853390     0.700698070739     0.057108399083    15.994914619570
+         O           -0.038113853390    -0.700698070739     0.057108399083    15.994914619570
+         H            0.027220792687    -0.967325300573    -0.906351735854     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      9.51559  B =      0.95563  C =      0.86944 [cm^-1]
+  Rotational constants: A = 285270.15841  B =  28649.05125  C =  26065.20710 [MHz]
+  Nuclear repulsion =   37.251541409050461
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.75077819878953
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.2515414090504606
+    One-Electron Energy =                -280.7799213285377959
+    Two-Electron Energy =                  94.7776017206978025
+    Total Energy =                       -148.7507781987895328
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.6310692           -1.6988054           -1.0677362
+ Magnitude           :                                                    1.0677362
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     2          4         -148.75077820   -2.93e-06      1.16e-05 *    7.57e-06 o    2.13e-05 *    1.44e-05 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.027222091346     0.967314831962    -0.906343617209     1.007825032230
+         O            0.038116143551     0.700699737363     0.057107887535    15.994914619570
+         O           -0.038116143551    -0.700699737363     0.057107887535    15.994914619570
+         H            0.027222091346    -0.967314831962    -0.906343617209     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      9.51575  B =      0.95563  C =      0.86944 [cm^-1]
+  Rotational constants: A = 285275.05744  B =  28648.98691  C =  26065.19772 [MHz]
+  Nuclear repulsion =   37.251605372192302
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.75077832470794
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.2516053721923015
+    One-Electron Energy =                -280.7800238209320014
+    Two-Electron Energy =                  94.7776401240317483
+    Total Energy =                       -148.7507783247079374
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.6310502           -1.6987902           -1.0677400
+ Magnitude           :                                                    1.0677400
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     3          0         -148.75077832   -1.26e-07 *    1.16e-04 *    7.11e-05 o    1.40e-01      6.66e-02 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.049898302994     0.944878860200    -0.880612248323     1.007825032230
+         O            0.070327088540     0.702358116127     0.055486577369    15.994914619570
+         O           -0.070327088540    -0.702358116127     0.055486577369    15.994914619570
+         H            0.049898302994    -0.944878860200    -0.880612248323     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      9.92152  B =      0.95007  C =      0.87040 [cm^-1]
+  Rotational constants: A = 297439.81438  B =  28482.31721  C =  26093.94791 [MHz]
+  Nuclear repulsion =   37.426823328620699
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.74980013744459
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.4268233286206993
+    One-Electron Energy =                -281.0602355077530774
+    Two-Electron Energy =                  94.8836120416878117
+    Total Energy =                       -148.7498001374445948
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000           -0.0000000           -0.0000000
+ Dipole Z            :          0.5825642           -1.6505610           -1.0679968
+ Magnitude           :                                                    1.0679968
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     3          1         -148.74980014    9.78e-04      2.92e-02      1.86e-02 o    4.95e-02      3.07e-02 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:04 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.052391764631     0.965274026267    -0.899868257771     1.007825032230
+         O            0.071912738037     0.699181961799     0.056699881022    15.994914619570
+         O           -0.071912738037    -0.699181961799     0.056699881022    15.994914619570
+         H            0.052391764631    -0.965274026267    -0.899868257771     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      9.49119  B =      0.95308  C =      0.86978 [cm^-1]
+  Rotational constants: A = 284538.63556  B =  28572.73352  C =  26075.45589 [MHz]
+  Nuclear repulsion =   37.237453272346009
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.75168649379734
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.2374532723460092
+    One-Electron Energy =                -280.7467570765916207
+    Two-Electron Energy =                  94.7576173104482535
+    Total Energy =                       -148.7516864937973651
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.6308624           -1.6866532           -1.0557908
+ Magnitude           :                                                    1.0557908
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     3          2         -148.75168649   -1.89e-03      5.59e-04      4.12e-04 o    1.20e-03      8.04e-04 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+Scratch directory: scratch/
+gradient() will perform analytic gradient computation.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:27:05 2026
+
+   => Loading Basis Set <=
+
+    Name: STO-3G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1, 4 entry H          line    19 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+    atoms 2-3  entry O          line    81 file /opt/psi4/share/psi4/basis/sto-3g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         H           -0.052171176490     0.964497733910    -0.899612234807     1.007825032230
+         O            0.071654785245     0.699069334355     0.056683749248    15.994914619570
+         O           -0.071654785245    -0.699069334355     0.056683749248    15.994914619570
+         H            0.052171176490    -0.964497733910    -0.899612234807     1.007825032230
+
+  Running in c2 symmetry.
+
+  Rotational constants: A =      9.49828  B =      0.95358  C =      0.87023 [cm^-1]
+  Rotational constants: A = 284751.19545  B =  28587.74639  C =  26088.83185 [MHz]
+  Nuclear repulsion =   37.248699309525875
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 18
+  Nalpha       = 9
+  Nbeta        = 9
+
+[...]
+  @RHF Final Energy:  -148.75167569030219
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =             37.2486993095258754
+    One-Electron Energy =                -280.7672102477675935
+    Two-Electron Energy =                  94.7668352479395253
+    Total Energy =                       -148.7516756903021928
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.6300294           -1.6861733           -1.0561439
+ Magnitude           :                                                    1.0561439
+
+ ------------------------------------------------------------------------------------
+
+[...]
+	                                 ==> Convergence Check <==
+
+	Measures of convergence in internal coordinates in au.
+
+	Criteria marked as inactive (o), active & met (*), and active & unmet ( ).
+
+	------------------------------------------------------------------------------------------------------------------
+	   Step    Sphere Step     Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
+	------------------------------------------------------------------------------------------------------------------
+	  Convergence Criteria                     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	------------------------------------------------------------------------------------------------------------------
+	     3          3         -148.75167569    1.08e-05      4.17e-05 *    2.63e-05 o    6.82e-05 *    4.45e-05 o  ~
+	------------------------------------------------------------------------------------------------------------------
+
+[...]
+    Final optimized geometry and variables:
+    Molecular point group: c2
+    Full point group: C2
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+    H           -0.052171176490     0.964497733910    -0.899612234807
+    O            0.071654785245     0.699069334355     0.056683749248
+    O           -0.071654785245    -0.699069334355     0.056683749248
+    H            0.052171176490    -0.964497733910    -0.899612234807
+
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:02.00
+
+*** Psi4 exiting successfully. Buy a developer a beer!

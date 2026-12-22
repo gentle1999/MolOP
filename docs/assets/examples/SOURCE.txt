@@ -65,3 +65,9 @@ summary tutorial.
 `water_opt_freq.log` is the Gaussian water optimization and frequency
 calculation from `tests/test_files/g16log/H2O.log`. The frame-selection
 tutorial uses its converged frame with calculated frequencies.
+
+The psi4/ directory contains three examples generated for MolOP with Psi4 1.11.
+`water_optfreq.out` follows an RHF/STO-3G optimization with a frequency
+calculation. `water_cp_dft.out` and `water_cp_dft.fchk` are the B3LYP/6-31G*
+log and checkpoint from a single calculation. Each log includes the input
+script. These files match the samples in tests/test_files/psi4/.
