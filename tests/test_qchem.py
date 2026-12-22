@@ -158,7 +158,7 @@ def test_optimization_retains_five_steps_and_signed_forces():
         "intermediate",
         "terminal",
     ]
-    assert "".join(f.frame_content for f in job) == path.read_text()
+    assert "".join(f.frame_content for f in job).encode() == path.read_bytes()
     assert job[0].task_requests[0].task_type == "opt"
     np.testing.assert_allclose(
         [f.energies.total_energy.m_as("hartree") for f in job],
@@ -604,11 +604,15 @@ def test_libopt3_counts_evaluations_and_keeps_the_summary(tmp_path):
     text += " Final energy is -1.10040003\n **  OPTIMIZATION CONVERGED  **\n"
     text += structure + " Thank you very much for using Q-Chem.\n"
     path = tmp_path / "opt.out"
-    path.write_text(text)
-    job = AutoFileParser(path, release_file_content=False)
+    raw = text.replace("\n", "\r\n").encode()
+    path.write_bytes(raw)
+    job = AutoFileParser(path, capture_source_evidence=True, release_file_content=False)
     assert len(job) == 4
     assert job[-1].functional == "WB97XD"
-    assert "".join(frame.frame_content for frame in job) == text
+    assert "".join(frame.frame_content for frame in job).encode() == raw
+    for frame in job:
+        span = frame.source_span
+        assert frame.frame_content.encode() == raw[span.start_byte : span.end_byte]
     np.testing.assert_allclose([f.coords.m_as("bohr")[1, 2] for f in job], [1.4, 1.41, 1.42, 1.43])
     np.testing.assert_allclose(
         [f.energies.total_energy.m_as("hartree") for f in job],
@@ -620,7 +624,7 @@ def test_libopt3_counts_evaluations_and_keeps_the_summary(tmp_path):
     assert job[-1].geometry_optimization_status.source_converged["max_force"] is True
     assert job.status.scf_converged and job.status.normal_terminated
     assert job[-1].is_optimized
-    last = AutoMemoryParser(text.replace("\n", "\r\n").encode(), only_last_frame=True)
+    last = AutoMemoryParser(raw, only_last_frame=True, capture_source_evidence=True)
     assert len(last) == 1 and last.calculation.stages[0].frame_count == 4
     assert last[0].energies == job[-1].energies
     assert last.status == job.status
