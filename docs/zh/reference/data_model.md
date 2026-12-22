@@ -254,12 +254,12 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 ### 波函数、基组与矩阵
 
 读取 [Molden](formats/molden.md)、[WFN](formats/wfn.md)、[ORCA JSON](formats/orcajson.md)、
-[Gaussian FCHK](formats/g16fchk.md)、[Q-Chem FCHK](formats/qchemfchk.md)
-或打印了相应表格的 [Gaussian](formats/g16log.md)、[ORCA](formats/orcaout.md) 与 [Q-Chem](formats/qchemout.md)
+[Gaussian FCHK](formats/g16fchk.md)、[Psi4 FCHK](formats/psi4fchk.md)、[Q-Chem FCHK](formats/qchemfchk.md)
+或打印了相应表格的 [Gaussian](formats/g16log.md)、[ORCA](formats/orcaout.md)、[Psi4](formats/psi4out.md) 与 [Q-Chem](formats/qchemout.md)
 日志后，可从 `frame.wavefunction` 访问 `Wavefunction`。普通能级表见
 `frame.molecular_orbitals`。只有能级时，`wavefunction` 可为空。只提取结构时跳过波函数。
 
-用 `sidecars=True` 读取 Gaussian、Q-Chem 或 ORCA 日志时，FCHK 或 ORCA 分子 JSON
+用 `sidecars=True` 读取 Gaussian、Psi4、Q-Chem 或 ORCA 日志时，FCHK 或 ORCA 分子 JSON
 可以补充重叠矩阵和密度矩阵。合并矩阵前会核对坐标方向和基函数顺序。
 日志中已打印的自然轨道会保留在 `wavefunction` 中，正则轨道能级可从
 `molecular_orbitals` 单独读取。

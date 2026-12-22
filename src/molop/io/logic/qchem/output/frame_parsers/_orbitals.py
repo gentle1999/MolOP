@@ -11,9 +11,9 @@ from molop.io.base_models.data_classes.wavefunction import OrbitalSpin
 from molop.io.base_models.DataClasses import MolecularOrbitals, Wavefunction
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.qchem.output._shared import ELECTRONS, number
-from molop.io.logic.qchem.output.frame_parsers._geometry import blocked_matrix
 from molop.io.logic.qchem.output.frame_parsers._printed_orbitals import printed_orbitals
 from molop.io.logic.qchem.output.frame_parsers._sections import QChemSections
+from molop.io.logic.qm.numeric import blocked_matrix
 from molop.io.logic.wavefunction.parsers._tables import attach_wavefunction
 from molop.unit import atom_ureg
 

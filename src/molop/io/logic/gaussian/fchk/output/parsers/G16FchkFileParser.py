@@ -53,8 +53,8 @@ class G16FchkFileParserMixin:
     @classmethod
     def _quick_check_file_format(cls, file_content: str) -> None:
         ensure_fchk_content(file_content)
-        if fchk_producer(file_content) == "Q-Chem":
-            raise FormatMismatchError("Q-Chem formatted checkpoint")
+        if (producer := fchk_producer(file_content)) in {"Q-Chem", "Psi4"}:
+            raise FormatMismatchError(f"{producer} formatted checkpoint")
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
         return locate_fchk_content(file_content)

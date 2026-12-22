@@ -1,0 +1,473 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+O 0.000 0.000 0.000
+H 0.000 -0.753 0.585
+H 0.000  0.753 0.585
+symmetry c1
+}
+set {
+ basis 6-31g*
+ reference rhf
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+ print_mos true
+ print 3
+}
+e,w = energy('hf', return_wfn=True)
+fchk(w, 'water_mocart.fchk')
+molden(w, 'water_mocart.molden')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:06:19 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G*
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   145 file /opt/psi4/share/psi4/basis/6-31gs.gbs
+    atoms 2-3 entry H          line    44 file /opt/psi4/share/psi4/basis/6-31gs.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+           O
+              BASIS           6-31G*               ec2d227169b1af6c6a69bc8715bab79dbd7bb644
+           H
+              BASIS           6-31G*               a4bcc979914b6ee1fdc5adc7f9aa18682dbdaadc
+           H
+              BASIS           6-31G*               a4bcc979914b6ee1fdc5adc7f9aa18682dbdaadc
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025830
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  -AO BASIS SET INFORMATION:
+    Name                   = 6-31G*
+    Blend                  = 6-31G*
+    Total number of shells = 10
+    Number of primitives   = 23
+    Number of AO           = 19
+    Number of SO           = 19
+    Maximum AM             = 2
+    Spherical Harmonics    = FALSE
+
+  -Contraction Scheme:
+    Atom   Type   All Primitives // Shells:
+   ------ ------ --------------------------
+       1     O     10s 4p 1d // 3s 2p 1d
+       2     H     4s // 2s
+       3     H     4s // 2s
+
+  ==> AO Basis Functions <==
+
+    [ 6-31G* ]
+    cartesian
+    ****
+    O   1
+    S   6 1.00
+                      5484.67170000           0.00183110
+                       825.23495000           0.01395010
+                       188.04696000           0.06844510
+                        52.96450000           0.23271430
+                        16.89757000           0.47019300
+                         5.79963530           0.35852090
+    S   3 1.00
+                        15.53961600          -0.11077750
+                         3.59993360          -0.14802630
+                         1.01376180           1.13076700
+    P   3 1.00
+                        15.53961600           0.07087430
+                         3.59993360           0.33975280
+                         1.01376180           0.72715860
+    S   1 1.00
+                         0.27000580           1.00000000
+    P   1 1.00
+                         0.27000580           1.00000000
+    D   1 1.00
+                         0.80000000           1.00000000
+    ****
+    H   2
+    S   3 1.00
+                        18.73113700           0.03349460
+                         2.82539370           0.23472695
+                         0.64012170           0.81375733
+    S   1 1.00
+                         0.16127780           1.00000000
+    ****
+    H   3
+    S   3 1.00
+                        18.73113700           0.03349460
+                         2.82539370           0.23472695
+                         0.64012170           0.81375733
+    S   1 1.00
+                         0.16127780           1.00000000
+    ****
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:              10
+      Number of primitives:             23
+      Number of atomic orbitals:        19
+      Number of basis functions:        19
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 36290 doubles for integral storage.
+  We computed 1540 shell quartets total.
+  Whereas there are 1540 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 2.2148283851E-02.
+  Reciprocal condition number of the overlap matrix is 4.7271523522E-03.
+    Using symmetric orthogonalization.
+  MO non-orthonormality 1.787169e-27
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A         19      19
+   -------------------------
+    Total      19      19
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -75.53070120844475   -7.55307e+01   0.00000e+00
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   1:   -75.94013118768140   -4.09430e-01   2.14898e-02 ADIIS/DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   2:   -75.99194331471338   -5.18121e-02   1.24538e-02 ADIIS/DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   3:   -76.01017107278425   -1.82278e-02   1.42143e-03 ADIIS/DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   4:   -76.01061739874764   -4.46326e-04   2.57074e-04 ADIIS/DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   5:   -76.01063568774691   -1.82890e-05   4.70391e-05 DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   6:   -76.01063657681122   -8.89064e-07   7.14491e-06 DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   7:   -76.01063659920835   -2.23971e-08   1.12967e-06 DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   8:   -76.01063659978828   -5.79931e-10   2.46051e-07 DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter   9:   -76.01063659981847   -3.01839e-11   3.55775e-08 DIIS
+    Occupation by irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+   @RHF iter  10:   -76.01063659981892   -4.54747e-13   4.16853e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.559770     2A     -1.343894     3A     -0.708580
+       4A     -0.572116     5A     -0.498247
+
+    Virtual:
+
+       6A      0.211503     7A      0.305137     8A      1.023341
+       9A      1.132935    10A      1.167718    11A      1.176205
+      12A      1.381927    13A      1.435024    14A      2.018600
+      15A      2.033050    16A      2.066911    17A      2.626791
+      18A      2.953504    19A      3.972131
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -76.01063659981892
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258297
+    One-Electron Energy =                -123.1176033000515417
+    Two-Electron Energy =                  37.8761943382067869
+    Total Energy =                        -76.0106365998189233
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.0983011            0.9737721            0.8754710
+ Magnitude           :                                                    0.8754710
+
+ ------------------------------------------------------------------------------------
+
+  ==> Molecular Orbitals <==
+
+                            1            2            3            4            5
+
+ 1    O1 s          0.9946332    0.2095588    0.0000000    0.0736233    0.0000000
+ 2    O1 s          0.0211520   -0.4757196   -0.0000000   -0.1650923   -0.0000000
+ 3    O1 px        -0.0000000   -0.0000000   -0.0000000    0.0000000    0.6395644
+ 4    O1 py        -0.0000000   -0.0000000    0.5083529   -0.0000000   -0.0000000
+ 5    O1 pz         0.0013403   -0.0943481    0.0000000    0.5556188    0.0000000
+ 6    O1 s          0.0040991   -0.4375638    0.0000000   -0.3266725    0.0000000
+ 7    O1 px         0.0000000    0.0000000    0.0000000   -0.0000000    0.5115152
+ 8    O1 py        -0.0000000   -0.0000000    0.3059710   -0.0000000   -0.0000000
+ 9    O1 pz        -0.0004706   -0.0506652    0.0000000    0.4027221    0.0000000
+ 10   O1 dxx       -0.0039218    0.0011617   -0.0000000   -0.0118934    0.0000000
+ 11   O1 dxy        0.0000000   -0.0000000   -0.0000000    0.0000000    0.0000000
+ 12   O1 dxz        0.0000000   -0.0000000    0.0000000   -0.0000000    0.0591857
+ 13   O1 dyy       -0.0041986   -0.0263142   -0.0000000   -0.0005184    0.0000000
+ 14   O1 dyz        0.0000000   -0.0000000    0.0887667   -0.0000000   -0.0000000
+ 15   O1 dzz       -0.0040763   -0.0216544   -0.0000000    0.0465809   -0.0000000
+ 16   H2 s          0.0003290   -0.1319105   -0.2312699    0.1413566   -0.0000000
+ 17   H2 s         -0.0001959   -0.0018714   -0.1101297    0.0846467    0.0000000
+ 18   H3 s          0.0003290   -0.1319105    0.2312699    0.1413566    0.0000000
+ 19   H3 s         -0.0001959   -0.0018714    0.1101297    0.0846467    0.0000000
+
+            Ene   -20.5597700   -1.3438944   -0.7085805   -0.5721157   -0.4982467
+            Sym             A            A            A            A            A
+            Occ             2            2            2            2            2
+
+
+                            6            7            8            9           10
+
+ 1    O1 s          0.1007589    0.0000000    0.0000000   -0.0007442   -0.0000000
+ 2    O1 s         -0.0560839   -0.0000000    0.0000000    0.9253146    0.0000000
+ 3    O1 px         0.0000000    0.0000000    0.0000000   -0.0000000    0.9627772
+ 4    O1 py        -0.0000000    0.3282641    0.0908187    0.0000000    0.0000000
+ 5    O1 pz        -0.2159284   -0.0000000   -0.0000000   -0.4622962    0.0000000
+ 6    O1 s         -1.4227516   -0.0000000   -0.0000000   -1.6539388    0.0000000
+ 7    O1 px         0.0000000   -0.0000000   -0.0000000    0.0000000   -1.0360243
+ 8    O1 py        -0.0000000    0.8348911    0.6760847   -0.0000000   -0.0000000
+ 9    O1 pz        -0.5084592   -0.0000000   -0.0000000    0.7329618   -0.0000000
+ 10   O1 dxx        0.0721238    0.0000000    0.0000000    0.3840528    0.0000000
+ 11   O1 dxy        0.0000000    0.0000000    0.0000000   -0.0000000    0.0000000
+ 12   O1 dxz        0.0000000    0.0000000    0.0000000    0.0000000   -0.0249695
+ 13   O1 dyy        0.0563006    0.0000000    0.0000000    0.1979240   -0.0000000
+ 14   O1 dyz        0.0000000    0.0393053   -0.3417618    0.0000000   -0.0000000
+ 15   O1 dzz        0.0435732   -0.0000000    0.0000000    0.3222317   -0.0000000
+ 16   H2 s          0.0542115    0.0493571    0.8384309   -0.5108481   -0.0000000
+ 17   H2 s          1.0444009    1.4027751   -0.4494432    0.4493643    0.0000000
+ 18   H3 s          0.0542115   -0.0493571   -0.8384309   -0.5108481   -0.0000000
+ 19   H3 s          1.0444009   -1.4027751    0.4494432    0.4493643    0.0000000
+
+            Ene     0.2115033    0.3051371    1.0233408    1.1329355    1.1677182
+            Sym             A            A            A            A            A
+            Occ             0            0            0            0            0
+
+
+                           11           12           13           14           15
+
+ 1    O1 s          0.0497220    0.0000000    0.0862358    0.0072753   -0.0000000
+ 2    O1 s          0.0370203    0.0000000    1.4213870    0.0776617   -0.0000000
+ 3    O1 px         0.0000000   -0.0000000    0.0000000    0.0000000   -0.0000000
+ 4    O1 py        -0.0000000    1.0381314   -0.0000000   -0.0000000   -0.0000000
+ 5    O1 pz        -0.7384866    0.0000000    0.5026986    0.0041778    0.0000000
+ 6    O1 s         -0.3587146   -0.0000000   -3.5898749   -0.2287587    0.0000000
+ 7    O1 px        -0.0000000    0.0000000   -0.0000000   -0.0000000    0.0000000
+ 8    O1 py         0.0000000   -1.5353597    0.0000000    0.0000000   -0.0000000
+ 9    O1 pz         0.3296001   -0.0000000   -1.1770643   -0.1301363    0.0000000
+ 10   O1 dxx       -0.0842010    0.0000000    0.2765041   -0.3634049    0.0000000
+ 11   O1 dxy        0.0000000    0.0000000    0.0000000    0.0000000    1.7320508
+ 12   O1 dxz       -0.0000000    0.0000000    0.0000000   -0.0000000   -0.0000000
+ 13   O1 dyy        0.2373553    0.0000000    0.6450726   -0.5834986    0.0000000
+ 14   O1 dyz        0.0000000   -0.0392048    0.0000000    0.0000000    0.0000000
+ 15   O1 dzz        0.0647953    0.0000000    0.4032386    1.0082879   -0.0000000
+ 16   H2 s          0.6913347    0.1036973    0.3253367    0.0776531   -0.0000000
+ 17   H2 s         -0.3835541   -0.9227634    0.7894532    0.0368487   -0.0000000
+ 18   H3 s          0.6913347   -0.1036973    0.3253367    0.0776531   -0.0000000
+ 19   H3 s         -0.3835541    0.9227634    0.7894532    0.0368487   -0.0000000
+
+            Ene     1.1762053    1.3819271    1.4350243    2.0185999    2.0330495
+            Sym             A            A            A            A            A
+            Occ             0            0            0            0            0
+
+
+                          16           17           18           19
+
+ 1    O1 s          0.0000000    0.0581425   -0.0000000    0.4661617
+ 2    O1 s          0.0000000    0.4893141    0.0000000   -0.3245621
+ 3    O1 px         0.0079804    0.0000000    0.0000000   -0.0000000
+ 4    O1 py         0.0000000    0.0000000    0.0127226    0.0000000
+ 5    O1 pz         0.0000000    0.0438780    0.0000000    0.1172659
+ 6    O1 s         -0.0000000   -1.5860618   -0.0000000   -3.6313885
+ 7    O1 px         0.0324367   -0.0000000   -0.0000000    0.0000000
+ 8    O1 py         0.0000000    0.0000000   -0.8700954   -0.0000000
+ 9    O1 pz        -0.0000000   -0.7479370   -0.0000000   -0.3187962
+ 10   O1 dxx        0.0000000    1.1373986    0.0000000    1.5615287
+ 11   O1 dxy       -0.0000000   -0.0000000    0.0000000    0.0000000
+ 12   O1 dxz       -1.7308592    0.0000000   -0.0000000   -0.0000000
+ 13   O1 dyy        0.0000000   -0.7505507   -0.0000000    1.5289004
+ 14   O1 dyz        0.0000000    0.0000000   -2.2327428   -0.0000000
+ 15   O1 dzz       -0.0000000   -0.0437661   -0.0000000    1.5448798
+ 16   H2 s          0.0000000    0.8496439   -0.9600665   -0.1306903
+ 17   H2 s          0.0000000    0.1457361    0.0362116    0.5483785
+ 18   H3 s          0.0000000    0.8496439    0.9600665   -0.1306903
+ 19   H3 s          0.0000000    0.1457361   -0.0362116    0.5483785
+
+            Ene     2.0669106    2.6267911    2.9535037    3.9721310
+            Sym             A            A            A            A
+            Occ             0            0            0            0
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.21 seconds =       0.00 minutes
+	system time =       0.04 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.21 seconds =       0.00 minutes
+	system time =       0.04 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+FCHKWriter: !WARNING! method 'HF'' renamed to label 'HF'.
+FCHKWriter: Writing water_mocart.fchk with label ' SCF Density'.
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:00.28
+
+*** Psi4 exiting successfully. Buy a developer a beer!

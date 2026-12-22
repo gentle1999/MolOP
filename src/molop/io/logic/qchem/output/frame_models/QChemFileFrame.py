@@ -1,14 +1,14 @@
 from molop.io.base_models.ChemFileFrame import BaseCalcFrame
 from molop.io.base_models.Mixins import DiskStorageMixin, MemoryStorageMixin
-from molop.io.logic.qchem.output.common import QChemFields
+from molop.io.logic.qm.common import CommonQMFields
 
 
 class QChemFileFrameMemory(
-    MemoryStorageMixin, QChemFields, BaseCalcFrame["QChemFileFrameMemory"]
+    MemoryStorageMixin, CommonQMFields, BaseCalcFrame["QChemFileFrameMemory"]
 ): ...
 
 
-class QChemFileFrameDisk(DiskStorageMixin, QChemFields, BaseCalcFrame["QChemFileFrameDisk"]): ...
+class QChemFileFrameDisk(DiskStorageMixin, CommonQMFields, BaseCalcFrame["QChemFileFrameDisk"]): ...
 
 
 QChemFileFrameMemory.model_rebuild()

@@ -10,6 +10,7 @@ from molop.io.base_models.DataClasses import MolecularOrbitals
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.gaussian.log.parsers._g16_log_patterns import g16_log_patterns
 from molop.io.logic.gaussian.log.parsers._g16_timing import extract_g16_timings
+from molop.io.logic.qm.numeric import parse_rotational_constant
 from molop.unit import atom_ureg
 
 
@@ -87,13 +88,6 @@ def extract_rotation_constants(block: str) -> NumpyQuantity | None:
             * atom_ureg.gigahertz
         )
     return None
-
-
-def parse_rotational_constant(token: str) -> float:
-    value = token.strip()
-    if value and set(value) == {"*"}:
-        return float("inf")
-    return float(value.replace("D", "E").replace("d", "E"))
 
 
 def _extract_float_tokens(text: str, *, decimal_places: int | None = None) -> list[float]:

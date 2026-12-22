@@ -91,7 +91,7 @@ the current job, and finish at `DONE`. A structure-only read can stop after the 
 Use record boundaries to skip large tables. For counted arrays such as FCHK, check the
 declared size even when skipping numeric conversion.
 
-- Gaussian and Q-Chem logs dispatch phases in their frame parser. Use
+- Gaussian, Psi4 and Q-Chem logs dispatch phases in their frame parser. Use
   `context.source_records` to reuse records that the metadata phase already decoded.
 - Molden, WFN, Cube and ORCA JSON share their format-specific decoder with the corresponding
   sidecar reader. The frame adapter wraps the decoder output in `ModelParseResult`.

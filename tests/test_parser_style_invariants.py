@@ -22,6 +22,7 @@ GAUSSIAN_INPUT_ROOT = GAUSSIAN_LOGIC_ROOT / "input"
 GAUSSIAN_LOG_ROOT = GAUSSIAN_LOGIC_ROOT / "log"
 ORCA_INPUT_ROOT = ORCA_LOGIC_ROOT / "input"
 ORCA_LOG_ROOT = ORCA_LOGIC_ROOT / "log"
+PSI4_OUTPUT_ROOT = LOGIC_ROOT / "psi4" / "output"
 QCHEM_OUTPUT_ROOT = LOGIC_ROOT / "qchem" / "output"
 FORMAT_SPECIFIC_BASE_MODEL_FILES = (
     "GaussianInput.py",
@@ -198,6 +199,7 @@ def _state_machine_frame_parser_files() -> list[Path]:
         GAUSSIAN_LOG_ROOT / "frame_parsers",
         ORCA_INPUT_ROOT / "frame_parsers",
         ORCA_LOG_ROOT / "frame_parsers",
+        PSI4_OUTPUT_ROOT / "frame_parsers",
         QCHEM_OUTPUT_ROOT / "frame_parsers",
     )
     return sorted(
@@ -217,12 +219,13 @@ def _logic_file_parser_files() -> list[Path]:
 
 
 def _state_machine_file_parser_files() -> list[Path]:
-    return sorted(
+    return [LOGIC_ROOT / "qm" / "parsers" / "CheckpointFileParser.py"] + sorted(
         path
         for root in (
             GAUSSIAN_LOG_ROOT / "parsers",
             GAUSSIAN_LOGIC_ROOT / "fchk" / "output" / "parsers",
             ORCA_LOG_ROOT / "parsers",
+            PSI4_OUTPUT_ROOT / "parsers",
             QCHEM_OUTPUT_ROOT / "parsers",
         )
         for path in root.rglob("*FileParser.py")
@@ -526,7 +529,15 @@ def test_registered_readers_reach_file_and_frame_state_machines() -> None:
         for cls in (codec.parser_cls, codec.memory_parser_cls):
             assert cls._parse_decoded_source is BaseFileParser._parse_decoded_source
             _assert_phase_loop(cls._parse_decoded_source)
-            if codec.format_id in {"xtbout", "xtbaux", "gxtbout"}:
+            if codec.format_id in {
+                "xtbout",
+                "xtbaux",
+                "gxtbout",
+                "qchemout",
+                "qchemfchk",
+                "psi4out",
+                "psi4fchk",
+            }:
                 _assert_phase_loop(cls._parse_segment_metadata_result)
             driver = cls()._frame_parser._parse_block_to_result
             for name in delegated.get(codec.format_id, ()):

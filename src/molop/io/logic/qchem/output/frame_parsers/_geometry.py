@@ -12,6 +12,7 @@ from molop.io.codec_exceptions import ParseError
 from molop.io.logic.qchem.output._shared import NUMBER, number
 from molop.io.logic.qchem.output.frame_parsers._sections import QChemSections
 from molop.io.logic.qchem.output.locators import OPT_COORDS, ORIENTATION
+from molop.io.logic.qm.numeric import blocked_matrix, matrix_rows
 from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
@@ -80,42 +81,6 @@ def geometry(text: str, *, evidence: bool) -> tuple[dict[str, Any], str]:
     return fields, text[marker.end() :] if standard else text
 
 
-def _matrix_rows(lines: list[str], start: int, rows: int, columns: int) -> np.ndarray | None:
-    if start + rows > len(lines):
-        return None
-    block = []
-    for index in range(rows):
-        row = lines[start + index].split()
-        if len(row) != columns + 1 or row[0] != str(index + 1):
-            return None
-        try:
-            block.append([number(token) for token in row[1:]])
-        except ValueError:
-            return None
-    matrix = np.asarray(block)
-    return matrix if np.isfinite(matrix).all() else None
-
-
-def blocked_matrix(lines: list[str], start: int, rows: int, columns: int) -> np.ndarray | None:
-    """Require complete consecutive column blocks, each with one-based row labels."""
-    blocks = []
-    offset = 0
-    while offset < columns:
-        if start >= len(lines):
-            return None
-        labels = lines[start].split()
-        end = offset + len(labels)
-        if not labels or end > columns or labels != [str(i + 1) for i in range(offset, end)]:
-            return None
-        block = _matrix_rows(lines, start + 1, rows, len(labels))
-        if block is None:
-            return None
-        blocks.append(block)
-        offset = end
-        start += rows + 1
-    return np.hstack(blocks)
-
-
 def derivatives(sections: QChemSections, n: int, *, evidence: bool) -> dict[str, Any]:
     fields: dict[str, Any] = {}
     gradient = None
@@ -125,7 +90,7 @@ def derivatives(sections: QChemSections, n: int, *, evidence: bool) -> dict[str,
         if line.startswith("--"):
             # The solvent-corrected total is atom-major. A truncated total
             # must not fall back to the earlier gas-phase contribution.
-            gradient = _matrix_rows(lines, 4, n, 3)
+            gradient = matrix_rows(lines, 4, n, 3)
             label = line
         elif line.lower().startswith(("hessian", "final hessian")):
             hessian = blocked_matrix(lines, 1, 3 * n, 3 * n)

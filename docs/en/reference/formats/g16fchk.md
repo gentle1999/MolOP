@@ -2,7 +2,7 @@
 
 <!-- format-support:g16fchk -->
 
-For [Q-Chem checkpoints](qchemfchk.md), use automatic detection. Files without
+For [Psi4](psi4fchk.md) and [Q-Chem checkpoints](qchemfchk.md), use automatic detection. Files without
 program-specific records can use the `g16fchk` reader with an empty `qm_software`.
 
 | Item | Value |

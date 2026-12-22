@@ -1,6 +1,6 @@
 # MolOP
 
-MolOP 是面向计算化学文件的 Python 库和命令行工具。它读取已有的 Gaussian、ORCA、Q-Chem、xTB 和结构
+MolOP 是面向计算化学文件的 Python 库和命令行工具。它读取已有的 Gaussian、ORCA、Psi4、Q-Chem、xTB 和结构
 文件，自动识别格式，并统一整理为 `batch -> file -> frame` 对象模型。
 
 MolOP 不运行量子化学计算；它负责读取计算结果、批量筛选与汇总、结构转换和后续自动化处理。
@@ -11,7 +11,7 @@ MolOP 不运行量子化学计算；它负责读取计算结果、批量筛选�
 flowchart TB
     subgraph inputs["不同来源与文件格式"]
         direction TB
-        qm["量化软件输出<br/>Gaussian / ORCA / Q-Chem / xTB / ..."]
+        qm["量化软件输出<br/>Gaussian / ORCA / Psi4 / Q-Chem / xTB / ..."]
         qminput["量化计算输入<br/>GJF / ORCA input / ..."]
         structure["结构文件<br/>XYZ / SDF / SMILES / ..."]
         future["后续新增格式<br/>注册新的 reader"]
@@ -104,7 +104,7 @@ print(frame.energies.total_energy.m_as("hartree"))
 
 ## 支持范围
 
-当前提供 Gaussian log/fchk/input、ORCA output/input、Q-Chem output/fchk、xTB output、XYZ、SDF/MOL、SMILES 和 CML
+当前提供 Gaussian log/fchk/input、ORCA output/input、Psi4 和 Q-Chem output/fchk、xTB output、XYZ、SDF/MOL、SMILES 和 CML
 相关 reader 或 writer。具体字段、目标格式和信息边界以[格式支持概览](reference/format_support.md)为准。
 
 ## 核心数据模型

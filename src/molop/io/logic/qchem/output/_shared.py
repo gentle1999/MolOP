@@ -4,10 +4,11 @@ from typing import Any
 
 from molop.io.base_models.DataClasses import Status
 from molop.io.base_models.SearchPattern import MolOPPattern
+from molop.io.logic.qm.numeric import NUMBER as NUMBER
+from molop.io.logic.qm.numeric import number as number
 from molop.unit import atom_ureg
 
 
-NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
 ELECTRONS = MolOPPattern(
     content_pattern=r"There are\s+(?P<a>\d+) alpha and\s+(?P<b>\d+) beta electrons"
 )
@@ -41,10 +42,6 @@ _TIMING = MolOPPattern(
         rf"(?P<cpu>{NUMBER})\s*s\s*\(cpu\)"
     )
 )
-
-
-def number(token: str) -> float:
-    return float(token.replace("D", "E").replace("d", "e"))
 
 
 def job_status(text: str) -> Status:

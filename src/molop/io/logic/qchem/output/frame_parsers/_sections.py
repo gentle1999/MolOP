@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from dataclasses import dataclass, field
-
-from molop.io.base_models.SearchPattern import MolOPMatch, MolOPPattern
+from molop.io.base_models.SearchPattern import MolOPPattern
+from molop.io.logic.qm.sections import QMSections
 
 
 POPULATION_TABLES = {
@@ -57,34 +55,5 @@ _HEADER = MolOPPattern(
 )
 
 
-@dataclass
-class QChemSections:
-    """Frame-local spans. A new header closes the active block, including truncated tables."""
-
-    text: str
-    spans: dict[str, list[tuple[int, int]]] = field(default_factory=dict, init=False)
-
-    def locate(self) -> None:
-        active = None
-        cursor = 0
-        for header in _HEADER.find_iter(self.text) or ():
-            if active is not None:
-                self.spans.setdefault(active, []).append((cursor, header.start()))
-            active, cursor = header.lastgroup, header.start()
-        if active is not None:
-            self.spans.setdefault(active, []).append((cursor, len(self.text)))
-
-    def tables(self, name: str) -> Iterator[list[str]]:
-        for start, end in self.spans.get(name, ()):
-            yield [line.strip() for line in self.text[start:end].splitlines()]
-
-    def last_table(self, name: str) -> list[str]:
-        if name not in self.spans:
-            return []
-        start, end = self.spans[name][-1]
-        return [line.strip() for line in self.text[start:end].splitlines()]
-
-    def matches(self, name: str, pattern: MolOPPattern) -> Iterator[MolOPMatch]:
-        for start, _ in self.spans.get(name, ()):
-            if match := pattern.match(self.text, start):
-                yield match
+class QChemSections(QMSections):
+    header = _HEADER

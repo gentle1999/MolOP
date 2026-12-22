@@ -1,0 +1,915 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+O 0.000 0.000 0.000
+H 0.000 -0.753 0.585
+H 0.000  0.753 0.585
+symmetry c2v
+}
+set {
+ basis 6-31g
+ reference rhf
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+ roots_per_irrep [1,0,2,1]
+ prop_sym 3
+ prop_root 2
+}
+energy('eom-ccsd')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:58:40 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   117 file /opt/psi4/share/psi4/basis/6-31g.gbs
+    atoms 2-3 entry H          line    26 file /opt/psi4/share/psi4/basis/6-31g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2v
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H           -0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c2v symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025830
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G
+    Blend: 6-31G
+    Number of shells: 9
+    Number of basis functions: 13
+    Number of Cartesian functions: 13
+    Spherical Harmonics?: false
+    Max angular momentum: 1
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               9
+      Number of primitives:             22
+      Number of atomic orbitals:        13
+      Number of basis functions:        13
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 8372 doubles for integral storage.
+  We computed 1035 shell quartets total.
+  Whereas there are 1035 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 6.2336268076E-02.
+  Reciprocal condition number of the overlap matrix is 2.0797128054E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A1         7       7
+     A2         0       0
+     B1         2       2
+     B2         4       4
+   -------------------------
+    Total      13      13
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -75.53054076297556   -7.55305e+01   0.00000e+00
+   @RHF iter   1:   -75.91029814739916   -3.79757e-01   4.88247e-02 DIIS/ADIIS
+   @RHF iter   2:   -75.96479543285065   -5.44973e-02   2.81528e-02 DIIS/ADIIS
+   @RHF iter   3:   -75.98306978928953   -1.82744e-02   5.18734e-03 DIIS/ADIIS
+   @RHF iter   4:   -75.98392067796780   -8.50889e-04   4.85543e-04 DIIS/ADIIS
+   @RHF iter   5:   -75.98393244382936   -1.17659e-05   6.19213e-05 DIIS
+   @RHF iter   6:   -75.98393276190446   -3.18075e-07   1.01403e-05 DIIS
+   @RHF iter   7:   -75.98393277150375   -9.59929e-09   2.03962e-06 DIIS
+   @RHF iter   8:   -75.98393277192120   -4.17458e-10   3.37792e-07 DIIS
+   @RHF iter   9:   -75.98393277192882   -7.61702e-12   3.74647e-08 DIIS
+   @RHF iter  10:   -75.98393277192889   -7.10543e-14   3.79659e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A1   -20.559797     2A1    -1.358611     1B2    -0.711935
+       3A1    -0.561564     1B1    -0.501686
+
+    Virtual:
+
+       4A1     0.204576     2B2     0.300856     3B2     1.057876
+       2B1     1.164377     5A1     1.192874     6A1     1.216287
+       4B2     1.380676     7A1     1.696856
+
+    Final Occupation by Irrep:
+             A1    A2    B1    B2
+    DOCC [     3,    0,    1,    1 ]
+    NA   [     3,    0,    1,    1 ]
+    NB   [     3,    0,    1,    1 ]
+
+  @RHF Final Energy:   -75.98393277192889
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258297
+    One-Electron Energy =                -123.0422237276925870
+    Two-Electron Energy =                  37.8275185937378566
+    Total Energy =                        -75.9839327719288917
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :          0.0618119            0.9737721            1.0355840
+ Magnitude           :                                                    1.0355840
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.20 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.20 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+ MINTS: Wrapper to libmints.
+   by Justin Turney
+
+   Calculation information:
+      Number of threads:                 1
+      Number of atoms:                   3
+      Number of AO shells:               9
+      Number of SO shells:               7
+      Number of primitives:             22
+      Number of atomic orbitals:        13
+      Number of basis functions:        13
+
+      Number of irreps:                  4
+      Integral cutoff                 1.00e-12
+      Number of functions per irrep: [   7    0    2    4 ]
+
+ OEINTS: Overlap, kinetic, potential, dipole, and quadrupole integrals
+         stored in file 35.
+
+      Computing two-electron integrals...done
+      Computed 1270 non-zero two-electron integrals.
+        Stored in file 33.
+
+
+*** tstart() called on host
+*** at Wed Dec 23 03:58:40 2026
+
+
+	Wfn Parameters:
+	--------------------
+	Wavefunction         = CCSD
+	Number of irreps     = 4
+	Number of MOs        = 13
+	Number of active MOs = 13
+	AO-Basis             = NONE
+	Semicanonical        = false
+	Reference            = RHF
+	Print Level          = 1
+
+	IRREP	# MOs	# FZDC	# DOCC	# SOCC	# VIRT	# FZVR
+	-----	-----	------	------	------	------	------
+	 A1	   7	    0	    3	    0	    4	    0
+	 A2	   0	    0	    0	    0	    0	    0
+	 B1	   2	    0	    1	    0	    1	    0
+	 B2	   4	    0	    1	    0	    3	    0
+	Transforming integrals...
+	IWL integrals will be deleted.
+	(OO|OO)...
+	Presorting SO-basis two-electron integrals.
+	Sorting File: SO Ints (nn|nn) nbuckets = 1
+	Constructing frozen core operators
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OO|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OO|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|OO)...
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|OO)...
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	Frozen core energy     =      0.00000000000000
+
+	Size of irrep 0 of <ab|cd> integrals:      0.001 (MW) /      0.005 (MB)
+	Size of irrep 1 of <ab|cd> integrals:      0.000 (MW) /      0.000 (MB)
+	Size of irrep 2 of <ab|cd> integrals:      0.000 (MW) /      0.001 (MB)
+	Size of irrep 3 of <ab|cd> integrals:      0.001 (MW) /      0.005 (MB)
+	Total:                                     0.001 (MW) /      0.011 (MB)
+
+	Size of irrep 0 of <ia|bc> integrals:      0.000 (MW) /      0.003 (MB)
+	Size of irrep 1 of <ia|bc> integrals:      0.000 (MW) /      0.000 (MB)
+	Size of irrep 2 of <ia|bc> integrals:      0.000 (MW) /      0.000 (MB)
+	Size of irrep 3 of <ia|bc> integrals:      0.000 (MW) /      0.002 (MB)
+	Total:                                     0.001 (MW) /      0.006 (MB)
+
+	Size of irrep 0 of tijab amplitudes:       0.000 (MW) /      0.002 (MB)
+	Size of irrep 1 of tijab amplitudes:       0.000 (MW) /      0.000 (MB)
+	Size of irrep 2 of tijab amplitudes:       0.000 (MW) /      0.000 (MB)
+	Size of irrep 3 of tijab amplitudes:       0.000 (MW) /      0.001 (MB)
+	Total:                                     0.000 (MW) /      0.004 (MB)
+
+	Nuclear Rep. energy          =      9.23077236202583
+	SCF energy                   =    -75.98393277192889
+	One-electron energy          =   -123.04222374480054
+	Two-electron energy          =     37.82751861084574
+	Reference energy             =    -75.98393277192896
+
+*** tstop() called on host
+Module time:
+	user time   =       0.01 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.21 seconds =       0.00 minutes
+	system time =       0.04 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+            **************************
+            *                        *
+            *        CCENERGY        *
+            *                        *
+            **************************
+
+    Nuclear Rep. energy (wfn)     =    9.230772362025830
+    SCF energy          (wfn)     =  -75.983932771928892
+    Reference energy    (file100) =  -75.983932771928963
+
+    Input parameters:
+    -----------------
+    Wave function   =     CCSD
+    Reference wfn   =     RHF
+    Brueckner       =     No
+    Memory (Mbytes) =     500.0
+    Maxiter         =     50
+    R_Convergence   =     1.0e-07
+    E_Convergence   =     1.0e-09
+    Restart         =     Yes
+    DIIS            =     Yes
+    AO Basis        =     NONE
+    ABCD            =     NEW
+    Cache Level     =     2
+    Cache Type      =     LOW
+    Print Level     =     1
+    Num. of threads =     1
+    # Amps to Print =     10
+    Print MP2 Amps? =     No
+    Analyze T2 Amps =     No
+    Print Pair Ener =     No
+    Local CC        =     No
+    SCS-MP2         =     False
+    SCSN-MP2        =     False
+    SCS-CCSD        =     False
+
+MP2 correlation energy -0.1284734452392784
+                Solving CC Amplitude Equations
+                ------------------------------
+  Iter             Energy              RMS        T1Diag      D1Diag    New D1Diag    D2Diag
+  ----     ---------------------    ---------   ----------  ----------  ----------   --------
+     0        -0.128473445239278    0.000e+00    0.000000    0.000000    0.000000    0.098762
+     1        -0.130767318007372    2.739e-02    0.004502    0.009287    0.009287    0.107711
+     2        -0.134475393388282    1.021e-02    0.005445    0.011174    0.011174    0.114550
+     3        -0.134954795257075    2.438e-03    0.005861    0.012057    0.012057    0.116028
+     4        -0.134983791329158    5.897e-04    0.005894    0.012307    0.012307    0.116226
+     5        -0.134994482224318    1.676e-04    0.005919    0.012446    0.012446    0.116258
+     6        -0.134991161969976    4.911e-05    0.005929    0.012494    0.012494    0.116245
+     7        -0.134990605105569    1.157e-05    0.005931    0.012507    0.012507    0.116243
+     8        -0.134990593493307    2.265e-06    0.005931    0.012509    0.012509    0.116243
+     9        -0.134990536959635    5.172e-07    0.005931    0.012510    0.012510    0.116243
+    10        -0.134990547588227    8.479e-08    0.005931    0.012510    0.012510    0.116243
+    11        -0.134990546296830    1.686e-08    0.005931    0.012510    0.012510    0.116243
+    12        -0.134990546255633    2.471e-09    0.005931    0.012510    0.012510    0.116243
+    13        -0.134990546197071    4.842e-10    0.005931    0.012510    0.012510    0.116243
+
+    Iterations converged.
+
+
+    Largest TIA Amplitudes:
+              2   0         0.0104527824
+              4   7         0.0083848748
+              4   5        -0.0077534185
+              3   4        -0.0059621930
+              2   3        -0.0054013493
+              1   2        -0.0042727136
+              1   0        -0.0038466200
+              4   6        -0.0028363099
+              1   1         0.0022336330
+              1   3         0.0010484182
+
+    Largest TIjAb Amplitudes:
+      3   3   4   4        -0.0533852070
+      4   4   5   5        -0.0414742177
+      2   2   2   2        -0.0288553606
+      4   4   7   7        -0.0279102627
+      2   2   1   1        -0.0276581205
+      4   4   6   6        -0.0274141627
+      3   4   4   7        -0.0264453923
+      4   3   7   4        -0.0264453923
+      4   4   5   7        -0.0260094089
+      4   4   7   5        -0.0260094089
+
+    SCF energy       (wfn)                    =  -75.983932771928892
+    Reference energy (file100)                =  -75.983932771928963
+
+    Opposite-spin MP2 correlation energy      =   -0.098409603828765
+    Same-spin MP2 correlation energy          =   -0.030063841410513
+    Singles MP2 correlation energy            =   -0.000000000000000
+    MP2 correlation energy                    =   -0.128473445239278
+      * MP2 total energy                      =  -76.112406217168243
+
+    Opposite-spin CCSD correlation energy     =   -0.110874090637365
+    Same-spin CCSD correlation energy         =   -0.024116455559705
+    Singles CCSD correlation energy           =    0.000000000000000
+    CCSD correlation energy                   =   -0.134990546197071
+      * CCSD total energy                     =  -76.118923318126036
+
+
+			**************************
+			*                        *
+			*         CCHBAR         *
+			*                        *
+			**************************
+
+
+	**********************************************************
+	*  CCEOM: An Equation of Motion Coupled Cluster Program  *
+	**********************************************************
+
+	Nuclear Rep. energy (wfn)     =    9.230772362025830
+	SCF energy          (wfn)     =  -75.983932771928892
+	Reference energy    (file100) =  -75.983932771928963
+	CCSD energy         (file100) =   -0.134990546197071
+
+	Input parameters:
+	-----------------
+	Reference wfn   =     RHF
+	Reference EOM wfn=     RHF
+	Memory (Mbytes) =  500.0
+	ABCD            =     NEW
+	Cache Level     =    2
+	Cache Type      =     LRU
+	Num. of threads =     1
+	Local CC        =     No
+
+
+	CCEOM parameters:
+	-----------------
+	States sought per irrep     = A1 1, A2 0, B1 2, B2 1,
+	Max. number of iterations   =    80
+	Vectors stored per root     =    12
+	Print HbarSS iterations?    =     0
+	Excitation range for HBarSS =     2
+	Eigenvalue tolerance        = 1.0e-09
+	Eigenvalue toleranceSS      = 1.0e-06
+	Residual vector tolerance   = 1.0e-06
+	Residual vector toleranceSS = 1.0e-06
+	Complex tolerance           = 1.0e-12
+	Root for properties         =     2
+	Sym of state for properties =     B1
+	Guess vectors taken from    = SINGLES
+	Restart EOM CC3             = NO
+	Collapse with last vector   = YES
+
+
+
+Fae   dot Fae   total   10.5396116708
+Fmi   dot Fmi   total  426.2398089209
+Fme   dot Fme   total    0.0000320460
+WMBIJ dot WMBIJ total    0.0000000000
+Wmbij dot Wmbij total    0.0000000000
+WMbIj dot WMbIj total    1.2488203257
+WmBiJ dot WmBiJ total    0.0000000000
+Symmetry of ground state: A1
+Symmetry of excited state: A1
+Symmetry of right eigenvector: A1
+Seeking states with multiplicity of 1
+Obtaining initial guess from singles-singles block of Hbar...Done.
+
+Iter=1    L=1     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4898225947   4.90e-01    3.81e-01      N
+Iter=2    L=2     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4062018252  -8.36e-02    7.42e-02      N
+Iter=3    L=3     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4033546688  -2.85e-03    2.42e-02      N
+Iter=4    L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032390467  -1.16e-04    6.08e-03      N
+Iter=5    L=5     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032128641  -2.62e-05    1.57e-03      N
+Iter=6    L=6     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032180748   5.21e-06    5.07e-04      N
+Iter=7    L=7     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032184634   3.89e-07    1.46e-04      N
+Iter=8    L=8     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032181104  -3.53e-07    3.86e-05      N
+Iter=9    L=9     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032179617  -1.49e-07    1.25e-05      N
+Iter=10   L=10    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032179605  -1.16e-09    3.18e-06      N
+Iter=11   L=11    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032179571  -3.40e-09    1.04e-06      N
+Iter=12   L=12    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032179595   2.42e-09    3.23e-07      N
+Iter=13   L=2     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4032179595  -8.80e-13    3.22e-07      Y
+Collapsing to only 1 vector(s).
+
+Procedure converged for 1 root(s).
+EOM CCSD R0 for root 0 =   0.01610803864
+
+Final Energetic Summary for Converged Roots of Irrep A1
+                     Excitation Energy              Total Energy
+                (eV)     (cm^-1)     (au)             (au)
+EOM State 1     10.972    88496.1   0.4032179595   -75.715705358600
+
+Largest components of excited wave function #1:
+ RIA (libdpd indices) : (cscf notation)
+         2 >   0      :       3a1 >    4a1 :   -0.6841512825
+         0 >   0      :       1b2 >    2b2 :   -0.0591971753
+         0 >   0      :       1b1 >    2b1 :   -0.0292439881
+         1 >   0      :       2a1 >    4a1 :   -0.0278430561
+         2 >   1      :       3a1 >    5a1 :   -0.0276387834
+ RIjAb (libdpd indices)     : (cscf notation)
+        2   2 >   0   0     :    3a1    3a1 >    4a1    4a1 :    0.0971501155
+        2   0 >   0   0     :    3a1    1b2 >    4a1    2b2 :   -0.0646424769
+        0   2 >   0   0     :    1b2    3a1 >    2b2    4a1 :   -0.0646424769
+        2   2 >   0   0     :    3a1    3a1 >    2b2    2b2 :    0.0410804199
+        2   2 >   0   1     :    3a1    3a1 >    4a1    5a1 :    0.0399552778
+
+Symmetry of excited state: B1
+Symmetry of right eigenvector: B1
+Seeking states with multiplicity of 1
+Obtaining initial guess from singles-singles block of Hbar...Done.
+
+Iter=1    L=2     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3965779996   3.97e-01    3.78e-01      N
+                     2   1.1881662865   1.19e+00    2.17e-01      N
+Iter=2    L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3120245531  -8.46e-02    6.71e-02      N
+                     2   1.1553813484  -3.28e-02    6.30e-02      N
+Iter=3    L=6     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099708174  -2.05e-03    1.85e-02      N
+                     2   1.1479679453  -7.41e-03    8.65e-02      N
+Iter=4    L=8     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099314695  -3.93e-05    4.92e-03      N
+                     2   1.1371594102  -1.08e-02    8.14e-02      N
+Iter=5    L=10    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099306025  -8.67e-07    9.50e-04      N
+                     2   1.0901773251  -4.70e-02    2.64e-01      N
+Iter=6    L=12    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099332789   2.68e-06    2.47e-04      N
+                     2   1.0187832540  -7.14e-02    1.57e-01      N
+Iter=7    L=14    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099338913   6.12e-07    5.68e-05      N
+                     2   1.0060761299  -1.27e-02    9.13e-02      N
+Iter=8    L=16    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339332   4.20e-08    9.10e-06      N
+                     2   1.0048534696  -1.22e-03    2.87e-02      N
+Iter=9    L=18    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339331  -1.17e-10    1.36e-06      N
+                     2   1.0047028700  -1.51e-04    1.01e-02      N
+Iter=10   L=20    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339328  -3.57e-10    2.71e-07      Y
+                     2   1.0046810935  -2.18e-05    3.93e-03      N
+Iter=11   L=21    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339326  -1.13e-10    2.56e-07      Y
+                     2   1.0046783061  -2.79e-06    1.32e-03      N
+Iter=12   L=22    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339327   9.56e-12    2.52e-07      Y
+                     2   1.0046785926   2.86e-07    4.06e-04      N
+Iter=13   L=23    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339326  -8.03e-11    2.27e-07      Y
+                     2   1.0046787616   1.69e-07    1.42e-04      N
+Iter=14   L=24    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339326   1.46e-11    2.18e-07      Y
+                     2   1.0046787471  -1.45e-08    4.41e-05      N
+Iter=15   L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339328   1.61e-10    2.12e-07      Y
+                     2   1.0046787471  -8.33e-12    4.41e-05      N
+Iter=16   L=5     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339328   2.48e-11    2.14e-07      Y
+                     2   1.0046787250  -2.21e-08    1.25e-05      N
+Iter=17   L=6     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339329   1.46e-10    2.13e-07      Y
+                     2   1.0046787198  -5.21e-09    4.34e-06      N
+Iter=18   L=7     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339330   6.77e-11    2.06e-07      Y
+                     2   1.0046787170  -2.79e-09    1.88e-06      N
+Iter=19   L=8     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339329  -7.92e-11    2.09e-07      Y
+                     2   1.0046787149  -2.10e-09    9.16e-07      N
+Iter=20   L=9     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339328  -1.29e-10    2.04e-07      Y
+                     2   1.0046787136  -1.29e-09    4.73e-07      N
+Iter=21   L=10    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339328   3.83e-11    2.04e-07      Y
+                     2   1.0046787124  -1.20e-09    2.31e-07      N
+Iter=22   L=11    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339328  -4.26e-11    2.05e-07      Y
+                     2   1.0046787106  -1.79e-09    9.89e-08      N
+Iter=23   L=12    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339324  -4.09e-10    2.04e-07      Y
+                     2   1.0046787064  -4.21e-09    5.71e-08      N
+Iter=24   L=13    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339332   8.13e-10    2.04e-07      Y
+                     2   0.8568761437  -1.48e-01    5.71e-01      N
+Iter=25   L=14    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339345   1.27e-09    2.03e-07      N
+                     2   0.6233276734  -2.34e-01    2.22e-01      N
+Iter=26   L=16    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339338  -6.56e-10    1.13e-07      Y
+                     2   0.6110654862  -1.23e-02    4.97e-02      N
+Iter=27   L=17    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339338   2.11e-11    1.13e-07      Y
+                     2   0.6119917267   9.26e-04    2.13e-02      N
+Iter=28   L=18    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339327  -1.08e-09    1.13e-07      N
+                     2   0.6108559001  -1.14e-03    2.24e-02      N
+Iter=29   L=20    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339347   1.92e-09    9.23e-08      N
+                     2   0.6020258890  -8.83e-03    1.48e-01      N
+Iter=30   L=22    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339352   5.13e-10    9.03e-08      Y
+                     2   0.5808847047  -2.11e-02    8.72e-02      N
+Iter=31   L=23    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339354   2.13e-10    9.04e-08      Y
+                     2   0.5888605732   7.98e-03    4.90e-02      N
+Iter=32   L=24
+Sum of complex part of HBar eigenvalues    0.017778835717074,   1.00e-12
+  Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339352  -1.54e-10    8.96e-08      Y
+                     2   0.5873043604  -1.56e-03    6.18e-02      N
+Iter=33   L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339371   1.91e-09    2.42e-07      N
+                     2   0.5873043429  -1.75e-08    6.18e-02      N
+Iter=34   L=6
+Sum of complex part of HBar eigenvalues    0.035242248791378,   1.00e-12
+  Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339505   1.34e-08    1.54e-07      N
+                     2   0.5720414162  -1.53e-02    1.68e-01      N
+Iter=35   L=8     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339432  -7.27e-09    1.13e-07      N
+                     2   0.5670650851  -4.98e-03    7.07e-02      N
+Iter=36   L=10    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339390  -4.26e-09    9.70e-08      N
+                     2   0.5669428389  -1.22e-04    4.48e-02      N
+Iter=37   L=12    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339381  -8.93e-10    9.36e-08      Y
+                     2   0.5693829530   2.44e-03    3.15e-02      N
+Iter=38   L=13    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339385   4.57e-10    9.41e-08      Y
+                     2   0.5703699265   9.87e-04    3.01e-02      N
+Iter=39   L=14    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339392   6.39e-10    9.24e-08      Y
+                     2   0.5694771758  -8.93e-04    7.57e-02      N
+Iter=40   L=15    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339395   3.53e-10    9.31e-08      Y
+                     2   0.5642286742  -5.25e-03    5.70e-02      N
+Iter=41   L=16    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339402   6.24e-10    9.19e-08      Y
+                     2   0.5583071160  -5.92e-03    2.65e-02      N
+Iter=42   L=17    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339401  -7.75e-12    9.18e-08      Y
+                     2   0.5569918353  -1.32e-03    3.74e-02      N
+Iter=43   L=18    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339395  -6.56e-10    9.22e-08      Y
+                     2   0.5527288676  -4.26e-03    4.43e-02      N
+Iter=44   L=19    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339392  -3.12e-10    9.19e-08      Y
+                     2   0.5510896043  -1.64e-03    2.52e-02      N
+Iter=45   L=20    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339392   4.56e-11    9.21e-08      Y
+                     2   0.5523733354   1.28e-03    3.08e-02      N
+Iter=46   L=21    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339389  -2.81e-10    9.14e-08      Y
+                     2   0.5492744536  -3.10e-03    6.35e-02      N
+Iter=47   L=22    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339389  -3.60e-11    9.14e-08      Y
+                     2   0.5462943499  -2.98e-03    2.47e-02      N
+Iter=48   L=23    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339388  -1.25e-10    9.17e-08      Y
+                     2   0.5457271351  -5.67e-04    9.33e-03      N
+Iter=49   L=24
+Sum of complex part of HBar eigenvalues    0.016331089340585,   1.00e-12
+  Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339386  -2.11e-10    9.15e-08      Y
+                     2   0.5455584496  -1.69e-04    8.65e-03      N
+Iter=50   L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339376  -9.94e-10    1.15e-07      Y
+                     2   0.5455584482  -1.41e-09    8.65e-03      N
+Iter=51   L=5     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339345  -3.12e-09    1.06e-07      N
+                     2   0.5478085727   2.25e-03    3.22e-02      N
+Iter=52   L=7     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339402   5.78e-09    1.04e-07      N
+                     2   0.5447074405  -3.10e-03    9.12e-03      N
+Iter=53   L=9     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339423   2.07e-09    7.74e-08      N
+                     2   0.5450822754   3.75e-04    5.04e-03      N
+Iter=54   L=11    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339452   2.88e-09    4.86e-08      N
+                     2   0.5449181485  -1.64e-04    4.67e-03      N
+Iter=55   L=13    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339383  -6.92e-09    6.51e-08      N
+                     2   0.5452493806   3.31e-04    7.73e-03      N
+Iter=56   L=15    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339279  -1.04e-08    5.77e-08      N
+                     2   0.5448583619  -3.91e-04    9.96e-03      N
+Iter=57   L=17    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339248  -3.08e-09    1.30e-07      N
+                     2   0.5443564207  -5.02e-04    4.16e-03      N
+Iter=58   L=19    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339299   5.12e-09    1.99e-07      N
+                     2   0.5443218730  -3.45e-05    3.00e-03      N
+Iter=59   L=21    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339618   3.19e-08    1.67e-07      N
+                     2   0.5441435010  -1.78e-04    3.93e-03      N
+Iter=60   L=23    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339619   9.17e-11    2.67e-07      Y
+                     2   0.5442241622   8.07e-05    1.82e-03      N
+Iter=61   L=24    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339624   4.73e-10    2.65e-07      Y
+                     2   0.5442730144   4.89e-05    1.62e-03      N
+Iter=62   L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339623  -1.31e-10    2.67e-07      Y
+                     2   0.5442730146   1.30e-10    1.62e-03      N
+Iter=63   L=5     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339623  -2.75e-11    2.67e-07      Y
+                     2   0.5440510333  -2.22e-04    2.89e-03      N
+Iter=64   L=6     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339623   7.21e-11    2.67e-07      Y
+                     2   0.5440913108   4.03e-05    1.63e-03      N
+Iter=65   L=7     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339633   9.83e-10    2.66e-07      Y
+                     2   0.5441429559   5.16e-05    1.35e-03      N
+Iter=66   L=8     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339662   2.94e-09    2.84e-07      N
+                     2   0.5442534657   1.11e-04    1.50e-03      N
+Iter=67   L=10    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339573  -8.91e-09    2.09e-07      N
+                     2   0.5441121529  -1.41e-04    1.16e-03      N
+Iter=68   L=12
+Sum of complex part of HBar eigenvalues    0.006677946104680,   1.00e-12
+  Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339390  -1.84e-08    2.61e-07      N
+                     2   0.5441195859   7.43e-06    9.62e-04      N
+Iter=69   L=14    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339239  -1.50e-08    1.59e-07      N
+                     2   0.5441362190   1.66e-05    1.76e-03      N
+Iter=70   L=16
+Sum of complex part of HBar eigenvalues    0.028382151710022,   1.00e-12
+  Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339319   7.98e-09    8.24e-08      N
+                     2   0.5442765882   1.40e-04    1.96e-03      N
+Iter=71   L=18    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339472   1.53e-08    1.27e-07      N
+                     2   0.5441463651  -1.30e-04    7.75e-04      N
+Iter=72   L=20    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339533   6.10e-09    8.57e-08      N
+                     2   0.5441262204  -2.01e-05    4.09e-04      N
+Iter=73   L=22    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339492  -4.07e-09    8.82e-08      N
+                     2   0.5441050467  -2.12e-05    6.65e-04      N
+Iter=74   L=24
+Sum of complex part of HBar eigenvalues    0.012513223918351,   1.00e-12
+  Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339468  -2.39e-09    1.03e-07      N
+                     2   0.5441302312   2.52e-05    8.45e-04      N
+Iter=75   L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339469   5.78e-11    1.02e-07      Y
+                     2   0.5441302312   5.43e-11    8.45e-04      N
+Iter=76   L=5     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339456  -1.30e-09    1.05e-07      N
+                     2   0.5441256534  -4.58e-06    3.82e-04      N
+Iter=77   L=7     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339476   2.07e-09    7.72e-08      N
+                     2   0.5441452335   1.96e-05    3.31e-04      N
+Iter=78   L=9
+Sum of complex part of HBar eigenvalues    0.065054344917756,   1.00e-12
+  Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339487   1.09e-09    8.23e-08      N
+                     2   0.5441707948   2.56e-05    5.55e-04      N
+Iter=79   L=11    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339471  -1.63e-09    8.18e-08      N
+                     2   0.5442102824   3.95e-05    4.88e-04      N
+Iter=80   L=13    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.3099339465  -5.87e-10    1.06e-07      Y
+                     2   0.5441304506  -7.98e-05    1.85e-04      N
+
+Procedure converged for 1 root(s).
+
+Maximum number of iterations exceeded, so not all roots converged!
+
+EOM CCSD R0 for root 0 =   0.00000000000
+
+Final Energetic Summary for Converged Roots of Irrep B1
+                     Excitation Energy              Total Energy
+                (eV)     (cm^-1)     (au)             (au)
+EOM State 2      8.434    68022.6   0.3099339465   -75.808989371622
+
+Largest components of excited wave function #2:
+ RIA (libdpd indices) : (cscf notation)
+         0 >   1      :       1b1 >    5a1 :   -0.0375743602
+         2 >   0      :       3a1 >    2b1 :   -0.0328671867
+         0 >   3      :       1b1 >    7a1 :    0.0268610701
+         0 >   0      :       1b1 >    4a1 :    0.0145902005
+         1 >   0      :       2a1 >    2b1 :   -0.0109276044
+ RIjAb (libdpd indices)     : (cscf notation)
+        2   0 >   0   0     :    3a1    1b1 >    4a1    4a1 :    0.6204529628
+        0   0 >   1   1     :    1b1    1a1 >    5a1    5a1 :   -0.2545794520
+        0   0 >   0   0     :    1b1    1b2 >    2b2    4a1 :    0.2222434803
+        2   0 >   0   0     :    3a1    1b1 >    2b2    2b2 :    0.2065055365
+        0   0 >   2   2     :    1b1    1a1 >    4b2    4b2 :   -0.1970519903
+
+Symmetry of excited state: B2
+Symmetry of right eigenvector: B2
+Seeking states with multiplicity of 1
+Obtaining initial guess from singles-singles block of Hbar...Done.
+
+Iter=1    L=1     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.5721269961   5.72e-01    3.61e-01      N
+Iter=2    L=2     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4969395777  -7.52e-02    7.50e-02      N
+Iter=3    L=3     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4938025359  -3.14e-03    2.58e-02      N
+Iter=4    L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4936317689  -1.71e-04    6.56e-03      N
+Iter=5    L=5     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935887179  -4.31e-05    1.70e-03      N
+Iter=6    L=6     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935951173   6.40e-06    5.32e-04      N
+Iter=7    L=7     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935946807  -4.37e-07    4.07e-04      N
+Iter=8    L=8     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935939000  -7.81e-07    2.69e-04      N
+Iter=9    L=9     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935937216  -1.78e-07    1.04e-04      N
+Iter=10   L=10    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935939215   2.00e-07    2.93e-05      N
+Iter=11   L=11    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935939512   2.97e-08    6.98e-06      N
+Iter=12   L=12    Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935939658   1.46e-08    2.10e-06      N
+Iter=13   L=2     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935939658  -2.09e-13    2.10e-06      N
+Iter=14   L=3     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935939678   1.96e-09    3.79e-07      N
+Iter=15   L=4     Root    EOM Energy     Delta E   Res. Norm    Conv?
+                     1   0.4935939678   6.06e-11    7.91e-08      Y
+Collapsing to only 1 vector(s).
+
+Procedure converged for 1 root(s).
+EOM CCSD R0 for root 0 =   0.00000000000
+
+Final Energetic Summary for Converged Roots of Irrep B2
+                     Excitation Energy              Total Energy
+                (eV)     (cm^-1)     (au)             (au)
+EOM State 3     13.431   108331.4   0.4935939678   -75.625329350306
+
+Largest components of excited wave function #3:
+ RIA (libdpd indices) : (cscf notation)
+         2 >   0      :       3a1 >    2b2 :   -0.6823315071
+         0 >   0      :       1b2 >    4a1 :   -0.0827375058
+         2 >   2      :       3a1 >    4b2 :   -0.0532581819
+         0 >   1      :       1b2 >    5a1 :   -0.0246367185
+         2 >   1      :       3a1 >    3b2 :   -0.0223101052
+ RIjAb (libdpd indices)     : (cscf notation)
+        2   2 >   0   0     :    3a1    3a1 >    4a1    2b2 :    0.0786360357
+        2   2 >   0   0     :    3a1    3a1 >    2b2    4a1 :    0.0786360357
+        2   0 >   0   0     :    3a1    1b2 >    2b2    2b2 :   -0.0675760172
+        0   2 >   0   0     :    1b2    3a1 >    2b2    2b2 :   -0.0675760172
+        2   2 >   1   0     :    3a1    3a1 >    5a1    2b2 :    0.0433481360
+
+	Total # of sigma evaluations: 139
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:01.14
+
+*** Psi4 exiting successfully. Buy a developer a beer!

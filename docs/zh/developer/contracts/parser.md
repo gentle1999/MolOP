@@ -84,7 +84,7 @@ MolOP 的 IO 栈刻意分成三层：**解析（parsing）**、**存储（storag
 只读结构时可以在读完原子信息后结束。跳过大型表格时按记录边界定位。
 对于 FCHK 等声明数组长度的格式，即使跳过数值转换，也要核对元素个数。
 
-- Gaussian 和 Q-Chem 日志在帧解析器中调度各阶段。元数据阶段已解码的记录可通过
+- Gaussian、Psi4 和 Q-Chem 日志在帧解析器中调度各阶段。元数据阶段已解码的记录可通过
   `context.source_records` 复用。
 - Molden、WFN、Cube 和 ORCA JSON 各自的解码器同时用于独立文件和附加文件。
   帧解析器将解码结果封装为 `ModelParseResult`。

@@ -1,0 +1,867 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+O 0.000 0.000 0.000
+H 0.000 -0.753 0.585
+H 0.000  0.753 0.585
+symmetry c1
+}
+set {
+ basis 6-31g
+ reference rhf
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+
+}
+energy('mp2.5')
+energy('mp3')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+    Information: MP2.5 default algorithm changed to DF in August 2020. Use `set mp_type conv` for previous behavior.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:49:13 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   117 file /opt/psi4/share/psi4/basis/6-31g.gbs
+    atoms 2-3 entry H          line    26 file /opt/psi4/share/psi4/basis/6-31g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025830
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G
+    Blend: 6-31G
+    Number of shells: 9
+    Number of basis functions: 13
+    Number of Cartesian functions: 13
+    Spherical Harmonics?: false
+    Max angular momentum: 1
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               9
+      Number of primitives:             22
+      Number of atomic orbitals:        13
+      Number of basis functions:        13
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 8372 doubles for integral storage.
+  We computed 1035 shell quartets total.
+  Whereas there are 1035 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 6.7178731046E-02.
+  Reciprocal condition number of the overlap matrix is 1.9448903651E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A         13      13
+   -------------------------
+    Total      13      13
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -75.53054076297553   -7.55305e+01   0.00000e+00
+   @RHF iter   1:   -75.91029814739919   -3.79757e-01   3.11976e-02 DIIS/ADIIS
+   @RHF iter   2:   -75.96479543285062   -5.44973e-02   1.79888e-02 DIIS/ADIIS
+   @RHF iter   3:   -75.98336923506062   -1.85738e-02   2.45196e-03 DIIS/ADIIS
+   @RHF iter   4:   -75.98392178261668   -5.52548e-04   2.72501e-04 DIIS/ADIIS
+   @RHF iter   5:   -75.98393245337036   -1.06708e-05   3.83612e-05 DIIS
+   @RHF iter   6:   -75.98393276177310   -3.08403e-07   6.51471e-06 DIIS
+   @RHF iter   7:   -75.98393277149937   -9.72626e-09   1.31037e-06 DIIS
+   @RHF iter   8:   -75.98393277191990   -4.20528e-10   2.28763e-07 DIIS
+   @RHF iter   9:   -75.98393277192881   -8.91021e-12   2.41055e-08 DIIS
+   @RHF iter  10:   -75.98393277192891   -9.94760e-14   2.32849e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.559797     2A     -1.358611     3A     -0.711935
+       4A     -0.561564     5A     -0.501686
+
+    Virtual:
+
+       6A      0.204576     7A      0.300856     8A      1.057876
+       9A      1.164377    10A      1.192874    11A      1.216287
+      12A      1.380676    13A      1.696856
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -75.98393277192891
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258297
+    One-Electron Energy =                -123.0422237332898590
+    Two-Electron Energy =                  37.8275185993351215
+    Total Energy =                        -75.9839327719289059
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Z            :          0.0618119            0.9737721            1.0355840
+ Magnitude           :                                                    1.0355840
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.21 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       0.21 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+  Constructing Basis Sets for DFOCC...
+
+   => Loading Basis Set <=
+
+    Name: (6-31G AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1   entry O          line   221 file /opt/psi4/share/psi4/basis/cc-pvdz-jkfit.gbs
+    atoms 2-3 entry H          line    51 file /opt/psi4/share/psi4/basis/cc-pvdz-jkfit.gbs
+
+   => Loading Basis Set <=
+
+    Name: (6-31G AUX)
+    Role: RIFIT
+    Keyword: DF_BASIS_CC
+    atoms 1   entry O          line   235 file /opt/psi4/share/psi4/basis/cc-pvdz-ri.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/cc-pvdz-ri.gbs
+
+
+*** tstart() called on host
+*** at Wed Dec 23 03:49:14 2026
+
+
+
+  Module DFOCC Options:
+  ----------------------------------------------------------------------------
+  ACTIVE                        => (empty)
+  BASIS_RELATIVISTIC            => (empty)
+  BENCH                         => (empty)
+  CC_DIIS_MAX_VECS              => (empty)
+  CC_DIIS_MIN_VECS              => (empty)
+  CC_LAMBDA                     => (empty)
+  CC_MAXITER                    => (empty)
+  CC_TYPE                       => (empty)
+  CHOLESKY                      => FALSE           !
+  CHOLESKY_TOLERANCE            => (empty)
+  CI_TYPE                       => (empty)
+  COMPUT_S2                     => (empty)
+  CUBEPROP_BASIS_FUNCTIONS      => (empty)
+  CUBEPROP_FILEPATH             => (empty)
+  CUBEPROP_ISOCONTOUR_THRESHOLD => (empty)
+  CUBEPROP_ORBITALS             => (empty)
+  CUBEPROP_TASKS                => (empty)
+  CUBIC_BASIS_TOLERANCE         => (empty)
+  CUBIC_BLOCK_MAX_POINTS        => (empty)
+  CUBIC_GRID_OVERAGE            => (empty)
+  CUBIC_GRID_SPACING            => (empty)
+  CUTOFF                        => (empty)
+  DDX                           => (empty)
+  DEBUG                         => (empty)
+  DERTYPE                       => (empty)
+  DF_BASIS_CC                   => (empty)
+  DIE_IF_NOT_CONVERGED          => (empty)
+  DKH_ORDER                     => (empty)
+  DOCC                          => (empty)
+  DO_DIIS                       => (empty)
+  DO_LEVEL_SHIFT                => (empty)
+  DO_SCS                        => FALSE           !
+  DO_SOS                        => FALSE           !
+  E3_SCALE                      => (empty)
+  EKT_IP                        => (empty)
+  EXTERNAL_POTENTIAL_SYMMETRY   => (empty)
+  E_CONVERGENCE                 => 1e-09           !
+  FREEZE_CORE                   => (empty)
+  FREEZE_CORE_POLICY            => (empty)
+  FROZEN_DOCC                   => (empty)
+  FROZEN_UOCC                   => (empty)
+  HESS_TYPE                     => (empty)
+  INTEGRAL_CUTOFF               => (empty)
+  INTEGRAL_PACKAGE              => (empty)
+  LEVEL_SHIFT                   => (empty)
+  LINEQ_SOLVER                  => (empty)
+  LITERAL_CFOUR                 => (empty)
+  LS_THC_BASIS_TOLERANCE        => (empty)
+  LS_THC_DF                     => (empty)
+  LS_THC_PRUNING_SCHEME         => (empty)
+  LS_THC_RADIAL_POINTS          => (empty)
+  LS_THC_SPHERICAL_POINTS       => (empty)
+  LS_THC_S_EPSILON              => (empty)
+  LS_THC_WEIGHTS_TOLERANCE      => (empty)
+  MAT_NUM_COLUMN_PRINT          => (empty)
+  MAX_MOGRAD_CONVERGENCE        => (empty)
+  MAX_RADIAL_MOMENT             => (empty)
+  MBIS_D_CONVERGENCE            => (empty)
+  MBIS_MAXITER                  => (empty)
+  MBIS_PRUNING_SCHEME           => (empty)
+  MBIS_RADIAL_POINTS            => (empty)
+  MBIS_SPHERICAL_POINTS         => (empty)
+  MOLDEN_WITH_VIRTUAL           => (empty)
+  MOLDEN_WRITE                  => (empty)
+  MO_DIIS_NUM_VECS              => (empty)
+  MO_MAXITER                    => (empty)
+  MO_STEP_MAX                   => (empty)
+  MP2_AMP_TYPE                  => (empty)
+  MP2_OS_SCALE                  => (empty)
+  MP2_SOS_SCALE                 => (empty)
+  MP2_SOS_SCALE2                => (empty)
+  MP2_SS_SCALE                  => (empty)
+  MP2_TYPE                      => (empty)
+  MP_TYPE                       => (empty)
+  NAT_ORBS                      => FALSE           !
+  NUM_FROZEN_DOCC               => (empty)
+  NUM_FROZEN_UOCC               => (empty)
+  NUM_GPUS                      => (empty)
+  OCC_ORBS_PRINT                => (empty)
+  OEPROP                        => (empty)
+  OO_SCALE                      => (empty)
+  OPT_METHOD                    => (empty)
+  ORBITAL_OPTIMIZER_PACKAGE     => (empty)
+  ORB_OPT                       => FALSE           !
+  ORB_RESP_SOLVER               => (empty)
+  ORTH_TYPE                     => (empty)
+  PARENT_SYMMETRY               => (empty)
+  PCG_BETA_TYPE                 => (empty)
+  PCG_CONVERGENCE               => (empty)
+  PCG_MAXITER                   => (empty)
+  PCM                           => (empty)
+  PE                            => (empty)
+  PPL_TYPE                      => (empty)
+  PRINT                         => (empty)
+  PRINT_NOONS                   => (empty)
+  PROPERTIES                    => (empty)
+  PROPERTIES_ORIGIN             => (empty)
+  PUREAM                        => (empty)
+  QCHF                          => (empty)
+  QC_MODULE                     => (empty)
+  RAS1                          => (empty)
+  RAS2                          => (empty)
+  RAS3                          => (empty)
+  RAS4                          => (empty)
+  READ_SCF_3INDEX               => (empty)
+  REGULARIZATION                => (empty)
+  REG_PARAM                     => (empty)
+  RELATIVISTIC                  => (empty)
+  REMP_A                        => (empty)
+  RESTRICTED_DOCC               => (empty)
+  RESTRICTED_UOCC               => (empty)
+  RMS_MOGRAD_CONVERGENCE        => (empty)
+  R_CONVERGENCE                 => (empty)
+  SCF_TYPE                      => PK              !
+  SCREENING                     => (empty)
+  SCS_TYPE                      => (empty)
+  SOCC                          => (empty)
+  SOS_TYPE                      => (empty)
+  TRIPLES_IABC_TYPE             => (empty)
+  WFN                           => (empty)
+  WFN_TYPE                      => DF-OMP2.5       !
+  WRITER_FILE_LABEL             => (empty)
+  ZORA_BASIS_TOLERANCE          => (empty)
+  ZORA_NR_DEBUG                 => (empty)
+  ZORA_PRUNING_SCHEME           => (empty)
+  ZORA_RADIAL_POINTS            => (empty)
+  ZORA_SPHERICAL_POINTS         => (empty)
+
+	For this residual convergence, default PCG convergence is:     1.00e-07
+	For this energy convergence, default residual convergence is:     3.16e-07
+
+ ==============================================================================
+ ==============================================================================
+ ==============================================================================
+
+                    DF-MP2.5
+              Program Written by Ugur Bozkaya
+              Latest Revision September 9, 2017
+
+ ==============================================================================
+ ==============================================================================
+ ==============================================================================
+
+	MO spaces...
+
+	 FC   OCC   VIR   FV
+	----------------------
+	  0    5     8    0
+
+	Number of basis functions in the DF-CC basis:  84
+
+	Available memory                      :    476.84 MB
+	Memory requirement for 3-index ints   :      0.08 MB
+	Memory requirement for DF-CC int trans:      0.22 MB
+	Memory requirement for CC contractions:      0.05 MB
+	Total memory requirement for DF+CC int:      0.13 MB
+	Memory requirement for Wabef term     :      0.10 MB
+
+	Computing DF-MP2 energy ...
+	=======================================================================
+	Nuclear Repulsion Energy (a.u.)    :     9.23077236202583
+	DF-HF Energy (a.u.)                :   -75.98393277192891
+	REF Energy (a.u.)                  :   -75.98393277192891
+	DF-MP2 Correlation Energy (a.u.)   :    -0.12845876413351
+	DF-MP2 Total Energy (a.u.)         :   -76.11239153606242
+	=======================================================================
+
+	=======================================================================
+	================ MP2.5 FINAL RESULTS ==================================
+	=======================================================================
+	Nuclear Repulsion Energy (a.u.)    :     9.23077236202583
+	SCF Energy (a.u.)                  :   -75.98393277192891
+	REF Energy (a.u.)                  :   -75.98393277192891
+	DF-MP3 Correlation Energy (a.u.)   :    -0.13008496250816
+	DF-MP3 Total Energy (a.u.)         :   -76.11401773443707
+	DF-MP2.5 Correlation Energy (a.u.) :    -0.12927186332084
+	DF-MP2.5 Total Energy (a.u.)       :   -76.11320463524974
+	=======================================================================
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.00 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.23 seconds =       0.00 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+Scratch directory: scratch/
+    Information: MP3 default algorithm changed to DF in August 2020. Use `set mp_type conv` for previous behavior.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:49:14 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   117 file /opt/psi4/share/psi4/basis/6-31g.gbs
+    atoms 2-3 entry H          line    26 file /opt/psi4/share/psi4/basis/6-31g.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H            0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025832
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G
+    Blend: 6-31G
+    Number of shells: 9
+    Number of basis functions: 13
+    Number of Cartesian functions: 13
+    Spherical Harmonics?: false
+    Max angular momentum: 1
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:               9
+      Number of primitives:             22
+      Number of atomic orbitals:        13
+      Number of basis functions:        13
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 8372 doubles for integral storage.
+  We computed 1035 shell quartets total.
+  Whereas there are 1035 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              357
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Minimum eigenvalue in the overlap matrix is 6.7178731046E-02.
+  Reciprocal condition number of the overlap matrix is 1.9448903651E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A         13      13
+   -------------------------
+    Total      13      13
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -75.53054076297553   -7.55305e+01   0.00000e+00
+   @RHF iter   1:   -75.91029814739916   -3.79757e-01   3.11976e-02 DIIS/ADIIS
+   @RHF iter   2:   -75.96479543285062   -5.44973e-02   1.79888e-02 DIIS/ADIIS
+   @RHF iter   3:   -75.98336923506066   -1.85738e-02   2.45196e-03 DIIS/ADIIS
+   @RHF iter   4:   -75.98392178261676   -5.52548e-04   2.72501e-04 DIIS/ADIIS
+   @RHF iter   5:   -75.98393245337039   -1.06708e-05   3.83612e-05 DIIS
+   @RHF iter   6:   -75.98393276177315   -3.08403e-07   6.51471e-06 DIIS
+   @RHF iter   7:   -75.98393277149935   -9.72621e-09   1.31037e-06 DIIS
+   @RHF iter   8:   -75.98393277191991   -4.20556e-10   2.28763e-07 DIIS
+   @RHF iter   9:   -75.98393277192872   -8.81073e-12   2.41055e-08 DIIS
+   @RHF iter  10:   -75.98393277192893   -2.13163e-13   2.32849e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A    -20.559797     2A     -1.358611     3A     -0.711935
+       4A     -0.561564     5A     -0.501686
+
+    Virtual:
+
+       6A      0.204576     7A      0.300856     8A      1.057876
+       9A      1.164377    10A      1.192874    11A      1.216287
+      12A      1.380676    13A      1.696856
+
+    Final Occupation by Irrep:
+              A
+    DOCC [     5 ]
+    NA   [     5 ]
+    NB   [     5 ]
+
+  @RHF Final Energy:   -75.98393277192893
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258315
+    One-Electron Energy =                -123.0422237332899300
+    Two-Electron Energy =                  37.8275185993351570
+    Total Energy =                        -75.9839327719289486
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :         -0.0000000            0.0000000           -0.0000000
+ Dipole Z            :          0.0618119            0.9737721            1.0355840
+ Magnitude           :                                                    1.0355840
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host
+Module time:
+	user time   =       0.08 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.33 seconds =       0.01 minutes
+	system time =       0.04 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+  Constructing Basis Sets for DFOCC...
+
+   => Loading Basis Set <=
+
+    Name: (6-31G AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1   entry O          line   221 file /opt/psi4/share/psi4/basis/cc-pvdz-jkfit.gbs
+    atoms 2-3 entry H          line    51 file /opt/psi4/share/psi4/basis/cc-pvdz-jkfit.gbs
+
+   => Loading Basis Set <=
+
+    Name: (6-31G AUX)
+    Role: RIFIT
+    Keyword: DF_BASIS_CC
+    atoms 1   entry O          line   235 file /opt/psi4/share/psi4/basis/cc-pvdz-ri.gbs
+    atoms 2-3 entry H          line    19 file /opt/psi4/share/psi4/basis/cc-pvdz-ri.gbs
+
+
+*** tstart() called on host
+*** at Wed Dec 23 03:49:14 2026
+
+
+
+  Module DFOCC Options:
+  ----------------------------------------------------------------------------
+  ACTIVE                        => (empty)
+  BASIS_RELATIVISTIC            => (empty)
+  BENCH                         => (empty)
+  CC_DIIS_MAX_VECS              => (empty)
+  CC_DIIS_MIN_VECS              => (empty)
+  CC_LAMBDA                     => (empty)
+  CC_MAXITER                    => (empty)
+  CC_TYPE                       => (empty)
+  CHOLESKY                      => FALSE           !
+  CHOLESKY_TOLERANCE            => (empty)
+  CI_TYPE                       => (empty)
+  COMPUT_S2                     => (empty)
+  CUBEPROP_BASIS_FUNCTIONS      => (empty)
+  CUBEPROP_FILEPATH             => (empty)
+  CUBEPROP_ISOCONTOUR_THRESHOLD => (empty)
+  CUBEPROP_ORBITALS             => (empty)
+  CUBEPROP_TASKS                => (empty)
+  CUBIC_BASIS_TOLERANCE         => (empty)
+  CUBIC_BLOCK_MAX_POINTS        => (empty)
+  CUBIC_GRID_OVERAGE            => (empty)
+  CUBIC_GRID_SPACING            => (empty)
+  CUTOFF                        => (empty)
+  DDX                           => (empty)
+  DEBUG                         => (empty)
+  DERTYPE                       => (empty)
+  DF_BASIS_CC                   => (empty)
+  DIE_IF_NOT_CONVERGED          => (empty)
+  DKH_ORDER                     => (empty)
+  DOCC                          => (empty)
+  DO_DIIS                       => (empty)
+  DO_LEVEL_SHIFT                => (empty)
+  DO_SCS                        => FALSE           !
+  DO_SOS                        => FALSE           !
+  E3_SCALE                      => (empty)
+  EKT_IP                        => (empty)
+  EXTERNAL_POTENTIAL_SYMMETRY   => (empty)
+  E_CONVERGENCE                 => 1e-09           !
+  FREEZE_CORE                   => (empty)
+  FREEZE_CORE_POLICY            => (empty)
+  FROZEN_DOCC                   => (empty)
+  FROZEN_UOCC                   => (empty)
+  HESS_TYPE                     => (empty)
+  INTEGRAL_CUTOFF               => (empty)
+  INTEGRAL_PACKAGE              => (empty)
+  LEVEL_SHIFT                   => (empty)
+  LINEQ_SOLVER                  => (empty)
+  LITERAL_CFOUR                 => (empty)
+  LS_THC_BASIS_TOLERANCE        => (empty)
+  LS_THC_DF                     => (empty)
+  LS_THC_PRUNING_SCHEME         => (empty)
+  LS_THC_RADIAL_POINTS          => (empty)
+  LS_THC_SPHERICAL_POINTS       => (empty)
+  LS_THC_S_EPSILON              => (empty)
+  LS_THC_WEIGHTS_TOLERANCE      => (empty)
+  MAT_NUM_COLUMN_PRINT          => (empty)
+  MAX_MOGRAD_CONVERGENCE        => (empty)
+  MAX_RADIAL_MOMENT             => (empty)
+  MBIS_D_CONVERGENCE            => (empty)
+  MBIS_MAXITER                  => (empty)
+  MBIS_PRUNING_SCHEME           => (empty)
+  MBIS_RADIAL_POINTS            => (empty)
+  MBIS_SPHERICAL_POINTS         => (empty)
+  MOLDEN_WITH_VIRTUAL           => (empty)
+  MOLDEN_WRITE                  => (empty)
+  MO_DIIS_NUM_VECS              => (empty)
+  MO_MAXITER                    => (empty)
+  MO_STEP_MAX                   => (empty)
+  MP2_AMP_TYPE                  => (empty)
+  MP2_OS_SCALE                  => (empty)
+  MP2_SOS_SCALE                 => (empty)
+  MP2_SOS_SCALE2                => (empty)
+  MP2_SS_SCALE                  => (empty)
+  MP2_TYPE                      => (empty)
+  MP_TYPE                       => (empty)
+  NAT_ORBS                      => FALSE           !
+  NUM_FROZEN_DOCC               => (empty)
+  NUM_FROZEN_UOCC               => (empty)
+  NUM_GPUS                      => (empty)
+  OCC_ORBS_PRINT                => (empty)
+  OEPROP                        => (empty)
+  OO_SCALE                      => (empty)
+  OPT_METHOD                    => (empty)
+  ORBITAL_OPTIMIZER_PACKAGE     => (empty)
+  ORB_OPT                       => FALSE           !
+  ORB_RESP_SOLVER               => (empty)
+  ORTH_TYPE                     => (empty)
+  PARENT_SYMMETRY               => (empty)
+  PCG_BETA_TYPE                 => (empty)
+  PCG_CONVERGENCE               => (empty)
+  PCG_MAXITER                   => (empty)
+  PCM                           => (empty)
+  PE                            => (empty)
+  PPL_TYPE                      => (empty)
+  PRINT                         => (empty)
+  PRINT_NOONS                   => (empty)
+  PROPERTIES                    => (empty)
+  PROPERTIES_ORIGIN             => (empty)
+  PUREAM                        => (empty)
+  QCHF                          => (empty)
+  QC_MODULE                     => (empty)
+  RAS1                          => (empty)
+  RAS2                          => (empty)
+  RAS3                          => (empty)
+  RAS4                          => (empty)
+  READ_SCF_3INDEX               => (empty)
+  REGULARIZATION                => (empty)
+  REG_PARAM                     => (empty)
+  RELATIVISTIC                  => (empty)
+  REMP_A                        => (empty)
+  RESTRICTED_DOCC               => (empty)
+  RESTRICTED_UOCC               => (empty)
+  RMS_MOGRAD_CONVERGENCE        => (empty)
+  R_CONVERGENCE                 => (empty)
+  SCF_TYPE                      => PK              !
+  SCREENING                     => (empty)
+  SCS_TYPE                      => (empty)
+  SOCC                          => (empty)
+  SOS_TYPE                      => (empty)
+  TRIPLES_IABC_TYPE             => (empty)
+  WFN                           => (empty)
+  WFN_TYPE                      => DF-OMP3         !
+  WRITER_FILE_LABEL             => (empty)
+  ZORA_BASIS_TOLERANCE          => (empty)
+  ZORA_NR_DEBUG                 => (empty)
+  ZORA_PRUNING_SCHEME           => (empty)
+  ZORA_RADIAL_POINTS            => (empty)
+  ZORA_SPHERICAL_POINTS         => (empty)
+
+	For this residual convergence, default PCG convergence is:     1.00e-07
+	For this energy convergence, default residual convergence is:     3.16e-07
+
+ ==============================================================================
+ ==============================================================================
+ ==============================================================================
+
+                     DF-MP3
+              Program Written by Ugur Bozkaya
+              Latest Revision September 9, 2017
+
+ ==============================================================================
+ ==============================================================================
+ ==============================================================================
+
+	MO spaces...
+
+	 FC   OCC   VIR   FV
+	----------------------
+	  0    5     8    0
+
+	Number of basis functions in the DF-CC basis:  84
+
+	Available memory                      :    476.84 MB
+	Memory requirement for 3-index ints   :      0.08 MB
+	Memory requirement for DF-CC int trans:      0.22 MB
+	Memory requirement for CC contractions:      0.05 MB
+	Total memory requirement for DF+CC int:      0.13 MB
+	Memory requirement for Wabef term     :      0.10 MB
+
+	Computing DF-MP2 energy ...
+	=======================================================================
+	Nuclear Repulsion Energy (a.u.)    :     9.23077236202584
+	DF-HF Energy (a.u.)                :   -75.98393277192893
+	REF Energy (a.u.)                  :   -75.98393277192893
+	DF-MP2 Correlation Energy (a.u.)   :    -0.12845876413350
+	DF-MP2 Total Energy (a.u.)         :   -76.11239153606243
+	=======================================================================
+
+	=======================================================================
+	================ MP3 FINAL RESULTS ====================================
+	=======================================================================
+	Nuclear Repulsion Energy (a.u.)    :     9.23077236202584
+	SCF Energy (a.u.)                  :   -75.98393277192893
+	REF Energy (a.u.)                  :   -75.98393277192893
+	3rd Order Energy (a.u.)            :    -0.00162619837468
+	DF-MP2.5 Correlation Energy (a.u.) :    -0.12927186332084
+	DF-MP2.5 Total Energy (a.u.)       :   -76.11320463524977
+	DF-MP3 Correlation Energy (a.u.)   :    -0.13008496250817
+	DF-MP3 Total Energy (a.u.)         :   -76.11401773443711
+	=======================================================================
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.00 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.37 seconds =       0.01 minutes
+	system time =       0.04 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:00.46
+
+*** Psi4 exiting successfully. Buy a developer a beer!
