@@ -2238,6 +2238,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#wfn_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        写出 WFN 波函数
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3758,6 +3769,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#wfn_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        写出 WFN 波函数
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3805,7 +3827,7 @@
 <!-- format-support:wfn -->
 
 <p><code>wfn</code> 读取扩展名为 <code>.wfn</code> 的 Gaussian 型 WFN 文本，也可通过 <code>AutoMemoryParser</code>
-读取字符串或字节。暂不写出 WFN，也不读取 XML 格式的 WFX。</p>
+读取字符串或字节。写出时使用固定列宽的 Gaussian WFN 格式。暂不支持 XML 格式的 WFX。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ion.wfn&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
@@ -3831,6 +3853,29 @@
 <code>spin_assignment</code> 为 <code>reported</code> 时使用显式自旋标记。对于单占的轨道序列，
 若编号只有一次跳跃且能量同时重新降低，则按两组轨道推断自旋，标记为 <code>orbital_indices</code>。
 其余情况保留 <code>unknown</code>。不含轨道能量的 <code>CANMO</code> 仍可读取系数。</p>
+<h2 id="wfn_1">写出 WFN 波函数<a class="headerlink" href="#wfn_1" title="Permanent link">&para;</a></h2>
+<p>默认写出所有已保存的轨道，包括虚轨道。下例用 <code>occupied_only=True</code> 只写出占据数为正的轨道，
+分数占据的自然轨道也会保留。需要完整的高斯壳层、轨道系数和占据数。
+Gaussian 日志中的轨道系数精度有限，有配套 FCHK 时建议优先使用。</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span><span class="p">,</span> <span class="n">AutoMemoryParser</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ion.fchk&quot;</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4"></a><a href="#__codelineno-2-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">text</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a><a href="#__codelineno-2-5"><span class="linenos" data-linenos="5 "></span></a>    <span class="s2">&quot;wfn&quot;</span><span class="p">,</span> <span class="n">occupied_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">file_path</span><span class="o">=</span><span class="s2">&quot;occupied.wfn&quot;</span><span class="p">,</span> <span class="n">write_to_disk</span><span class="o">=</span><span class="kc">True</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6"></a><a href="#__codelineno-2-6"><span class="linenos" data-linenos="6 "></span></a><span class="p">)</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7"></a><a href="#__codelineno-2-7"><span class="linenos" data-linenos="7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">AutoMemoryParser</span><span class="p">(</span><span class="n">text</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">wavefunction</span><span class="o">.</span><span class="n">coefficients</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</span></code></pre></div>
+<details class="example">
+<summary>输出示例</summary>
+<p>STO-3G 水分子阳离子有 5 个占据的 α 轨道和 4 个占据的 β 轨道。展开后每行有 21 个原函数系数。</p>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>(9, 21)
+</span></code></pre></div>
+</details>
+<p>写出器将 s 到 h 的笛卡尔或球谐壳层展开为笛卡尔原函数，把收缩与归一化因子并入轨道系数。
+每个壳层的 <code>scale_factor</code> 必须为 1。固定列宽最多容纳 999 个原子，数值超出字段宽度时会报错。</p>
+<p>第一行标题记录电荷和多重度。轨道能量、总能量或维里比缺失时，对应数值栏填零，
+标题分别标注 <code>no-mo-energy</code>、<code>no-total</code> 或 <code>no-virial</code>。MolOP 回读时还原缺失值。
+其他程序可能把占位值读成真实的零。自旋信息可用时，文件末尾附带 <code>$MOSPIN</code> 记录。</p>
 <h2 id="_2">解析依据<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <!-- parsing-basis:start -->
 
@@ -3853,6 +3898,11 @@
 <td><!-- feature-area:Orbital coefficients and spin --><!-- parsing-basis:Orbital coefficients and spin -->轨道与自旋</td>
 <td><code>MO</code>、<code>CANMO</code>、<code>END DATA</code>、<code>$MOSPIN</code></td>
 <td>保留轨道顺序、占据数和 Hartree 能量。解析总能量与维里比，跳过 PySCF 固定写出的双零占位值。</td>
+</tr>
+<tr>
+<td><!-- feature-area:Wavefunction export --><!-- parsing-basis:Wavefunction export -->写出波函数</td>
+<td><code>GAUSSIAN</code>、<code>MO</code>、<code>END DATA</code> 和 <code>$MOSPIN</code></td>
+<td>用 bohr 和 Hartree 写出固定列宽的原函数与轨道数据。自旋编号 1、2、3 分别表示 α、β 和共享空间轨道。</td>
 </tr>
 </tbody>
 </table>

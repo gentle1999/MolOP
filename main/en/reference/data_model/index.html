@@ -4848,8 +4848,10 @@ AO labels without exponents. <code>basis.normalization</code> records how to int
 radial terms. <code>normalized_primitives</code> uses contraction weights on normalized
 primitives. <code>included_in_contraction_coefficients</code> and <code>included_in_mo_coefficients</code>
 indicate where the normalization factors are already included. <code>source</code> means
-the file values are retained with an unconfirmed convention. Before comparing
-files, check the p orbital order, spherical harmonic phases and geometry orientation.</p>
+the file values are retained with an unconfirmed convention. <code>basis.spherical_phase</code>
+records the <code>standard</code> or <code>orca</code> phase convention for real spherical harmonics.
+<code>frame.format_transform("molden")</code> and <code>frame.format_transform("wfn")</code> convert
+column order and phases and use the coordinate orientation of the wavefunction.</p>
 <h3 id="populations_and_bond_orders">Populations and bond orders<a class="headerlink" href="#populations_and_bond_orders" title="Permanent link">&para;</a></h3>
 <p>Enumerate populations with <code>population_items()</code> / <code>population_names</code> and bond
 orders with <code>bond_order_items()</code> / <code>bond_order_names</code>. Compare <code>scheme</code>, population

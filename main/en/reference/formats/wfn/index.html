@@ -2240,6 +2240,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#write_a_wfn_wavefunction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a WFN wavefunction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#parsing_basis" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3760,6 +3771,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#write_a_wfn_wavefunction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a WFN wavefunction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#parsing_basis" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3807,7 +3829,8 @@
 <!-- format-support:wfn -->
 
 <p>The <code>wfn</code> reader accepts Gaussian-type <code>.wfn</code> text. <code>AutoMemoryParser</code> also
-accepts strings and bytes. WFN writing and the XML-based WFX format are unsupported.</p>
+accepts strings and bytes. The writer produces fixed-width Gaussian WFN files.
+The XML-based WFX format is unsupported.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ion.wfn&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
@@ -3837,6 +3860,35 @@ explicit spin labels. For occupations at most one, a single gap in the indices
 that coincides with a drop in energy can identify two spin blocks. This inference
 is tagged <code>orbital_indices</code>. Other ambiguous assignments stay <code>unknown</code>.
 <code>CANMO</code> coefficients remain available without orbital energies.</p>
+<h2 id="write_a_wfn_wavefunction">Write a WFN wavefunction<a class="headerlink" href="#write_a_wfn_wavefunction" title="Permanent link">&para;</a></h2>
+<p>The default includes all available orbitals, including virtuals. The example uses
+<code>occupied_only=True</code> to keep positive occupations, including fractional ones.
+Supply complete Gaussian shells, MO coefficients and occupations. Prefer a
+Gaussian FCHK when available because logs print fewer digits.</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span><span class="p">,</span> <span class="n">AutoMemoryParser</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ion.fchk&quot;</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4"></a><a href="#__codelineno-2-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">text</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a><a href="#__codelineno-2-5"><span class="linenos" data-linenos="5 "></span></a>    <span class="s2">&quot;wfn&quot;</span><span class="p">,</span> <span class="n">occupied_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">file_path</span><span class="o">=</span><span class="s2">&quot;occupied.wfn&quot;</span><span class="p">,</span> <span class="n">write_to_disk</span><span class="o">=</span><span class="kc">True</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6"></a><a href="#__codelineno-2-6"><span class="linenos" data-linenos="6 "></span></a><span class="p">)</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7"></a><a href="#__codelineno-2-7"><span class="linenos" data-linenos="7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">AutoMemoryParser</span><span class="p">(</span><span class="n">text</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">wavefunction</span><span class="o">.</span><span class="n">coefficients</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</span></code></pre></div>
+<details class="example">
+<summary>Example output</summary>
+<p>The STO-3G water cation has five occupied alpha and four occupied beta orbitals.
+Each row has 21 primitive coefficients after expansion.</p>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>(9, 21)
+</span></code></pre></div>
+</details>
+<p>The writer expands Cartesian or spherical shells from s through h into Cartesian
+primitives. MO coefficients include the contraction and normalization factors.
+Each <code>scale_factor</code> must be one. Fixed-width fields allow up to 999 atoms.
+Values that exceed the field widths raise an error.</p>
+<p>The title records charge and multiplicity. Missing orbital energies, total energy
+and virial ratio use zero placeholders with <code>no-mo-energy</code>, <code>no-total</code> and
+<code>no-virial</code> in the title, respectively. MolOP restores missing values on read.
+Other programs may interpret these as actual zeros. The writer appends a
+<code>$MOSPIN</code> record when spin information is available.</p>
 <h2 id="parsing_basis">Parsing basis<a class="headerlink" href="#parsing_basis" title="Permanent link">&para;</a></h2>
 <!-- parsing-basis:start -->
 
@@ -3859,6 +3911,11 @@ is tagged <code>orbital_indices</code>. Other ambiguous assignments stay <code>u
 <td><!-- feature-area:Orbital coefficients and spin --><!-- parsing-basis:Orbital coefficients and spin -->Orbitals and spin</td>
 <td><code>MO</code>, <code>CANMO</code>, <code>END DATA</code>, <code>$MOSPIN</code></td>
 <td>Preserve orbital order, occupations and energies in Hartree. Read total energy and virial ratio, skipping the PySCF zero placeholders.</td>
+</tr>
+<tr>
+<td><!-- feature-area:Wavefunction export --><!-- parsing-basis:Wavefunction export -->Wavefunction export</td>
+<td><code>GAUSSIAN</code>, <code>MO</code>, <code>END DATA</code> and <code>$MOSPIN</code></td>
+<td>Write fixed-width records in bohr and Hartree. Spin codes 1, 2 and 3 denote alpha, beta and shared spatial orbitals.</td>
 </tr>
 </tbody>
 </table>

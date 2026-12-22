@@ -2199,6 +2199,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#molden_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        写出 Molden 波函数
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3747,6 +3758,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#molden_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        写出 Molden 波函数
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3806,7 +3828,7 @@
 
 <p>用 <code>molden</code> 读取 <code>[Molden Format]</code> 文本。支持 <code>.molden</code>、<code>.moldenin</code>、<code>.moldeninput</code>、
 <code>.mld</code>、<code>.molf</code>、<code>.molden.inp</code> 和 <code>.molden.input</code>，也能识别文件名 <code>molden</code>、<code>molden.inp</code>
-和 <code>molden.input</code>。目前只提供读取。</p>
+和 <code>molden.input</code>。写出时默认使用 <code>.molden</code> 扩展名。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;water.molden&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
@@ -3831,6 +3853,29 @@
 <p><code>[MO]</code> 中的 <code>Spin=Alpha</code> 也可能标记双占空间轨道。用 <code>wf.spin_resolved</code> 判断能否区分
 两套自旋轨道。含有效核电荷时，<code>frame.atoms</code> 保存元素，<code>wf.nuclear_charges</code> 保存相应的核电荷。
 文件可能省略芯电子，无法确认总电荷时可传入 <code>total_charge</code> 和 <code>total_multiplicity</code>。</p>
+<h2 id="molden_1">写出 Molden 波函数<a class="headerlink" href="#molden_1" title="Permanent link">&para;</a></h2>
+<p>从 Gaussian 的 FCHK 或 ORCA 的分子 JSON 导出时，可以直接使用基组和轨道系数。
+如果日志中只有能级，可用 <code>sidecars=True</code> 读取配套文件。写出需要完整的高斯壳层、
+轨道系数和占据数。只有坐标或振动数据时，写出器会报错。</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span><span class="p">,</span> <span class="n">AutoMemoryParser</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">source</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ion.fchk&quot;</span><span class="p">)</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4"></a><a href="#__codelineno-2-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">text</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span><span class="s2">&quot;molden&quot;</span><span class="p">,</span> <span class="n">file_path</span><span class="o">=</span><span class="s2">&quot;ion.molden&quot;</span><span class="p">,</span> <span class="n">write_to_disk</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a><a href="#__codelineno-2-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">AutoMemoryParser</span><span class="p">(</span><span class="n">text</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">wavefunction</span><span class="o">.</span><span class="n">coefficients</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</span></code></pre></div>
+<details class="example">
+<summary>输出示例</summary>
+<p>STO-3G 水分子阳离子的两套自旋轨道各有 7 行。</p>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>(14, 7)
+</span></code></pre></div>
+</details>
+<p>默认保留所有已有轨道，<code>occupied_only=True</code> 仅保留占据数大于零的轨道。
+<code>[GTO]</code> 支持 s 到 g 壳层。同一角动量同时出现球谐和笛卡尔壳层时，MolOP 将该角动量的壳层统一写成笛卡尔表示。
+从 <a href="../wfn/">WFN</a> 导出时，原始收缩关系已丢失，MolOP 用未收缩的笛卡尔壳层表示同一组轨道。</p>
+<p>写出器处理 ORCA 的球谐函数相位和已并入收缩系数的归一化因子。
+若 <code>basis.normalization</code> 为 <code>source</code>，写出时按归一化原函数解释收缩系数。
+MolOP 保留源轨道的范数。源数据偏离单位范数时，严格检查归一化的程序可能拒绝读取。
+没有轨道能量的自然轨道在 <code>Ene</code> 栏填零，标题中的 <code>no-mo-energy</code> 让 MolOP 回读时将能量还原为空。</p>
 <h2 id="_2">读取振动和轨迹<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <p>只有 <code>[FR-COORD]</code> 和频率的文件也可读取。<code>frame.vibrations</code> 保留源文件提供的振动模式，
 包括虚频。只有 <code>[GEOMETRIES] XYZ</code> 坐标序列时，每个构型对应一帧。
@@ -3857,6 +3902,11 @@
 <td><!-- feature-area:Basis and orbitals --><!-- parsing-basis:Basis and orbitals -->基组与轨道</td>
 <td><code>[GTO]</code>、角向标记、<code>[MO]</code>、<code>[Core]</code> 和 <code>[Pseudo]</code></td>
 <td>指数用 bohr⁻²，轨道能量用 Hartree。只有基组时保留零行系数矩阵。归一化约定不明确时用 <code>source</code> 标记。</td>
+</tr>
+<tr>
+<td><!-- feature-area:Wavefunction export --><!-- parsing-basis:Wavefunction export -->写出波函数</td>
+<td><code>[Atoms]</code>、<code>[GTO]</code>、角向标记和 <code>[MO]</code></td>
+<td>坐标用 bohr。按目标角向顺序写出各列，空间轨道使用 Alpha 标签和完整占据数。</td>
 </tr>
 </tbody>
 </table>

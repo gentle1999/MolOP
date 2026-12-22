@@ -3705,7 +3705,7 @@
   <a href="../formats/orcaout/"><code>orcaout</code></a> 或 <a href="../formats/xtbout/"><code>xtbout</code></a>。</li>
 <li>ORCA 附加文件使用 <a href="../formats/orcahess/"><code>orcahess</code></a> 或 <a href="../formats/orcajson/"><code>orcajson</code></a>。</li>
 <li><a href="../formats/gxtbout/"><code>gxtbout</code></a> 读取独立版 g-xTB，<a href="../formats/xtbaux/"><code>xtbaux</code></a> 读取 xTB 和 g-xTB 附加文件。</li>
-<li>波函数文件使用 <a href="../formats/molden/"><code>molden</code></a> 或 <a href="../formats/wfn/"><code>wfn</code></a>。</li>
+<li>读写波函数文件使用 <a href="../formats/molden/"><code>molden</code></a> 或 <a href="../formats/wfn/"><code>wfn</code></a>。</li>
 <li>需要从已解析数据生成 Gaussian-like 文本时使用 <a href="../formats/fakeg/"><code>fakeg</code></a>。</li>
 </ul>
 </div>
@@ -3737,7 +3737,7 @@
 <tr>
 <td>QM 输出格式</td>
 <td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a></td>
-<td>读取量化结果、波函数和附加文件，支持从 Gaussian 输出生成 Gaussian-like 文本。</td>
+<td>读取量化结果和附加文件，读写波函数，支持从 Gaussian 输出生成 Gaussian-like 文本。</td>
 </tr>
 <tr>
 <td>特殊 reader</td>
@@ -3859,14 +3859,14 @@
 <td><code>molden</code></td>
 <td><code>.molden</code>, <code>.moldeninput</code>, <code>.moldenin</code>, <code>.mld</code>, <code>.molf</code>, <code>.molden.input</code>, <code>.molden.inp</code></td>
 <td>是</td>
-<td>否</td>
+<td>是</td>
 <td><a href="../formats/molden/">Molden 波函数与振动</a></td>
 </tr>
 <tr>
 <td><code>wfn</code></td>
 <td><code>.wfn</code></td>
 <td>是</td>
-<td>否</td>
+<td>是</td>
 <td><a href="../formats/wfn/">WFN 波函数</a></td>
 </tr>
 <tr>

@@ -2201,6 +2201,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#write_a_molden_wavefunction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a Molden wavefunction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vibrations_and_trajectories" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3749,6 +3760,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#write_a_molden_wavefunction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a Molden wavefunction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vibrations_and_trajectories" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3808,7 +3830,7 @@
 
 <p>The <code>molden</code> reader recognizes <code>[Molden Format]</code> text in <code>.molden</code>, <code>.moldenin</code>,
 <code>.moldeninput</code>, <code>.mld</code>, <code>.molf</code>, <code>.molden.inp</code> and <code>.molden.input</code> files.
-The exact names <code>molden</code>, <code>molden.inp</code> and <code>molden.input</code> also work. Reading only.</p>
+The exact names <code>molden</code>, <code>molden.inp</code> and <code>molden.input</code> also work. The writer uses the <code>.molden</code> extension.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3"></a><a href="#__codelineno-0-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;water.molden&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
@@ -3836,6 +3858,34 @@ Sparse entries use explicit column indices. Repeated or out-of-range indices rai
 and <code>wf.nuclear_charges</code> retains effective charges when present.
 Some exports omit core electrons. Supply <code>total_charge</code> and <code>total_multiplicity</code>
 when the electronic state is ambiguous.</p>
+<h2 id="write_a_molden_wavefunction">Write a Molden wavefunction<a class="headerlink" href="#write_a_molden_wavefunction" title="Permanent link">&para;</a></h2>
+<p>A Gaussian FCHK or ORCA molecular JSON file can supply the basis and MO coefficients.
+For a log with only an energy listing, try <code>sidecars=True</code> to load a companion file.
+The writer requires complete Gaussian shells, MO coefficients and occupations.
+It raises an error for a frame with only coordinates or vibrations.</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span><span class="p">,</span> <span class="n">AutoMemoryParser</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">source</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ion.fchk&quot;</span><span class="p">)</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4"></a><a href="#__codelineno-2-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">text</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span><span class="s2">&quot;molden&quot;</span><span class="p">,</span> <span class="n">file_path</span><span class="o">=</span><span class="s2">&quot;ion.molden&quot;</span><span class="p">,</span> <span class="n">write_to_disk</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a><a href="#__codelineno-2-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">AutoMemoryParser</span><span class="p">(</span><span class="n">text</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">wavefunction</span><span class="o">.</span><span class="n">coefficients</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</span></code></pre></div>
+<details class="example">
+<summary>Example output</summary>
+<p>The STO-3G water cation has seven rows for each of the two spin channels.</p>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>(14, 7)
+</span></code></pre></div>
+</details>
+<p>The default includes all available orbitals. Set <code>occupied_only=True</code> to keep only
+positive occupations. <code>[GTO]</code> supports shells from s through g. If pure and Cartesian
+shells share a degree, MolOP writes all shells of that degree in Cartesian form.
+When converting <a href="../wfn/">WFN</a>, MolOP uses uncontracted
+Cartesian shells because the original contractions are unavailable.</p>
+<p>The writer converts ORCA phase conventions and accounts for normalization factors
+already present in contraction coefficients. For <code>basis.normalization="source"</code>,
+it assumes weights on normalized primitives. The writer preserves the source MO norms.
+Strict readers may reject data with nonunit norms. For natural orbitals without
+energies, <code>Ene</code> contains zero and the title marker <code>no-mo-energy</code> lets MolOP
+restore missing energies on read.</p>
 <h2 id="vibrations_and_trajectories">Vibrations and trajectories<a class="headerlink" href="#vibrations_and_trajectories" title="Permanent link">&para;</a></h2>
 <p>A frequency file can use <code>[FR-COORD]</code> as its only geometry. <code>frame.vibrations</code> keeps the
 reported modes, including imaginary frequencies. A standalone <code>[GEOMETRIES] XYZ</code>
@@ -3863,6 +3913,11 @@ trajectories are unsupported.</p>
 <td><!-- feature-area:Basis and orbitals --><!-- parsing-basis:Basis and orbitals -->Basis and orbitals</td>
 <td><code>[GTO]</code>, angular flags, <code>[MO]</code>, <code>[Core]</code> and <code>[Pseudo]</code></td>
 <td>Use bohr⁻² for exponents and Hartree for energies. A basis without MOs has zero coefficient rows. The normalization tag is <code>source</code> if the convention is unclear.</td>
+</tr>
+<tr>
+<td><!-- feature-area:Wavefunction export --><!-- parsing-basis:Wavefunction export -->Wavefunction export</td>
+<td><code>[Atoms]</code>, <code>[GTO]</code>, angular flags and <code>[MO]</code></td>
+<td>Write coordinates in bohr and columns in Molden order. Spatial orbitals use the Alpha label with their full occupations.</td>
 </tr>
 </tbody>
 </table>
