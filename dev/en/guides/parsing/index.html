@@ -2329,6 +2329,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/formats/cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube Real-Space Grids
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/formats/cml/" class="md-nav__link">
         
   
@@ -4042,6 +4070,9 @@ read the Hessian into the final frame.</p>
 </tr>
 </tbody>
 </table>
+<p>Each log can also take one <a href="../../reference/formats/cube/">Cube grid</a> with a matching stem
+and extension <code>.cube</code> or <code>.cub</code>. An xTB <code>--namespace</code> takes precedence over the stem.
+For other names, pass <code>sidecars="density.cube"</code>. Access the samples through <code>job[-1].grid</code>.</p>
 <p>If several jobs share a directory, specify <code>sidecars="job.fchk"</code> or
 <code>sidecars=["water.hess", "water.molden.input"]</code>. Explicit selection disables
 discovery. <code>AutoMemoryParser</code> reads only the supplied content. The CLI accepts

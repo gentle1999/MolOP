@@ -2196,6 +2196,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube Real-Space Grids
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/cml/" class="md-nav__link">
         
   
@@ -3710,6 +3738,7 @@ boundaries. The coverage statements are tested against the registered codecs.</p
 <li>Use <a href="../formats/orcahess/"><code>orcahess</code></a> and <a href="../formats/orcajson/"><code>orcajson</code></a> for ORCA companions.</li>
 <li>Use <a href="../formats/gxtbout/"><code>gxtbout</code></a> for standalone g-xTB and <a href="../formats/xtbaux/"><code>xtbaux</code></a> for companions.</li>
 <li>Use <a href="../formats/molden/"><code>molden</code></a> and <a href="../formats/wfn/"><code>wfn</code></a> to read and write wavefunctions.</li>
+<li>Use <a href="../formats/cube/"><code>cube</code></a> for orbital, density and electrostatic potential grids.</li>
 <li>Use <a href="../formats/fakeg/"><code>fakeg</code></a> when a Gaussian-like text rendering is required from parsed data.</li>
 </ul>
 </div>
@@ -3741,8 +3770,8 @@ See the table below for the complete extension-to-codec mapping.</p>
 </tr>
 <tr>
 <td>QM output formats</td>
-<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a></td>
-<td>Read QM results and companion files. Read and write wavefunctions. Render Gaussian-like text from Gaussian results.</td>
+<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a>, <a href="../formats/cube/"><code>cube</code></a></td>
+<td>Read QM results and companion files. Read and write wavefunctions and grids. Render Gaussian-like text from Gaussian results.</td>
 </tr>
 <tr>
 <td>Special readers</td>
@@ -3873,6 +3902,13 @@ See the table below for the complete extension-to-codec mapping.</p>
 <td>Yes</td>
 <td>Yes</td>
 <td><a href="../formats/wfn/">WFN</a></td>
+</tr>
+<tr>
+<td><code>cube</code></td>
+<td><code>.cube</code>, <code>.cub</code></td>
+<td>Yes</td>
+<td>Yes</td>
+<td><a href="../formats/cube/">Cube real-space grids</a></td>
 </tr>
 <tr>
 <td><code>cml</code></td>

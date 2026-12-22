@@ -1897,7 +1897,7 @@
   <a href="#_16" class="md-nav__link">
     <span class="md-ellipsis">
       
-        波函数、基组与矩阵
+        实空间网格
       
     </span>
   </a>
@@ -1906,6 +1906,17 @@
         
           <li class="md-nav__item">
   <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        波函数、基组与矩阵
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_18" class="md-nav__link">
     <span class="md-ellipsis">
       
         布居与键级
@@ -1938,7 +1949,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#_18" class="md-nav__link">
+  <a href="#_19" class="md-nav__link">
     <span class="md-ellipsis">
       
         电子态、状态与缺失值
@@ -2454,6 +2465,34 @@
     
   
     WFN 波函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube 实空间网格
   
 
     
@@ -4132,7 +4171,7 @@
   <a href="#_16" class="md-nav__link">
     <span class="md-ellipsis">
       
-        波函数、基组与矩阵
+        实空间网格
       
     </span>
   </a>
@@ -4141,6 +4180,17 @@
         
           <li class="md-nav__item">
   <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        波函数、基组与矩阵
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_18" class="md-nav__link">
     <span class="md-ellipsis">
       
         布居与键级
@@ -4173,7 +4223,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#_18" class="md-nav__link">
+  <a href="#_19" class="md-nav__link">
     <span class="md-ellipsis">
       
         电子态、状态与缺失值
@@ -4760,7 +4810,13 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 <p><code>spin_square</code> 表示 <code>&lt;S²&gt;</code>。由它得到的
 <code>spin_quantum_number = sqrt(&lt;S²&gt; + 1/4) - 1/2</code> 是推导的有效自旋，
 对有自旋污染的波函数可能不同于理想自旋。输入多重度不替代 <code>&lt;S²&gt;</code> 观测。</p>
-<h3 id="_16">波函数、基组与矩阵<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h3>
+<h3 id="_16">实空间网格<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h3>
+<p><code>frame.grid</code> 中的 <code>ScalarGrid</code> 保存<a href="../formats/cube/">立方体网格文件</a>中的采样值。
+<code>origin</code> 是起点，<code>axes</code> 的每一行是一个步进向量。两者均以 Bohr 表示。
+<code>shape</code> 给出三个方向的采样数。多通道数组的最后一维对应 <code>channel_ids</code>，
+没有编号时按文件原序取值。<code>kind</code> 和 <code>unit</code> 指明 <code>values</code> 的物理量和单位。
+<code>orientation</code> 指明网格对应的分子朝向，<code>nuclear_charges</code> 保留原文件的有效核电荷。</p>
+<h3 id="_17">波函数、基组与矩阵<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
 <p>读取 <a href="../formats/molden/">Molden</a>、<a href="../formats/wfn/">WFN</a>、<a href="../formats/orcajson/">ORCA JSON</a>、<a href="../formats/g16fchk/">Gaussian FCHK</a>
 或打印了相应表格的 <a href="../formats/g16log/">Gaussian</a> 与 <a href="../formats/orcaout/">ORCA</a>
 日志后，可从 <code>frame.wavefunction</code> 访问 <code>Wavefunction</code>。普通能级表见
@@ -4814,7 +4870,7 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 <code>basis.spherical_phase</code> 标明实球谐函数采用 <code>standard</code> 或 <code>orca</code> 相位约定。
 用 <code>frame.format_transform("molden")</code> 或 <code>frame.format_transform("wfn")</code> 写出时，
 MolOP 按目标格式调整基函数列序和相位，并使用波函数对应的坐标方向。</p>
-<h3 id="_17">布居与键级<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
+<h3 id="_18">布居与键级<a class="headerlink" href="#_18" title="Permanent link">&para;</a></h3>
 <p>布居通过 <code>population_items()</code> / <code>population_names</code> 遍历，键级通过
 <code>bond_order_items()</code> / <code>bond_order_names</code> 遍历。按记录的 <code>scheme</code>、<code>quantity</code>（布居）和
 <code>spin_channel</code> 比较，避免将不同方案或总量与 alpha/beta 分量混合。</p>
@@ -4843,7 +4899,7 @@ K、J 及 FC/SD/PSO/DSO 分量独立保留。FCHK 缺少同位素依据时，不
 <code>anisotropy_convention</code> 标明各向异性约定：公共缺省推导采用 Haeberlen，特定格式可保留其程序约定。
 屏蔽值需结合参考物才能用于化学位移，方向未知的张量也不能直接按分量与其他程序比较。
 偶极与极化率按来源单位转换，紧凑张量的分量顺序以对应格式说明为准。</p>
-<h3 id="_18">电子态、状态与缺失值<a class="headerlink" href="#_18" title="Permanent link">&para;</a></h3>
+<h3 id="_19">电子态、状态与缺失值<a class="headerlink" href="#_19" title="Permanent link">&para;</a></h3>
 <p><code>ElectronicState.state_index</code> 是内部唯一的非负编号，<code>root</code> 保留程序根编号。
 构建 <code>ElectronicStates</code> 时，缺少编号的条目按顺序取得尚未使用的最小编号。传入的对象保留原值。
 <code>is_ground_state=True</code> / <code>False</code> / <code>None</code> 分别表示明确基态、激发态和未知；

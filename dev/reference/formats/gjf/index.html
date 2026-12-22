@@ -2253,6 +2253,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube 实空间网格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cml/" class="md-nav__link">
         
   
@@ -3887,6 +3915,10 @@ writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式�
 </tr>
 </tbody>
 </table>
+<p>新建任务可传入 <code>method</code>、<code>basis_set</code> 和 <code>task</code>，详见<a href="../../../guides/conversion/">通用计算设置</a>。
+例如 <code>method="PBE0", basis_set="def2-TZVP", task="gradient"</code> 会生成
+<code>#p PBE1PBE/Def2TZVP Force</code>。读取 <code>Force</code> 时，公共任务类型为 <code>gradient</code>，
+原关键词仍在 <code>source_keywords</code> 中。显式的 <code>charge</code> 和 <code>multiplicity</code> 只影响这次输出。</p>
 <h2 id="gaussian_1">Gaussian 输入能力覆盖矩阵<a class="headerlink" href="#gaussian_1" title="Permanent link">&para;</a></h2>
 <p>下表中的“原文保真”表示能否在解析后保持原始顺序、空白、换行和 token 表示重新输出，
 不等同于结构化字段是否保存了同一计算含义。</p>

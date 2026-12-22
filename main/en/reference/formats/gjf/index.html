@@ -2255,6 +2255,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube Real-Space Grids
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cml/" class="md-nav__link">
         
   
@@ -3892,6 +3920,12 @@ requested checkpoint behavior.</p>
 </tr>
 </tbody>
 </table>
+<p>For a new job, pass <code>method</code>, <code>basis_set</code> and <code>task</code> as shown in the
+<a href="../../../guides/conversion/">conversion guide</a>. For example,
+<code>method="PBE0", basis_set="def2-TZVP", task="gradient"</code> produces
+<code>#p PBE1PBE/Def2TZVP Force</code>. The reader reports <code>Force</code> as a <code>gradient</code> task
+and retains the keyword in <code>source_keywords</code>. Explicit <code>charge</code> and
+<code>multiplicity</code> apply only to this output.</p>
 <h2 id="gaussian_input_capability_matrix">Gaussian Input Capability Matrix<a class="headerlink" href="#gaussian_input_capability_matrix" title="Permanent link">&para;</a></h2>
 <p>In the matrix, source fidelity means whether parsing and rendering retain original order,
 whitespace, line wrapping, and token representation. It is separate from preserving the

@@ -2327,6 +2327,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/formats/cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube 实空间网格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/formats/cml/" class="md-nav__link">
         
   
@@ -4034,6 +4062,9 @@ MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头�
 </tr>
 </tbody>
 </table>
+<p>以上日志还可各配一份同名的 <a href="../../reference/formats/cube/">Cube 网格</a>，扩展名为 <code>.cube</code> 或 <code>.cub</code>。
+xTB 设置了 <code>--namespace</code> 时，按该名称查找。文件名不同时可传 <code>sidecars="density.cube"</code>。
+读取后用 <code>job[-1].grid</code> 访问采样值。</p>
 <p>多个任务共用目录时，建议显式选择文件，例如 <code>sidecars="job.fchk"</code> 或
 <code>sidecars=["water.hess", "water.molden.input"]</code>。显式选择会关闭自动查找。
 <code>AutoMemoryParser</code> 只读取传入的内容。命令行对应的选项是 <code>--sidecars</code> 和可重复的 <code>--sidecar PATH</code>。</p>

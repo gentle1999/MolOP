@@ -2253,6 +2253,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube 实空间网格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cml/" class="md-nav__link">
         
   
@@ -3853,10 +3881,13 @@
 </span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18"></a><a href="#__codelineno-1-18"><span class="linenos" data-linenos="18 "></span></a>*
 </span></code></pre></div>
 </details>
-<p>跨格式转换必须提供 <code>keywords</code>；MolOP 不会复用其他 QM 软件的关键字语法。</p>
+<p>跨格式转换可以使用<a href="../../../guides/conversion/">通用计算设置</a>中的 <code>method</code>、<code>basis_set</code> 和 <code>task</code>，
+也可以直接传入 ORCA 的 <code>keywords</code> 和 <code>blocks</code>。使用通用设置时，需要重新指定资源，
+例如 <code>nprocs</code> 或 <code>maxcore</code>。原子有单独的基组设置时，请用 ORCA 关键词。</p>
 <p>MolOP 将内联坐标和内坐标中的距离换算为 Å。<code>%coords</code> 中的 <code>Units</code> 优先于
 <code>! Bohrs</code> 或 <code>! Angs</code>。写出 <code>* xyz</code> 时，若输出关键字含 <code>Bohrs</code>，原子和点电荷坐标
-都换算为 bohr。由 ORCA 日志生成输入时，MolOP 沿用回显的 <code>%pal</code> 和 <code>%maxcore</code>。
+都换算为 bohr。由 ORCA 日志生成输入时，若未通过 <code>method</code> 和 <code>basis_set</code> 新建任务，
+MolOP 会沿用回显的 <code>%pal</code> 和 <code>%maxcore</code>。
 显式传入 <code>nprocs</code> 会替换原有的 <code>PALn</code> 和 <code>%pal</code>。
 <code>nprocs</code> 和 <code>maxcore</code> 都接受正整数。<code>blocks={"maxcore": 4096}</code> 与
 <code>maxcore=4096</code> 都会写出单行 <code>%maxcore 4096</code>。
@@ -3908,7 +3939,7 @@
 <td><!-- feature-area:Writer availability -->输入文件写出</td>
 <td>部分支持</td>
 <td>写出笛卡尔坐标、内坐标、资源设置、原始输入块和外部文件引用。</td>
-<td>跨格式转换需指定 ORCA 关键词。语句顺序和空白可能改变。</td>
+<td>跨格式转换需指定方法和基组，或传入 ORCA 关键词。语句顺序和空白可能改变。</td>
 </tr>
 </tbody>
 </table>

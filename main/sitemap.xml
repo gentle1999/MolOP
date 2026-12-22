@@ -344,6 +344,13 @@
         <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/cml/"/>
     </url>
     <url>
+        <loc>https://gentle1999.github.io/MolOP/main/reference/formats/cube/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/main/reference/formats/cube/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/cube/"/>
+    </url>
+    <url>
         <loc>https://gentle1999.github.io/MolOP/main/reference/formats/engrad/</loc>
         <lastmod>2026-12-22</lastmod>
         <changefreq>daily</changefreq>
@@ -853,6 +860,13 @@
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/cml/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/cml/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/cube/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/cube/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/cube/"/>
     </url>
     <url>
         <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/engrad/</loc>

@@ -2255,6 +2255,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube Real-Space Grids
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cml/" class="md-nav__link">
         
   
@@ -3856,12 +3884,15 @@
 </span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18"></a><a href="#__codelineno-1-18"><span class="linenos" data-linenos="18 "></span></a>*
 </span></code></pre></div>
 </details>
-<p>Cross-format conversion requires <code>keywords</code>; MolOP does not reuse keyword syntax
-from another QM program. Raw <code>%block</code> text is also accepted through <code>blocks</code>.</p>
+<p>For cross-format conversion use <code>method</code>, <code>basis_set</code> and <code>task</code> from the
+<a href="../../../guides/conversion/">conversion guide</a> or supply native <code>keywords</code> and <code>blocks</code>.
+When starting a common request, specify any resources again with <code>nprocs</code> or
+<code>maxcore</code>. Use native keywords for atom-specific basis overrides.</p>
 <p>MolOP stores inline coordinates and internal distances in Å. The <code>Units</code> setting in
 <code>%coords</code> takes precedence over <code>! Bohrs</code> or <code>! Angs</code>. When the output keywords
 include <code>Bohrs</code>, the <code>* xyz</code> writer converts both atom and point-charge positions
-to bohr. Input generated from an ORCA log retains the echoed <code>%pal</code> and <code>%maxcore</code>.
+to bohr. Input generated from an ORCA log retains the echoed <code>%pal</code> and <code>%maxcore</code>
+unless you start a new job with <code>method</code> and <code>basis_set</code>.
 Passing <code>nprocs</code> replaces any previous <code>PALn</code> and <code>%pal</code> directives.
 Both <code>nprocs</code> and <code>maxcore</code> take positive integers. Either <code>blocks={"maxcore": 4096}</code>
 or <code>maxcore=4096</code> writes <code>%maxcore 4096</code> on a single line.</p>
@@ -3913,7 +3944,7 @@ direct edit to a bound coordinate raises <code>ValueError</code>.</p>
 <td><!-- feature-area:Writer availability -->Input file writing</td>
 <td>Partial</td>
 <td>Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references.</td>
-<td>Cross-format conversion requires ORCA keywords. Statement order and whitespace can change.</td>
+<td>Specify a method and basis or native ORCA keywords for conversions. Statement order and whitespace can change.</td>
 </tr>
 </tbody>
 </table>

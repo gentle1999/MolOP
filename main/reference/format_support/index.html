@@ -2194,6 +2194,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/cube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cube 实空间网格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/cml/" class="md-nav__link">
         
   
@@ -3706,6 +3734,7 @@
 <li>ORCA 附加文件使用 <a href="../formats/orcahess/"><code>orcahess</code></a> 或 <a href="../formats/orcajson/"><code>orcajson</code></a>。</li>
 <li><a href="../formats/gxtbout/"><code>gxtbout</code></a> 读取独立版 g-xTB，<a href="../formats/xtbaux/"><code>xtbaux</code></a> 读取 xTB 和 g-xTB 附加文件。</li>
 <li>读写波函数文件使用 <a href="../formats/molden/"><code>molden</code></a> 或 <a href="../formats/wfn/"><code>wfn</code></a>。</li>
+<li>用 <a href="../formats/cube/"><code>cube</code></a> 读写轨道、密度和静电势网格。</li>
 <li>需要从已解析数据生成 Gaussian-like 文本时使用 <a href="../formats/fakeg/"><code>fakeg</code></a>。</li>
 </ul>
 </div>
@@ -3736,8 +3765,8 @@
 </tr>
 <tr>
 <td>QM 输出格式</td>
-<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a></td>
-<td>读取量化结果和附加文件，读写波函数，支持从 Gaussian 输出生成 Gaussian-like 文本。</td>
+<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a>, <a href="../formats/cube/"><code>cube</code></a></td>
+<td>读取量化结果和附加文件，读写波函数和实空间网格，支持从 Gaussian 输出生成 Gaussian-like 文本。</td>
 </tr>
 <tr>
 <td>特殊 reader</td>
@@ -3868,6 +3897,13 @@
 <td>是</td>
 <td>是</td>
 <td><a href="../formats/wfn/">WFN 波函数</a></td>
+</tr>
+<tr>
+<td><code>cube</code></td>
+<td><code>.cube</code>, <code>.cub</code></td>
+<td>是</td>
+<td>是</td>
+<td><a href="../formats/cube/">Cube 实空间网格</a></td>
 </tr>
 <tr>
 <td><code>cml</code></td>
