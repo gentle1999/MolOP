@@ -1992,7 +1992,40 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#irc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        提取 IRC 和势能面扫描点
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        读取激发态
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        核对轨道和频率结果
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         解析依据
@@ -3798,7 +3831,40 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#irc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        提取 IRC 和势能面扫描点
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        读取激发态
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        核对轨道和频率结果
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         解析依据
@@ -3844,8 +3910,8 @@
 <h1 id="q-chem">Q-Chem 输出<a class="headerlink" href="#q-chem" title="Permanent link">&para;</a></h1>
 <!-- format-support:qchemout -->
 
-<p>用 <code>AutoFileParser</code> 读取 Q-Chem 的单点、几何优化和谐振频率计算。读取器根据文件头识别
-<code>.out</code>、<code>.log</code>、<code>.qcout</code> 和 <code>.qchemout</code> 文件。在这个<a href="https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem5.4/water_mp2.out">水分子示例</a>中，
+<p>用 <code>AutoFileParser</code> 读取 Q-Chem 的单点、优化、振动频率、IRC、势能面扫描和激发态计算。读取器根据文件头识别
+<code>.out</code>、<code>.log</code>、<code>.qcout</code>、<code>.qout</code> 和 <code>.qchemout</code> 文件。在这个<a href="https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem5.4/water_mp2.out">水分子示例</a>中，
 日志先给出 SCF 能量，随后才打印 MP2 总能量。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
@@ -3868,9 +3934,97 @@
 <p>判断计算是否成功时，同时查看 <code>frame.status.scf_converged</code> 和
 <code>frame.status.normal_terminated</code>。SCF 收敛后，后续计算仍可能报错，日志也可能截断。
 缺少结束标记时，后一个字段为 <code>None</code>。</p>
-<p>要读取轨道系数，可传入 <code>sidecars=True</code>，让 MolOP 查找匹配的
-<a href="../qchemfchk/">Q-Chem 格式化检查点</a>。如何指定路径和追溯字段来源，见<a href="../../../guides/parsing/">附加文件指南</a>。</p>
-<h2 id="_1">解析依据<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h2 id="irc">提取 IRC 和势能面扫描点<a class="headerlink" href="#irc" title="Permanent link">&para;</a></h2>
+<p>遍历 <code>job</code> 可以看到每个求值结构，包括试探步。要画反应路径或势能曲线，直接遍历
+<code>job.path_frames</code>。其中每一帧都带有坐标、能量和 <code>path_point</code>，日志中有梯度时还会给出力。
+中断时最后一帧可能是试探步，因此提取路径时请读取完整作业。</p>
+<p><a href="https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.3/ts_30_irc.out">IRC 示例</a>中的两个分支都从过渡态出发。
+<a href="https://manual.q-chem.com/6.3/Ch9.S7.SS1.html">RPATH 设置</a>指定起始方向。仅凭方向的正负号无法判断哪一支通往产物。</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">job</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ts_30_irc.out&quot;</span><span class="p">)</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4"></a><a href="#__codelineno-2-4"><span class="linenos" data-linenos="4 "></span></a><span class="k">for</span> <span class="n">frame</span> <span class="ow">in</span> <span class="n">job</span><span class="o">.</span><span class="n">path_frames</span><span class="p">[:</span><span class="mi">2</span><span class="p">]:</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a><a href="#__codelineno-2-5"><span class="linenos" data-linenos="5 "></span></a>    <span class="n">point</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">path_point</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6"></a><a href="#__codelineno-2-6"><span class="linenos" data-linenos="6 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">direction</span><span class="p">,</span> <span class="n">point</span><span class="o">.</span><span class="n">step</span><span class="p">,</span> <span class="n">point</span><span class="o">.</span><span class="n">path_length</span><span class="p">,</span> <span class="n">point</span><span class="o">.</span><span class="n">energy</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;hartree&quot;</span><span class="p">))</span>
+</span></code></pre></div>
+<details class="example">
+<summary>输出示例</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>1 1 0.0 -230.065574
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>1 2 0.1499 -230.067389
+</span></code></pre></div>
+</details>
+<p><code>displacement</code> 是当前结构到起点的直线距离，<code>path_length</code> 是累计路径长度。
+它们和 <code>gradient_norm</code> 都采用日志所示坐标系 <code>coordinate_system</code> 下的原子单位。
+每个分支的步号从 1 开始。要获取精度更高的能量，读取 <code>frame.energies.total_energy</code>。</p>
+<p><a href="https://github.com/materialsproject/pymatgen-core/blob/99792fe92bf328decad5d0dbe0cfa8c6bb9a1bd7/test-files/io/qchem/new_qchem_files/pes_scan_single_variable.qout">键长扫描示例</a>扫描第 3 和第 6 个原子间的距离。
+MolOP 的原子索引从 0 开始。各轴的顺序和单位由<a href="https://manual.q-chem.com/6.3/ex_Rest-1.html">扫描定义</a>决定，二维扫描也遵循相同规则。</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">job</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;pes_scan_single_variable.qout&quot;</span><span class="p">)</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4"></a><a href="#__codelineno-4-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">axis</span> <span class="o">=</span> <span class="n">job</span><span class="o">.</span><span class="n">task_requests</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">scan_coordinates</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5"></a><a href="#__codelineno-4-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">axis</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">axis</span><span class="o">.</span><span class="n">atom_indices</span><span class="p">)</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6"></a><a href="#__codelineno-4-6"><span class="linenos" data-linenos="6 "></span></a><span class="k">for</span> <span class="n">frame</span> <span class="ow">in</span> <span class="n">job</span><span class="o">.</span><span class="n">path_frames</span><span class="p">[:</span><span class="mi">2</span><span class="p">]:</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7"></a><a href="#__codelineno-4-7"><span class="linenos" data-linenos="7 "></span></a>    <span class="n">point</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">path_point</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8"></a><a href="#__codelineno-4-8"><span class="linenos" data-linenos="8 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;angstrom&quot;</span><span class="p">),</span> <span class="n">point</span><span class="o">.</span><span class="n">energy</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;hartree&quot;</span><span class="p">))</span>
+</span></code></pre></div>
+<details class="example">
+<summary>输出示例</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>distance (2, 5)
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a>1.5 -350.1003497984
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3"></a><a href="#__codelineno-5-3"><span class="linenos" data-linenos="3 "></span></a>1.51 -350.100394039
+</span></code></pre></div>
+</details>
+<p><code>point.values</code> 保存日志报告的扫描坐标，距离用 Å，角度用度。缺少可识别的 <code>$scan</code>
+定义时保留原始数值，单位未知。能匹配所有扫描轴时，<code>point.actual_values</code> 给出约束表里的实测值。
+冻结扫描不做优化，此时 <code>converged</code> 可以是 <code>None</code>。</p>
+<h2 id="_1">读取激发态<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.2/qchem_tddft_rpa.out">TDDFT 示例</a>分别请求 5 个单重态和 5 个三重态。
+<code>frame.excited_state_requests[0].nroots</code> 记录请求的根数。
+<a href="https://manual.q-chem.com/6.3/sec_CIS-jobcontrol.html">CIS 设置</a>和 <a href="https://manual.q-chem.com/6.3/subsec_TDDFT-Control.html">TDDFT 设置</a>决定求解方法及自旋类别。
+用 <code>len(states)</code> 查看最终方法实际打印的态数。</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><a href="#__codelineno-6-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2"></a><a href="#__codelineno-6-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3"></a><a href="#__codelineno-6-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;qchem_tddft_rpa.out&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4"></a><a href="#__codelineno-6-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">states</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">electronic_states</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5"></a><a href="#__codelineno-6-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="o">.</span><span class="n">preliminary_states</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="p">))</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6"></a><a href="#__codelineno-6-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">state</span> <span class="o">=</span> <span class="n">states</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7"></a><a href="#__codelineno-6-7"><span class="linenos" data-linenos="7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">root</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">multiplicity</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">excitation_energy</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;eV&quot;</span><span class="p">))</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8"></a><a href="#__codelineno-6-8"><span class="linenos" data-linenos="8 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">oscillator_strength</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="o">.</span><span class="n">to_spectrum</span><span class="p">()</span><span class="o">.</span><span class="n">transitions</span><span class="p">))</span>
+</span></code></pre></div>
+<details class="example">
+<summary>输出示例</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>10 10
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2"></a><a href="#__codelineno-7-2"><span class="linenos" data-linenos="2 "></span></a>6 1 5.6306
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3"></a><a href="#__codelineno-7-3"><span class="linenos" data-linenos="3 "></span></a>0.0126525401 10
+</span></code></pre></div>
+</details>
+<p>设为 <code>RPA = TRUE</code> 时，初步求解的 CIS 或 TDA 态保存在 <code>states.preliminary_states</code> 中。
+态表和光谱只使用最终结果。如果完整响应计算在打印任何根之前失败，仍可查看初步结果，此时光谱为空。
+<code>RPA = 2</code> 表示直接求解完整响应。开壳层计算可能只报告 <code>state.properties["spin_square"]</code>，
+多重度留空。</p>
+<p>如果输出包含<a href="https://manual.q-chem.com/6.3/ex_StateAnal_MolDen.html">激发态分析</a>，
+<code>state.dipole</code> 表示由未弛豫密度得到的激发态永久偶极矩，
+<code>state.transition_dipole</code> 表示从基态到该态的跃迁偶极矩。两者均以 debye 为单位。
+在 <code>state.charge_spin_populations</code> 中，<code>mulliken_charges</code> 是该态的原子电荷，
+<code>mulliken_delta_charges</code> 是相对参考态的电荷变化，<code>mulliken_transition_charges</code> 是跃迁电荷。
+无法唯一匹配到某个根时，对应属性留空。</p>
+<h2 id="_2">核对轨道和频率结果<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="https://manual.q-chem.com/6.3/Ch4.S3.SS2.html">轨道输出设置</a>决定打印哪些系数。<code>frame.molecular_orbitals</code>
+  保留全部已打印的能级，<code>frame.wavefunction</code> 可能只含占据轨道和少量虚轨道。
+  若日志给出完整的<a href="https://manual.q-chem.com/6.3/sec_Basis_Customization.html">通用基组</a>，且 s、p 或 sp 壳层均能匹配，可以直接写出
+  Molden 和 WFN。缺少收缩系数或包含更高角动量时，可用 <code>sidecars=True</code> 读取匹配的
+  <a href="../qchemfchk/">格式化检查点</a>。路径和来源追溯见<a href="../../../guides/parsing/">附加文件指南</a>。</li>
+<li>从 <code>frame.charge_spin_populations</code> 读取基态的<a href="https://manual.q-chem.com/6.3/subsec_pop_anal.html">原子布居</a>，
+  从 <code>frame.polarizability.dipole</code> 读取基态永久偶极矩。
+  对于 <a href="https://manual.q-chem.com/6.3/ex_SMx-User-Solvent.html">SM12</a>，只有 SCF 收敛时才采用最后一次迭代的
+  CM5PAC 或 ChElPG 电荷。若另有最终布居分析表，优先使用该表。</li>
+<li><a href="https://manual.q-chem.com/6.3/Ch10.S7.SS1.html">振动分析</a>打印的笛卡尔 Hessian 在 <code>frame.hessian</code> 中。
+  <code>frame.thermal_informations</code> 保留第一张 RRHO 表，其中总焓一栏表示焓校正量 <code>TCH</code>。
+  其他温度及<a href="https://manual.q-chem.com/6.3/sect_qrrho.html">准 RRHO 校正</a>保存在 <code>frame.thermal_variants</code> 中，
+  每项都有自己的 <code>entropy_model</code> 和温压条件。</li>
+</ul>
+<h2 id="_3">解析依据<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <!-- parsing-basis:start -->
 
 <p><a href="https://manual.q-chem.com/6.3/Ch3.S6.SS1.html">Q-Chem 输出说明</a>介绍日志各部分的内容，<a href="https://manual.q-chem.com/6.0/Ch3.S4.SS1.html">任务设置说明</a>介绍 <code>$rem</code>。各字段和单位见<a href="../../data_model/">公共数据模型</a>。</p>
@@ -3895,17 +4049,32 @@
 </tr>
 <tr>
 <td><!-- feature-area:Optimization and derivatives --><!-- parsing-basis:Optimization and derivatives -->几何优化和导数</td>
-<td><code>Standard Nuclear Orientation</code>、<code>Gradient of SCF Energy</code>、<code>Hessian of the SCF Energy</code>、<code>Optimization Cycle</code></td>
+<td><code>Standard Nuclear Orientation</code>、<code>Gradient of SCF Energy</code>、<code>Hessian of the SCF Energy</code>、<code>Final Hessian.</code>、<code>Optimization Cycle</code></td>
 <td>每次计算使用的几何结构对应一帧。有 PCM 修正时，优先使用修正后的总梯度。梯度取负后得到力，单位为 hartree/bohr。完整的笛卡尔 Hessian 使用 hartree/bohr²。LIBOPT3 在启动和结束时重复打印的坐标不增加帧数。</td>
 </tr>
 <tr>
+<td><!-- feature-area:Intrinsic reaction coordinates --><!-- parsing-basis:Intrinsic reaction coordinates -->内禀反应坐标</td>
+<td><code>RPATH</code>、<code>Reaction path following</code>、<code>Step</code>、<code>S_lin</code>、<code>S_tot</code></td>
+<td>保留分支方向及从 1 开始的步号。只还原起点而未重新求值的坐标不增加帧数。</td>
+</tr>
+<tr>
+<td><!-- feature-area:Potential energy scans --><!-- parsing-basis:Potential energy scans -->势能面扫描</td>
+<td><code>PES_SCAN</code>、<code>$scan</code>、<code>PES scan, value</code>、<code>Summary of potential scan</code></td>
+<td>读取网格点能量及对应的最终几何结构。只有汇总表的能量与源帧按顺序匹配时，才用汇总行补充结果。</td>
+</tr>
+<tr>
+<td><!-- feature-area:Electronic transitions --><!-- parsing-basis:Electronic transitions -->电子跃迁</td>
+<td><code>CIS_N_ROOTS</code>、<code>TDDFT/TDA Excitation Energies</code>、<code>TDDFT Excitation Energies</code>、<code>Trans. Mom.</code>、<code>Strength</code>、<code>Excited State Analysis</code></td>
+<td>激发能用 eV，态总能量用 hartree。保留 X/Y 振幅的符号。按根编号和自旋匹配各态的布居。吸收光谱排除激发态之间的跃迁。</td>
+</tr>
+<tr>
 <td><!-- feature-area:Orbitals and populations --><!-- parsing-basis:Orbitals and populations -->轨道与布居</td>
-<td><code>Alpha MOs</code>、<code>Beta MOs</code>、<code>Final Alpha MO Coefficients</code>、Mulliken、<code>Dipole Moment</code></td>
-<td>保留自旋通道和占据、虚轨道标记。仅从完整的最终 SCF 矩阵读取系数。电荷和自旋密度按原子顺序排列。</td>
+<td><code>Alpha MOs</code>、<code>Beta MOs</code>、<code>Final Alpha MO Coefficients</code>、<code>PRINT_ORBITALS</code>、Mulliken、CM5PAC、ChElPG、<code>Dipole Moment</code></td>
+<td>保留自旋通道和已打印的轨道系数。电荷和自旋密度按原子顺序排列。</td>
 </tr>
 <tr>
 <td><!-- feature-area:Vibrations and thermochemistry --><!-- parsing-basis:Vibrations and thermochemistry -->振动与热化学</td>
-<td><code>Mode</code>、<code>Frequency</code>、<code>IR Intens</code>、<code>Raman Intens</code>、<code>Total Enthalpy</code></td>
+<td><code>Mode</code>、<code>Frequency</code>、<code>IR Intens</code>、<code>Raman Intens</code>、<code>Total Enthalpy</code>、<code>QRRHO-Total Entropy</code></td>
 <td>频率保留原顺序和负号，单位为 cm⁻¹。跳过有限差分的辅助能量。焓校正量存入 <code>thermal_informations.TCH</code>，单位为 kcal/mol。</td>
 </tr>
 <tr>

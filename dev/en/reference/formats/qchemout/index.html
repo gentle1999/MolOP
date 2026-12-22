@@ -1994,6 +1994,39 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#follow_an_irc_or_a_potential_energy_scan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Follow an IRC or a potential energy scan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inspect_excited_states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect excited states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inspect_orbitals_and_frequency_results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect orbitals and frequency results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#parsing_basis" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3800,6 +3833,39 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#follow_an_irc_or_a_potential_energy_scan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Follow an IRC or a potential energy scan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inspect_excited_states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect excited states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inspect_orbitals_and_frequency_results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect orbitals and frequency results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#parsing_basis" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3846,8 +3912,8 @@
 <h1 id="q-chem_output">Q-Chem output<a class="headerlink" href="#q-chem_output" title="Permanent link">&para;</a></h1>
 <!-- format-support:qchemout -->
 
-<p>Use <code>AutoFileParser</code> for a Q-Chem single point, optimization or harmonic frequency job.
-The reader recognizes Q-Chem headers in <code>.out</code>, <code>.log</code>, <code>.qcout</code> and <code>.qchemout</code> files.
+<p>Use <code>AutoFileParser</code> for Q-Chem single points, optimizations, frequencies, IRC, potential energy scans and excited states.
+The reader recognizes Q-Chem headers in <code>.out</code>, <code>.log</code>, <code>.qcout</code>, <code>.qout</code> and <code>.qchemout</code> files.
 The <a href="https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem5.4/water_mp2.out">water example</a> reports an SCF energy before the MP2 result.</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a>
@@ -3871,9 +3937,105 @@ printing a geometry, <code>job.calculation.results</code> is <code>None</code>.<
 <p>Check both <code>frame.status.scf_converged</code> and <code>frame.status.normal_terminated</code>.
 A converged SCF can precede an error or a truncated log. A missing termination
 marker leaves the second field at <code>None</code>.</p>
-<p>For orbital coefficients, pass <code>sidecars=True</code> to read a matching
-<a href="../qchemfchk/">Q-Chem formatted checkpoint</a>. See the <a href="../../../guides/parsing/">companion file guide</a>
-for explicit paths and source tracking.</p>
+<h2 id="follow_an_irc_or_a_potential_energy_scan">Follow an IRC or a potential energy scan<a class="headerlink" href="#follow_an_irc_or_a_potential_energy_scan" title="Permanent link">&para;</a></h2>
+<p>Iterating over <code>job</code> returns every evaluated geometry, including trial steps.
+Use <code>job.path_frames</code> for the reported path points. Each is a regular frame with
+coordinates, energy, forces when printed, and a <code>path_point</code> record. An unfinished
+trial may be the last frame, so read the entire job to obtain a path.</p>
+<p>In the <a href="https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.3/ts_30_irc.out">IRC example</a>, each branch starts at the transition state.
+The <a href="https://manual.q-chem.com/6.3/Ch9.S7.SS1.html">RPATH settings</a> choose the initial sign. The sign alone cannot
+tell you which branch leads to the product.</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3"></a><a href="#__codelineno-2-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">job</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;ts_30_irc.out&quot;</span><span class="p">)</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4"></a><a href="#__codelineno-2-4"><span class="linenos" data-linenos="4 "></span></a><span class="k">for</span> <span class="n">frame</span> <span class="ow">in</span> <span class="n">job</span><span class="o">.</span><span class="n">path_frames</span><span class="p">[:</span><span class="mi">2</span><span class="p">]:</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5"></a><a href="#__codelineno-2-5"><span class="linenos" data-linenos="5 "></span></a>    <span class="n">point</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">path_point</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6"></a><a href="#__codelineno-2-6"><span class="linenos" data-linenos="6 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">direction</span><span class="p">,</span> <span class="n">point</span><span class="o">.</span><span class="n">step</span><span class="p">,</span> <span class="n">point</span><span class="o">.</span><span class="n">path_length</span><span class="p">,</span> <span class="n">point</span><span class="o">.</span><span class="n">energy</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;hartree&quot;</span><span class="p">))</span>
+</span></code></pre></div>
+<details class="example">
+<summary>Example output</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>1 1 0.0 -230.065574
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a>1 2 0.1499 -230.067389
+</span></code></pre></div>
+</details>
+<p><code>displacement</code> and <code>path_length</code> are the distance from the starting geometry and
+the cumulative distance, respectively. They and <code>gradient_norm</code> use atomic units
+in the reported <code>coordinate_system</code>. The step number restarts at 1 on the other branch.
+For the higher precision energy, use <code>frame.energies.total_energy</code>.</p>
+<p>In the <a href="https://github.com/materialsproject/pymatgen-core/blob/99792fe92bf328decad5d0dbe0cfa8c6bb9a1bd7/test-files/io/qchem/new_qchem_files/pes_scan_single_variable.qout">bond scan</a>, the first axis joins atoms 3 and 6.
+MolOP numbers atoms from zero. The <a href="https://manual.q-chem.com/6.3/ex_Rest-1.html">scan definition</a> determines
+axis order and units, including for a two-dimensional grid.</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">job</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;pes_scan_single_variable.qout&quot;</span><span class="p">)</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4"></a><a href="#__codelineno-4-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">axis</span> <span class="o">=</span> <span class="n">job</span><span class="o">.</span><span class="n">task_requests</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">scan_coordinates</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5"></a><a href="#__codelineno-4-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">axis</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">axis</span><span class="o">.</span><span class="n">atom_indices</span><span class="p">)</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6"></a><a href="#__codelineno-4-6"><span class="linenos" data-linenos="6 "></span></a><span class="k">for</span> <span class="n">frame</span> <span class="ow">in</span> <span class="n">job</span><span class="o">.</span><span class="n">path_frames</span><span class="p">[:</span><span class="mi">2</span><span class="p">]:</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7"></a><a href="#__codelineno-4-7"><span class="linenos" data-linenos="7 "></span></a>    <span class="n">point</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">path_point</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8"></a><a href="#__codelineno-4-8"><span class="linenos" data-linenos="8 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;angstrom&quot;</span><span class="p">),</span> <span class="n">point</span><span class="o">.</span><span class="n">energy</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;hartree&quot;</span><span class="p">))</span>
+</span></code></pre></div>
+<details class="example">
+<summary>Example output</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>distance (2, 5)
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a>1.5 -350.1003497984
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3"></a><a href="#__codelineno-5-3"><span class="linenos" data-linenos="3 "></span></a>1.51 -350.100394039
+</span></code></pre></div>
+</details>
+<p><code>point.values</code> holds the reported scan coordinates. Distances use ångströms and
+angles use degrees. Without an identifiable <code>$scan</code> definition, values remain
+unitless numbers. <code>point.actual_values</code> holds measured constraint values when
+all axes can be matched. For a frozen scan, <code>converged</code> can be <code>None</code> because
+there is no optimization.</p>
+<h2 id="inspect_excited_states">Inspect excited states<a class="headerlink" href="#inspect_excited_states" title="Permanent link">&para;</a></h2>
+<p>The <a href="https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.2/qchem_tddft_rpa.out">TDDFT example</a> requests five roots in each spin sector.
+<code>frame.excited_state_requests[0].nroots</code> records the request. The <a href="https://manual.q-chem.com/6.3/sec_CIS-jobcontrol.html">CIS controls</a>
+and <a href="https://manual.q-chem.com/6.3/subsec_TDDFT-Control.html">TDDFT controls</a> determine the solver and spin sectors.
+Use <code>len(states)</code> for the number of states that the final solver printed.</p>
+<div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><a href="#__codelineno-6-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2"></a><a href="#__codelineno-6-2"><span class="linenos" data-linenos="2 "></span></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3"></a><a href="#__codelineno-6-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;qchem_tddft_rpa.out&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4"></a><a href="#__codelineno-6-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">states</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">electronic_states</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5"></a><a href="#__codelineno-6-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="o">.</span><span class="n">preliminary_states</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="p">))</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6"></a><a href="#__codelineno-6-6"><span class="linenos" data-linenos="6 "></span></a><span class="n">state</span> <span class="o">=</span> <span class="n">states</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7"></a><a href="#__codelineno-6-7"><span class="linenos" data-linenos="7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">root</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">multiplicity</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">excitation_energy</span><span class="o">.</span><span class="n">m_as</span><span class="p">(</span><span class="s2">&quot;eV&quot;</span><span class="p">))</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8"></a><a href="#__codelineno-6-8"><span class="linenos" data-linenos="8 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">oscillator_strength</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="o">.</span><span class="n">to_spectrum</span><span class="p">()</span><span class="o">.</span><span class="n">transitions</span><span class="p">))</span>
+</span></code></pre></div>
+<details class="example">
+<summary>Example output</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>10 10
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2"></a><a href="#__codelineno-7-2"><span class="linenos" data-linenos="2 "></span></a>6 1 5.6306
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3"></a><a href="#__codelineno-7-3"><span class="linenos" data-linenos="3 "></span></a>0.0126525401 10
+</span></code></pre></div>
+</details>
+<p>With <code>RPA = TRUE</code>, the initial CIS or TDA states stay in <code>states.preliminary_states</code>.
+The state table and spectrum contain only the final results. If the full solve fails
+before printing any roots, the preliminary results remain accessible and the spectrum
+is empty. Use <code>RPA = 2</code> to request a direct full solve. Open-shell states can report
+<code>state.properties["spin_square"]</code> without a definite multiplicity.</p>
+<p>When Q-Chem prints <a href="https://manual.q-chem.com/6.3/ex_StateAnal_MolDen.html">excited-state analysis</a>,
+<code>state.dipole</code> holds the permanent dipole from the unrelaxed density.
+<code>state.transition_dipole</code> describes the optical transition from the ground state.
+Both use debye. Under <code>state.charge_spin_populations</code>, look for <code>mulliken_charges</code>,
+<code>mulliken_delta_charges</code> and <code>mulliken_transition_charges</code> for the state, the change
+from the reference and the transition, respectively. Missing or ambiguous roots
+leave those properties unset.</p>
+<h2 id="inspect_orbitals_and_frequency_results">Inspect orbitals and frequency results<a class="headerlink" href="#inspect_orbitals_and_frequency_results" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="https://manual.q-chem.com/6.3/Ch4.S3.SS2.html">Orbital output settings</a> control which coefficients appear.
+  <code>frame.molecular_orbitals</code> keeps all printed levels. <code>frame.wavefunction</code> can hold
+  just the occupied orbitals and a few virtual ones. A complete <a href="https://manual.q-chem.com/6.3/sec_Basis_Customization.html">general basis</a>
+  with verified s, p or sp shells also enables Molden and WFN export. For missing
+  contractions or higher angular momentum, use <code>sidecars=True</code> with a matching
+  <a href="../qchemfchk/">formatted checkpoint</a>. See the <a href="../../../guides/parsing/">companion file guide</a>.</li>
+<li>Read ground-state <a href="https://manual.q-chem.com/6.3/subsec_pop_anal.html">atomic populations</a> from
+  <code>frame.charge_spin_populations</code> and the ground-state dipole from <code>frame.polarizability.dipole</code>.
+  For <a href="https://manual.q-chem.com/6.3/ex_SMx-User-Solvent.html">SM12</a>, MolOP uses the last
+  CM5PAC or ChElPG iteration only if the SCF converged. Explicit final analysis tables take priority.</li>
+<li><a href="https://manual.q-chem.com/6.3/Ch10.S7.SS1.html">Vibrational analysis</a> can print a Cartesian <code>frame.hessian</code>.
+  <code>frame.thermal_informations</code> holds the first RRHO table. The reported total enthalpy
+  is a correction (<code>TCH</code>). Additional temperatures and <a href="https://manual.q-chem.com/6.3/sect_qrrho.html">qRRHO corrections</a>
+  appear in <code>frame.thermal_variants</code>, each with its own <code>entropy_model</code> and conditions.</li>
+</ul>
 <h2 id="parsing_basis">Parsing basis<a class="headerlink" href="#parsing_basis" title="Permanent link">&para;</a></h2>
 <!-- parsing-basis:start -->
 
@@ -3899,17 +4061,32 @@ for explicit paths and source tracking.</p>
 </tr>
 <tr>
 <td><!-- feature-area:Optimization and derivatives --><!-- parsing-basis:Optimization and derivatives -->Optimization and derivatives</td>
-<td><code>Standard Nuclear Orientation</code>, <code>Gradient of SCF Energy</code>, <code>Hessian of the SCF Energy</code>, <code>Optimization Cycle</code></td>
+<td><code>Standard Nuclear Orientation</code>, <code>Gradient of SCF Energy</code>, <code>Hessian of the SCF Energy</code>, <code>Final Hessian.</code>, <code>Optimization Cycle</code></td>
 <td>Each evaluated geometry starts one frame. Negate the gradient to obtain forces in hartree/bohr. Use the total gradient if it includes a PCM correction. Read complete Cartesian Hessians in hartree/bohr². Skip repeated LIBOPT3 setup and summary tables.</td>
 </tr>
 <tr>
+<td><!-- feature-area:Intrinsic reaction coordinates --><!-- parsing-basis:Intrinsic reaction coordinates -->Intrinsic reaction coordinates</td>
+<td><code>RPATH</code>, <code>Reaction path following</code>, <code>Step</code>, <code>S_lin</code>, <code>S_tot</code></td>
+<td>Preserve the branch sign and one-based step number. A restored starting geometry without a new evaluation adds no frame.</td>
+</tr>
+<tr>
+<td><!-- feature-area:Potential energy scans --><!-- parsing-basis:Potential energy scans -->Potential energy scans</td>
+<td><code>PES_SCAN</code>, <code>$scan</code>, <code>PES scan, value</code>, <code>Summary of potential scan</code></td>
+<td>Read grid energies and the corresponding final geometries. Summary rows require matching energies in source order.</td>
+</tr>
+<tr>
+<td><!-- feature-area:Electronic transitions --><!-- parsing-basis:Electronic transitions -->Electronic transitions</td>
+<td><code>CIS_N_ROOTS</code>, <code>TDDFT/TDA Excitation Energies</code>, <code>TDDFT Excitation Energies</code>, <code>Trans. Mom.</code>, <code>Strength</code>, <code>Excited State Analysis</code></td>
+<td>Keep excitation energies in eV, state totals in hartree and signed X/Y coefficients. Match state populations by root and spin. Exclude state-to-state transitions from the absorption spectrum.</td>
+</tr>
+<tr>
 <td><!-- feature-area:Orbitals and populations --><!-- parsing-basis:Orbitals and populations -->Orbitals and populations</td>
-<td><code>Alpha MOs</code>, <code>Beta MOs</code>, <code>Final Alpha MO Coefficients</code>, Mulliken, <code>Dipole Moment</code></td>
-<td>Preserve spin channels and occupied/virtual labels. Only complete final SCF matrices supply coefficients. Keep charges and spin densities in atom order.</td>
+<td><code>Alpha MOs</code>, <code>Beta MOs</code>, <code>Final Alpha MO Coefficients</code>, <code>PRINT_ORBITALS</code>, Mulliken, CM5PAC, ChElPG, <code>Dipole Moment</code></td>
+<td>Preserve spin channels and printed MO columns. Keep charges and spin densities in atom order.</td>
 </tr>
 <tr>
 <td><!-- feature-area:Vibrations and thermochemistry --><!-- parsing-basis:Vibrations and thermochemistry -->Vibrations and thermochemistry</td>
-<td><code>Mode</code>, <code>Frequency</code>, <code>IR Intens</code>, <code>Raman Intens</code>, <code>Total Enthalpy</code></td>
+<td><code>Mode</code>, <code>Frequency</code>, <code>IR Intens</code>, <code>Raman Intens</code>, <code>Total Enthalpy</code>, <code>QRRHO-Total Entropy</code></td>
 <td>Keep the printed mode order and negative frequencies in cm⁻¹. Exclude auxiliary finite-difference energies. Store the enthalpy correction as <code>thermal_informations.TCH</code> in kcal/mol.</td>
 </tr>
 <tr>

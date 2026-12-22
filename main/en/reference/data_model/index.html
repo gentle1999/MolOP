@@ -4417,6 +4417,11 @@ describe purpose and access; see the <a href="../api/io/">Python API</a> for ful
 <td>Single point, optimization, frequency, scan, derivative order, target state and requested properties.</td>
 </tr>
 <tr>
+<td><code>ScanCoordinate</code></td>
+<td><code>task_requests[0].scan_coordinates</code></td>
+<td>Ordered scan axes with zero-based atom indices, start, stop, increment and optional restraint force constant.</td>
+</tr>
+<tr>
 <td><code>ExcitedStateRequest</code></td>
 <td>Records in <code>excited_state_requests</code></td>
 <td>Method, requested roots, target root, spin channels and root following.</td>
@@ -4514,8 +4519,8 @@ preserves the supplied graph and the input file&rsquo;s internal coordinates.</p
 </tr>
 <tr>
 <td><code>ThermalInformations</code></td>
-<td><code>frame.thermal_informations</code></td>
-<td>Zero-point energy, thermal corrections, U/H/G, entropy, heat capacity and temperature/pressure/low-frequency conditions.</td>
+<td><code>frame.thermal_informations</code>, <code>frame.thermal_variants</code></td>
+<td>Zero-point energy, thermal corrections, U/H/G, entropy, heat capacity and temperature/pressure/low-frequency conditions. Additional models or conditions follow in source order.</td>
 </tr>
 <tr>
 <td><code>ImplicitSolvation</code></td>
@@ -4531,6 +4536,11 @@ preserves the supplied graph and the input file&rsquo;s internal coordinates.</p
 <td><code>GeometryOptimizationStatus</code></td>
 <td><code>geometry_optimization_status</code></td>
 <td>Completion, energy/force/displacement criteria, thresholds and source-reported convergence.</td>
+</tr>
+<tr>
+<td><code>IRCPoint</code>, <code>ScanPoint</code></td>
+<td><code>frame.path_point</code>, <code>job.path_frames</code></td>
+<td>IRC steps with direction and distances or scan points with axis values. Trial frames have <code>path_point</code> set to <code>None</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -4630,17 +4640,17 @@ format page to determine whether its reader populates them automatically.</p>
 <tr>
 <td><code>ElectronicConfiguration</code></td>
 <td>Records in <code>ElectronicState.configurations</code></td>
-<td>Configurations, coefficients, weights, occupations and orbital indices.</td>
+<td>Configurations, coefficients, weights, occupations and orbital indices. <code>amplitude_type</code> and <code>spin_channel</code> preserve printed X/Y and spin labels.</td>
 </tr>
 <tr>
 <td><code>ElectronicState</code></td>
 <td>Records in <code>ElectronicStates.states</code></td>
-<td>Total/excitation energy, root, spin/symmetry, oscillator strength, transition dipole and explicit ground-state identity.</td>
+<td>Total/excitation energy, root, spin/symmetry, oscillator strength, permanent and transition dipoles, state populations and explicit ground-state identity.</td>
 </tr>
 <tr>
 <td><code>ElectronicStates</code></td>
 <td><code>frame.electronic_states</code></td>
-<td>States and views as a state table, transitions or electronic spectrum.</td>
+<td>States and views as a state table, transitions or electronic spectrum. <code>preliminary_states</code> keeps the initial solve separate.</td>
 </tr>
 <tr>
 <td><code>MultireferenceResult</code></td>

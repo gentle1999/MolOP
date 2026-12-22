@@ -4409,6 +4409,11 @@
 <td>单点、优化、频率、扫描等任务及导数阶数、目标态和性质请求。</td>
 </tr>
 <tr>
+<td><code>ScanCoordinate</code></td>
+<td><code>task_requests[0].scan_coordinates</code></td>
+<td>扫描轴的原子索引、起止值、增量及可选的约束力常数。原子索引从 0 开始。</td>
+</tr>
+<tr>
 <td><code>ExcitedStateRequest</code></td>
 <td><code>excited_state_requests</code> 中的记录</td>
 <td>激发态方法、请求根数、目标根、自旋通道和 root following。</td>
@@ -4504,8 +4509,8 @@
 </tr>
 <tr>
 <td><code>ThermalInformations</code></td>
-<td><code>frame.thermal_informations</code></td>
-<td>零点能、热修正、内能/焓/自由能、熵、热容，以及温压和低频处理条件。</td>
+<td><code>frame.thermal_informations</code>、<code>frame.thermal_variants</code></td>
+<td>零点能、热修正、内能/焓/自由能、熵、热容，以及温压和低频处理条件。其他模型和温压条件按原文顺序保留。</td>
 </tr>
 <tr>
 <td><code>ImplicitSolvation</code></td>
@@ -4521,6 +4526,11 @@
 <td><code>GeometryOptimizationStatus</code></td>
 <td><code>geometry_optimization_status</code></td>
 <td>优化完成状态、能量/力/位移判据、阈值，以及程序报告的收敛结论。</td>
+</tr>
+<tr>
+<td><code>IRCPoint</code>、<code>ScanPoint</code></td>
+<td><code>frame.path_point</code>、<code>job.path_frames</code></td>
+<td>带方向和距离的 IRC 步或带坐标值的扫描点。试探帧的 <code>path_point</code> 为 <code>None</code>。</td>
 </tr>
 </tbody>
 </table>
@@ -4619,17 +4629,17 @@
 <tr>
 <td><code>ElectronicConfiguration</code></td>
 <td><code>ElectronicState.configurations</code> 中的记录</td>
-<td>电子组态、系数、权重、占据模式与轨道编号。</td>
+<td>电子组态、系数、权重、占据模式与轨道编号。<code>amplitude_type</code> 和 <code>spin_channel</code> 保留打印的 X/Y 和自旋通道。</td>
 </tr>
 <tr>
 <td><code>ElectronicState</code></td>
 <td><code>ElectronicStates.states</code> 中的记录</td>
-<td>总能量、激发能、根编号、自旋/对称性、振子强度、跃迁偶极及明确的基态身份。</td>
+<td>总能量、激发能、根编号、自旋/对称性、振子强度、永久偶极矩、跃迁偶极矩、各态布居及基态标识。</td>
 </tr>
 <tr>
 <td><code>ElectronicStates</code></td>
 <td><code>frame.electronic_states</code></td>
-<td>态集合及态表、跃迁和电子光谱视图。</td>
+<td>态集合及态表、跃迁和电子光谱视图。初步求解的态单独保存在 <code>preliminary_states</code>。</td>
 </tr>
 <tr>
 <td><code>MultireferenceResult</code></td>
