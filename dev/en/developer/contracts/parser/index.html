@@ -1984,6 +1984,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../reference/formats/psi4out/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/formats/psi4fchk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 Formatted Checkpoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../reference/formats/orcaout/" class="md-nav__link">
         
   
@@ -4437,7 +4493,7 @@ the current job, and finish at <code>DONE</code>. A structure-only read can stop
 Use record boundaries to skip large tables. For counted arrays such as FCHK, check the
 declared size even when skipping numeric conversion.</p>
 <ul>
-<li>Gaussian and Q-Chem logs dispatch phases in their frame parser. Use
+<li>Gaussian, Psi4 and Q-Chem logs dispatch phases in their frame parser. Use
   <code>context.source_records</code> to reuse records that the metadata phase already decoded.</li>
 <li>Molden, WFN, Cube and ORCA JSON share their format-specific decoder with the corresponding
   sidecar reader. The frame adapter wraps the decoder output in <code>ModelParseResult</code>.</li>

@@ -435,6 +435,20 @@
         <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/orcaout/"/>
     </url>
     <url>
+        <loc>https://gentle1999.github.io/MolOP/main/reference/formats/psi4fchk/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/main/reference/formats/psi4fchk/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/psi4fchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/main/reference/formats/psi4out/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/main/reference/formats/psi4out/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/psi4out/"/>
+    </url>
+    <url>
         <loc>https://gentle1999.github.io/MolOP/main/reference/formats/qchemfchk/</loc>
         <lastmod>2026-12-22</lastmod>
         <changefreq>daily</changefreq>
@@ -965,6 +979,20 @@
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/orcaout/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/orcaout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/psi4fchk/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/psi4fchk/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/psi4fchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/psi4out/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/psi4out/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/psi4out/"/>
     </url>
     <url>
         <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/qchemfchk/</loc>

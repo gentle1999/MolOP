@@ -1,0 +1,414 @@
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+    Memory:     500.0 MiB
+    Threads:    1
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+memory 500 MB
+molecule {
+0 1
+O 0.000 0.000 0.000
+H 0.000 -0.753 0.585
+H 0.000  0.753 0.585
+symmetry c2v
+}
+set {
+ basis 6-31g*
+ reference rks
+ scf_type pk
+ e_convergence 1e-9
+ d_convergence 1e-8
+ print_mos true
+}
+e,w = energy('b3lyp', return_wfn=True)
+fchk(w, 'water_cp_dft.fchk')
+molden(w, 'water_cp_dft.molden')
+--------------------------------------------------------------------------
+
+  Memory set to 476.837 MiB by Python driver.
+
+Scratch directory: scratch/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 23 03:01:19 2026
+
+   => Loading Basis Set <=
+
+    Name: 6-31G*
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   145 file /opt/psi4/share/psi4/basis/6-31gs.gbs
+    atoms 2-3 entry H          line    44 file /opt/psi4/share/psi4/basis/6-31gs.gbs
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RKS Reference
+                        1 Threads,    476 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2v
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000    -0.065470200874    15.994914619570
+         H            0.000000000000    -0.753000000000     0.519529799126     1.007825032230
+         H           -0.000000000000     0.753000000000     0.519529799126     1.007825032230
+
+  Running in c2v symmetry.
+
+  Rotational constants: A =     27.51788  B =     14.74998  C =      9.60276 [cm^-1]
+  Rotational constants: A = 824965.39914  B = 442193.25132  C = 287883.55108 [MHz]
+  Nuclear repulsion =    9.230772362025830
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-09
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: 6-31G*
+    Blend: 6-31G*
+    Number of shells: 10
+    Number of basis functions: 19
+    Number of Cartesian functions: 19
+    Spherical Harmonics?: false
+    Max angular momentum: 2
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.2.1
+    S. Lehtola, C. Steigemann, M. J. T. Oliveira, and M. A. L. Marques,  SoftwareX 7, 1-5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: B3LYP <=
+
+    B3LYP Hyb-GGA Exchange-Correlation Functional
+
+    P. J. Stephens, F. J. Devlin, C. F. Chabalowski, and M. J. Frisch,  J. Phys. Chem. 98, 11623 (1994) (10.1021/j100096a001)
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.0800   Slater exchange
+    0.7200         Becke 88
+
+   => Exact (HF) Exchange <=
+
+    0.2000               HF
+
+   => Correlation Functionals <=
+
+    0.1900   Vosko, Wilk & Nusair (VWN5_RPA)
+    0.8100   Lee, Yang & Parr
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_B3LYP:  1.00E-15
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =          65914
+    Total Blocks           =            548
+    Max Points             =            255
+    Max Functions          =             19
+    Weights Tolerance      =       1.00E-15
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:              10
+      Number of primitives:             23
+      Number of atomic orbitals:        19
+      Number of basis functions:        19
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 1
+
+  Performing in-core PK
+  Using 36290 doubles for integral storage.
+  We computed 1540 shell quartets total.
+  Whereas there are 1540 unique shell quartets.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:              320
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              1
+
+  Cached 100.0% of DFT collocation blocks in 0.036 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 2.1355484490E-02.
+  Reciprocal condition number of the overlap matrix is 4.9885919109E-03.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo
+   -------------------------
+     A1        10      10
+     A2         1       1
+     B1         3       3
+     B2         5       5
+   -------------------------
+    Total      19      19
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RKS iter SAD:   -76.11920093600141   -7.61192e+01   0.00000e+00
+   @RKS iter   1:   -76.26183294433513   -1.42632e-01   5.45500e-02 DIIS/ADIIS
+   @RKS iter   2:   -76.11605592016859    1.45777e-01   7.66315e-02 DIIS/ADIIS
+   @RKS iter   3:   -76.40527487868093   -2.89219e-01   8.45154e-03 DIIS/ADIIS
+   @RKS iter   4:   -76.40851396215160   -3.23908e-03   5.64737e-04 DIIS/ADIIS
+   @RKS iter   5:   -76.40852910381427   -1.51417e-05   1.70913e-05 DIIS
+   @RKS iter   6:   -76.40852911764320   -1.38289e-08   1.97342e-06 DIIS
+   @RKS iter   7:   -76.40852911787314   -2.29946e-10   8.23708e-08 DIIS
+   @RKS iter   8:   -76.40852911787358   -4.40536e-13   3.11429e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Ntotal   =   10.0000000463 ; deviation = 4.630e-08
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:
+
+       1A1   -19.135196     2A1    -1.003955     1B2    -0.524035
+       3A1    -0.371891     1B1    -0.292086
+
+    Virtual:
+
+       4A1     0.066860     2B2     0.153670     3B2     0.781839
+       5A1     0.873416     2B1     0.890839     6A1     0.897122
+       4B2     1.070146     7A1     1.193537     8A1     1.727621
+       1A2     1.742464     3B1     1.778228     9A1     2.299023
+       5B2     2.604461    10A1     3.560891
+
+    Final Occupation by Irrep:
+             A1    A2    B1    B2
+    DOCC [     3,    0,    1,    1 ]
+    NA   [     3,    0,    1,    1 ]
+    NB   [     3,    0,    1,    1 ]
+
+  @RKS Final Energy:   -76.40852911787358
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.2307723620258297
+    One-Electron Energy =                -123.1924042598339781
+    Two-Electron Energy =                  45.1197753470541159
+    DFT Exchange-Correlation Energy =      -7.5666725671195572
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                        -76.4085291178735844
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.1553992            0.9737721            0.8183728
+ Magnitude           :                                                    0.8183728
+
+ ------------------------------------------------------------------------------------
+
+  ==> Molecular Orbitals <==
+
+                            1            2            3            4            5
+
+ 1    O1 s          0.9928425    0.2091231    0.0000000    0.0880157    0.0000000
+ 2    O1 s          0.0262408   -0.4687514    0.0000000   -0.1770869    0.0000000
+ 3    O1 px         0.0000000    0.0000000    0.0000000    0.0000000    0.6441613
+ 4    O1 py         0.0000000    0.0000000    0.5193720    0.0000000    0.0000000
+ 5    O1 pz         0.0011101   -0.1302275    0.0000000    0.5543578    0.0000000
+ 6    O1 s          0.0102352   -0.4328243    0.0000000   -0.4106850    0.0000000
+ 7    O1 px         0.0000000    0.0000000    0.0000000    0.0000000    0.5064711
+ 8    O1 py         0.0000000    0.0000000    0.2666840    0.0000000    0.0000000
+ 9    O1 pz         0.0000128   -0.0593661    0.0000000    0.3744639    0.0000000
+ 10   O1 dxx       -0.0077622    0.0105477    0.0000000   -0.0000572    0.0000000
+ 11   O1 dxy        0.0000000    0.0000000    0.0000000    0.0000000    0.0000000
+ 12   O1 dxz        0.0000000    0.0000000    0.0000000    0.0000000    0.0624966
+ 13   O1 dyy       -0.0077964   -0.0192381    0.0000000   -0.0018237    0.0000000
+ 14   O1 dyz        0.0000000    0.0000000    0.0716414    0.0000000    0.0000000
+ 15   O1 dzz       -0.0077781   -0.0162957    0.0000000    0.0529195    0.0000000
+ 16   H2 s          0.0003649   -0.1423987   -0.2390477    0.1416531    0.0000000
+ 17   H2 s         -0.0010599   -0.0061075   -0.1380670    0.1097875    0.0000000
+ 18   H3 s          0.0003649   -0.1423987    0.2390477    0.1416531    0.0000000
+ 19   H3 s         -0.0010599   -0.0061075    0.1380670    0.1097875    0.0000000
+
+            Ene   -19.1351959   -1.0039551   -0.5240354   -0.3718908   -0.2920857
+            Sym            A1           A1           B2           A1           B1
+            Occ             2            2            2            2            2
+
+
+                            6            7            8            9           10
+
+ 1    O1 s          0.1016152    0.0000000    0.0000000    0.0356696    0.0000000
+ 2    O1 s         -0.1181754    0.0000000    0.0000000    0.0242452    0.0000000
+ 3    O1 px         0.0000000    0.0000000    0.0000000    0.0000000    0.9597098
+ 4    O1 py         0.0000000    0.4080595    0.1623762    0.0000000    0.0000000
+ 5    O1 pz        -0.2722661    0.0000000    0.0000000   -0.8104623    0.0000000
+ 6    O1 s         -1.2928822    0.0000000    0.0000000   -0.1567201    0.0000000
+ 7    O1 px         0.0000000    0.0000000    0.0000000    0.0000000   -1.0384129
+ 8    O1 py         0.0000000    0.7682941    0.4942806    0.0000000    0.0000000
+ 9    O1 pz        -0.4729347    0.0000000    0.0000000    0.5359851    0.0000000
+ 10   O1 dxx        0.0595945    0.0000000    0.0000000   -0.0576413    0.0000000
+ 11   O1 dxy        0.0000000    0.0000000    0.0000000    0.0000000    0.0000000
+ 12   O1 dxz        0.0000000    0.0000000    0.0000000    0.0000000   -0.0280184
+ 13   O1 dyy        0.0458682    0.0000000    0.0000000    0.1872517    0.0000000
+ 14   O1 dyz        0.0000000    0.0336439   -0.3409822    0.0000000    0.0000000
+ 15   O1 dzz        0.0289262    0.0000000    0.0000000    0.0614121    0.0000000
+ 16   H2 s          0.0919264    0.1011941    0.8421878    0.6040554    0.0000000
+ 17   H2 s          0.9850893    1.3106002   -0.6053328   -0.4548571    0.0000000
+ 18   H3 s          0.0919264   -0.1011941   -0.8421878    0.6040554    0.0000000
+ 19   H3 s          0.9850893   -1.3106002    0.6053328   -0.4548571    0.0000000
+
+            Ene     0.0668602    0.1536700    0.7818386    0.8734164    0.8908393
+            Sym            A1           B2           B2           A1           B1
+            Occ             0            0            0            0            0
+
+
+                           11           12           13           14           15
+
+ 1    O1 s          0.0199314    0.0000000    0.0822618    0.0077948    0.0000000
+ 2    O1 s         -0.8223451    0.0000000    1.4816997    0.0922230    0.0000000
+ 3    O1 px         0.0000000    0.0000000    0.0000000    0.0000000    0.0000000
+ 4    O1 py         0.0000000    0.9946149    0.0000000    0.0000000    0.0000000
+ 5    O1 pz         0.4098416    0.0000000    0.3897223    0.0068896    0.0000000
+ 6    O1 s          1.3269565    0.0000000   -3.6756308   -0.2641741    0.0000000
+ 7    O1 px         0.0000000    0.0000000    0.0000000    0.0000000    0.0000000
+ 8    O1 py         0.0000000   -1.6369531    0.0000000    0.0000000    0.0000000
+ 9    O1 pz        -0.7632065    0.0000000   -1.0927602   -0.1468319    0.0000000
+ 10   O1 dxx       -0.3400142    0.0000000    0.2619193   -0.3572588    0.0000000
+ 11   O1 dxy        0.0000000    0.0000000    0.0000000    0.0000000    1.7320508
+ 12   O1 dxz        0.0000000    0.0000000    0.0000000    0.0000000    0.0000000
+ 13   O1 dyy       -0.1100213    0.0000000    0.6593702   -0.5836030    0.0000000
+ 14   O1 dyz        0.0000000    0.0082514    0.0000000    0.0000000    0.0000000
+ 15   O1 dzz       -0.2655314    0.0000000    0.3928150    1.0092320    0.0000000
+ 16   H2 s          0.6110008    0.0361569    0.3370175    0.0858135    0.0000000
+ 17   H2 s         -0.4550673   -0.9645286    0.8052821    0.0446798    0.0000000
+ 18   H3 s          0.6110008   -0.0361569    0.3370175    0.0858135    0.0000000
+ 19   H3 s         -0.4550673    0.9645286    0.8052821    0.0446798    0.0000000
+
+            Ene     0.8971215    1.0701456    1.1935365    1.7276214    1.7424639
+            Sym            A1           B2           A1           A1           A2
+            Occ             0            0            0            0            0
+
+
+                          16           17           18           19
+
+ 1    O1 s          0.0000000    0.0539057    0.0000000    0.4695617
+ 2    O1 s          0.0000000    0.5123807    0.0000000   -0.2771678
+ 3    O1 px         0.0077243    0.0000000    0.0000000    0.0000000
+ 4    O1 py         0.0000000    0.0000000    0.0205443    0.0000000
+ 5    O1 pz         0.0000000    0.0487572    0.0000000    0.1191282
+ 6    O1 s          0.0000000   -1.5925741    0.0000000   -3.7281830
+ 7    O1 px         0.0351000    0.0000000    0.0000000    0.0000000
+ 8    O1 py         0.0000000    0.0000000   -0.8813752    0.0000000
+ 9    O1 pz         0.0000000   -0.7545012    0.0000000   -0.3323757
+ 10   O1 dxx        0.0000000    1.1336002    0.0000000    1.5800542
+ 11   O1 dxy        0.0000000    0.0000000    0.0000000    0.0000000
+ 12   O1 dxz       -1.7306961    0.0000000    0.0000000    0.0000000
+ 13   O1 dyy        0.0000000   -0.7542273    0.0000000    1.5371783
+ 14   O1 dyz        0.0000000    0.0000000   -2.2338983    0.0000000
+ 15   O1 dzz        0.0000000   -0.0558045    0.0000000    1.5576237
+ 16   H2 s          0.0000000    0.8403173   -0.9557182   -0.1265023
+ 17   H2 s          0.0000000    0.1528991    0.0350789    0.5685144
+ 18   H3 s          0.0000000    0.8403173    0.9557182   -0.1265023
+ 19   H3 s          0.0000000    0.1528991   -0.0350789    0.5685144
+
+            Ene     1.7782283    2.2990227    2.6044606    3.5608909
+            Sym            B1           A1           B2           A1
+            Occ             0            0            0            0
+
+
+*** tstop() called on host
+Module time:
+	user time   =       0.54 seconds =       0.01 minutes
+	system time =       0.07 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       0.54 seconds =       0.01 minutes
+	system time =       0.07 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+FCHKWriter: !WARNING! method 'DFT'' renamed to label 'DFT'.
+FCHKWriter: Writing water_cp_dft.fchk with label ' SCF Density'.
+
+    Psi4 stopped on: [date]
+    Psi4 wall time for execution: 0:00:00.63
+
+*** Psi4 exiting successfully. Buy a developer a beer!
