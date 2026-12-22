@@ -40,6 +40,7 @@ from molop.io.base_models.DataClasses import (
     MolecularOrbitals,
     MultireferenceRequest,
     MultireferenceResult,
+    PathPoint,
     Polarizability,
     QMModelChemistry,
     QMResourceRequest,
@@ -583,6 +584,11 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
         default=None,
         description="Thermal Energies",
     )
+    thermal_variants: list[ThermalInformations] = Field(
+        default_factory=list,
+        description="Additional reported thermal models or conditions in source order",
+        exclude_if=lambda variants: not variants,
+    )
     molecular_orbitals: MolecularOrbitals | None = Field(
         default=None,
         description="Molecular Orbitals",
@@ -622,6 +628,11 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
     electronic_states: ElectronicStates | None = Field(
         default=None,
         description="Electronic-state resolved properties",
+    )
+    path_point: PathPoint | None = Field(
+        default=None,
+        exclude_if=lambda point: point is None,
+        description="Accepted IRC step or reported PES scan point for this geometry",
     )
     multireference_result: MultireferenceResult | None = Field(
         default=None,
@@ -1500,6 +1511,8 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
                 else {}
             )
             brief_dict |= self.vibrations.to_summary_dict() if self.vibrations else {}
+            if self.path_point is not None:
+                brief_dict |= self.path_point.to_summary_dict()
 
         return brief_dict
 

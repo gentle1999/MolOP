@@ -553,6 +553,11 @@ def _optimization_key(
 
 
 class BaseCalcFile(WallTimeAliasMixin, BaseQMInputFile[CalcFrameT], Generic[CalcFrameT]):
+    @property
+    def path_frames(self) -> tuple[CalcFrameT, ...]:
+        """Frames with an IRC or scan point, in source order across retained jobs."""
+        return tuple(frame for frame in self.frames if frame.path_point is not None)
+
     default_units: ClassVar[dict[str, UnitLike]] = {
         "temperature": atom_ureg.K,
         "electron_temperature": atom_ureg.K,

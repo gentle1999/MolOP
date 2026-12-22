@@ -35,18 +35,21 @@ def check_checkpoint(text: str) -> None:
         raise FormatMismatchError("Missing Q-Chem formatted checkpoint records")
 
 
-def checkpoint_metadata(text: str, *, structure_only: bool) -> dict[str, Any]:
+def checkpoint_header(text: str) -> dict[str, Any]:
     header = parse_fchk_header(text)
+    return {
+        "qm_software": "Q-Chem",
+        "model_chemistry": model_chemistry(header.method, header.basis_set),
+        "task_requests": tasks(header.job_type),
+    }
+
+
+def checkpoint_records(text: str, *, structure_only: bool) -> dict[str, Any]:
     records = parse_fchk_frame_records(
         text, only_extract_structure=structure_only, include_metadata=True
     )
     charge, mult = extract_fchk_state(records)
-    data: dict[str, Any] = {
-        "qm_software": "Q-Chem",
-        "model_chemistry": model_chemistry(header.method, header.basis_set),
-        "task_requests": tasks(header.job_type),
-        "_source_records": records,
-    }
+    data: dict[str, Any] = {"_source_records": records}
     if charge is not None:
         data["charge"] = charge
     if mult is not None:
@@ -105,7 +108,7 @@ def _checkpoint(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
     text = normalize_parser_line_endings(source.parser_text())
     check_checkpoint(text)
     # Compare the observed state, without applying overrides from the log.
-    fields = checkpoint_metadata(text, structure_only=False)
+    fields = checkpoint_header(text) | checkpoint_records(text, structure_only=False)
     fields.update(
         checkpoint_results(
             text,

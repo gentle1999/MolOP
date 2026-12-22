@@ -14,6 +14,7 @@ from click.testing import CliRunner
 from molop import AutoFileParser, AutoMemoryParser, AutoParser
 from molop.cli.app import app
 from molop.io.codec_exceptions import ParseError
+from molop.unit import atom_ureg
 
 
 FILES = Path(__file__).parent / "test_files"
@@ -453,7 +454,7 @@ def test_same_suffixes_and_grouped_calculations(tmp_path, jobs):
     assert [s.kind for s in batch[paths[4]].calculation.sources] == ["qchemout", "qchemfchk"]
 
 
-@pytest.mark.parametrize("suffix", [".out", ".log", ".qcout", ".qchemout"])
+@pytest.mark.parametrize("suffix", [".out", ".log", ".qout", ".qcout", ".qchemout"])
 def test_cli_summary_uses_the_same_reader(tmp_path, suffix):
     path = copyfile(MP2, tmp_path / ("water" + suffix))
     summary = tmp_path / "summary.csv"
@@ -666,3 +667,228 @@ def test_scaled_mp2_and_rounded_scf_summary():
     assert frame.energies.reference_energy.m_as("hartree") == -1.0000001234
     assert [o.method for o in frame.energies.observations] == ["SCF", "SCF", "SCF", "MOSMP2"]
     np.testing.assert_allclose(frame.forces.m_as("hartree/bohr")[0], [-0.002, -0.003, 0.004])
+
+
+def test_finite_difference_hessian_reproduces_projected_frequencies():
+    path = DATA / "HSO2F_TS.out"
+    job = AutoFileParser(path, capture_source_evidence=True)
+    (frame,) = job
+    assert [o.value.m_as("hartree") for o in frame.energies.observations] == [
+        -648.7011395848,
+        -648.6994515966,
+    ]
+    hessian = frame.hessian.m_as("hartree/bohr**2")
+    assert hessian.shape == (15, 15)
+    np.testing.assert_array_equal(hessian, hessian.T)
+    assert (hessian[0, 0], hessian[-1, -1]) == (0.6554304, 0.0396358)
+    assert frame.hessian_atom_order == frame.hessian_orientation == "source"
+    # Remove mass-weighted rigid translations and rotations. Off-stationary
+    # structures cannot be checked just by dropping the six smallest eigenvalues.
+    masses = np.repeat(frame.atomic_masses.m_as("amu"), 3)
+    xyz = frame.coords.m_as("bohr")
+    xyz = xyz - np.average(xyz, axis=0, weights=masses[::3])
+    translations = np.tile(np.eye(3), len(xyz))
+    rotations = np.cross(xyz[None, :, :], np.eye(3)[:, None, :]).reshape(3, -1)
+    rigid = np.vstack([translations, rotations]) * np.sqrt(masses)
+    modes = np.linalg.qr(rigid.T, mode="complete")[0][:, 6:]
+    weighted = hessian / np.sqrt(np.outer(masses, masses))
+    eig = np.linalg.eigvalsh(modes.T @ weighted @ modes)
+    unit = (1 * atom_ureg.hartree / atom_ureg.bohr**2 / atom_ureg.amu) ** 0.5
+    scale = (unit / (2 * np.pi * atom_ureg.speed_of_light)).m_as("1/cm")
+    frequencies = np.sign(eig) * np.sqrt(abs(eig)) * scale
+    np.testing.assert_allclose(
+        frequencies, frame.vibrations.frequencies.m_as("1/cm"), rtol=0, atol=0.01
+    )
+    assert frame.thermal_informations.entropy_model == "RRHO"
+    assert frame.thermal_informations.TCH.m_as("kcal/mol") == 12.933
+    assert frame.thermal_informations.S.m_as("cal/mol/K") == 69.607
+    assert not frame.thermal_variants
+    crlf = AutoMemoryParser(
+        path.read_text(encoding="utf-8").replace("\n", "\r\n").encode(), only_last_frame=True
+    )
+    np.testing.assert_array_equal(crlf[0].hessian.magnitude, hessian)
+
+
+def test_incomplete_finite_difference_runs_keep_only_reference_data():
+    log = (DATA / "HSO2F_TS.out").read_text()
+    incomplete = log.partition("Finishing finite difference")[0]
+    for source in (
+        incomplete,
+        log.replace("0.6554304", "*********"),
+        log.replace("0.6554304", "1D999"),
+    ):
+        (frame,) = AutoMemoryParser(source)
+        assert frame.hessian is None
+        assert frame.energies.total_energy.magnitude == -648.6994515966
+    assert AutoMemoryParser(log, only_extract_structure=True)[0].hessian is None
+
+
+def test_rrho_and_qrrho_results_are_distinct_at_each_temperature():
+    # Different totals expose overwrites even when low-frequency corrections
+    # would round to zero at the printed precision.
+    table = """
+ STANDARD THERMODYNAMIC QUANTITIES AT   298.15 K  AND     1.00 ATM
+   Translational Enthalpy:        0.889 kcal/mol
+   Rotational Enthalpy:           0.889 kcal/mol
+   Vibrational Enthalpy:         13.520 kcal/mol
+   Translational Entropy:        34.608  cal/mol.K
+   Rotational Entropy:           11.849  cal/mol.K
+   Vibrational Entropy:           0.008  cal/mol.K
+   Total Enthalpy:               15.890 kcal/mol
+   Total Entropy:                46.465  cal/mol.K
+   Quasi-RRHO corrections using alpha = 4, and omega = 100 cm^-1
+   QRRHO-Vib. Enthalpy:          13.519 kcal/mol
+   QRRHO-Vib. Entropy:            0.007  cal/mol.K
+   QRRHO-Total Enthalpy:         15.889 kcal/mol
+   QRRHO-Total Entropy:          46.464  cal/mol.K
+"""
+    header = _MINIMAL.partition(" Thank you")[0].replace("JOB_TYPE force", "JOB_TYPE freq")
+    (frame,) = AutoMemoryParser(header + table + table.replace("298.15", "310.00"))
+    rrho = frame.thermal_informations
+    assert rrho.entropy_model == "RRHO" and rrho.temperature.m_as("K") == 298.15
+    assert rrho.S.m_as("cal/mol/K") == 46.465 and rrho.TCH.m_as("kcal/mol") == 15.89
+    assert rrho.rotational_entropy.m_as("cal/mol/K") == 11.849
+    assert rrho.vibrational_enthalpy.m_as("kcal/mol") == 13.52
+    qrrho, warmer, corrected = frame.thermal_variants
+    assert qrrho.entropy_model == corrected.entropy_model == "QRRHO"
+    assert warmer.entropy_model == "RRHO" and warmer.temperature.m_as("K") == 310
+    assert corrected.temperature == warmer.temperature
+    assert qrrho.rotor_reference_frequency.m_as("1/cm") == 100
+    assert qrrho.rotor_damping_exponent == 4
+    assert qrrho.S.m_as("cal/mol/K") == 46.464 and qrrho.TCH.m_as("kcal/mol") == 15.889
+    assert qrrho.vibrational_entropy.m_as("cal/mol/K") == 0.007
+    assert (
+        qrrho.to_property_bundle().scalar_properties["vibrational_enthalpy"].m_as("kcal/mol")
+        == 13.519
+    )
+    assert qrrho.H_T is rrho.H_T is qrrho.G_T is rrho.G_T is None
+    partial = AutoMemoryParser(header + table.partition("QRRHO-Total Entropy")[0])[0]
+    assert partial.thermal_variants[0].S is None
+    assert partial.thermal_informations.S == rrho.S
+
+
+_GENERAL_BASIS = """
+ Basis set in general basis input format:
+ -----------------------
+ $basis
+ H  0
+ S  1 1.0
+ 1.2  1.0
+ ****
+ H  0
+ S  1 1.0
+ 1.2  1.0
+ ****
+ $end
+"""
+
+_PRINT_ORBITALS = """
+ RESTRICTED (RHF) MOLECULAR ORBITAL COEFFICIENTS
+                 1
+ eigenvalues:   -0.500
+    1 H 1 s     0.60000
+    2 H 2 s     0.80000
+"""
+
+
+@pytest.mark.parametrize("fmt", ["molden", "wfn"])
+def test_restricted_print_orbitals_retains_atom_order_and_writes_only_observed_mos(fmt):
+    source = _MINIMAL.split(" Final Alpha MO Eigenvalues")[0] + _GENERAL_BASIS
+    source += " Orbital Energies" + _MINIMAL.split(" Orbital Energies")[1].split(" Gradient")[0]
+    frame = AutoMemoryParser(source + _PRINT_ORBITALS)[0]
+    wf = frame.wavefunction
+    assert wf.basis.n_functions == 2 and wf.ao_center_indices == [0, 1]
+    assert wf.n_orbitals == 1 and wf.electron_count == 2
+    assert wf.source_indices == [1] and wf.spins == ["alpha_beta"]
+    assert frame.molecular_orbitals.coefficients[1] is None
+    np.testing.assert_equal(frame.molecular_orbitals.coefficients[0], [0.6, 0.8])
+    restored = AutoMemoryParser(frame.format_transform(fmt))[0]
+    assert restored.wavefunction.n_orbitals == 1 and restored.wavefunction.electron_count == 2
+    unknown_basis = AutoMemoryParser(source.replace("S  1 1.0", "D  1 1.0") + _PRINT_ORBITALS)[0]
+    assert unknown_basis.wavefunction.basis is None
+    assert unknown_basis.wavefunction.n_orbitals == 1
+
+
+def test_two_orbital_printouts_require_matching_vectors_to_transfer_ao_labels():
+    log = _MINIMAL.partition(" Thank you")[0] + _GENERAL_BASIS
+    sign_changed = _PRINT_ORBITALS.replace("0.60000", "-0.60000").replace("0.80000", "-0.80000")
+    wf = AutoMemoryParser(log + sign_changed)[0].wavefunction
+    assert wf.basis.n_functions == 2 and wf.ao_center_indices == [0, 1]
+    assert wf.n_orbitals == 2
+    np.testing.assert_equal(wf.coefficients[0], [0.6, 0.8])
+    assert wf.energies[0].m_as("hartree") == -0.50003
+    mismatched = AutoMemoryParser(log + _PRINT_ORBITALS.replace("0.60000", "0.35000"))[0]
+    assert not mismatched.wavefunction.ao_labels and mismatched.wavefunction.basis is None
+    assert mismatched.wavefunction.n_orbitals == 2
+
+
+def test_sm12_populations_are_from_the_final_converged_iteration():
+    table = """ Charges (in A.U.) from CM5PAC (Nov. 11, 2011)
+ -----------------------------------------------
+ Center     Atomic      CM5         Hirshfeld
+ Number     Number      Charge      Charge
+ -----------------------------------------------
+    1          1       -0.054154   -0.023486
+    2          1        0.054154    0.023486
+ -----------------------------------------------
+"""
+    before = _MINIMAL.split(" Convergence criterion met")[0] + table.replace("0.054154", "0.051111")
+    end = " 6   -1.1234 6.19e-06 Convergence criterion met\n"
+    frame = AutoMemoryParser(before + table + end)[0]
+    assert frame.charge_spin_populations["cm5_charges"].values == [-0.054154, 0.054154]
+    assert frame.charge_spin_populations["hirshfeld_charges"].values == [-0.023486, 0.023486]
+    assert AutoMemoryParser(before + table)[0].charge_spin_populations is None
+    for change in ["1  8   1.0 2.0", "1  1  1.0 ***", "1 1 0.1 1e555", "2 1 0.1 0.2"]:
+        malformed = table.replace("1          1       -0.054154   -0.023486", change)
+        assert AutoMemoryParser(before + malformed + end)[0].charge_spin_populations is None
+
+
+def test_initial_setup_geometry_precedes_the_first_scf():
+    header, orientation = _MINIMAL.split("Standard Nuclear Orientation", 1)
+    setup = "Standard Nuclear Orientation" + orientation.split(" A restricted SCF")[0]
+    job = AutoMemoryParser(
+        header + setup + "Starting FSM Calculation\nStandard Nuclear Orientation" + orientation
+    )
+    assert len(job) == 2 and job[0].energies is None
+    assert job.model_chemistry.spin_treatment == "R"
+    assert job[1].molecular_orbitals.orbital_basis == "shared_spatial"
+    assert job[1].molecular_orbitals.total_occupancies == [2.0, 0.0]
+
+
+def test_qchem_frame_phases_skip_unrequested_or_absent_tables(monkeypatch):
+    from molop.io.logic.qchem.output.frame_parsers import QChemFileFrameParser as parser
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("attempted to read an absent property table")
+
+    for decoder in ("thermochemistry", "vibrations", "electronic_states", "optimization"):
+        monkeypatch.setattr(parser, decoder, unexpected)
+    assert AutoMemoryParser(_MINIMAL)[0].energies.total_energy.m_as("hartree") == -1
+    monkeypatch.setattr(parser.QChemSections, "locate", unexpected)
+    monkeypatch.setattr(parser, "job_status", unexpected)
+    assert AutoMemoryParser(_MINIMAL, only_extract_structure=True)[0].atoms == [1, 1]
+    assert AutoMemoryParser(CHECKPOINT.read_bytes())[0].wavefunction is not None
+
+
+@pytest.mark.parametrize(
+    "text,scf,normal",
+    [
+        ("SCF failed\nConvergence criterion met\nQ-Chem terminated abnormally", True, False),
+        (
+            "SCF converged\nConvergence criterion not met\nThank you very much for using Q-Chem",
+            False,
+            True,
+        ),
+        (
+            "Convergence criterion met\nSCF did not converge\nfatal error occurred in Q-Chem",
+            False,
+            False,
+        ),
+        ("SCF not converged\nSCF converged\n", True, None),
+    ],
+)
+def test_status_uses_the_last_scf_and_termination_markers_independently(text, scf, normal):
+    job = AutoMemoryParser(_MINIMAL.partition(" Convergence criterion met")[0] + text)
+    assert job.status == job[0].status
+    assert job.status.scf_converged is scf
+    assert job.status.normal_terminated is normal

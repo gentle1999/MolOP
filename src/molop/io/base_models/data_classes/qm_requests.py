@@ -9,6 +9,7 @@ from pint.facets.plain import PlainQuantity
 from pydantic import ConfigDict, Field, field_validator
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit
+from molop.io.base_models.data_classes.paths import ScanCoordinate
 from molop.unit import atom_ureg
 
 
@@ -109,6 +110,9 @@ class QMTaskRequest(BaseDataClassWithUnit):
         default=False, description="Whether TS optimization is requested"
     )
     scan: bool = Field(default=False, description="Whether this task includes a coordinate scan")
+    scan_coordinates: list[ScanCoordinate] = Field(
+        default_factory=list, exclude_if=lambda axes: not axes, description="Ordered PES scan axes"
+    )
     properties: list[str] = Field(default_factory=list, description="Requested properties")
     source_keywords: list[str] = Field(default_factory=list, description="Source keyword tokens")
     source_blocks: list[str] = Field(default_factory=list, description="Source input block names")

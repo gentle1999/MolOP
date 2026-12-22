@@ -54,6 +54,7 @@ class _HasFileParseMethod(Protocol):
     _file_content: str
     only_extract_structure: bool
     only_last_frame: bool
+    capture_source_evidence: bool
 
 
 class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]):
@@ -222,6 +223,19 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
 
         _ = segment_content, artifact_metadata
         return None
+
+    def _parse_located_segment_metadata(
+        self,
+        source: str,
+        layout: LocatedSourceSegment,
+        *,
+        artifact_metadata: Mapping[str, Any],
+    ) -> dict[str, Any] | None:
+        """Allow metadata readers to reuse frame offsets before normalizing newlines."""
+        return self._parse_segment_metadata(
+            normalize_parser_line_endings(layout.segment.text(source)),
+            artifact_metadata=artifact_metadata,
+        )
 
     def _postprocess_segment_metadata(
         self,
@@ -425,7 +439,15 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             getattr(frame, "energies", None),
             True if tasks_known else None,
         )
-        force_requested = bool(task_types & {"opt", "force", "gradient"}) if tasks_known else None
+        relaxed_scan = any(
+            request.enabled and request.task_type == "scan" and request.derivative_order == 1
+            for request in getattr(frame, "task_requests", ())
+        )
+        force_requested = (
+            bool(task_types & {"opt", "force", "gradient", "irc"}) or relaxed_scan
+            if tasks_known
+            else None
+        )
         frequency_requested = "freq" in task_types if tasks_known else None
         presence["forces"] = optional_presence(
             getattr(frame, "forces", None),
@@ -441,6 +463,13 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         )
         if getattr(frame, "wavefunction", None) is not None:
             presence["wavefunction"] = ParsePresence.PARSED
+        if getattr(frame, "path_point", None) is not None:
+            presence["path_point"] = ParsePresence.PARSED
+        states = getattr(frame, "electronic_states", None)
+        if states is not None or any(
+            request.enabled for request in getattr(frame, "excited_state_requests", ())
+        ):
+            presence["electronic_states"] = optional_presence(states, True)
         if getattr(frame, "grid", None) is not None:
             presence["grid"] = ParsePresence.PARSED
         presence["thermochemistry"] = optional_presence(
@@ -448,7 +477,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             frequency_requested,
         )
 
-        optimization_requested = "opt" in task_types
+        optimization_requested = "opt" in task_types or relaxed_scan
         single_point_requested = "sp" in task_types and not optimization_requested
         if optimization_status is not None:
             presence["optimization_status"] = ParsePresence.PARSED
@@ -915,8 +944,9 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         )
         parsed_segment_metadata = {
             segment_index: dict(
-                self._parse_segment_metadata(
-                    normalize_parser_line_endings(located_segment.segment.text(parser_text)),
+                self._parse_located_segment_metadata(
+                    parser_text,
+                    located_segment,
                     artifact_metadata=artifact_metadata,
                 )
                 or {}
