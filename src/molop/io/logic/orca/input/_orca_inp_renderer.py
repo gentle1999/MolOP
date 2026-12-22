@@ -6,6 +6,7 @@ from typing import Any, cast
 import numpy as np
 from rdkit import Chem
 
+from molop.io.codec_exceptions import MissingExportData
 from molop.io.logic.orca.common import (
     ORCABlock,
     ORCABlockLine,
@@ -172,7 +173,7 @@ def render_orca_input_frame(
 ) -> str:
     keyword_lines = _resolve_keyword_lines(keywords, fallback_keywords, fallback_keyword_lines)
     if geometry is None:
-        raise ValueError("ORCA input rendering requires molecular geometry.")
+        raise MissingExportData("ORCA input rendering requires molecular geometry.", "coords")
     for key, value in (("nprocs", nprocs), ("maxcore", maxcore), ("multiplicity", multiplicity)):
         if value is not None:
             _validate_integer(key, value, positive=True)
@@ -192,7 +193,11 @@ def render_orca_input_frame(
         and not (keywords is None and fallback_blocks)
         and not any(block.name.lower() == "compound" for block in resolved_blocks)
     ):
-        raise ValueError("ORCA input rendering requires at least one keyword line.")
+        raise MissingExportData(
+            "ORCA input rendering requires at least one keyword line.",
+            "keywords",
+            hint="Pass keywords with the desired ORCA calculation settings.",
+        )
     if nprocs is not None or pal_process_count_token(resolved_blocks) is not None:
         keyword_lines = [clean for line in keyword_lines if (clean := remove_pal_keywords(line))]
     if nprocs is not None:

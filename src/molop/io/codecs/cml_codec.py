@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 from openbabel import openbabel as ob
 from rdkit import Chem
 
+from molop.io.codec_exceptions import MissingExportData
 from molop.io.codec_registry import Registry
 from molop.io.codec_types import StructureLevel, WriterCodec
 from molop.io.frame_selection import FrameSelector, normalize_frame_selector
@@ -29,12 +30,20 @@ def _render_cml_frame(frame: object, *, engine: Literal["rdkit", "openbabel"] = 
             rdmol is None
             or getattr(typed_frame, "topology_reconstruction_status", None) == "suspicious_fallback"
         ):
-            raise ValueError("CML building failed. No RDKit molecule recovered.")
+            raise MissingExportData(
+                "CML building failed. No RDKit molecule recovered.",
+                "graph",
+                hint="Inspect topology_reconstruction_diagnostics or supply a structure with bonds.",
+            )
         return Chem.MolToMrvBlock(rdmol)
     if engine == "openbabel":
         omol = getattr(typed_frame, "omol", None)
         if omol is None:
-            raise ValueError("CML building failed. No Openbabel molecule recovered.")
+            raise MissingExportData(
+                "CML building failed. No Openbabel molecule recovered.",
+                "graph",
+                hint="Inspect topology_reconstruction_diagnostics or supply a structure with bonds.",
+            )
         try:
             cml_text = omol.write("cml")
         except ValueError:

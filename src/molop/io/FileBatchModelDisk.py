@@ -36,6 +36,7 @@ from molop.io._output_paths import (
     move_file_group,
     staged_output,
 )
+from molop.io.base_models.calculation_view import Calculation
 from molop.io.base_models.ChemFileFrame import VibrationSamplingMethod
 from molop.io.base_models.summary import build_summary_df
 from molop.io.frame_selection import (
@@ -320,6 +321,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         queue_size: int = 16,
         ordered: bool = False,
         raise_on_error: bool = False,
+        skip_missing_frames: bool = False,
     ) -> list[ReconstructionBatchResult]:
         """Prewarm coordinate-only frames with MolGR's native batch API.
 
@@ -340,12 +342,14 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
                 file_frames = getattr(diskfile, "frames", None)
                 if file_frames is None:
                     file_frames = diskfile
-                frame_ids = normalize_frame_selector(
-                    frame,
-                    len(file_frames),
-                    parameter_name="frame",
-                    validate_range=True,
-                )
+                try:
+                    frame_ids = normalize_frame_selector(
+                        frame, len(file_frames), validate_range=True
+                    )
+                except IndexError:
+                    if skip_missing_frames:
+                        continue
+                    raise
                 yield from (file_frames[frame_id] for frame_id in frame_ids)
 
         return reconstruct_topologies_batch(
@@ -414,6 +418,23 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         new_batch: FileBatchModelDisk[TFileDisk] = cls()
         new_batch._add_sorted_diskfiles(diskfiles)
         return new_batch
+
+    @property
+    def calculations(self) -> tuple[Calculation[Any], ...]:
+        """Group inputs by actual companion links, leaving the file batch unchanged."""
+        views: list[tuple[str, Calculation[Any]]] = []
+        linked: set[str] = set()
+        for file in self:
+            view = getattr(file, "calculation", None)
+            if not isinstance(view, Calculation):
+                raise TypeError(f"{type(file).__name__} does not expose a calculation view")
+            views.append((os.path.normcase(file.file_path), view))
+            linked.update(
+                os.path.normcase(source.path)
+                for source in view.sources
+                if source.role == "sidecar" and source.path
+            )
+        return tuple(view for path, view in views if path not in linked or len(view.sources) > 1)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}({len(self)})"

@@ -107,14 +107,16 @@ MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头�
 from molop import AutoFileParser
 
 job = AutoFileParser("water.out", sidecars=True)
-frame = job[-1]
-print([source.kind for source in frame.sidecar_sources])
-print(frame.hessian.shape)
+calc = job.calculation
+print([source.kind for source in calc.sources])
+print([source.kind for source in calc.sources_for("hessian")])
+print(calc.results.hessian.shape)
 ```
 
 ??? example "输出示例"
 
     ```text
+    ['orcaout', 'orcahess']
     ['orcahess']
     (9, 9)
     ```
@@ -135,6 +137,21 @@ print(frame.hessian.shape)
 
 常用选项都能直接传给解析函数，例如 `source_decode_errors="surrogateescape"`。
 需要在多次调用中复用同一组设置时，可构造 `ParseOptions` 并传给 `parse_options`。
+
+## 按计算查看结果和来源
+
+`job.calculation` 直接引用已解析的帧，查询时不会重读文件或复制矩阵。
+`calc.input` 给出首阶段保留的计算设置，`calc.stages` 按原文件顺序列出各阶段，
+`calc.frames` 包含保留的帧。最后一个阶段没有可用帧时，`calc.results` 为 `None`。
+多阶段任务可逐个查看 `stage.input` 和 `stage.results`。
+
+用 `calc.sources_for("wavefunction.coefficients")` 查询轨道系数的来源，
+或用 `calc.sources_for("vibrations.frequencies", frame=0)` 指定帧。
+返回值只包含提供该项数据的文件。字段缺失时返回空元组。
+仅用于核对的项目列在各来源的 `checked_fields` 中。
+
+如果同一批输入包含日志和附加文件，`batch.calculations` 把日志实际读取的附加文件归入相应计算。
+仅文件主名相同的独立任务各自保留。原始 `batch` 仍按文件索引。
 
 ## 自动与显式格式检测
 

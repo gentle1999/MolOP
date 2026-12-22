@@ -184,6 +184,8 @@ def check_transform_paths(
     extension: str,
     frame: FrameSelector,
     embed: bool,
+    *,
+    skip_missing_frames: bool = False,
 ) -> None:
     """Plan the same destinations before CLI directory creation and batch writes."""
     sources: list[str] = []
@@ -191,7 +193,15 @@ def check_transform_paths(
     for file in files:
         sources.append(file.file_path)
         sources.extend(sidecar_input_paths(file))
-        indices = normalize_frame_selector(frame, len(file), validate_range=True)
+        try:
+            indices = normalize_frame_selector(frame, len(file), validate_range=True)
+        except IndexError:
+            if skip_missing_frames:
+                # Keep its inputs protected. The worker reports the invalid selection.
+                continue
+            raise
+        if not indices and skip_missing_frames:
+            continue
         path = transform_output_path(file, directory, extension)
         outputs.extend(frame_output_paths(path, indices, embed))
     check_output_paths(sources, outputs)

@@ -103,6 +103,9 @@ molop -q parse "results/*.log" \
 可单独运行 `--report` 查看哪些输入解析失败。写出前会检查目标是否与原始输入冲突，
 包括已被筛选排除的文件。
 
+组合使用 `parse --sidecars --report` 时，JSON 还包含 `calculations`，列出每次计算的
+`sources` 和 `stages`。报告仍按文件统计解析成败。
+
 ## 可继续链接的操作
 
 | 操作 | 必要参数 | 结果状态 |
@@ -120,7 +123,7 @@ molop -q parse "results/*.log" \
 | 操作 | 主要参数 | 输出 |
 | --- | --- | --- |
 | `to-summary-df` | `--frame`, `--full`, `--out`, `--format` | CSV/JSON 或终端表 |
-| `format-transform` | `--format`, `--output-dir`, `--frame`, `--write/--no-write` | 渲染文本或文件 |
+| `format-transform` | `--format`, `--output-dir`, `--frame`, `--write/--no-write`, `--check`, `--report` | 渲染文本、写出文件或生成报告 |
 | `draw-grid-image` | `--out` | PNG/SVG 图像 |
 | `groupby` | 分组参数 | 分组路径 |
 | `copy-to` | 目标目录 | 复制源文件 |
@@ -202,7 +205,14 @@ molop parse "input.out" format-transform --help
 - `--embed/--no-embed` 控制多 frame 合并。
 - `--output-dir DIR` 指定目录并默认写盘。
 - `--write` 无输出目录时写到源目录。
-- `--no-write` 即使给出输出目录也只输出渲染结果。
+- `--no-write` 关闭写盘，默认输出渲染结果。
+- `--check` 检查所选帧和计划输出路径。即使指定了 `--write`，也不会创建文件或目录。
+- `format-transform --report` 执行转换，按原有选项决定是否写盘，终端只打印转换报告。
+
+例如，`molop -q parse job.out --sidecars --output-format json format-transform --format wfn --check`
+检查能否写出 WFN。把 `--check` 换成 `--report --output-dir orbitals` 可写盘并获取报告。
+两种报告都列出转换失败、已知信息损失及解析失败的路径。只要有一项失败，命令就返回退出码 1。
+`--output-format json` 放在 `format-transform` 前，转换报告的 `--report` 放在它后面。
 
 writer 特定参数跟在静态参数之后，支持 `--key value` 和 `--key=value` 两种写法。
 

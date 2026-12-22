@@ -13,7 +13,7 @@ from molop.io.codec_types import ParseOptions
 from molop.io.logic.qm._merge import merge_qm_properties
 from molop.io.logic.wavefunction.parsers._molden import extract_molden
 from molop.io.logic.wavefunction.parsers._wfn import extract_wfn
-from molop.io.sidecars import discoverable, read_sidecar, select_sidecars, sidecar_source
+from molop.io.sidecars import SidecarTrace, discoverable, read_sidecar, select_sidecars
 
 
 @dataclass(frozen=True)
@@ -95,9 +95,10 @@ class QMSidecars:
                     if wavefunction_seen:
                         raise ValueError("Choose one wavefunction sidecar per log")
                     wavefunction_seen = True
-                merge_qm_properties(fields, extra, context.additional_data, reader.kind)
+                trace = SidecarTrace()
+                merge_qm_properties(fields, extra, context.additional_data, reader.kind, trace)
             except (OSError, ValueError) as exc:
                 raise ValueError(f"Invalid {reader.kind} sidecar {path.name}: {exc}") from exc
-            sources.append(sidecar_source(path, reader.kind, source, options))
+            sources.append(trace.source(path, reader.kind, source, options))
         if sources:
             fields["sidecar_sources"] = sources

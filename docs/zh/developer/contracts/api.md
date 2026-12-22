@@ -12,7 +12,9 @@
 | 解析文件和 glob | [`AutoParser(...)`](#autoparser) | `FileBatchModelDisk` |
 | 逐条流式解析 | [`iter_parse_outcomes(...)`](#iter_parse_outcomes) | `FileParseOutcome` 迭代器 |
 | 选择 frame | [Frame 选择](#frame-selector) | 规范化后的 frame 索引 |
-| 格式转换 | [`format_transform(...)`](#format_transform) | 渲染文本或路径映射 |
+| 追溯一次计算 | [`file.calculation`](#calculation) | 关联原始帧的 `Calculation` 视图 |
+| 检查导出 | [`check_export(...)`](#check_export) | `ExportOutcome` 或 `ExportReport` |
+| 格式转换 | [`format_transform(...)`](#format_transform) | 渲染文本、路径映射或可选报告 |
 | 绘制轨迹 | [`draw_animation(...)`](#draw_animation) | GIF 或动画 SVG |
 | 导出 TS 前后体 | [`save_pre_post_ts(...)`](#save_pre_post_ts) | 前后体路径映射 |
 | 生成表格 | [`to_summary_df(...)`](#to_summary_df) | `pandas.DataFrame` |
@@ -97,6 +99,18 @@ for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out"], n_jobs=2):
 迭代器会回收 MolOP 创建的 worker 和结果流。设置 `fail_fast=True` 时，首个非 `ok` 结果会
 抛出 `BatchParseError`，并取消剩余工作。
 
+## `calculation`
+
+`file.calculation.primary` 指向文件本身。`stages` 按解析器识别的阶段排列，每个阶段的
+`frame_count` 是原始帧数，`frames` 只包含实际保留的帧。`input` 通过首阶段的首个保留帧提供
+计算设置，`results` 指向末阶段的最后一帧。对应阶段或设置缺失时返回 `None`。
+`batch.calculations` 只合并实际关联的附加文件，批量转换和索引仍以文件为单位。
+
+`sources_for(field, frame=None)` 默认查询最终结果。指定整数可按保留帧的位置查询。
+附加文件用 `provided_fields` 记录提供的字段，`merged_fields` 记录与已有数据合并的字段，
+`checked_fields` 记录参与一致性检查的字段。一个字段可以既经过核对又被用于结果。
+来源反映解析时的选择，后续手动编辑不会重新计算来源。
+
 ## Frame 选择 {#frame-selector}
 
 Python 转换和汇总 API 使用同一种选择器：`int | Sequence[int] | "all"`。
@@ -110,6 +124,17 @@ Python 转换和汇总 API 使用同一种选择器：`int | Sequence[int] | "al
 除 `"all"` 外的字符串抛出 `ValueError`；序列中出现非整数抛出 `TypeError`。汇总时，
 `on_missing_frame="skip"` 丢弃越界索引，`"error"` 抛出 `IndexError`。`slice` 不属于本
 API 契约。
+
+## `check_export`
+
+帧和文件返回 `ExportOutcome`，批量返回 `ExportReport`。检查使用相同的写出器和格式参数，
+可能触发分子图重建。检查时不保留文本，也不写盘。传入路径默认检查输出冲突，
+`write_to_disk=False` 则忽略路径。可规划尚未创建的目录，实际写盘仍需目录和权限满足要求。
+
+单个结果的 `status` 为 `ready`、`rendered`、`written` 或 `failed`。
+`missing` 列出缺少的数据，`failure` 包含错误代码、原因和可用的处理建议。
+批量报告按原顺序提供 `outcomes`，可用 `succeeded` 和 `failures` 筛选。
+路径冲突会阻止整批写盘。报告的 `to_dict()` 只返回元数据。
 
 ## `format_transform`
 
@@ -151,13 +176,13 @@ API 契约。
 | `embed_in_one_file` | file、batch | `True` | writer 支持时，将所选 frame 合并到一个输出。 |
 | `write_to_disk` | frame、file、batch | `False` | 写入文件；未提供路径时，磁盘对象使用由源文件推导的路径。 |
 | `file_path` / `output_dir` | frame/file / batch | `None` | 只在写盘时生效。内存对象写盘必须提供 `file_path`；Python batch 的 `output_dir` 必须已存在。 |
-| `n_jobs` | batch | `1` | batch 转换使用的 worker 数。 |
+| `n_jobs` | batch | `-1` | 批量检查或转换使用的并行进程数。 |
+| `return_report` | frame、file、batch | `False` | 设为 `True` 时，返回与 `check_export` 相同类型的报告，成功时还保留渲染文本。 |
 | `**kwargs` | frame、file、batch | - | writer 专用选项，例如 Gaussian route 或 link-0 参数。 |
 
-返回值分别为：单 frame 返回 `str`，file 返回 `str` 或 `list[str]`，batch 返回
-`dict[str, str | list[str]]`。不支持的格式、writer 校验错误和写盘错误会传递给调用方。
-Batch 转换对单个文件失败时记录 warning，并为该文件返回空字符串或空列表；出现空值时应
-检查日志。
+默认情况下，单帧返回 `str`，文件返回 `str` 或 `list[str]`，批量返回 `dict[str, str | list[str]]`。
+单帧和文件会抛出转换异常，批量转换会记录单个文件的错误并为它返回空字符串或空列表。
+使用 `return_report=True` 时，按文件记录失败原因。可通过 `outcome.value` 或 `report.outputs` 获取成功的转换结果。
 
 writer domain、frame 组合和格式专用行为见[转换行为](../../reference/behavior/transforms.md)。
 

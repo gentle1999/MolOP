@@ -155,6 +155,8 @@ frame 筛选、振动动图、批量导出以及“候选结构不是优化结�
 
 - 读取 Gaussian log/fchk、ORCA、xTB 和 g-xTB 结果，以及 xTB 的梯度、Hessian 和振动光谱。
 - 用 `AutoFileParser("job.out", sidecars=True)` 自动读取 Gaussian、ORCA、xTB 和 g-xTB 日志旁的附加文件，也可传入 `sidecars=["job.hess", "job.json"]`。
+- 用 `file.calculation` 查看计算阶段，调用 `file.calculation.sources_for("hessian")` 追溯数据来源。`batch.calculations` 按计算归集日志和附加文件。
+- 用 `batch.check_export("wfn")` 检查缺项，或用 `batch.format_transform("wfn", return_report=True)` 一次获取转换文本和逐文件诊断。
 - 通过 `frame.wavefunction` 统一访问 Molden、WFN 及支持的量化输出中的基函数和轨道系数。
 - 用 `frame.format_transform("molden")` 或 `frame.format_transform("wfn")` 写出高斯基组和轨道。传入 `occupied_only=True` 可只保留占据数为正的轨道。
 - QM 输入：Gaussian input、ORCA input 的读取和规范化写出。

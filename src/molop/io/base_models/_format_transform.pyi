@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Literal, overload
 
 from molop.io.codec_types import GraphPolicy
+from molop.io.export_report import ExportOutcome
 from molop.io.frame_selection import FrameSelector
 from molop.io.logic.gaussian.input.GaussianInput import (
     GJFGICSection,
@@ -25,6 +26,50 @@ from molop.io.logic.gaussian.input.GaussianInput import (
 from molop.io.logic.orca.common import ORCABlock
 
 class FrameFormatTransformMixin:
+    def check_export(
+        self,
+        format: str,
+        *,
+        file_path: os.PathLike | str | None = None,
+        write_to_disk: bool | None = None,
+        **kwargs: Any,
+    ) -> ExportOutcome: ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        file_path: os.PathLike | str | None = None,
+        write_to_disk: bool = False,
+        *,
+        return_report: Literal[True],
+        **kwargs: Any,
+    ) -> ExportOutcome:
+        """Pass return_report=True to retain conversion diagnostics and rendered text."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        file_path: os.PathLike | str | None = None,
+        write_to_disk: bool = False,
+        *,
+        return_report: Literal[False],
+        **kwargs: Any,
+    ) -> str:
+        """Pass return_report=True to retain conversion diagnostics and rendered text."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        file_path: os.PathLike | str | None = None,
+        write_to_disk: bool = False,
+        *,
+        return_report: bool,
+        **kwargs: Any,
+    ) -> str | ExportOutcome:
+        """Pass return_report=True to retain conversion diagnostics and rendered text."""
+        ...
     @overload
     def format_transform(
         self,
@@ -33,6 +78,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         engine: Literal["rdkit", "openbabel"] = ...,
         **kwargs: Any,
     ) -> str:
@@ -69,7 +115,7 @@ class FrameFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/codecs/cml_codec.py:148
+        src/molop/io/codecs/cml_codec.py:157
         """
         ...
     @overload
@@ -80,6 +126,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         link0_commands: str | GJFLink0Commands | dict[str, str | None] | None = ...,
         route_section: str | GJFRouteSection | None = ...,
         title_card: str | GJFTitleCard | None = ...,
@@ -319,7 +366,7 @@ class FrameFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
+        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:107
         """
         ...
     @overload
@@ -330,6 +377,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         occupied_only: bool = ...,
         **kwargs: Any,
     ) -> str:
@@ -377,6 +425,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         keywords: str | Sequence[str] | None = ...,
         nprocs: int | None = ...,
         maxcore: int | None = ...,
@@ -446,6 +495,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         engine: Literal["rdkit", "openbabel"] = ...,
         **kwargs: Any,
     ) -> str:
@@ -499,6 +549,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         **kwargs: Any,
     ) -> str:
         """Transform using the `smi` writer overload.
@@ -544,6 +595,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         occupied_only: bool = ...,
         **kwargs: Any,
     ) -> str:
@@ -591,6 +643,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         comment: str | None = ...,
         **kwargs: Any,
     ) -> str:
@@ -644,6 +697,7 @@ class FrameFormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         **kwargs: Any,
     ) -> str:
         """Transform using a format string and format-specific writer options.
@@ -743,8 +797,8 @@ class FrameFormatTransformMixin:
 
         Source
         ------
-        cml : src/molop/io/codecs/cml_codec.py:148
-        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
+        cml : src/molop/io/codecs/cml_codec.py:157
+        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:107
         molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
@@ -755,6 +809,58 @@ class FrameFormatTransformMixin:
         ...
 
 class FormatTransformMixin:
+    def check_export(
+        self,
+        format: str,
+        frame: FrameSelector = -1,
+        *,
+        file_path: os.PathLike | str | None = None,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool | None = None,
+        **kwargs: Any,
+    ) -> ExportOutcome: ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        frame: FrameSelector = -1,
+        file_path: os.PathLike | str | None = None,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        *,
+        return_report: Literal[True],
+        **kwargs: Any,
+    ) -> ExportOutcome:
+        """Pass return_report=True to retain conversion diagnostics and rendered text."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        frame: FrameSelector = -1,
+        file_path: os.PathLike | str | None = None,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        *,
+        return_report: Literal[False],
+        **kwargs: Any,
+    ) -> str | list[str]:
+        """Pass return_report=True to retain conversion diagnostics and rendered text."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        frame: FrameSelector = -1,
+        file_path: os.PathLike | str | None = None,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        *,
+        return_report: bool,
+        **kwargs: Any,
+    ) -> str | list[str] | ExportOutcome:
+        """Pass return_report=True to retain conversion diagnostics and rendered text."""
+        ...
     @overload
     def format_transform(
         self,
@@ -765,6 +871,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         engine: Literal["rdkit", "openbabel"] = ...,
         **kwargs: Any,
     ) -> str | list[str]:
@@ -805,7 +912,7 @@ class FormatTransformMixin:
 
         Source
         ------
-        src/molop/io/codecs/cml_codec.py:118
+        src/molop/io/codecs/cml_codec.py:127
         """
         ...
     @overload
@@ -818,6 +925,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         **kwargs: Any,
     ) -> str | list[str]:
         """Transform using the `fakeg` writer overload.
@@ -869,6 +977,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         link0_commands: str | GJFLink0Commands | dict[str, str | None] | None = ...,
         route_section: str | GJFRouteSection | None = ...,
         title_card: str | GJFTitleCard | None = ...,
@@ -1112,7 +1221,7 @@ class FormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
+        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:107
         """
         ...
     @overload
@@ -1125,6 +1234,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         occupied_only: bool = ...,
         **kwargs: Any,
     ) -> str | list[str]:
@@ -1178,6 +1288,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         keywords: str | Sequence[str] | None = ...,
         nprocs: int | None = ...,
         maxcore: int | None = ...,
@@ -1253,6 +1364,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         engine: Literal["rdkit", "openbabel"] = ...,
         **kwargs: Any,
     ) -> str | list[str]:
@@ -1312,6 +1424,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         **kwargs: Any,
     ) -> str | list[str]:
         """Transform using the `smi` writer overload.
@@ -1363,6 +1476,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         occupied_only: bool = ...,
         **kwargs: Any,
     ) -> str | list[str]:
@@ -1416,6 +1530,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         comment: str | None = ...,
         **kwargs: Any,
     ) -> str | list[str]:
@@ -1475,6 +1590,7 @@ class FormatTransformMixin:
         write_to_disk: bool = False,
         *,
         graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
         **kwargs: Any,
     ) -> str | list[str]:
         """Transform using a format string and format-specific writer options.
@@ -1582,9 +1698,9 @@ class FormatTransformMixin:
 
         Source
         ------
-        cml : src/molop/io/codecs/cml_codec.py:118
+        cml : src/molop/io/codecs/cml_codec.py:127
         fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
-        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
+        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:107
         molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19

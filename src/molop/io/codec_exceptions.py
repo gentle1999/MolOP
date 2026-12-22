@@ -21,5 +21,14 @@ class ConversionError(ValueError):
     """Raised when converting between structure levels fails."""
 
 
+class MissingExportData(ValueError):
+    """The selected writer lacks required fields. Preserve normal ValueError handling."""
+
+    def __init__(self, message: str, *fields: str, hint: str | None = None):
+        super().__init__(message)
+        self.fields = fields
+        self.hint = hint
+
+
 class MissingOptionalDependencyError(ImportError):
     """Raised when a codec requires an unavailable optional dependency."""

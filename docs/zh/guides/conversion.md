@@ -24,6 +24,33 @@ print(rendered[batch[0].file_path])
 
 返回值是 `{源文件绝对路径: 渲染结果}`。`write_to_disk=False` 时不会创建文件。
 
+## 检查缺项和信息损失
+
+示例中的 ORCA 日志有坐标，可以生成 XYZ。写出 WFN 还需要基组、轨道系数和占据数。
+
+```python
+check = batch.check_export("wfn")
+for item in check.failures:
+    print(", ".join(item.missing))
+
+report = batch.format_transform("xyz", return_report=True)
+print(report.outcomes[0].status, len(report.outputs))
+```
+
+??? example "输出"
+
+    ```text
+    wavefunction.basis, wavefunction.coefficients, wavefunction.occupations
+    rendered 1
+    ```
+
+- 只需要诊断时，用 `check_export`。它调用目标格式的写出器，随即丢弃文本，不创建文件或目录。
+  传入 `file_path`、`output_dir` 或 `write_to_disk=True` 还会检查计划路径是否冲突。
+- 需要转换结果时，直接传 `return_report=True`，一次渲染就能得到文本和诊断。
+  单帧和单文件返回一个结果，文本在 `item.value`。批量报告的 `outputs` 只包含成功的转换。
+- `item.failure.hint` 可提示如何补齐缺项，例如用 `sidecars=True` 读取匹配的附加文件。
+  `item.warnings` 中的 `fields` 列出已知会丢失或用零占位的数据。警告不影响 `item.ok`。
+
 ## 批量写盘
 
 ```python

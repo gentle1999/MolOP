@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from hashlib import sha256
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing_extensions import Self
@@ -32,17 +32,36 @@ def normalize_locator_line_endings(text: str) -> str:
     return re.sub(r"\r(?!\n)", "\n", text)
 
 
-class SidecarSource(BaseModel):
-    """Identity of a companion file used to supplement a calculation frame."""
+class _ArtifactSource(BaseModel):
+    """Identity and merge decisions for an artifact in a calculation."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     kind: str = Field(min_length=1)
-    path: str = Field(min_length=1)
     size_bytes: int = Field(ge=0)
     sha256: str | None = Field(
         default=None, pattern=r"^[0-9a-f]{64}$", exclude_if=lambda value: value is None
     )
+    provided_fields: tuple[str, ...] = Field(default=(), exclude_if=lambda value: not value)
+    merged_fields: tuple[str, ...] = Field(default=(), exclude_if=lambda value: not value)
+    checked_fields: tuple[str, ...] = Field(default=(), exclude_if=lambda value: not value)
+
+
+class PrimarySource(_ArtifactSource):
+    """The parsed input can be an in-memory source without a path."""
+
+    role: ClassVar[Literal["primary"]] = "primary"
+    path: str | None = None
+
+
+class SidecarSource(_ArtifactSource):
+    """Identity of a companion file used to supplement a calculation frame."""
+
+    role: ClassVar[Literal["sidecar"]] = "sidecar"
+    path: str = Field(min_length=1)
+
+
+CalculationSource: TypeAlias = PrimarySource | SidecarSource
 
 
 class SourceSpan(BaseModel):

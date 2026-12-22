@@ -24,6 +24,9 @@ from molop.io import (  # noqa: E402
     AutoParser,
     AutoParserMemory,
     AutoTextParser,
+    Calculation,
+    ExportOutcome,
+    ExportReport,
     iter_parse_outcomes,
 )
 from molop.io.codec_types import ParseOptions  # noqa: E402
@@ -52,6 +55,9 @@ __all__ = [
     "BatchParseError",
     "iter_parse_outcomes",
     "BatchParseResult",
+    "Calculation",
+    "ExportOutcome",
+    "ExportReport",
     "FileParseOutcome",
     "ParseFailure",
     "ParseOptions",

@@ -19,6 +19,7 @@ from molop.io._output_paths import (
     staged_output,
 )
 from molop.io.codec_types import ParseOptions
+from molop.io.export_report import ExportFailure, ExportOutcome, ExportReport, export_failure
 from molop.io.FileBatchModelDisk import (
     FileBatchModelDisk,
     calculation_error_state,
@@ -135,6 +136,8 @@ class FormatTransformParams(OperationParams):
     frame: str = "-1"
     embed: bool = True
     write_to_disk: bool | None = None
+    check: bool = False
+    return_report: bool = False
     n_jobs: int = -1
     format_options: dict[str, Any] = Field(default_factory=dict)
 
@@ -151,6 +154,8 @@ class FormatTransformParams(OperationParams):
             "frame",
             "embed_in_one_file",
             "write_to_disk",
+            "check",
+            "return_report",
             "n_jobs",
         }
         if conflicts := reserved.intersection(self.format_options):
@@ -164,7 +169,7 @@ class FormatTransformParams(OperationParams):
             "n_jobs": self.n_jobs,
             **self.format_options,
         }
-        if should_write and self.output_dir is not None:
+        if should_write and self.output_dir is not None and not self.check:
             # Standalone callers can prepare an output directory without a
             # batch. The CLI also has the inputs, so validate them before mkdir.
             if batch is not None and not self.output_dir.exists():
@@ -177,6 +182,7 @@ class FormatTransformParams(OperationParams):
                     codec_registry.get_writer_output_extension(self.format),
                     kwargs["frame"],
                     self.embed,
+                    skip_missing_frames=self.return_report,
                 )
             self.output_dir.mkdir(parents=True, exist_ok=True)
         return kwargs
@@ -307,6 +313,7 @@ def build_plan(input_config: BatchInputConfig, operations: Sequence[OperationCal
 
 def execute_plan(plan: BatchPlan) -> object:
     protected_paths: tuple[str, ...] = ()
+    parse_failures: tuple[ExportOutcome, ...] = ()
     last = plan.operations[-1].params if plan.operations else None
     out = last.out if isinstance(last, (ToSummaryDfParams, DrawGridImageParams)) else None
     state: object = AutoParser(
@@ -317,6 +324,24 @@ def execute_plan(plan: BatchPlan) -> object:
         return_report=plan.input.report or bool(plan.operations),
     )
     if isinstance(state, BatchParseResult) and not plan.input.report:
+        if isinstance(last, FormatTransformParams) and (last.check or last.return_report):
+            # A failed parse never enters the batch. Retain it in a combined
+            # CLI report so a partial batch cannot look like a full success.
+            parse_failures = tuple(
+                ExportOutcome(
+                    last.format,
+                    item.file_path,
+                    "failed",
+                    failure=ExportFailure(
+                        f"parse_{item.status}",
+                        item.failure.message if item.failure else item.status,
+                        exception_type=item.failure.exception_type if item.failure else None,
+                    ),
+                )
+                for item in state.failures
+            )
+            if not state.batch and parse_failures:
+                return ExportReport(parse_failures)
         if not state.batch:
             raise CliRuntimeError("No input files parsed successfully. Use --report for details.")
         # Keep even inputs that failed parsing or will be removed by a filter.
@@ -335,15 +360,24 @@ def execute_plan(plan: BatchPlan) -> object:
             if not isinstance(state, FileBatchModelDisk):
                 raise CliRuntimeError("Invalid state transition: current state is not a batch.")
             state = _execute_operation(state, operation, plan.input)
+    if isinstance(state, ExportReport) and parse_failures:
+        return ExportReport((*state.outcomes, *parse_failures))
     return state
 
 
 def render_result(result: object, plan: BatchPlan) -> None:
+    if isinstance(result, ExportReport):
+        _render_export_report(result, output_format=plan.input.output_format)
+        if not result.ok:
+            raise click.exceptions.Exit(1)
+        return
     if _result_is_file_output_only(plan):
         return
 
     if isinstance(result, BatchParseResult):
-        _render_parse_report(result, output_format=plan.input.output_format)
+        _render_parse_report(
+            result, output_format=plan.input.output_format, calculations=bool(plan.input.sidecars)
+        )
         return
 
     if isinstance(result, FileBatchModelDisk):
@@ -409,6 +443,20 @@ def _execute_operation(
         return operation.spec.handler(batch, operation.params, input_config)
     method = getattr(batch, operation.spec.method_name)
     if isinstance(operation.params, FormatTransformParams):
+        if operation.params.check:
+            return batch.check_export(**operation.params.method_kwargs(input_config, batch=batch))
+        if operation.params.return_report:
+            try:
+                args = operation.params.method_kwargs(input_config, batch=batch)
+            except (ValueError, OSError, IndexError) as exc:
+                failure = export_failure(exc)
+                return ExportReport(
+                    tuple(
+                        ExportOutcome(operation.params.format, path, "failed", failure=failure)
+                        for path in batch.file_paths
+                    )
+                )
+            return method(**args, return_report=True)
         result = method(**operation.params.method_kwargs(input_config, batch=batch))
         failed = [
             path
@@ -522,8 +570,30 @@ def _render_json_or_text(value: object, output_format: OutputFormat) -> None:
     click.echo(str(value))
 
 
+def _render_export_report(report: ExportReport, *, output_format: OutputFormat) -> None:
+    if output_format == "json":
+        click.echo(json.dumps(report.to_dict(), indent=2, sort_keys=True))
+        return
+    click.echo(
+        f"total={len(report.outcomes)}\tsucceeded={len(report.succeeded)}\tfailed={len(report.failures)}"
+    )
+    click.echo("status\tformat\tpath\toutputs\tmessage")
+    for item in report.outcomes:
+        notes = [note.message for note in item.warnings]
+        if item.failure:
+            notes.append(item.failure.message)
+            if item.failure.hint:
+                notes.append(item.failure.hint)
+        click.echo(
+            f"{item.status}\t{item.format}\t{item.file_path}\t{', '.join(item.output_paths)}\t{' '.join(notes)}"
+        )
+
+
 def _render_parse_report(
-    report: BatchParseResult[object, object], *, output_format: OutputFormat
+    report: BatchParseResult[object, object],
+    *,
+    output_format: OutputFormat,
+    calculations: bool = False,
 ) -> None:
     outcomes = [_parse_outcome_payload(outcome) for outcome in report.outcomes]
     summary = {
@@ -531,10 +601,21 @@ def _render_parse_report(
         "succeeded": len(report.succeeded),
         "failed": len(report.failures),
     }
-    payload = {
+    payload: dict[str, Any] = {
         "summary": summary,
         "outcomes": outcomes,
     }
+    if calculations and isinstance(report.batch, FileBatchModelDisk):
+        payload["calculations"] = [
+            {
+                "sources": [dict(role=s.role, **s.model_dump()) for s in view.sources],
+                "stages": [
+                    {"index": s.index, "frame_count": s.frame_count, "retained": len(s.frames)}
+                    for s in view.stages
+                ],
+            }
+            for view in report.batch.calculations
+        ]
     if output_format == "json":
         click.echo(json.dumps(payload, indent=2, sort_keys=True))
         return
@@ -550,6 +631,14 @@ def _render_parse_report(
             f"{outcome['status']}\t{outcome['detected_format'] or ''}\t"
             f"{outcome['file_path']}\t{message}"
         )
+    for item in payload.get("calculations", []):
+        sources = item["sources"]
+        click.echo(f"calculation\t{sources[0]['path']}\tstages={len(item['stages'])}")
+        for s in sources[1:]:
+            fields = (*s.get("provided_fields", ()), *s.get("merged_fields", ()))
+            click.echo(
+                f"sidecar\t{s['kind']}\t{s['path']}\tfields={','.join(fields)}\tchecked={','.join(s.get('checked_fields', ()))}"
+            )
 
 
 def _parse_outcome_payload(outcome: FileParseOutcome[object]) -> dict[str, object]:

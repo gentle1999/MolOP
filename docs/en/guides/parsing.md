@@ -113,14 +113,16 @@ read the Hessian into the final frame.
 from molop import AutoFileParser
 
 job = AutoFileParser("water.out", sidecars=True)
-frame = job[-1]
-print([source.kind for source in frame.sidecar_sources])
-print(frame.hessian.shape)
+calc = job.calculation
+print([source.kind for source in calc.sources])
+print([source.kind for source in calc.sources_for("hessian")])
+print(calc.results.hessian.shape)
 ```
 
 ??? example "Example output"
 
     ```text
+    ['orcaout', 'orcahess']
     ['orcahess']
     (9, 9)
     ```
@@ -146,6 +148,23 @@ from its companions.
 Pass settings such as `source_decode_errors="surrogateescape"` directly to the
 reader. To reuse a group of settings across calls, construct `ParseOptions`
 once and pass it as `parse_options`.
+
+## Inspect results and sources by calculation
+
+`job.calculation` references the parsed frames without reopening files or copying matrices.
+`calc.input` gives the retained settings for the first stage. `calc.stages` lists stages in
+source order and `calc.frames` contains the retained frames. If the last stage has no
+available frame, `calc.results` is `None`. For a multi-stage job, inspect `stage.input`
+and `stage.results` for each stage.
+
+Use `calc.sources_for("wavefunction.coefficients")` to trace orbital coefficients or
+`calc.sources_for("vibrations.frequencies", frame=0)` to select a frame. The result
+contains only contributors to that field. Missing fields return an empty tuple.
+Each source lists consistency checks in `checked_fields`.
+
+When a batch includes logs and companions, `batch.calculations` groups the companions
+actually read with their logs. Independent jobs that share a filename stem remain
+separate. The original `batch` still indexes individual files.
 
 ## Automatic and explicit format detection
 

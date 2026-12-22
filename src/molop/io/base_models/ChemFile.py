@@ -26,6 +26,7 @@ from molop.config import molopconfig, moloplogger
 from molop.io._output_paths import check_model_output_paths
 from molop.io.base_models._format_transform import FormatTransformMixin
 from molop.io.base_models.Bases import BaseDataClassWithUnit
+from molop.io.base_models.calculation_view import Calculation
 from molop.io.base_models.ChemFileFrame import (
     BaseCalcFrame,
     BaseChemFileFrame,
@@ -84,6 +85,12 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
     # inside frames parsed from the file
     _frames_: list[FrameT] = PrivateAttr(default_factory=list)
     _source_size_bytes: int | None = PrivateAttr(default=None)
+    _segment_frame_counts: tuple[int, ...] = PrivateAttr(default=())
+
+    @property
+    def calculation(self) -> Calculation[FrameT]:
+        """View the input, stages, results and checked companions of this file."""
+        return Calculation(self)
 
     file_content: str = Field(default="", description="File content.", repr=False, exclude=True)
     comments: CommentContainer = Field(
