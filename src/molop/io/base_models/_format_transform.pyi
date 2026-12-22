@@ -325,6 +325,53 @@ class FrameFormatTransformMixin:
     @overload
     def format_transform(
         self,
+        format: Literal["molden"],
+        file_path: os.PathLike | str | None = None,
+        write_to_disk: bool = False,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        occupied_only: bool = ...,
+        **kwargs: Any,
+    ) -> str:
+        """Transform using the `molden` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        file_path :
+            Optional output path used only when `write_to_disk=True`.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to the source directory.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Format-specific parameters
+        --------------------------
+            occupied_only : bool
+                Format-specific writer argument (optional).
+
+        Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Returns
+        -------
+        str
+            Rendered text for the selected frame.
+
+        Source
+        ------
+        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
         format: Literal["orcainp"],
         file_path: os.PathLike | str | None = None,
         write_to_disk: bool = False,
@@ -492,6 +539,53 @@ class FrameFormatTransformMixin:
     @overload
     def format_transform(
         self,
+        format: Literal["wfn"],
+        file_path: os.PathLike | str | None = None,
+        write_to_disk: bool = False,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        occupied_only: bool = ...,
+        **kwargs: Any,
+    ) -> str:
+        """Transform using the `wfn` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        file_path :
+            Optional output path used only when `write_to_disk=True`.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to the source directory.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Format-specific parameters
+        --------------------------
+            occupied_only : bool
+                Format-specific writer argument (optional).
+
+        Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Returns
+        -------
+        str
+            Rendered text for the selected frame.
+
+        Source
+        ------
+        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
         format: Literal["xyz"],
         file_path: os.PathLike | str | None = None,
         write_to_disk: bool = False,
@@ -573,12 +667,16 @@ class FrameFormatTransformMixin:
             Render the selected structure as CML text.
         gjf :
             Render the current GJF frame as Gaussian input text.
+        molden :
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
         orcainp :
             Render a canonical ORCA input frame.
         sdf :
             Render the SDFFileFrame as a string.
         smi :
             Render the selected structure as a SMILES string.
+        wfn :
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
         xyz :
             Render the XYZ file frame as a string.
 
@@ -608,6 +706,9 @@ class FrameFormatTransformMixin:
                 Format-specific writer argument (optional).
             add_gjf_connectivity : bool
                 Format-specific writer argument (optional).
+        molden :
+            occupied_only : bool
+                Format-specific writer argument (optional).
         orcainp :
             keywords : str | Sequence[str] | None
                 Format-specific writer argument (optional).
@@ -628,6 +729,9 @@ class FrameFormatTransformMixin:
                 Format-specific writer argument (optional).
         smi :
             None.
+        wfn :
+            occupied_only : bool
+                Format-specific writer argument (optional).
         xyz :
             comment : str | None
                 Format-specific writer argument (optional).
@@ -641,9 +745,11 @@ class FrameFormatTransformMixin:
         ------
         cml : src/molop/io/codecs/cml_codec.py:148
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
+        molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
         smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
+        wfn : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
         xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:38
         """
         ...
@@ -1012,6 +1118,59 @@ class FormatTransformMixin:
     @overload
     def format_transform(
         self,
+        format: Literal["molden"],
+        frame: FrameSelector = -1,
+        file_path: os.PathLike | str | None = None,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        occupied_only: bool = ...,
+        **kwargs: Any,
+    ) -> str | list[str]:
+        """Transform using the `molden` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        frame :
+            Frame selector forwarded to rendering; accepts index, sequence, or `"all"`.
+        file_path :
+            Optional output path used only when `write_to_disk=True`.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to the source directory.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Format-specific parameters
+        --------------------------
+            occupied_only : bool
+                Format-specific writer argument (optional).
+
+        Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Returns
+        -------
+        str | list[str]
+            Rendered text for the selected frame set as a single string or a list of per-frame strings.
+
+        Source
+        ------
+        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
         format: Literal["orcainp"],
         frame: FrameSelector = -1,
         file_path: os.PathLike | str | None = None,
@@ -1197,6 +1356,59 @@ class FormatTransformMixin:
     @overload
     def format_transform(
         self,
+        format: Literal["wfn"],
+        frame: FrameSelector = -1,
+        file_path: os.PathLike | str | None = None,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        occupied_only: bool = ...,
+        **kwargs: Any,
+    ) -> str | list[str]:
+        """Transform using the `wfn` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        frame :
+            Frame selector forwarded to rendering; accepts index, sequence, or `"all"`.
+        file_path :
+            Optional output path used only when `write_to_disk=True`.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to the source directory.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Format-specific parameters
+        --------------------------
+            occupied_only : bool
+                Format-specific writer argument (optional).
+
+        Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+
+        Returns
+        -------
+        str | list[str]
+            Rendered text for the selected frame set as a single string or a list of per-frame strings.
+
+        Source
+        ------
+        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
         format: Literal["xyz"],
         frame: FrameSelector = -1,
         file_path: os.PathLike | str | None = None,
@@ -1292,12 +1504,16 @@ class FormatTransformMixin:
             Render the selected structure as fakeg text.
         gjf :
             Render the current GJF frame as Gaussian input text.
+        molden :
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
         orcainp :
             Render a canonical ORCA input frame.
         sdf :
             Render the SDFFileFrame as a string.
         smi :
             Render the selected structure as a SMILES string.
+        wfn :
+            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
         xyz :
             Render the XYZ file frame as a string.
 
@@ -1329,6 +1545,9 @@ class FormatTransformMixin:
                 Format-specific writer argument (optional).
             add_gjf_connectivity : bool
                 Format-specific writer argument (optional).
+        molden :
+            occupied_only : bool
+                Format-specific writer argument (optional).
         orcainp :
             keywords : str | Sequence[str] | None
                 Format-specific writer argument (optional).
@@ -1349,6 +1568,9 @@ class FormatTransformMixin:
                 Format-specific writer argument (optional).
         smi :
             None.
+        wfn :
+            occupied_only : bool
+                Format-specific writer argument (optional).
         xyz :
             comment : str | None
                 Format-specific writer argument (optional).
@@ -1363,9 +1585,11 @@ class FormatTransformMixin:
         cml : src/molop/io/codecs/cml_codec.py:118
         fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:106
+        molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
         smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
+        wfn : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
         xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:38
         """
         ...

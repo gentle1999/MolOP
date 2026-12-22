@@ -60,6 +60,7 @@ _OPTION_HELP_OVERRIDES = {
     "link0_commands": "Gaussian Link0 resource and job-control directives.",
     "molecule_specifications": "Gaussian charge, multiplicity, and coordinate block override.",
     "nprocs": "Number of CPU cores requested in the generated input.",
+    "occupied_only": "Write only orbitals with positive occupation, including fractional values.",
     "old_chk": "Append a Gaussian %oldchk Link0 directive for this render.",
     "parsed_additional_sections": "Structured Gaussian extra-input sections to render.",
     "route_section": "Gaussian route section keyword line.",

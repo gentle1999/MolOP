@@ -84,10 +84,29 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 | `smi` | SMILES 数据集 | 分子图，不保留 3D 坐标 |
 | `gjf` | Gaussian 下一步输入 | 坐标、charge/multiplicity、route/link0 |
 | `orcainp` | ORCA 下一步输入 | 坐标、关键词、资源和 `%block` |
+| [`molden`](../reference/formats/molden.md) | 轨道可视化 | 坐标、高斯基组、轨道系数、自旋和占据数 |
+| [`wfn`](../reference/formats/wfn.md) | 波函数分析 | 笛卡尔高斯原函数和展开后的轨道系数 |
 | `cml` | XML 化学结构交换 | 分子图和坐标 |
 | `fakeg` | Gaussian-like 文本 | 用于兼容性展示，不是 Gaussian 原始输出 |
 
 精确 reader/writer 状态见[格式支持概览](../reference/format_support.md)。
+
+## 导出波函数
+
+有完整基组、轨道系数和占据数时，用 `frame.format_transform("molden")` 或
+`frame.format_transform("wfn")` 获取文本。默认保留已读入的全部轨道。
+一个文件只能保存一个波函数。一次导出多帧时，传入 `frame="all", embed_in_one_file=False`。
+写盘时会保护主文件和已读取的附加文件。输出与输入重名时，请用 `file_path` 或批量参数 `output_dir` 指定其他路径。
+
+```bash
+molop parse ion.fchk format-transform --format wfn --occupied-only --output-dir orbitals
+```
+
+??? example "生成文件"
+
+    ```text
+    orbitals/ion.wfn
+    ```
 
 ## 生成下一步输入
 

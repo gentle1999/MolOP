@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Set
 from math import isfinite
 from typing import Any
 
@@ -9,6 +10,16 @@ import numpy as np
 
 from molop.io.base_models.DataClasses import Wavefunction
 from molop.structure.utils import ATOMIC_NUMBERS
+
+
+EXPORT_TITLE = "MolOP wavefunction"
+
+
+def export_flags(title: str) -> set[str]:
+    """Recognize only MolOP's own markers for unavailable numeric fields."""
+    prefix = EXPORT_TITLE.lower() + " "
+    title = title.strip().lower()
+    return set(title[len(prefix) :].split()) if title.startswith(prefix) else set()
 
 
 def number(text: str) -> float:
@@ -32,7 +43,13 @@ def powers(component: str) -> tuple[int, int, int]:
     return component.count("x"), component.count("y"), component.count("z")
 
 
-def orbital_fields(wavefunction: Wavefunction, *, effective_charges: bool) -> dict[str, Any]:
+def orbital_fields(
+    wavefunction: Wavefunction, *, effective_charges: bool, flags: Set[str] = frozenset()
+) -> dict[str, Any]:
+    if "no-spin" in flags:
+        wavefunction.spins = ["unknown"] * wavefunction.n_orbitals
+        wavefunction.spin_resolved = False
+        wavefunction.spin_assignment = "unknown"
     fields: dict[str, Any] = {"wavefunction": wavefunction}
     orbitals = wavefunction.to_molecular_orbitals()
     if orbitals is not None:
@@ -49,4 +66,8 @@ def orbital_fields(wavefunction: Wavefunction, *, effective_charges: bool) -> di
             unpaired = abs(float(alpha - beta))
             if abs(unpaired - round(unpaired)) < 1e-5:
                 fields["multiplicity"] = round(unpaired) + 1
+    for flag in flags:
+        key, _, value = flag.partition("=")
+        if key in {"q", "mult"} and value.removeprefix("-").isdecimal():
+            fields["charge" if key == "q" else "multiplicity"] = int(value)
     return fields

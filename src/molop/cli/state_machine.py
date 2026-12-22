@@ -15,6 +15,7 @@ from molop.io._output_paths import (
     check_output_paths,
     check_transform_paths,
     protect_input_paths,
+    sidecar_input_paths,
     staged_output,
 )
 from molop.io.codec_types import ParseOptions
@@ -322,6 +323,10 @@ def execute_plan(plan: BatchPlan) -> object:
         protected_paths = tuple(
             item.file_path for item in state.outcomes if item.status != "missing"
         )
+        if plan.input.sidecars:
+            protected_paths += tuple(
+                path for file in state.batch for path in sidecar_input_paths(file)
+            )
         state = state.batch
     with protect_input_paths(protected_paths):
         if out is not None:

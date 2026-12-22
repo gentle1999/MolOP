@@ -111,7 +111,11 @@ def _same_basis(first: Wavefunction, second: Wavefunction) -> bool:
             and first.ao_labels == second.ao_labels
             and np.allclose(first.overlap_matrix, second.overlap_matrix, atol=5.1e-7, rtol=0)
         )
-    if a.normalization != b.normalization or a.functions != b.functions:
+    if (
+        a.normalization != b.normalization
+        or a.spherical_phase != b.spherical_phase
+        or a.functions != b.functions
+    ):
         return False
     if first.ao_labels and second.ao_labels and first.ao_labels != second.ao_labels:
         raise ValueError("inconsistent AO labels between log and sidecar")

@@ -302,8 +302,10 @@ AO labels without exponents. `basis.normalization` records how to interpret the
 radial terms. `normalized_primitives` uses contraction weights on normalized
 primitives. `included_in_contraction_coefficients` and `included_in_mo_coefficients`
 indicate where the normalization factors are already included. `source` means
-the file values are retained with an unconfirmed convention. Before comparing
-files, check the p orbital order, spherical harmonic phases and geometry orientation.
+the file values are retained with an unconfirmed convention. `basis.spherical_phase`
+records the `standard` or `orca` phase convention for real spherical harmonics.
+`frame.format_transform("molden")` and `frame.format_transform("wfn")` convert
+column order and phases and use the coordinate orientation of the wavefunction.
 
 ### Populations and bond orders
 

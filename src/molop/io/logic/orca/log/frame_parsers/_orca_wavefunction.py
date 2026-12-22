@@ -22,8 +22,11 @@ from molop.io.logic.wavefunction.parsers._tables import (
 
 
 _BASIS = "BASIS SET IN INPUT FORMAT"
+_SCF_WIDTH = MolOPPattern(
+    content_pattern=r"(?i)^[ \t]*Basis Dimension\s+Dim\s+\.{3,}\s+(?P<count>\d+)"
+)
 _WIDTH = MolOPPattern(
-    content_pattern=r"(?i)^[ \t]*(?:Number of basis functions|Basis Dimension\s+Dim)\s+\.{3,}\s+(?P<count>\d+)"
+    content_pattern=r"(?i)^[ \t]*Number of basis functions\s+\.{3,}\s+(?P<count>\d+)"
 )
 _MO = "MOLECULAR ORBITALS"
 _Templates = dict[int, list[tuple[str, list[list[float]]]]]
@@ -235,7 +238,9 @@ def extract_orca_wavefunction(
     if not has_tables and not templates:
         return
     basis = _expand_basis(templates, atoms) if templates else None
-    count = _WIDTH.search(text)
+    # SHARK's earlier integral count can exceed the SCF dimension. The
+    # latter indexes both the printed orbitals and the overlap matrix.
+    count = _SCF_WIDTH.search(text) or _WIDTH.search(text)
     width = int(count.group("count")) if count else basis.n_functions if basis else 0
     if not width:
         return

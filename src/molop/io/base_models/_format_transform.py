@@ -6,7 +6,11 @@ from typing import Any, Protocol, cast
 
 from molop.config import molopconfig
 from molop.io import codec_registry
-from molop.io._output_paths import check_output_paths, frame_output_paths, write_rendered_files
+from molop.io._output_paths import (
+    check_model_output_paths,
+    frame_output_paths,
+    write_rendered_files,
+)
 from molop.io.codec_types import GraphPolicy
 from molop.io.frame_selection import FrameSelector, normalize_frame_selector
 from molop.utils.progressbar import is_loky_worker
@@ -67,7 +71,7 @@ class FrameFormatTransformMixin:
         )
         if write_to_disk:
             output_path = cast(str, writer_file_path)
-            check_output_paths([_source_file_path(self) or ""], [output_path])
+            check_model_output_paths(self, [output_path])
             write_rendered_files([(output_path, _encode_rendered(output_path, rendered))])
         return rendered
 
@@ -145,7 +149,7 @@ class FormatTransformMixin:
         )
         if writer_file_path is not None:
             paths = frame_output_paths(writer_file_path, frame_ids, embed_in_one_file)
-            check_output_paths([_source_file_path(self) or ""], paths)
+            check_model_output_paths(self, paths)
             blocks = [rendered] if isinstance(rendered, str) else rendered
             if len(blocks) != len(paths):
                 raise ValueError(f"Expected {len(paths)} outputs, got {len(blocks)}")

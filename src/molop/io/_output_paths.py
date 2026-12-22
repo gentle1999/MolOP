@@ -171,6 +171,13 @@ def transform_output_path(file: DiskFileLike, directory: str | None, extension: 
     return os.path.join(parent, f"{os.path.splitext(file.filename)[0]}.{extension}")
 
 
+def sidecar_input_paths(model: object) -> Iterator[str]:
+    """Include all companions, even when exporting a different frame."""
+    for frame in getattr(model, "frames", (model,)):
+        for source in getattr(frame, "sidecar_sources", ()):
+            yield source.path
+
+
 def check_transform_paths(
     files: Iterable[DiskFileLike],
     directory: str | None,
@@ -183,6 +190,7 @@ def check_transform_paths(
     outputs: list[str] = []
     for file in files:
         sources.append(file.file_path)
+        sources.extend(sidecar_input_paths(file))
         indices = normalize_frame_selector(frame, len(file), validate_range=True)
         path = transform_output_path(file, directory, extension)
         outputs.extend(frame_output_paths(path, indices, embed))
@@ -224,6 +232,7 @@ def check_output_paths(sources: Iterable[str], outputs: Iterable[str]) -> None:
 
 
 def check_model_output_paths(model: object, outputs: Iterable[str | os.PathLike[str]]) -> None:
-    """Protect the original disk input of a file or frame, if present."""
+    """Protect the original disk input and the companions used to parse it."""
     source = getattr(model, "file_path", None)
-    check_output_paths((source,) if source else (), (os.fspath(path) for path in outputs))
+    inputs = chain((source,) if source else (), sidecar_input_paths(model))
+    check_output_paths(inputs, (os.fspath(path) for path in outputs))
