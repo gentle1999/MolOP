@@ -195,7 +195,7 @@ def _derive_keyword_semantics(keyword_text: str) -> tuple[str, str, str, str, st
         if not basis_set and (
             lowered.startswith(_KNOWN_BASIS_PREFIXES)
             or lowered in _KNOWN_BASIS_TOKENS
-            or lowered in {"6-31g", "6-31g*", "6-31g(d)"}
+            or lowered.startswith(("3-21g", "6-31g", "6-31+", "6-311g", "6-311+"))
         ):
             basis_set = cleaned
         functional_candidate = lowered.removeprefix("dlpno-")

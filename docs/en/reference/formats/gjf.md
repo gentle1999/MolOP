@@ -59,6 +59,13 @@ requested checkpoint behavior.
 | <!-- feature-area:Additional sections -->Additional input sections | Partial | ModRedundant, GIC, NBO, structured rendering, and mixed-section diagnostics. | Mixed GIC/ModRedundant sections intentionally fall back to unknown with diagnostics. |
 | <!-- feature-area:Link1, includes, and writer options -->Link1, includes and writer options | Partial | Link1 uses exact source spans with blank-line validation; Geom=AllCheck and checkpoint propagation during transform are supported. | `@include` crosses source artifacts and cannot be represented by the current single-artifact `SourceSpan`, so parsing rejects it with `MOL.PARSE.GJF_INCLUDE_PROVENANCE_UNSUPPORTED`; not every Gaussian writer option is covered. |
 
+For a new job, pass `method`, `basis_set` and `task` as shown in the
+[conversion guide](../../guides/conversion.md). For example,
+`method="PBE0", basis_set="def2-TZVP", task="gradient"` produces
+`#p PBE1PBE/Def2TZVP Force`. The reader reports `Force` as a `gradient` task
+and retains the keyword in `source_keywords`. Explicit `charge` and
+`multiplicity` apply only to this output.
+
 ## Gaussian Input Capability Matrix
 
 In the matrix, source fidelity means whether parsing and rendering retain original order,

@@ -127,6 +127,10 @@ print(calc.results.hessian.shape)
 | [ORCA 日志](../reference/formats/orcaout.md) | 分别查找同名的 [`.hess`](../reference/formats/orcahess.md) 和 [`.engrad`](../reference/formats/engrad.md)。波函数依次优先使用 [`orca_2json` 的分子导出](../reference/formats/orcajson.md)、Molden、WFN。 |
 | [xTB 和 g-xTB 日志](../reference/formats/xtbaux.md) | 按任务和 `--namespace` 查找文件，例如 `hessian`、`vibspectrum`、`g98.out` 和 `molden.input`。一份日志拼接多次运行时，加上 `only_last_frame=True`。 |
 
+以上日志还可各配一份同名的 [Cube 网格](../reference/formats/cube.md)，扩展名为 `.cube` 或 `.cub`。
+xTB 设置了 `--namespace` 时，按该名称查找。文件名不同时可传 `sidecars="density.cube"`。
+读取后用 `job[-1].grid` 访问采样值。
+
 多个任务共用目录时，建议显式选择文件，例如 `sidecars="job.fchk"` 或
 `sidecars=["water.hess", "water.molden.input"]`。显式选择会关闭自动查找。
 `AutoMemoryParser` 只读取传入的内容。命令行对应的选项是 `--sidecars` 和可重复的 `--sidecar PATH`。

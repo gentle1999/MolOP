@@ -22,6 +22,7 @@ from .data_classes.electronic import (
     ElectronicStates,  # noqa: F401
     MultireferenceResult,  # noqa: F401
 )
+from .data_classes.grid import ScalarGrid  # noqa: F401
 from .data_classes.orbitals import (  # noqa: F401
     MolecularOrbitals,
     MoleculeOrbital,

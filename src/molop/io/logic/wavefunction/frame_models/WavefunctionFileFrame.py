@@ -1,4 +1,4 @@
-"""Coordinate-bearing wavefunction or vibrational interchange data."""
+"""Coordinate-bearing wavefunction, grid or vibrational interchange data."""
 
 from typing import Any, cast
 

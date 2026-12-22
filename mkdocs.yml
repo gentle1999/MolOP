@@ -147,6 +147,7 @@ plugins:
             xTB 与 g-xTB 附加文件: xTB and g-xTB Companion Files
             Molden 波函数与振动: Molden Wavefunctions and Vibrations
             WFN 波函数: WFN Wavefunctions
+            Cube 实空间网格: Cube Real-Space Grids
             QM 公共数据模型: Common QM Data Model
             ORCA 输入文件模型: ORCA Input File Model
             Gaussian 输入: Gaussian Input
@@ -232,6 +233,7 @@ nav:
       - xTB 与 g-xTB 附加文件: reference/formats/xtbaux.md
       - Molden 波函数与振动: reference/formats/molden.md
       - WFN 波函数: reference/formats/wfn.md
+      - Cube 实空间网格: reference/formats/cube.md
       - CML writer: reference/formats/cml.md
       - Gaussian-like renderer: reference/formats/fakeg.md
       - OpenBabel fallback: reference/formats/openbabel-fallback.md

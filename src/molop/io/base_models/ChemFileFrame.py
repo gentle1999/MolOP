@@ -44,6 +44,7 @@ from molop.io.base_models.DataClasses import (
     QMModelChemistry,
     QMResourceRequest,
     QMTaskRequest,
+    ScalarGrid,
     SinglePointProperties,
     Status,
     ThermalInformations,
@@ -594,6 +595,11 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
     wavefunction: Wavefunction | None = Field(
         default=None,
         description="Gaussian basis and orbital coefficients in source order",
+        exclude_if=lambda value: value is None,
+    )
+    grid: ScalarGrid | None = Field(
+        default=None,
+        description="Sampled real-space scalar field in the indicated molecular orientation",
         exclude_if=lambda value: value is None,
     )
     vibrations: Vibrations | None = Field(default=None, description="vibrations")

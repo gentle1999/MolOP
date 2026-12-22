@@ -14,6 +14,7 @@ from .electronic import (
     ElectronicStates,
     MultireferenceResult,
 )
+from .grid import ScalarGrid
 from .orbitals import (
     MolecularOrbitals,
     MoleculeOrbital,
@@ -92,6 +93,7 @@ __all__ = [
     "QMTaskRequest",
     "SinglePointProperties",
     "Status",
+    "ScalarGrid",
     "ShieldingTensor",
     "ThermalInformations",
     "TotalSpin",

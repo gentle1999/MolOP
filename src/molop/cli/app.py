@@ -149,6 +149,12 @@ class DynamicFormatOptionsArgument(click.Argument):
 
 
 class FormatTransformCommand(click.Command):
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        # Click disables interspersed options for chained commands. This terminal
+        # command can safely accept --frame or --check after writer-specific flags.
+        ctx.allow_interspersed_args = True
+        return super().parse_args(ctx, args)
+
     def shell_complete(
         self,
         ctx: click.Context,

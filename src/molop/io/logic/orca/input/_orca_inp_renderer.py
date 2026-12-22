@@ -196,7 +196,7 @@ def render_orca_input_frame(
         raise MissingExportData(
             "ORCA input rendering requires at least one keyword line.",
             "keywords",
-            hint="Pass keywords with the desired ORCA calculation settings.",
+            hint="Pass method and basis_set, or keywords with the desired ORCA settings.",
         )
     if nprocs is not None or pal_process_count_token(resolved_blocks) is not None:
         keyword_lines = [clean for line in keyword_lines if (clean := remove_pal_keywords(line))]

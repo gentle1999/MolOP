@@ -68,7 +68,9 @@ from molop.io.logic.gaussian.input.GaussianInput import (
 from molop.io.logic.gaussian.input.GaussianRoute import (
     populate_gaussian_legacy_qm_fields_from_semantic,
 )
+from molop.io.logic.qm.input import InputTask, input_keywords
 from molop.structure.FormatConverter import rdmol_to_gjf_connectivity
+from molop.utils.functions import integer_index
 
 
 class GJFFileFrameMixin:
@@ -119,6 +121,11 @@ class GJFFileFrameMixin:
         old_chk: bool | str | None = None,
         coords_type: Literal["cartesian", "internal", "auto"] = "auto",
         add_gjf_connectivity: bool = False,
+        method: str | None = None,
+        basis_set: str | None = None,
+        task: InputTask | None = None,
+        charge: int | None = None,
+        multiplicity: int | None = None,
         **kwargs,
     ) -> str:
         """
@@ -137,6 +144,16 @@ class GJFFileFrameMixin:
 
         Parameters
         ----------
+        method : str, optional
+            Start a new calculation with the named method and basis_set.
+        basis_set : str, optional
+            Global orbital basis for the new calculation, such as def2-TZVP.
+        task : str, optional
+            Calculation task. Defaults to a single point for a new request.
+        charge : int, optional
+            Override the total molecular charge for this output.
+        multiplicity : int, optional
+            Override the spin multiplicity for this output.
         link0_commands : str | GJFLink0Commands | dict[str, str | None] | None, optional
             Link0 content, i.e. the resource and job-control directives at the
             beginning of the file such as ``%mem``, ``%nprocshared``, and
@@ -304,6 +321,23 @@ class GJFFileFrameMixin:
             route_section = kwargs.pop("route", None)
         if additional_sections is None and parsed_additional_sections is None:
             additional_sections = kwargs.pop("suffix", None)
+        request = input_keywords(
+            "gjf",
+            method=method,
+            basis_set=basis_set,
+            task=task,
+            route_section=route_section,
+            keywords=kwargs.get("keywords"),
+            blocks=kwargs.get("blocks"),
+            additional_sections=additional_sections,
+            parsed_additional_sections=parsed_additional_sections,
+        )
+        if request is not None:
+            route_section = request
+            # A new job must not reuse a checkpoint or a basis/constraint section.
+            if link0_commands is None:
+                link0_commands = GJFLink0Commands()
+            additional_sections = ""
         render_parts = resolve_gjf_render_parts(
             link0_commands=link0_commands,
             route_section=route_section,
@@ -318,6 +352,17 @@ class GJFFileFrameMixin:
         route_section_to_use = render_parts.route_section
         title_card_to_use = render_parts.title_card
         molecule_specifications_to_use = render_parts.molecule_specifications
+        if charge is not None or multiplicity is not None:
+            molecule_specifications_to_use = molecule_specifications_to_use.model_copy()
+            if charge is not None:
+                molecule_specifications_to_use.total_charge = integer_index(
+                    charge, message="charge must be an integer"
+                )
+            if multiplicity is not None:
+                spin = integer_index(multiplicity, message="multiplicity must be an integer")
+                if spin < 1:
+                    raise ValueError("multiplicity must be greater than zero")
+                molecule_specifications_to_use.spin_multiplicity = spin
 
         if not title_card_to_use.title_card.strip():
             title_card_to_use = GJFTitleCard(

@@ -289,6 +289,12 @@ def merge_qm_properties(
     trace: SidecarTrace,
 ) -> None:
     orientation = _match_geometry(fields, extra, metadata, trace)
+    if (grid := extra.get("grid")) is not None:
+        if fields.get("grid") is not None:
+            raise ValueError("Choose one Cube sidecar per log")
+        grid.orientation = orientation
+        fields["grid"] = grid
+        trace.provided.add("grid")
     _check_electronic_state(fields, extra, metadata, trace)
     _merge_orbitals(fields, extra, orientation, trace)
     if kind == "orcahess" and (thermal := extra.get("thermal_informations")) is not None:

@@ -119,6 +119,7 @@ at the position of each failed graph.
 | `orcainp` | Next ORCA input | Coordinates, keywords, resources, `%block` data |
 | [`molden`](../reference/formats/molden.md) | Orbital visualization | Coordinates, Gaussian basis, MO coefficients, spin and occupations |
 | [`wfn`](../reference/formats/wfn.md) | Wavefunction analysis | Cartesian Gaussian primitives and expanded MO coefficients |
+| [`cube`](../reference/formats/cube.md) | Real-space fields | Geometry, grid vectors and samples in one or more channels |
 | `cml` | XML chemical structure exchange | Molecular graph and coordinates |
 | `fakeg` | Gaussian-like text | Compatibility display, not an original Gaussian output |
 
@@ -143,6 +144,53 @@ molop parse ion.fchk format-transform --format wfn --occupied-only --output-dir 
     ```
 
 ## Generate next-step inputs
+
+Use the same coordinates to prepare Gaussian and ORCA inputs. Specify `method`
+and `basis_set` together to start a new job. The default `task` is `sp`.
+
+```python
+from molop import AutoMemoryParser
+
+frame = AutoMemoryParser("2\nhydrogen\nH 0 0 0\nH 0 0 0.74\n")[0]
+settings = dict(method="B3LYP/G", basis_set="def2-TZVP", task="freq")
+for target in ("gjf", "orcainp"):
+    text = frame.format_transform(target, **settings)
+    print(next(line for line in text.splitlines() if line.startswith(("#p", "!"))))
+```
+
+??? example "Generated keywords"
+
+    ```text
+    #p B3LYP/Def2TZVP Freq
+    ! B3LYP/G def2-TZVP Freq
+    ```
+
+| `task` | Gaussian | ORCA |
+| --- | --- | --- |
+| `sp` | `SP` | `SP` |
+| `gradient` | `Force` | `EnGrad` |
+| `opt` | `Opt` | `Opt` |
+| `freq` | `Freq` | `Freq` |
+| `opt+freq` | `Opt Freq` | `Opt Freq` |
+
+Gaussian and ORCA use different defaults for `B3LYP`. Select
+[`B3LYP/G`](https://www.faccts.de/docs/orca/6.1/manual/contents/modelchemistries/DensityFunctionalTheory.html)
+to use the Gaussian definition in ORCA. Choosing `B3LYP` uses the target's default
+and produces a `method_variant` notice in `check_export`.
+
+The shared settings also accept `HF`, `RHF`, `UHF`, `BLYP`, `BP86`, `PBE`, `PBE0`,
+`M06`, `M06-2X` and `MP2`. Basis choices include `STO-3G`, `3-21G`, common `6-31G`
+and `6-311G` variants, `def2-SVP` through `def2-QZVPP`, `cc-pV[D,T,Q]Z` and their
+`aug-` variants. MolOP translates syntax. The target program determines which
+methods, derivatives and elements are available.
+
+A new job uses the frame geometry, charge and multiplicity. Set `charge` or
+`multiplicity` to override them. Specify any keywords, checkpoints, resources,
+solvation or constraints again. For program-specific settings, use Gaussian
+`route_section` or ORCA `keywords`. Mixing native keywords and common options
+in one request raises an error. If dummy or ghost centers, point charges or
+per-atom settings cannot be preserved across programs, `check_export()` asks
+you to specify the geometry in the target program's syntax.
 
 ```python
 from pathlib import Path

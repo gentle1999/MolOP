@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -9,6 +10,26 @@ from molop.io.base_models.ChemFileFrame import BaseChemFileFrame, BaseQMInputFra
 from molop.io.base_models.Mixins import DiskStorageMixin, FileMixin
 from molop.io.codec_types import StructureLevel, WriterCodec
 from molop.io.frame_selection import FrameSelector, normalize_frame_selector
+from molop.io.logic.qm.input import validate_request_geometry
+
+
+def render_single_records(
+    value: object,
+    frame: FrameSelector,
+    embed_in_one_file: bool,
+    render: Callable[[Any], str],
+    record: str,
+) -> str | list[str]:
+    """Apply a one-record format consistently to frame and file selections."""
+    frames = getattr(value, "frames", None)
+    if frames is None:
+        return render(value)
+    ids = normalize_frame_selector(frame, len(frames), validate_range=True)
+    if embed_in_one_file:
+        if len(ids) != 1:
+            raise ValueError(f"Select one {record} or set embed_in_one_file=False")
+        return render(frames[ids[0]])
+    return [render(frames[i]) for i in ids]
 
 
 def _adapt_writer_frame_payload(
@@ -133,6 +154,7 @@ class FileRendererWriter:
     ) -> object:
         if not hasattr(value, "model_dump") or not hasattr(value, "frames"):
             raise TypeError("Writer requires a BaseChemFile-compatible input.")
+        validate_request_geometry(value, self.format_id, kwargs, frame)
         output_file_path = kwargs.pop("file_path", None)
         cloned_file = clone_file_and_frames(
             value,
@@ -197,6 +219,7 @@ class FrameRendererWriter:
     def write(self, value: object, **kwargs: Any) -> object:
         if not hasattr(value, "model_dump") or not hasattr(value, "_render"):
             raise TypeError("Writer requires a BaseChemFileFrame-compatible input.")
+        validate_request_geometry(value, self.format_id, kwargs)
         output_file_path = kwargs.pop("file_path", None)
         kwargs.pop("frame", None)
         kwargs.pop("embed_in_one_file", None)
@@ -224,4 +247,5 @@ __all__ = [
     "WriterCodec",
     "clone_frame",
     "clone_file_and_frames",
+    "render_single_records",
 ]

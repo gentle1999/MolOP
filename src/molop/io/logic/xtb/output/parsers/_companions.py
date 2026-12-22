@@ -87,6 +87,8 @@ def _discover(
                 add("wbo")
     if not fields.get("vertical_states") and not add("molden.input", "molden"):
         add("wfn", qualified=True)
+    if not structure_only:
+        add("cube", "cub", "CUBE", "CUB", qualified=True)
     # For single-point jobs the input may be the only geometry. During
     # optimization it generally differs from the final structure.
     if (
@@ -264,6 +266,8 @@ def _merge(
         )
     if "wavefunction" in extra and "wavefunction" in fields:
         raise ValueError("multiple wavefunction sources")
+    if "grid" in extra and "grid" in fields:
+        raise ValueError("Choose one Cube sidecar per log")
     if "lmo_info" in extra and "lmo_info" in fields:
         previous, incoming = fields["lmo_info"], extra["lmo_info"]
         _same(previous.centers.m_as("bohr"), incoming.centers.m_as("bohr"), "LMO centers", 1e-8)

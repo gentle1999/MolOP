@@ -322,7 +322,7 @@ _GAUSSIAN_TASK_TYPES = {
     "sp": "sp",
     "opt": "opt",
     "freq": "freq",
-    "force": "force",
+    "force": "gradient",
     "irc": "irc",
     "ircmax": "irc",
     "scan": "scan",
@@ -464,7 +464,9 @@ def build_gaussian_task_requests(semantic_route: GaussianRouteSemantic) -> list[
         properties: list[str] = []
         target_state: int | None = None
 
-        if job_type == "opt":
+        if job_type == "sp":
+            derivative_order = 0
+        elif job_type == "opt":
             opt = semantic_route.opt_options
             derivative_order = 1
             transition_state = opt.transition_state

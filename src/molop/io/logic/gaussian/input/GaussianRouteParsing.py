@@ -45,6 +45,10 @@ gaussian_route_patterns = GaussianRoutePatterns()
 
 _DFT_FUNCTIONALS = {
     "b3lyp",
+    "blyp",
+    "pbepbe",
+    "pbe1pbe",
+    "m062x",
     "pbe",
     "pbe0",
     "bp86",

@@ -29,6 +29,7 @@ from molop.io import (  # noqa: E402
     ExportReport,
     iter_parse_outcomes,
 )
+from molop.io.base_models.DataClasses import ScalarGrid  # noqa: E402
 from molop.io.codec_types import ParseOptions  # noqa: E402
 from molop.io.parse_outcomes import (  # noqa: E402
     BatchParseError,
@@ -61,6 +62,7 @@ __all__ = [
     "FileParseOutcome",
     "ParseFailure",
     "ParseOptions",
+    "ScalarGrid",
     "molopconfig",
     "moloplogger",
 ]
