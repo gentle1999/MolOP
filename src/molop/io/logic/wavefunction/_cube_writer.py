@@ -36,8 +36,9 @@ def _vector(xyz: np.ndarray) -> str:
 
 
 def render_cube(frame: Any, grid: ScalarGrid | None) -> str:
+    source_grid = getattr(frame, "grid", None)
     if grid is None:
-        grid = getattr(frame, "grid", None)
+        grid = source_grid
     if grid is None:
         raise MissingExportData(
             "Cube output requires sampled grid values",
@@ -48,10 +49,16 @@ def render_cube(frame: Any, grid: ScalarGrid | None) -> str:
     grid = ScalarGrid.model_validate(grid)
     field = "standard_coords" if grid.orientation == "standard" else "coords"
     coords = getattr(frame, field, None)
-    if coords is None:
-        raise MissingExportData(f"Missing {field} for Cube export", field)
-    xyz = coords.m_as("bohr")
     atoms = frame.atoms
+    # An atom-free Cube has an explicit empty center table. A log or external
+    # geometry reference can have empty arrays simply because coordinates are absent.
+    if coords is None or (not atoms and (source_grid is None or source_grid.nuclear_charges != ())):
+        raise MissingExportData(
+            f"Missing {field} for Cube export",
+            field,
+            hint="Provide a frame with coordinates or attach a matching geometry sidecar.",
+        )
+    xyz = coords.m_as("bohr")
     charges = grid.nuclear_charges
     if charges is None:
         charges = getattr(getattr(frame, "wavefunction", None), "nuclear_charges", atoms)

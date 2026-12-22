@@ -155,6 +155,25 @@ def test_grid_converts_lengths_and_values_and_rejects_incompatible_units():
         ScalarGrid(**lengths, values=np.ma.masked_all((1, 1, 1)))
 
 
+def test_external_grid_does_not_invent_an_empty_atom_table(tmp_path):
+    grid = ScalarGrid(origin=[0, 0, 0], axes=np.eye(3), values=np.ones((1, 1, 1)))
+    log = copyfile(FILES / "xtbaux/ptb/stdout.out", tmp_path / "water.out")
+    copyfile(FILES / "xtbaux/ptb/xtbout.json", tmp_path / "xtbout.json")
+    partial = AutoFileParser(log, sidecars=True)
+    assert not partial[0].atoms and partial[0].source_atom_count == 3
+    assert partial.check_export("cube", grid=grid).missing == ("coords",)
+    external = AutoMemoryParser("! HF STO-3G SP\n* xyzfile 0 1 water.xyz\n")
+    assert external[0].check_export("cube", grid=grid).missing == ("coords",)
+    water = AutoFileParser(FILES / "xtbout/water_raman_ptb_6_7_1.xyz")
+    water.format_transform(
+        "cube", grid=grid, file_path=log.with_suffix(".cube"), write_to_disk=True
+    )
+    restored = AutoFileParser(log, sidecars=True)
+    assert restored[0].atoms == [8, 1, 1]
+    assert restored[0].grid.values.item() == 1
+    assert restored.check_export("cube").ok
+
+
 @pytest.mark.parametrize("channels", [1, 21])
 def test_dataset_identifiers_cover_one_and_multiple_lines(channels):
     values = np.arange(2 * channels).reshape(2, 1, 1, channels)

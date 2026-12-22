@@ -83,7 +83,8 @@ print(AutoMemoryParser(text)[0].grid.values[1, 1, 1])
 
 写出时优先使用网格中的有效核电荷，其次使用波函数中的核电荷，两者都缺失时采用原子序数。
 Cube 不记录分子总电荷和自旋多重度。若默认值不适用，生成新计算输入时请指定
-`charge` 和 `multiplicity`。
+`charge` 和 `multiplicity`。若原日志缺少坐标，仅传入采样值无法写出 Cube。
+原文件明确记录零个原子时，读写会保留这个空的原子表。
 
 用 `AutoFileParser("job.out", sidecars="density.cube")` 将一个网格附到最后一帧。
 支持 Gaussian、ORCA、xTB 和 g-xTB 日志。原子顺序或坐标冲突时会报错。

@@ -87,7 +87,9 @@ Each Cube holds one grid with one or more channels. For several frames, pass
 The writer takes effective nuclear charges from the grid, then the wavefunction,
 and otherwise uses atomic numbers. A Cube does not specify total molecular charge
 or spin multiplicity. Supply `charge` and `multiplicity` when generating a new
-calculation input if the defaults do not apply.
+calculation input if the defaults do not apply. If a log lacks coordinates,
+sampled values alone cannot supply the atom table. A Cube that explicitly
+records zero atoms keeps its empty atom table on export.
 
 Use `AutoFileParser("job.out", sidecars="density.cube")` to attach one grid to the
 last frame of a Gaussian, ORCA, xTB or g-xTB log. Conflicting atom order or coordinates
