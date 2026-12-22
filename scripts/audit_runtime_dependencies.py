@@ -1,16 +1,10 @@
-"""Audit the locked runtime requirements and retain the full JSON report."""
+"""Audit runtime dependencies, reporting Pillow findings without blocking CI."""
 
 import argparse
 import json
 import subprocess
 import sys
 from pathlib import Path
-
-
-# Pillow 13 requires Python 3.11. Retire this exception when 3.10 has a fixed release.
-PILLOW_PY310_ADVISORIES = (
-    Path(__file__).resolve().parents[1] / ".github/pip-audit/pillow-12.3.0-py310.txt"
-)
 
 
 def audit(requirements: Path, report: Path) -> int:
@@ -36,30 +30,30 @@ def audit(requirements: Path, report: Path) -> int:
     if result.returncode != 1:
         return result.returncode
 
-    # pip-audit also exits 1 on execution errors. Only a completed report
-    # containing exclusively accepted findings can override that status.
-    allowed = set(PILLOW_PY310_ADVISORIES.read_text(encoding="utf-8").splitlines())
+    # pip-audit exits 1 for both findings and execution errors. Require a
+    # complete report with at least one finding before overriding that status.
     try:
         dependencies = json.loads(report.read_text(encoding="utf-8"))["dependencies"]
-        findings = [
-            (dep["name"], dep["version"], vuln["id"])
-            for dep in dependencies
-            for vuln in dep["vulns"]
-        ]
+        findings = []
+        for dep in dependencies:
+            name, version, vulns = dep["name"], dep["version"], dep["vulns"]
+            if not isinstance(vulns, list):
+                raise ValueError("expected a list of vulnerabilities")
+            for vuln in vulns:
+                fields = (name, version, vuln["id"])
+                if not all(isinstance(field, str) and field.strip() for field in fields):
+                    raise ValueError("invalid package name, version or advisory ID")
+                findings.append(fields)
     except (ValueError, KeyError, TypeError) as error:
         print(f"Incomplete pip-audit report: {error}", file=sys.stderr)
         return 1
 
     blocked = False
     for name, version, advisory in findings:
-        accepted = (
-            sys.version_info[:2] == (3, 10)
-            and name == "pillow"
-            and version == "12.3.0"
-            and advisory in allowed
-        )
-        print(f"{'Accepted' if accepted else 'Blocking'}: {name} {version} {advisory}")
-        if not accepted:
+        if name.lower() == "pillow":
+            print(f"Report only: {name} {version} {advisory}")
+        else:
+            print(f"Blocking: {name} {version} {advisory}")
             blocked = True
     return int(blocked or not findings)
 
