@@ -39,6 +39,20 @@ def test_standalone_engrad_keeps_unknown_program_and_validates_arrays():
         AutoMemoryParser(path.read_text(encoding="utf-8").rstrip().rsplit("\n", 1)[0])
 
 
+def test_engrad_rejects_shifted_or_invalid_fields_even_when_token_counts_match():
+    text = (FILES / "xtbaux/open/water.engrad").read_text(encoding="utf-8")
+    source = text.replace("0.026115530470", "2.6115530470D-2").replace("1.8141371", "1.8141371d+0")
+    expected = AutoMemoryParser(text)[0]
+    frame = AutoMemoryParser(source.replace("\n", "\r\n"))[0]
+    np.testing.assert_array_equal(frame.forces.m, expected.forces.m)
+    np.testing.assert_array_equal(frame.coords.m, expected.coords.m)
+    for bad in ("1_0", "Inf", "nan", "1.0 0.0"):
+        with pytest.raises(ValueError):
+            AutoMemoryParser(text.replace("0.026115530470", bad))
+        with pytest.raises(ValueError):
+            AutoMemoryParser(text.replace("1.8141371", bad), only_extract_structure=True)
+
+
 def test_orca_six_orbital_headers_complete_truncated_virtual_levels():
     files = ORCA / "output_files/cclib/basicORCA6.0"
     frame = AutoFileParser(files / "dvb_td.out")[-1]
@@ -172,6 +186,31 @@ $vibrational_frequencies
     assert frame.vibrations is None
     with pytest.raises(ValueError, match="Conflicting ORCA"):
         AutoMemoryParser(text + spectrum + spectrum.replace("0.00", "1.00", 1))
+
+
+def test_orca_matrix_block_indices_width_and_finite_values():
+    source = """$orca_hessian_file
+$hessian
+3
+2 0
+0 3D0 1
+1 6 4
+2 9 7
+1
+0 2
+1 5d0
+2 8
+$atoms
+1
+Ne 20.179 0 0 0
+$end
+"""
+    matrix = AutoMemoryParser(source)[0].hessian.m_as("hartree/bohr**2")
+    np.testing.assert_array_equal(matrix, np.arange(1, 10).reshape(3, 3))
+
+    for damaged in ("1 3 1", "0.0 3 1", "0 3", "0 3 1 2", "0 3 NaN", "0 3 1_2", "0 3 1E999"):
+        with pytest.raises(ValueError):
+            AutoMemoryParser(source.replace("0 3D0 1", damaged))
 
 
 def test_orca_frequency_scale_is_metadata_not_a_second_correction(tmp_path):
@@ -340,3 +379,45 @@ def test_orca_json_rejects_inconsistent_axes(field, message):
         del orbitals["MOs"][0][field]
     with pytest.raises(ValueError, match=message):
         AutoMemoryParser(json.dumps(doc))
+
+
+def test_structure_only_skips_derivative_payloads_but_checks_atom_records():
+    engrad = (FILES / "xtbaux/open/water.engrad").read_text(encoding="utf-8")
+    bad = engrad.replace("-75.961409123462", "*******").replace("0.026115530470", "*******")
+    geometry = AutoMemoryParser(bad, only_extract_structure=True)[0]
+    assert geometry.atoms == [8, 1, 1]
+    assert geometry.energies is geometry.forces is None
+    with pytest.raises(ValueError):
+        AutoMemoryParser(bad)
+    for malformed in (
+        engrad + "0\n",
+        engrad.rsplit("1.7563530", 1)[0],
+        engrad.replace("         3\n", " 0\n"),
+    ):
+        for structure_only in (True, False):
+            with pytest.raises(ValueError):
+                AutoMemoryParser(malformed, only_extract_structure=structure_only)
+
+    hessian = """$orca_hessian_file
+$hessian
+3
+damaged matrix
+$atoms
+1
+Ne 20.179 0 0 0
+$charge
+0
+$multiplicity
+1
+$end
+"""
+    geometry = AutoMemoryParser(hessian, only_extract_structure=True)[0]
+    assert geometry.atoms == [10]
+    assert geometry.atomic_masses.m[0] == pytest.approx(20.179)
+    assert geometry.hessian is geometry.vibrations is None
+    with pytest.raises(ValueError, match="hessian"):
+        AutoMemoryParser(hessian)
+    with pytest.raises(ValueError, match="Duplicate"):
+        AutoMemoryParser(
+            hessian.replace("$end", "$atoms\n1\nNe 20 0 0 0\n$end"), only_extract_structure=True
+        )

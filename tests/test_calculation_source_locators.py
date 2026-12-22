@@ -70,3 +70,12 @@ def test_orca_job_locator_keeps_jobs_without_parseable_coordinate_frames() -> No
     assert locate_orca_job_frames(source, jobs[0]) == ()
     assert locate_orca_job_frames(source, jobs[1]) == ()
     assert "JOB NUMBER 2" in jobs[1].text(source)
+
+
+def test_orca_locator_keeps_each_coordinate_search_inside_its_own_table() -> None:
+    header = "----------\r\nCARTESIAN COORDINATES (ANGSTROEM)\r\n----------\r\n"
+    valid = header + "C 0.0 1.0 2.0\r\n"
+    source = header + "no rows\r\n" + header + "H 3.0 4.0\r\n5.0\r\n" + valid + header
+    (job,) = locate_orca_jobs(source)
+    (frame,) = locate_orca_job_frames(source, job)
+    assert frame.text(source) == valid

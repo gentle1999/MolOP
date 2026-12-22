@@ -235,10 +235,10 @@ class MolOPPattern(BaseModel):
     def find_group_dicts(self, located_content: str) -> list[dict[str, str | None]]:
         return self.find_named_group_dicts(located_content)
 
-    def search(self, content: str, pos: int = 0) -> MolOPMatch | None:
+    def search(self, content: str, pos: int = 0, endpos: int | None = None) -> MolOPMatch | None:
         if not self.content_pattern_compiled:
             return None
-        return self.content_pattern_compiled.search(content, pos=pos)
+        return self.content_pattern_compiled.search(content, pos=pos, endpos=endpos)
 
     def match(self, content: str, pos: int = 0) -> MolOPMatch | None:
         if not self.content_pattern_compiled:

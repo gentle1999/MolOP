@@ -9,6 +9,7 @@ Source IDs in docstrings resolve in
 from __future__ import annotations
 
 from collections.abc import Iterator
+from itertools import islice
 from typing import Any, Literal
 
 import numpy as np
@@ -32,9 +33,22 @@ from molop.io.base_models.DataClasses import (
     TotalSpin,
     Vibrations,
 )
+from molop.io.base_models.ParseContainers import TextParseContext
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.orca.log.parsers._orca_log_patterns import orca_log_patterns
 from molop.unit import atom_ureg
+
+
+def _table_rows(text: str, start: int, *, skip_header: bool = False) -> Iterator[str]:
+    """Read only the rows consumed by a table, without copying the rest of the job."""
+    if start < 0:
+        return
+    stream = TextParseContext(text)
+    stream.cursor = start
+    if skip_header:
+        stream.readline()
+    while stream.cursor < len(text):
+        yield stream.readline()
 
 
 def _as_float(value: str) -> float:
@@ -107,7 +121,7 @@ def _parse_labeled_charge_block(
     charges: list[float] = []
     spins: list[float] = []
     size = 0
-    for line in text[start:].splitlines()[1:]:
+    for line in _table_rows(text, start, skip_header=True):
         matched = row.match(line)
         if matched is None:
             # Only skip this table's preamble. An empty table can immediately
@@ -154,7 +168,7 @@ def extract_orca_coords(
     rows: list[tuple[int, list[float]]] = []
     decimal_places: list[int] | None = [] if capture_source_evidence else None
     pt = Chem.GetPeriodicTable()
-    for line in text[start:].splitlines():
+    for line in _table_rows(text, start):
         if not line.strip():
             if rows:
                 break
@@ -213,7 +227,7 @@ def extract_orca_atomic_masses(
         return None
 
     masses: list[float] = []
-    for line in text[matches[-1].end() :].splitlines():
+    for line in _table_rows(text, matches[-1].end()):
         matched = orca_log_patterns.COORD_AU_MASS_ROW.match(line)
         if matched is None:
             if not masses and (not line.strip().strip("-") or line.split()[:2] == ["NO", "LB"]):
@@ -417,7 +431,7 @@ def extract_orca_forces(
     # zero-based indices without element symbols.
     indexed = row_pattern is orca_log_patterns.INDEXED_GRADIENT_ROW
     index_base = 0 if indexed else 1
-    for line in text[start:].splitlines():
+    for line in _table_rows(text, start):
         if not rows and not line.strip():
             continue
         matched = row_pattern.match(line)
@@ -668,7 +682,7 @@ def extract_orca_orbitals(text: str) -> MolecularOrbitals | None:
     channels: dict[str, list[tuple[float, float | None, str | None]]] = {"alpha": [], "beta": []}
     channel = "alpha"
     spin_resolved = False
-    for line in text[start:].splitlines()[1:]:
+    for line in _table_rows(text, start, skip_header=True):
         stripped = line.strip()
         if not stripped or not stripped.strip("-"):
             continue
@@ -780,7 +794,7 @@ def extract_orca_bond_orders(
         return None
     matrix = np.full((num_atoms, num_atoms), np.nan)
     found = False
-    for line in text[start:].splitlines()[1:]:
+    for line in _table_rows(text, start, skip_header=True):
         matches = orca_log_patterns.MAYER_BOND.find_matches(line)
         if len(matches) != line.count("B("):
             return None
@@ -805,13 +819,14 @@ def extract_orca_bond_orders(
             found = True
     if not found:
         return None
-    thresholds = orca_log_patterns.MAYER_THRESHOLD.find_matches(text[start:])
+    label = next(_table_rows(text, start)).strip()
+    thresholds = orca_log_patterns.MAYER_THRESHOLD.find_matches(label)
     return BondOrders(
         bond_orders={
             "mayer_bond_order": BondOrderMatrix(
                 scheme="mayer",
                 values=matrix,
-                source_label=text[start:].splitlines()[0].strip(),
+                source_label=label,
                 print_threshold=_as_float(thresholds[0].group("value")) if thresholds else None,
                 missing_reason="not printed in thresholded source table",
             ),
@@ -922,7 +937,7 @@ def extract_orca_nmr(
     shieldings: dict[int, ShieldingTensor] = {}
     summary_start = text.rfind("CHEMICAL SHIELDING SUMMARY (ppm)")
     summary = {}
-    for line in text[summary_start:].splitlines() if summary_start >= 0 else []:
+    for line in _table_rows(text, summary_start):
         if matched := orca_log_patterns.SHIELDING_SUMMARY_ROW.match(line):
             summary[int(matched.group("index"))] = matched
         elif summary:
@@ -939,7 +954,7 @@ def extract_orca_nmr(
         if start < 0:
             continue
         tensor = []
-        for line in block[start:].splitlines()[1:]:
+        for line in _table_rows(block, start, skip_header=True):
             matched = orca_log_patterns.TENSOR_ROW.match(line)
             if matched is None:
                 break
@@ -1001,7 +1016,7 @@ def _parse_orca_couplings(
             observed.setdefault(matched.group("component"), {})[pair] = value
     start = text.rfind("SUMMARY OF ISOTROPIC COUPLING CONSTANTS J (Hz)")
     columns: list[int] = []
-    for line in text[start:].splitlines()[1:] if start >= 0 else []:
+    for line in _table_rows(text, start, skip_header=True):
         if matched := orca_log_patterns.COUPLING_ROW.match(line):
             values = [_as_float(value) for value in matched.group("values").split()]
             row = int(matched.group("index"))
@@ -1153,7 +1168,7 @@ def _parse_polarizability_tensor(text: str) -> Any | None:
     start = text.rfind("The raw cartesian tensor (atomic units):")
     if start < 0:
         return None
-    lines = text[start:].splitlines()[1:4]
+    lines = list(islice(_table_rows(text, start, skip_header=True), 3))
     if len(lines) < 3:
         return None
     tensor: list[list[float]] = []
@@ -1346,20 +1361,18 @@ def _parse_orca_electric_absorption(text: str) -> list[dict[str, Any]]:
     ORCA 6 transition labels include multiplicity/irrep; legacy state tables use
     wavenumbers without an eV column. Column units come from the table header.
     """
+    if "ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS" not in text:
+        return []
     tables: dict[str, list[dict[str, Any]]] = {}
     convention = "electric_dipole"
-    lines = text.splitlines()
-    for index, line in enumerate(lines):
-        title = line.strip()
-        if title.startswith("SPECTRUM FOR ") and title.endswith(" TRANSITION MOMENTS"):
-            convention = (
-                title.removeprefix("SPECTRUM FOR ").removesuffix(" TRANSITION MOMENTS").lower()
-            )
-        if title != "ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS":
+    for marker in orca_log_patterns.ABSORPTION_HEADING.find_iter(text) or ():
+        title = marker.group().strip()
+        if variant := marker.group("variant"):
+            convention = variant.lower()
             continue
         rows: list[dict[str, Any]] = []
         header: list[str] = []
-        for data_line in lines[index + 1 :]:
+        for data_line in _table_rows(text, marker.start(), skip_header=True):
             header_text = "\n".join(header)
             modern = orca_log_patterns.ABS_TRANSITION.match(data_line)
             numeric_pattern = (

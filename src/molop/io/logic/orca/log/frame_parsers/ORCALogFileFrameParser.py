@@ -123,7 +123,9 @@ class ORCALogFileFrameParserMixin:
         )
         if energies is not None:
             result.set("energies", energies)
-        return ORCALogParsePhase.GRADIENT
+        if "CARTESIAN GRADIENT" in text or "The final MP2 gradient" in text:
+            return ORCALogParsePhase.GRADIENT
+        return ORCALogParsePhase.ORBITALS
 
     def _run_gradient_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
         forces = extract_orca_forces(
@@ -148,7 +150,15 @@ class ORCALogFileFrameParserMixin:
         if orbitals := extract_orca_orbitals(text):
             result.set("molecular_orbitals", orbitals)
         extract_orca_wavefunction(text, result.fields, context.source_records or {})
-        return ORCALogParsePhase.VIBRATION
+        if "VIBRATIONAL FREQUENCIES" in text:
+            return ORCALogParsePhase.VIBRATION
+        return self._after_vibrations(text)
+
+    @staticmethod
+    def _after_vibrations(text: str) -> ORCALogParsePhase:
+        if "THERMOCHEMISTRY AT" in text:
+            return ORCALogParsePhase.THERMOCHEMISTRY
+        return ORCALogParsePhase.POPULATION
 
     def _run_vibration_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
         atom_count = self._num_atoms_from_result(result)
@@ -159,7 +169,7 @@ class ORCALogFileFrameParserMixin:
             and compatible_mode_count(atom_count, len(vibrations))
         ):
             result.set("vibrations", vibrations)
-        return ORCALogParsePhase.THERMOCHEMISTRY
+        return self._after_vibrations(text)
 
     def _run_thermochemistry_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
         for field, value in extract_orca_thermochemistry(text).items():
@@ -178,7 +188,9 @@ class ORCALogFileFrameParserMixin:
             result.set("bond_orders", bond_orders)
         if (total_spin := extract_orca_total_spin(text)) is not None:
             result.set("total_spin", total_spin)
-        return ORCALogParsePhase.NMR
+        if "Nucleus" in text or "J[" in text or "SUMMARY OF ISOTROPIC COUPLING" in text:
+            return ORCALogParsePhase.NMR
+        return ORCALogParsePhase.POLARIZABILITY
 
     def _run_nmr_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
         if (
