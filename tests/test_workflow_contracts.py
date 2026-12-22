@@ -180,35 +180,18 @@ def test_docs_banner_check_detects_a_stale_development_alias(tmp_path: Path) -> 
     assert "dev/en/developer/release/versioning/index.html" in result.stderr
 
 
-@pytest.mark.parametrize(
-    ("extra_package", "extra_version", "extra_advisory", "audit_error"),
-    [
-        (None, None, None, False),
-        ("pillow", "12.3.0", "NEW-ADVISORY", False),
-        ("pillow", "13.0.0", "PYSEC-2026-4327", False),
-        ("another-package", "12.3.0", "PYSEC-2026-4327", False),
-        (None, None, None, True),
-    ],
-    ids=["known-only", "new-advisory", "different-version", "different-package", "audit-error"],
-)
-def test_runtime_audit_only_accepts_known_legacy_pillow_findings(
-    tmp_path: Path,
-    extra_package,
-    extra_version,
-    extra_advisory,
-    audit_error: bool,
-) -> None:
-    deps = [{"name": "pillow", "version": "12.3.0", "vulns": [{"id": "PYSEC-2026-4327"}]}]
-    if extra_package:
-        deps.append(
-            {"name": extra_package, "version": extra_version, "vulns": [{"id": extra_advisory}]}
-        )
-    report = json.dumps({"dependencies": deps, "fixes": []})
+def _run_runtime_audit(
+    tmp_path: Path, report: str, exit_code: int = 1
+) -> subprocess.CompletedProcess[str]:
     output = tmp_path / "report.json"
-    output.write_text(report, encoding="utf-8")
     # An error before pip-audit emits JSON must not reuse a previous successful report.
-    fake_audit = "" if audit_error else f"print({report!r})\n"
-    (tmp_path / "pip_audit.py").write_text(fake_audit + "raise SystemExit(1)\n", encoding="utf-8")
+    output.write_text(
+        '{"dependencies":[{"name":"pillow","version":"12","vulns":[{"id":"OLD"}]}]}',
+        encoding="utf-8",
+    )
+    (tmp_path / "pip_audit.py").write_text(
+        f"print({report!r}, end='')\nraise SystemExit({exit_code})\n", encoding="utf-8"
+    )
     result = subprocess.run(
         [
             sys.executable,
@@ -220,7 +203,50 @@ def test_runtime_audit_only_accepts_known_legacy_pillow_findings(
         capture_output=True,
         text=True,
     )
-    accepted = sys.version_info[:2] == (3, 10) and not extra_package and not audit_error
-    assert result.returncode == (0 if accepted else 1), result.stderr
-    if not audit_error:
-        assert json.loads(output.read_text(encoding="utf-8"))["dependencies"] == deps
+    assert output.read_text(encoding="utf-8") == report
+    return result
+
+
+@pytest.mark.parametrize(("name", "version"), [("pillow", "12.3.0"), ("Pillow", "13.0.0")])
+def test_runtime_audit_logs_all_pillow_findings(tmp_path: Path, name: str, version: str) -> None:
+    deps = [
+        {"name": name, "version": version, "vulns": [{"id": "PYSEC-2026-4327"}, {"id": "NEW"}]},
+        {"name": "another-package", "version": "1", "vulns": []},
+    ]
+    result = _run_runtime_audit(tmp_path, json.dumps({"dependencies": deps, "fixes": []}))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        f"Report only: {name} {version} PYSEC-2026-4327",
+        f"Report only: {name} {version} NEW",
+    ]
+
+
+@pytest.mark.parametrize("package", ["another-package", "pillow-simd"])
+def test_runtime_audit_blocks_other_findings_alongside_pillow(tmp_path: Path, package: str) -> None:
+    deps = [
+        {"name": package, "version": "1", "vulns": [{"id": "SHARED"}]},
+        {"name": "pillow", "version": "1", "vulns": [{"id": "SHARED"}]},
+    ]
+    result = _run_runtime_audit(tmp_path, json.dumps({"dependencies": deps, "fixes": []}))
+    assert result.returncode == 1
+    assert f"Blocking: {package} 1 SHARED" in result.stdout
+    assert "Report only: pillow 1 SHARED" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("report", "exit_code"),
+    [
+        ('{"dependencies":[]}', 0),
+        ('{"dependencies":[]}', 1),
+        ("", 1),
+        ("{", 1),
+        ('{"dependencies":[{"name":"pillow","skip_reason":"error"}]}', 1),
+        ('{"dependencies":[{"name":"pillow","version":"1","vulns":{}}]}', 1),
+        ('{"dependencies":[{"name":"pillow","version":"1","vulns":[{"id":null}]}]}', 1),
+        ('{"dependencies":[{"name":"pillow","version":"1","vulns":[{"id":"NEW"}]}]}', 2),
+    ],
+)
+def test_runtime_audit_preserves_clean_and_error_statuses(
+    tmp_path: Path, report: str, exit_code: int
+) -> None:
+    assert _run_runtime_audit(tmp_path, report, exit_code).returncode == exit_code
