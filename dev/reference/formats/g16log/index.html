@@ -1919,6 +1919,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        从附加文件补充结果
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gaussian_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1930,7 +1941,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_2" class="md-nav__link">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         属性来源与读取约定
@@ -2040,6 +2051,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../orcahess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Hessian 与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../orcajson/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA 波函数 JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engrad/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    engrad 能量与梯度
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../xtbout/" class="md-nav__link">
         
   
@@ -2048,6 +2143,118 @@
     
   
     xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gxtbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    独立版 g-xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xtbaux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    xTB 与 g-xTB 附加文件
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../molden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Molden 波函数与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wfn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WFN 波函数
   
 
     
@@ -3551,6 +3758,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        从附加文件补充结果
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gaussian_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3562,7 +3780,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_2" class="md-nav__link">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         属性来源与读取约定
@@ -3739,7 +3957,13 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 <code>polarizabil
 <td><!-- feature-area:Molecular orbitals and population analysis -->分子轨道、布居与键级</td>
 <td>部分支持</td>
 <td>轨道能级/占据数，Mulliken charge/spin、APT、Lowdin、Hirshfeld/CM5、NPA、ESP charge series，electronic spatial extent、多极矩，以及存在时的早期 polarizability。</td>
-<td>不解析轨道系数与详细 NBO 轨道；Wiberg、重叠加权 NAO、MO 键级独立保存总量及 alpha/beta 通道。</td>
+<td>未覆盖详细 NBO 轨道分析。Wiberg、重叠加权 NAO、MO 键级独立保存总量及 alpha/beta 通道。</td>
+</tr>
+<tr>
+<td><!-- feature-area:Wavefunction and AO matrices -->波函数与 AO 矩阵</td>
+<td>部分支持</td>
+<td>保存已打印的分子轨道或自然轨道系数、基组、重叠矩阵和密度矩阵。</td>
+<td><code>Pop=Regular</code> 可能只列出部分轨道。<code>source_indices</code> 记录原始编号。</td>
 </tr>
 <tr>
 <td><!-- feature-area:Vibrational frequencies and IR intensities -->振动、IR 与拉曼</td>
@@ -3815,6 +4039,12 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 <code>polarizabil
 </tr>
 </tbody>
 </table>
+<h2 id="_2">从附加文件补充结果<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p><code>AutoFileParser("job.log", sidecars=True)</code> 优先使用同名的 <a href="../g16fchk/">FCHK</a>，
+也可以指定 <code>sidecars="job.wfn"</code> 或 <code>sidecars="job.molden"</code>。
+附加文件的坐标须与最后一帧的输入方向或标准方向匹配。
+用 <code>frame.wavefunction.orientation</code> 确认基函数所在的坐标系。
+日志里的自然轨道和已有的虚轨道能级会保留。详见<a href="../../../guides/parsing/">附加文件的选择规则</a>。</p>
 <h2 id="gaussian_1">Gaussian 输出能力覆盖矩阵<a class="headerlink" href="#gaussian_1" title="Permanent link">&para;</a></h2>
 <p><code>g16log</code> 是结构化 reader，不提供 Gaussian log writer。下表中的“fakeG”表示对应字段能否
 参与 <a href="../fakeg/">Gaussian-like renderer</a>，不表示能够重建原始 Gaussian 输出。</p>
@@ -3956,7 +4186,7 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 <code>polarizabil
 <td><code>molecular_orbitals</code></td>
 <td>Raw/不支持</td>
 <td>不支持</td>
-<td>支持 alpha/beta、开壳层和无空格分隔的数值；不解析完整 MO coefficient matrix。</td>
+<td>支持 alpha/beta、开壳层和无空格分隔的数值。已打印的系数矩阵见 <code>wavefunction</code>。</td>
 </tr>
 <tr>
 <td>Mulliken / spin population</td>
@@ -4182,7 +4412,7 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 <code>polarizabil
 <code>raman_depolarization_ratios_polarized</code> / <code>_unpolarized</code> 数组，单模式和频谱导出保留
 两种约定。NBO 键级保存在 <code>bond_orders</code> 中，总量与 alpha/beta 分别保存，打印零保持为零。
 公共单位与语义规则见 <a href="../../data_model/">公共数据模型</a>。</p>
-<h2 id="_2">属性来源与读取约定<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h2 id="_3">属性来源与读取约定<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <!-- parsing-basis:start -->
 
 <p>下表说明文件中的信息如何对应 MolOP 数据。公共单位、编号和缺失值说明见
@@ -4231,6 +4461,11 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 <code>polarizabil
 <td><!-- parsing-basis:Molecular orbitals and population analysis -->分子轨道、布居与键级</td>
 <td><code>Alpha/Beta occupied/virtual eigenvalues and symmetries</code>; <code>Mulliken/APT/Lowdin/Hirshfeld/CM5/NPA/ESP tables</code>; <code>NBO Wiberg/NAO-overlap/MO tables</code></td>
 <td>MO 能量为 Eh，自旋通道缺项保留未知而不截断；电荷/自旋布居保留方案。NBO 总量和 alpha/beta 矩阵独立，保留打印零及负值；电子空间范围与多极矩按来源单位转换。</td>
+</tr>
+<tr>
+<td><!-- parsing-basis:Wavefunction and AO matrices -->波函数与 AO 矩阵</td>
+<td><code>GFInput</code>、<code>GFPrint</code>、<code>Molecular Orbital Coefficients</code>、<code>Natural Orbital Coefficients</code></td>
+<td><a href="https://gaussian.com/population/">布居分析选项</a>决定表格范围。按列号保留轨道，用 α、β 电子数区分 ROHF 单占轨道。自然轨道本征值是占据数。</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Vibrational frequencies and IR intensities -->振动、IR 与拉曼</td>

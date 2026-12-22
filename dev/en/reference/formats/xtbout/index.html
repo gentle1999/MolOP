@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/xtbout/">
       
       
-        <link rel="prev" href="../orcaout/">
+        <link rel="prev" href="../engrad/">
       
       
-        <link rel="next" href="../cml/">
+        <link rel="next" href="../gxtbout/">
       
       
         
@@ -1959,6 +1959,90 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../orcahess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Hessian and Vibrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../orcajson/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Wavefunction JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engrad/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    engrad Energy and Gradient
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -2044,6 +2128,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reading_companion_files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading companion files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coordinate_boundary" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2080,6 +2175,118 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gxtbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standalone g-xTB Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xtbaux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    xTB and g-xTB Companion Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../molden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Molden Wavefunctions and Vibrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wfn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WFN Wavefunctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -3586,6 +3793,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reading_companion_files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading companion files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coordinate_boundary" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3746,7 +3964,7 @@ normally receive coordinates and options directly from the command line.</p>
 <td><!-- feature-area:Energies and geometry optimization -->Energies and geometry optimization</td>
 <td>Partial</td>
 <td>Exposes final total energy in Hartree, source-labeled energy evidence, optimization convergence, energy-change criteria, and xTB gradient norm fields.</td>
-<td>Energy decomposition rows and full optimization trajectories are not structured; only the final geometry printed by stdout is represented.</td>
+<td>Standard output reports the final geometry. Read <code>xtbopt.log</code> separately for the trajectory.</td>
 </tr>
 <tr>
 <td><!-- feature-area:Orbitals, populations, and dipole -->Orbitals, populations, dipole and bond orders</td>
@@ -3758,13 +3976,19 @@ normally receive coordinates and options directly from the command line.</p>
 <td><!-- feature-area:Vibrations and thermochemistry -->Vibrations and thermochemistry</td>
 <td>Partial</td>
 <td>Parses projected physical frequencies, reduced masses, IR intensities, zero-point energy, total enthalpy, total free energy, heat capacity, entropy, temperature, and molecular mass where printed.</td>
-<td>Explicit Å⁴/amu Raman activity is supported with separate frequency/activity method labels. Mode vectors, Hessian sidecars, depolarization ratios and undefined old (amu) columns remain unmapped.</td>
+<td>Explicit Å⁴/amu Raman activity is supported with separate frequency/activity method labels. Mode vectors and Hessians need companion files. Depolarization ratios and ambiguous legacy (amu) columns remain unavailable.</td>
 </tr>
 <tr>
 <td><!-- feature-area:xTB analysis properties -->xTB analysis properties</td>
 <td>Partial</td>
 <td>Parses vertical IP, vertical EA, global electrophilicity index, and atom-resolved Fukui indices when requested and printed.</td>
-<td>Additional xTB workflows such as FOD, metadynamics, MD, ONIOM, GFN-FF topology, and JSON/sidecar outputs are outside the current stdout contract.</td>
+<td>Additional xTB workflows such as FOD, metadynamics, MD, ONIOM and GFN-FF topology are outside the stdout reader’s scope.</td>
+</tr>
+<tr>
+<td><!-- feature-area:g-xTB and companion files -->g-xTB and companion files</td>
+<td>Partial</td>
+<td>Recognizes <code>xtb --gxtb</code> and tblite spin channels, atomic charges and magnetization.</td>
+<td>Reading companions is opt-in. Standalone builds use <a href="../gxtbout/">gxtbout</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -3876,11 +4100,11 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 <td>Only the atom block is used; bonds, formal charges, and SDF property blocks are not reconstructed by this reader.</td>
 </tr>
 <tr>
-<td>External coordinates and sidecars such as <code>xtbopt.xyz</code></td>
-<td>Unsupported</td>
-<td>Unsupported</td>
-<td>Only the printed coordinate-file name is retained</td>
-<td>Adjacent files are not read implicitly, preserving a single-source contract for stdout spans and hashes.</td>
+<td>External coordinates</td>
+<td>Unverified</td>
+<td>Partial</td>
+<td><code>atoms</code>, <code>coords</code></td>
+<td>Only with <code>sidecars=True</code> or explicit paths.</td>
 </tr>
 <tr>
 <td>Final total energy</td>
@@ -3919,17 +4143,17 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 </tr>
 <tr>
 <td>Complete optimization trajectory</td>
-<td>Unsupported</td>
-<td>Unsupported</td>
-<td>No per-step frame sequence</td>
-<td>A command-line run currently maps to one result frame rather than one frame per optimization step.</td>
+<td>Unverified</td>
+<td>Partial</td>
+<td>Read <code>xtbopt.log</code> separately</td>
+<td>Each step produces one frame. Standard output retains one frame per run.</td>
 </tr>
 <tr>
 <td>Gradient vectors</td>
-<td>Unsupported</td>
-<td>Unsupported</td>
-<td>Only the <code>gradient</code> task request and final gradient norm can be recorded</td>
-<td>Per-atom stdout gradients and the <code>gradient</code> sidecar are not mapped to structured arrays.</td>
+<td>Unverified</td>
+<td>Partial</td>
+<td><code>forces</code></td>
+<td>Negate the gradients read from <code>gradient</code> or <code>.engrad</code>.</td>
 </tr>
 <tr>
 <td>Orbital energies and occupancies</td>
@@ -3939,11 +4163,11 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 <td>Reads legacy <code>occ./eps</code> and modern orbital tables. Omitted ranges cannot be recovered; total occupations split into alpha/beta channels only when spin information supports the assignment.</td>
 </tr>
 <tr>
-<td>Atomic charges</td>
+<td>Atomic charges and spins</td>
 <td>Unverified</td>
 <td>Partial</td>
-<td>GFN1 Mulliken/CM5 and GFN2 Mulliken charges with source-labeled extensible population metadata</td>
-<td>Spin populations, complete population tables, and every Hamiltonian-specific charge scheme are not parsed.</td>
+<td><code>charge_spin_populations</code></td>
+<td>GFN1 Mulliken/CM5, GFN2 Mulliken, and printed tblite charges and spin populations.</td>
 </tr>
 <tr>
 <td>Dipole and rotational constants</td>
@@ -3961,10 +4185,10 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 </tr>
 <tr>
 <td>Mode displacements and Hessian</td>
-<td>Unsupported</td>
-<td>Unsupported</td>
-<td>No corresponding structured arrays</td>
-<td>Displacement blocks and Hessian sidecars are not read.</td>
+<td>Unverified</td>
+<td>Partial</td>
+<td><code>vibrations.vibration_modes</code>, <code>hessian</code></td>
+<td>From <code>g98.out</code> and <code>hessian</code> respectively.</td>
 </tr>
 <tr>
 <td>Raman activity</td>
@@ -4002,11 +4226,11 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 <td>These analyses and workflows are outside the current stdout contract.</td>
 </tr>
 <tr>
-<td>JSON, Molden, Hessian, and other auxiliary output</td>
-<td>Unsupported</td>
-<td>Unsupported</td>
-<td>No sidecar merge</td>
-<td>The parser consumes only the supplied stdout text and does not scan the working directory.</td>
+<td>JSON, Molden and other files</td>
+<td>Unverified</td>
+<td>Partial</td>
+<td><code>wavefunction</code>, <code>sidecar_sources</code> and related properties</td>
+<td>See <a href="../xtbaux/">companion file selection and matching</a>.</td>
 </tr>
 <tr>
 <td>xTB input and output writers</td>
@@ -4017,6 +4241,10 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 </tr>
 </tbody>
 </table>
+<h2 id="reading_companion_files">Reading companion files<a class="headerlink" href="#reading_companion_files" title="Permanent link">&para;</a></h2>
+<p>Use <code>sidecars=True</code> to include gradients, Hessians,
+normal modes and wavefunctions. See <a href="../xtbaux/">companion files</a> for explicit selection
+and provenance. Results from <code>xtb --gxtb</code> report <code>qm_software="xTB"</code> and <code>method="g-xTB"</code>.</p>
 <h2 id="coordinate_boundary">Coordinate Boundary<a class="headerlink" href="#coordinate_boundary" title="Permanent link">&para;</a></h2>
 <p>xTB commonly prints only the coordinate file path for single-point jobs. MolOP
 does not silently read that adjacent file: doing so would mix a second source
@@ -4080,6 +4308,11 @@ semantics</a> for shared units, indices and missing values.</p>
 <td><code>Vertical IP / EA / global electrophilicity index</code>; <code>f(+)/f(-)/f(0) atom rows</code></td>
 <td><code>single_point_properties</code>: VIP/VEA/GEI use eV/particle before conversion; Fukui arrays are dimensionless in printed atom order. Only requested, printed tables are observed; FOD/MD/metadynamics are not represented by these fields.</td>
 </tr>
+<tr>
+<td><!-- parsing-basis:g-xTB and companion files -->g-xTB and companion files</td>
+<td><code>program call</code>, <code>wavefunction</code>, <code>alpha/beta</code>, <code>Atomic charges</code> and <code>magnetization</code></td>
+<td>Use the <a href="https://github.com/grimme-lab/g-xtb">g-xTB invocation</a> and method output to distinguish executable and method. A citation alone cannot identify the method.</td>
+</tr>
 </tbody>
 </table>
 <!-- parsing-basis:end -->
@@ -4120,7 +4353,7 @@ semantics</a> for shared units, indices and missing values.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../orcaout/" class="md-footer__link md-footer__link--prev" aria-label="Previous: ORCA Output">
+          <a href="../engrad/" class="md-footer__link md-footer__link--prev" aria-label="Previous: engrad Energy and Gradient">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -4130,20 +4363,20 @@ semantics</a> for shared units, indices and missing values.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                ORCA Output
+                engrad Energy and Gradient
               </div>
             </div>
           </a>
         
         
           
-          <a href="../cml/" class="md-footer__link md-footer__link--next" aria-label="Next: CML Writer">
+          <a href="../gxtbout/" class="md-footer__link md-footer__link--next" aria-label="Next: Standalone g-xTB Output">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                CML Writer
+                Standalone g-xTB Output
               </div>
             </div>
             <div class="md-footer__button md-icon">

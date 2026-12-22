@@ -1970,6 +1970,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/orcahess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Hessian 与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/orcajson/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA 波函数 JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/engrad/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    engrad 能量与梯度
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/xtbout/" class="md-nav__link">
         
   
@@ -1978,6 +2062,118 @@
     
   
     xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/gxtbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    独立版 g-xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/xtbaux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    xTB 与 g-xTB 附加文件
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/molden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Molden 波函数与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/wfn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WFN 波函数
   
 
     
@@ -3507,6 +3703,9 @@
 <li>计算输入使用 <a href="../formats/gjf/"><code>gjf</code></a> 或 <a href="../formats/orcainp/"><code>orcainp</code></a>。</li>
 <li>计算结果使用 <a href="../formats/g16log/"><code>g16log</code></a>、<a href="../formats/g16fchk/"><code>g16fchk</code></a>、
   <a href="../formats/orcaout/"><code>orcaout</code></a> 或 <a href="../formats/xtbout/"><code>xtbout</code></a>。</li>
+<li>ORCA 附加文件使用 <a href="../formats/orcahess/"><code>orcahess</code></a> 或 <a href="../formats/orcajson/"><code>orcajson</code></a>。</li>
+<li><a href="../formats/gxtbout/"><code>gxtbout</code></a> 读取独立版 g-xTB，<a href="../formats/xtbaux/"><code>xtbaux</code></a> 读取 xTB 和 g-xTB 附加文件。</li>
+<li>波函数文件使用 <a href="../formats/molden/"><code>molden</code></a> 或 <a href="../formats/wfn/"><code>wfn</code></a>。</li>
 <li>需要从已解析数据生成 Gaussian-like 文本时使用 <a href="../formats/fakeg/"><code>fakeg</code></a>。</li>
 </ul>
 </div>
@@ -3537,8 +3736,8 @@
 </tr>
 <tr>
 <td>QM 输出格式</td>
-<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a></td>
-<td>Gaussian log/fchk、ORCA 和 xTB 输出解析，以及从 Gaussian 输出数据渲染 Gaussian-like 文本。</td>
+<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a></td>
+<td>读取量化结果、波函数和附加文件，支持从 Gaussian 输出生成 Gaussian-like 文本。</td>
 </tr>
 <tr>
 <td>特殊 reader</td>
@@ -3615,11 +3814,60 @@
 <td><a href="../formats/orcaout/">ORCA 输出</a></td>
 </tr>
 <tr>
+<td><code>orcahess</code></td>
+<td><code>.hess</code></td>
+<td>是</td>
+<td>否</td>
+<td><a href="../formats/orcahess/">ORCA Hessian 与振动</a></td>
+</tr>
+<tr>
+<td><code>orcajson</code></td>
+<td><code>.json</code></td>
+<td>是</td>
+<td>否</td>
+<td><a href="../formats/orcajson/">ORCA 波函数 JSON</a></td>
+</tr>
+<tr>
+<td><code>engrad</code></td>
+<td><code>.engrad</code></td>
+<td>是</td>
+<td>否</td>
+<td><a href="../formats/engrad/">能量与梯度</a></td>
+</tr>
+<tr>
 <td><code>xtbout</code></td>
 <td><code>.out</code>, <code>.log</code>, <code>.xtbout</code></td>
 <td>是</td>
 <td>否</td>
 <td><a href="../formats/xtbout/">xTB 输出</a></td>
+</tr>
+<tr>
+<td><code>gxtbout</code></td>
+<td><code>.out</code>, <code>.log</code>, <code>.gxtbout</code>, <code>.gxtb</code></td>
+<td>是</td>
+<td>否</td>
+<td><a href="../formats/gxtbout/">独立版 g-xTB</a></td>
+</tr>
+<tr>
+<td><code>xtbaux</code></td>
+<td><code>hessian</code>, <code>gradient</code>, <code>vibspectrum</code>, <code>.json</code></td>
+<td>是</td>
+<td>否</td>
+<td><a href="../formats/xtbaux/">xTB 和 g-xTB 附加文件</a></td>
+</tr>
+<tr>
+<td><code>molden</code></td>
+<td><code>.molden</code>, <code>.moldeninput</code>, <code>.moldenin</code>, <code>.mld</code>, <code>.molf</code>, <code>.molden.input</code>, <code>.molden.inp</code></td>
+<td>是</td>
+<td>否</td>
+<td><a href="../formats/molden/">Molden 波函数与振动</a></td>
+</tr>
+<tr>
+<td><code>wfn</code></td>
+<td><code>.wfn</code></td>
+<td>是</td>
+<td>否</td>
+<td><a href="../formats/wfn/">WFN 波函数</a></td>
 </tr>
 <tr>
 <td><code>cml</code></td>

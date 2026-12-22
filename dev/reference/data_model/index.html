@@ -1897,6 +1897,17 @@
   <a href="#_16" class="md-nav__link">
     <span class="md-ellipsis">
       
+        波函数、基组与矩阵
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
         布居与键级
       
     </span>
@@ -1927,7 +1938,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#_17" class="md-nav__link">
+  <a href="#_18" class="md-nav__link">
     <span class="md-ellipsis">
       
         电子态、状态与缺失值
@@ -2239,6 +2250,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/orcahess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Hessian 与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/orcajson/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA 波函数 JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/engrad/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    engrad 能量与梯度
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/xtbout/" class="md-nav__link">
         
   
@@ -2247,6 +2342,118 @@
     
   
     xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/gxtbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    独立版 g-xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/xtbaux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    xTB 与 g-xTB 附加文件
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/molden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Molden 波函数与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/wfn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WFN 波函数
   
 
     
@@ -3925,6 +4132,17 @@
   <a href="#_16" class="md-nav__link">
     <span class="md-ellipsis">
       
+        波函数、基组与矩阵
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
         布居与键级
       
     </span>
@@ -3955,7 +4173,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#_17" class="md-nav__link">
+  <a href="#_18" class="md-nav__link">
     <span class="md-ellipsis">
       
         电子态、状态与缺失值
@@ -4385,6 +4603,11 @@
 <td>计算步骤的来源、任务、状态、原始帧数及实际保留的帧。</td>
 </tr>
 <tr>
+<td><code>SidecarSource</code></td>
+<td>帧的 <code>sidecar_sources</code></td>
+<td>附加文件的类型、路径和字节数。开启来源记录时还包含 SHA-256。</td>
+</tr>
+<tr>
 <td><code>ParserProvenance</code></td>
 <td>文件的 <code>parser_provenance</code></td>
 <td>解析器版本、相关依赖版本及生效配置。</td>
@@ -4537,7 +4760,59 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 <p><code>spin_square</code> 表示 <code>&lt;S²&gt;</code>。由它得到的
 <code>spin_quantum_number = sqrt(&lt;S²&gt; + 1/4) - 1/2</code> 是推导的有效自旋，
 对有自旋污染的波函数可能不同于理想自旋。输入多重度不替代 <code>&lt;S²&gt;</code> 观测。</p>
-<h3 id="_16">布居与键级<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h3>
+<h3 id="_16">波函数、基组与矩阵<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h3>
+<p>读取 <a href="../formats/molden/">Molden</a>、<a href="../formats/wfn/">WFN</a>、<a href="../formats/orcajson/">ORCA JSON</a>、<a href="../formats/g16fchk/">Gaussian FCHK</a>
+或打印了相应表格的 <a href="../formats/g16log/">Gaussian</a> 与 <a href="../formats/orcaout/">ORCA</a>
+日志后，可从 <code>frame.wavefunction</code> 访问 <code>Wavefunction</code>。普通能级表见
+<code>frame.molecular_orbitals</code>。只有能级时，<code>wavefunction</code> 可为空。只提取结构时跳过波函数。</p>
+<p>用 <code>sidecars=True</code> 读取 Gaussian 或 ORCA 日志时，FCHK 或 ORCA 分子 JSON
+可以补充重叠矩阵和密度矩阵。合并矩阵前会核对坐标方向和基函数顺序。
+日志中已打印的自然轨道会保留在 <code>wavefunction</code> 中，正则轨道能级可从
+<code>molecular_orbitals</code> 单独读取。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>如何解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>coefficients[i, j]</code></td>
+<td>第 <code>i</code> 个轨道在第 <code>j</code> 个基函数上的实系数。形状为 <code>(n_orbitals, n_functions)</code>。只打印基组或矩阵时可以是零行。</td>
+</tr>
+<tr>
+<td><code>basis.functions[j]</code></td>
+<td><code>GaussianBasisFunction</code> 给出从 0 开始的中心及壳层编号。角向部分用 <code>cartesian_powers</code> 或 <code>spherical_m</code> 描述。</td>
+</tr>
+<tr>
+<td><code>basis.exponents</code>、<code>basis.contraction_coefficients</code></td>
+<td><code>GaussianBasis</code> 的径向数据。用 <code>primitive_slice</code> 同时索引两列。指数用 bohr⁻²，<code>scale_factor</code> 单独保留。</td>
+</tr>
+<tr>
+<td><code>energies</code>、<code>occupations</code>、<code>spins</code>、<code>symmetries</code></td>
+<td>与系数行一一对应，能量用 Hartree。<code>electron_count</code> 只累加已保存轨道的占据数。自然轨道的占据数放在 <code>occupations</code>。</td>
+</tr>
+<tr>
+<td><code>source_indices</code>、<code>ao_labels</code>、<code>ao_center_indices</code></td>
+<td>源轨道编号按原文保存，AO 标签遵循源列序。中心索引从 0 开始。</td>
+</tr>
+<tr>
+<td><code>density_matrices</code>、<code>overlap_matrix</code></td>
+<td>密度矩阵按打印的名称分开存放，两个轴都采用相同的基函数顺序。重叠矩阵也使用这一顺序。</td>
+</tr>
+<tr>
+<td><code>orthonormal_basis</code></td>
+<td>FCHK 正交化变换，每行对应一个独立函数，列数为 <code>n_functions</code>。</td>
+</tr>
+</tbody>
+</table>
+<p>读取系数前检查 <code>wf.basis</code> 和 <code>wf.n_orbitals</code>。未打印指数时，日志中仍可能有系数和 AO 标签。
+<code>basis.normalization</code> 标识原函数采用的归一化约定。<code>normalized_primitives</code> 表示收缩权重作用于
+归一化原函数。<code>included_in_contraction_coefficients</code> 和 <code>included_in_mo_coefficients</code> 分别
+表示归一化因子已并入收缩系数或轨道系数。<code>source</code> 表示沿用文件数值，约定未确认。
+不同来源的 p 轨道列顺序、球谐函数相位和几何方向可能不同，比较前请核对这些约定。</p>
+<h3 id="_17">布居与键级<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
 <p>布居通过 <code>population_items()</code> / <code>population_names</code> 遍历，键级通过
 <code>bond_order_items()</code> / <code>bond_order_names</code> 遍历。按记录的 <code>scheme</code>、<code>quantity</code>（布居）和
 <code>spin_channel</code> 比较，避免将不同方案或总量与 alpha/beta 分量混合。</p>
@@ -4556,6 +4831,7 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 <p><code>IR_intensities</code> 是 IR 强度，<code>raman_activities</code> 是拉曼活性。Gaussian 的 P/U 退偏振比分别位于
 <code>raman_depolarization_ratios_polarized</code> / <code>raman_depolarization_ratios_unpolarized</code>；
 未明确偏振约定的来源使用无后缀字段。退偏振比无量纲，拉曼活性不包含实验激光与温度因子。
+<code>raman_scattering_cross_sections</code> 的单位为 Å²/sr，与 Å⁴/amu 的 Raman 活性分开存储。
 xTB 的 <code>frequency_method</code> 与 <code>raman_activity_method</code> 可不同；未打印的位移和退偏振比保持缺失。</p>
 <h3 id="nmr">NMR 与电响应<a class="headerlink" href="#nmr" title="Permanent link">&para;</a></h3>
 <p><code>ShieldingTensor.atom_index</code> 是源原子顺序的零基编号。<code>coupling_atom_indices</code> 列出耦合矩阵各行和各列对应的原子。
@@ -4565,7 +4841,7 @@ K、J 及 FC/SD/PSO/DSO 分量独立保留。FCHK 缺少同位素依据时，不
 <code>anisotropy_convention</code> 标明各向异性约定：公共缺省推导采用 Haeberlen，特定格式可保留其程序约定。
 屏蔽值需结合参考物才能用于化学位移，方向未知的张量也不能直接按分量与其他程序比较。
 偶极与极化率按来源单位转换，紧凑张量的分量顺序以对应格式说明为准。</p>
-<h3 id="_17">电子态、状态与缺失值<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
+<h3 id="_18">电子态、状态与缺失值<a class="headerlink" href="#_18" title="Permanent link">&para;</a></h3>
 <p><code>ElectronicState.state_index</code> 是内部唯一的非负编号，<code>root</code> 保留程序根编号。
 构建 <code>ElectronicStates</code> 时，缺少编号的条目按顺序取得尚未使用的最小编号。传入的对象保留原值。
 <code>is_ground_state=True</code> / <code>False</code> / <code>None</code> 分别表示明确基态、激发态和未知；

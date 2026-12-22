@@ -1921,6 +1921,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#supplement_a_log_with_a_companion_file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supplement a log with a companion file
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gaussian_output_capability_matrix" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2042,6 +2053,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../orcahess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Hessian and Vibrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../orcajson/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Wavefunction JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engrad/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    engrad Energy and Gradient
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../xtbout/" class="md-nav__link">
         
   
@@ -2050,6 +2145,118 @@
     
   
     xTB Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gxtbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standalone g-xTB Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xtbaux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    xTB and g-xTB Companion Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../molden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Molden Wavefunctions and Vibrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wfn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WFN Wavefunctions
   
 
     
@@ -3553,6 +3760,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#supplement_a_log_with_a_companion_file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supplement a log with a companion file
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gaussian_output_capability_matrix" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3756,7 +3974,13 @@ A missing, duplicate or overflowing component invalidates only the affected tabl
 <td><!-- feature-area:Molecular orbitals and population analysis -->Molecular orbitals, populations and bond orders</td>
 <td>Partial</td>
 <td>Molecular orbital energies/occupancies; Mulliken charge/spin, APT, Lowdin, Hirshfeld/CM5, NPA, and ESP charge series; electronic spatial extent; multipoles; and early polarizability values where present.</td>
-<td>Orbital coefficients and detailed NBO orbital analysis remain unmapped; Wiberg, overlap-weighted NAO and MO bond-order matrices retain total/alpha/beta channels.</td>
+<td>Detailed NBO orbital analysis remains unavailable. Wiberg, overlap-weighted NAO and MO bond-order matrices retain total/alpha/beta channels.</td>
+</tr>
+<tr>
+<td><!-- feature-area:Wavefunction and AO matrices -->Wavefunction and AO matrices</td>
+<td>Partial</td>
+<td>Reads molecular or natural orbital coefficients, basis listings, overlap and density matrices into <code>frame.wavefunction</code>.</td>
+<td><code>Pop=Regular</code> can print only a subset. <code>source_indices</code> records original numbers.</td>
 </tr>
 <tr>
 <td><!-- feature-area:Vibrational frequencies and IR intensities -->Vibrations, IR and Raman</td>
@@ -3832,6 +4056,13 @@ A missing, duplicate or overflowing component invalidates only the affected tabl
 </tr>
 </tbody>
 </table>
+<h2 id="supplement_a_log_with_a_companion_file">Supplement a log with a companion file<a class="headerlink" href="#supplement_a_log_with_a_companion_file" title="Permanent link">&para;</a></h2>
+<p><code>AutoFileParser("job.log", sidecars=True)</code> prefers a matching <a href="../g16fchk/">FCHK</a>.
+You can also specify <code>sidecars="job.wfn"</code> or <code>sidecars="job.molden"</code>.
+Companion coordinates must match the final frame in its input or standard
+orientation. Check <code>frame.wavefunction.orientation</code> for the basis axes.
+The reader retains natural orbitals and existing virtual levels from the log.
+See the <a href="../../../guides/parsing/">companion selection rules</a>.</p>
 <h2 id="gaussian_output_capability_matrix">Gaussian Output Capability Matrix<a class="headerlink" href="#gaussian_output_capability_matrix" title="Permanent link">&para;</a></h2>
 <p><code>g16log</code> is a structured reader and does not provide a Gaussian log writer. In the
 matrix, fakeG indicates whether the field can participate in the
@@ -3974,7 +4205,7 @@ matrix, fakeG indicates whether the field can participate in the
 <td><code>molecular_orbitals</code></td>
 <td>Raw/unsupported</td>
 <td>Unsupported</td>
-<td>Supports alpha/beta, open-shell and concatenated numeric values; complete MO coefficient matrices are not parsed.</td>
+<td>Supports alpha/beta, open-shell and concatenated numeric values. Printed coefficient rows are available in <code>wavefunction</code>.</td>
 </tr>
 <tr>
 <td>Mulliken charge / spin populations</td>
@@ -4252,6 +4483,11 @@ semantics</a> for shared units, indices and missing values.</p>
 <td><!-- parsing-basis:Molecular orbitals and population analysis -->Molecular orbitals, populations and bond orders</td>
 <td><code>Alpha/Beta occupied/virtual eigenvalues and symmetries</code>; <code>Mulliken/APT/Lowdin/Hirshfeld/CM5/NPA/ESP tables</code>; <code>NBO Wiberg/NAO-overlap/MO tables</code></td>
 <td>MO energies use Eh; spin channels retain unknown energies/occupations rather than truncate. Atomic charge/spin series retain scheme labels. NBO total/alpha/beta matrices remain independent; printed zero and negative values survive. Electronic extent/multipoles retain source units before normalization.</td>
+</tr>
+<tr>
+<td><!-- parsing-basis:Wavefunction and AO matrices -->Wavefunction and AO matrices</td>
+<td><code>GFInput</code>, <code>GFPrint</code>, <code>Molecular Orbital Coefficients</code>, <code>Natural Orbital Coefficients</code></td>
+<td><a href="https://gaussian.com/population/">Population options</a> determine the printed range. Use electron counts for ROHF single occupations. Natural orbital eigenvalues are occupations.</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Vibrational frequencies and IR intensities -->Vibrations, IR and Raman</td>

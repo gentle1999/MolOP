@@ -16,7 +16,7 @@
         <link rel="prev" href="../orcainp/">
       
       
-        <link rel="next" href="../xtbout/">
+        <link rel="next" href="../orcahess/">
       
       
         
@@ -2003,6 +2003,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#orca_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ORCA 6 和附加文件
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2029,6 +2040,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../orcahess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Hessian 与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../orcajson/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA 波函数 JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engrad/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    engrad 能量与梯度
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../xtbout/" class="md-nav__link">
         
   
@@ -2037,6 +2132,118 @@
     
   
     xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gxtbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    独立版 g-xTB 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xtbaux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    xTB 与 g-xTB 附加文件
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../molden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Molden 波函数与振动
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wfn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WFN 波函数
   
 
     
@@ -3540,6 +3747,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#orca_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ORCA 6 和附加文件
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3672,7 +3890,13 @@
 <td><!-- feature-area:Molecular orbitals -->分子轨道</td>
 <td>部分支持</td>
 <td>结构化提取轨道能量、分数占据数、alpha/beta 自旋通道及打印的对称性标签。</td>
-<td>按源轨道编号对齐两个自旋通道；未打印的能量在带单位数组中补 <code>np.nan</code>，JSON 导出为 <code>null</code>；占据数及对称性标签补 <code>None</code>。尚不提供轨道系数。</td>
+<td>按源轨道编号对齐两个自旋通道；未打印的能量在带单位数组中补 <code>np.nan</code>，JSON 导出为 <code>null</code>；占据数及对称性标签补 <code>None</code>。已打印的轨道系数见 <code>wavefunction</code>。</td>
+</tr>
+<tr>
+<td><!-- feature-area:Wavefunction and AO matrices -->波函数与 AO 矩阵</td>
+<td>部分支持</td>
+<td>读取 <code>NewGTO</code>、分子轨道系数、AO 标签、重叠矩阵和密度矩阵。</td>
+<td>省略基组时保留已打印的 AO 标签。未解析二进制 <code>.gbw</code>。</td>
 </tr>
 <tr>
 <td><!-- feature-area:Thermochemistry -->热化学</td>
@@ -3733,6 +3957,13 @@
 <p>拉曼数据位于 <code>frame.vibrations.raman_activities</code>（<code>angstrom^4/amu</code>）和
 <code>raman_depolarization_ratios</code>（无量纲）。<code>to_raman_spectrum()</code> 返回以拉曼活性为谱带强度的频谱对象。
 单位及拉曼活性含义遵循 <a href="https://www.faccts.de/docs/orca/6.0/manual/contents/typical/properties.html#raman-spectra">ORCA 手册</a>。</p>
+<h2 id="orca_6">ORCA 6 和附加文件<a class="headerlink" href="#orca_6" title="Permanent link">&para;</a></h2>
+<p>ORCA 6 的 <code>ORBITAL ENERGIES</code> 有时只列出部分虚轨道。如果 <code>MOLECULAR ORBITALS</code>
+含有更多连续编号的轨道，且重叠部分的能量和占据数一致，读取器会补齐轨道表，并保留原能级表的精度。
+<code>CARTESIAN GRADIENT (ANALYTIC)</code> 中从 0 开始的梯度行也会转换为力。</p>
+<p><code>AutoFileParser("job.out", sidecars=True)</code> 会查找同名的 <a href="../orcahess/">Hessian</a>、
+<a href="../engrad/">梯度</a>和<a href="../orcajson/">波函数 JSON</a>。也可指定
+<code>sidecars="job.molden.input"</code>。各文件的匹配规则见<a href="../../../guides/parsing/">一起读取日志和附加文件</a>。</p>
 <h2 id="_2">属性来源与读取约定<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <!-- parsing-basis:start -->
 
@@ -3753,6 +3984,11 @@
 <td><!-- parsing-basis:Molecular orbitals --><!-- source:ORCA-OUTPUT --><!-- source:ORCA-METHOD -->分子轨道（<a href="https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/output.html">输出控制</a>、<a href="https://www.faccts.de/docs/orca/6.1/manual/contents/modelchemistries/hftype.html">波函数类型</a>）</td>
 <td><code>ORBITAL ENERGIES</code>; <code>SPIN UP/DOWN ORBITALS</code>; <code>occupation/E(Eh)/E(eV)/Irrep</code>; <code>omitted-orbital notices</code></td>
 <td>保留打印占据、能量单位、参考/自旋身份及标签；共享受限轨道需有依据，开壳层分数总占据不等于均分自旋；缺失能量用 NaN、占据用 None。</td>
+</tr>
+<tr>
+<td><!-- parsing-basis:Wavefunction and AO matrices -->波函数与 AO 矩阵</td>
+<td><code>BASIS SET IN INPUT FORMAT</code>、<code>MOLECULAR ORBITALS</code>、<code>OVERLAP MATRIX</code>、<code>DENSITY</code></td>
+<td>按几何顺序展开元素基组，按源列序保留 <code>pz, px, py</code>。分开读取各自旋通道的系数和密度。</td>
 </tr>
 <tr>
 <td><!-- parsing-basis:Thermochemistry --><!-- source:ORCA-THERMO -->热化学（<a href="https://www.faccts.de/docs/orca/6.1/manual/contents/structurereactivity/thermochemistry.html">热化学</a>、<a href="https://www.faccts.de/docs/orca/6.1/tutorials/prop/thermo.html">热力学教程</a>）</td>
@@ -3856,13 +4092,13 @@
         
         
           
-          <a href="../xtbout/" class="md-footer__link md-footer__link--next" aria-label="下一页: xTB 输出">
+          <a href="../orcahess/" class="md-footer__link md-footer__link--next" aria-label="下一页: ORCA Hessian 与振动">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 下一页
               </span>
               <div class="md-ellipsis">
-                xTB 输出
+                ORCA Hessian 与振动
               </div>
             </div>
             <div class="md-footer__button md-icon">

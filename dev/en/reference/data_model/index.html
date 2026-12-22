@@ -1896,6 +1896,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#wavefunctions_basis_functions_and_matrices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wavefunctions, basis functions and matrices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#populations_and_bond_orders" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2241,6 +2252,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/orcahess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Hessian and Vibrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/orcajson/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ORCA Wavefunction JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/engrad/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    engrad Energy and Gradient
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/xtbout/" class="md-nav__link">
         
   
@@ -2249,6 +2344,118 @@
     
   
     xTB Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/gxtbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standalone g-xTB Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/xtbaux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    xTB and g-xTB Companion Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/molden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Molden Wavefunctions and Vibrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/wfn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WFN Wavefunctions
   
 
     
@@ -3924,6 +4131,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#wavefunctions_basis_functions_and_matrices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wavefunctions, basis functions and matrices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#populations_and_bond_orders" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4397,6 +4615,11 @@ serialization</a> for export options.</p>
 <td>Step provenance, tasks, status, original frame count and retained frames.</td>
 </tr>
 <tr>
+<td><code>SidecarSource</code></td>
+<td>Frame <code>sidecar_sources</code></td>
+<td>Companion kind, path and byte count, with SHA-256 when source evidence is enabled.</td>
+</tr>
+<tr>
 <td><code>ParserProvenance</code></td>
 <td>File <code>parser_provenance</code></td>
 <td>Parser/dependency versions and effective configuration.</td>
@@ -4571,6 +4794,62 @@ or SOMO identity. Reported frontiers reside in <code>reported_homo_index</code> 
 <code>spin_quantum_number = sqrt(&lt;S²&gt; + 1/4) - 1/2</code> is an effective spin that can differ
 from ideal spin for a contaminated wavefunction. Input multiplicity does not
 replace an observed <code>&lt;S²&gt;</code>.</p>
+<h3 id="wavefunctions_basis_functions_and_matrices">Wavefunctions, basis functions and matrices<a class="headerlink" href="#wavefunctions_basis_functions_and_matrices" title="Permanent link">&para;</a></h3>
+<p>Use <code>frame.wavefunction</code> to access a <code>Wavefunction</code> from <a href="../formats/molden/">Molden</a>,
+<a href="../formats/wfn/">WFN</a>, <a href="../formats/orcajson/">ORCA JSON</a>, <a href="../formats/g16fchk/">Gaussian FCHK</a>, or the corresponding
+tables in <a href="../formats/g16log/">Gaussian</a> and <a href="../formats/orcaout/">ORCA</a> logs.
+An energy listing alone can populate <code>frame.molecular_orbitals</code> and leave
+<code>frame.wavefunction</code> empty. Structure-only parsing skips wavefunction data.</p>
+<p>With <code>sidecars=True</code>, a Gaussian FCHK or ORCA molecular JSON export can supply
+overlap and density matrices when the coordinate orientation and basis
+function order agree. Printed natural orbitals stay in <code>wavefunction</code>.
+Canonical orbital energies remain available separately in <code>molecular_orbitals</code>
+when the source supplies them.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>coefficients[i, j]</code></td>
+<td>Real coefficient of basis function <code>j</code> in orbital <code>i</code>. The shape is <code>(n_orbitals, n_functions)</code>. Basis-only and matrix-only data can have zero orbital rows.</td>
+</tr>
+<tr>
+<td><code>basis.functions[j]</code></td>
+<td>A <code>GaussianBasisFunction</code> with zero-based center and shell indices and either <code>cartesian_powers</code> or <code>spherical_m</code>.</td>
+</tr>
+<tr>
+<td><code>basis.exponents</code> and <code>basis.contraction_coefficients</code></td>
+<td>Radial data in <code>GaussianBasis</code>. Index both arrays with <code>primitive_slice</code>. Exponents use bohr⁻² and <code>scale_factor</code> is stored separately.</td>
+</tr>
+<tr>
+<td><code>energies</code>, <code>occupations</code>, <code>spins</code>, <code>symmetries</code></td>
+<td>Values in coefficient row order. Energies use Hartree. <code>electron_count</code> sums the stored occupations, which may cover only a subset. Natural orbital occupations go in <code>occupations</code>.</td>
+</tr>
+<tr>
+<td><code>source_indices</code>, <code>ao_labels</code>, <code>ao_center_indices</code></td>
+<td>Original orbital numbers and printed AO labels in source order. Center indices start at zero.</td>
+</tr>
+<tr>
+<td><code>density_matrices</code>, <code>overlap_matrix</code></td>
+<td>Separate density matrices keyed by source label. Both axes use the same basis function order as the overlap matrix.</td>
+</tr>
+<tr>
+<td><code>orthonormal_basis</code></td>
+<td>FCHK transformation with one row per independent function and <code>n_functions</code> columns.</td>
+</tr>
+</tbody>
+</table>
+<p>Check <code>wf.basis</code> and <code>wf.n_orbitals</code> separately. Logs may print coefficients and
+AO labels without exponents. <code>basis.normalization</code> records how to interpret the
+radial terms. <code>normalized_primitives</code> uses contraction weights on normalized
+primitives. <code>included_in_contraction_coefficients</code> and <code>included_in_mo_coefficients</code>
+indicate where the normalization factors are already included. <code>source</code> means
+the file values are retained with an unconfirmed convention. Before comparing
+files, check the p orbital order, spherical harmonic phases and geometry orientation.</p>
 <h3 id="populations_and_bond_orders">Populations and bond orders<a class="headerlink" href="#populations_and_bond_orders" title="Permanent link">&para;</a></h3>
 <p>Enumerate populations with <code>population_items()</code> / <code>population_names</code> and bond
 orders with <code>bond_order_items()</code> / <code>bond_order_names</code>. Compare <code>scheme</code>, population
@@ -4595,7 +4874,8 @@ normalized-vector magnitudes are not experimental absolute amplitudes.</p>
 Gaussian P/U ratios reside in <code>raman_depolarization_ratios_polarized</code> and
 <code>raman_depolarization_ratios_unpolarized</code>; unspecified polarization uses the
 unsuffixed field. Ratios are dimensionless. Activity excludes experimental laser
-and temperature factors. xTB <code>frequency_method</code> and <code>raman_activity_method</code> can
+and temperature factors. <code>raman_scattering_cross_sections</code> uses Å²/sr, separate from Raman activities in Å⁴/amu.
+xTB <code>frequency_method</code> and <code>raman_activity_method</code> can
 differ; unprinted vectors and depolarization remain absent.</p>
 <h3 id="nmr_and_electric_response">NMR and electric response<a class="headerlink" href="#nmr_and_electric_response" title="Permanent link">&para;</a></h3>
 <p><code>ShieldingTensor.atom_index</code> is a zero-based source-order index;
