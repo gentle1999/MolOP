@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from io import StringIO
+from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Any
 
 import numpy as np
@@ -16,6 +17,7 @@ from molop.io.base_models.DataClasses import (
     GaussianBasisFunction,
     Wavefunction,
 )
+from molop.io.base_models.ParseContainers import TextParseContext
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.wavefunction.parsers._basis import WFN_COMPONENTS
@@ -140,14 +142,21 @@ def _basis(lines: Iterator[str], count: int, centers: int) -> GaussianBasis:
     )
 
 
-def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str, Any]:
-    nmo, nprim, ncenters, offset = wfn_header(text)
-    if not ncenters or not nprim or not nmo:
-        raise ValueError("WFN counts must be positive")
-    stream = StringIO(text)
-    stream.seek(offset)
-    stream.readline()
-    lines = (line.strip() for line in stream if line.strip())
+class WFNParsePhase(Enum):
+    CENTERS = auto()
+    PRIMITIVES = auto()
+    ORBITALS = auto()
+    FOOTER = auto()
+    DONE = auto()
+
+
+def _lines(stream: TextParseContext) -> Iterator[str]:
+    while stream.cursor < len(stream.source):
+        if row := stream.readline().strip():
+            yield row
+
+
+def _run_centers_phase(lines: Iterator[str], ncenters: int, fields: dict[str, Any]) -> list[float]:
     atoms, coords, charges = [], [], []
     for i in range(ncenters):
         center = _CENTER.match(_next(lines, "nuclear coordinates"))
@@ -159,14 +168,47 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
         atoms.append(atomic_number(center.group("symbol")))
         coords.append(xyz)
         charges.append(number(center.group("charge")))
-    fields: dict[str, Any] = {
-        "atoms": atoms,
-        "coords": (np.asarray(coords) * atom_ureg.bohr).to("angstrom"),
-    }
-    if structure_only:
-        return fields
-    basis = _basis(lines, nprim, ncenters)
-    if nmo * nprim > len(text):
+    fields.update(
+        atoms=atoms,
+        coords=(np.asarray(coords) * atom_ureg.bohr).to("angstrom"),
+    )
+    return charges
+
+
+@dataclass(slots=True)
+class _Orbitals:
+    matrix: np.ndarray
+    indices: list[int]
+    energies: list[float]
+    occupations: list[float]
+
+
+_NEXT_RECORD = MolOPPattern(content_pattern=r"(?i)^[ \t]*(?:(?:CAN)?MO[ \t]*\d|END[ \t]+DATA\b)")
+
+
+def _coefficients(stream: TextParseContext, nprim: int) -> np.ndarray:
+    # Most writers separate all coefficients. Parse one MO at a time and
+    # use 16-column records only when the Fortran fields touch.
+    marker = _NEXT_RECORD.search(stream.source, stream.cursor)
+    if marker is None:
+        raise ValueError("Missing WFN END DATA")
+    block = stream.source[stream.cursor : marker.start()]
+    stream.cursor = marker.start()
+    if "_" in block:
+        raise ValueError("Invalid WFN orbital coefficients")
+    try:
+        row = np.asarray(block.replace("D", "E").replace("d", "e").split(), dtype=float)
+    except ValueError:
+        row = np.asarray([v for line in block.splitlines() for v in _floats(line, 16)])
+    if row.size != nprim:
+        raise ValueError(f"Expected {nprim} WFN orbital coefficients, found {row.size}")
+    return row
+
+
+def _run_orbitals_phase(
+    stream: TextParseContext, lines: Iterator[str], nmo: int, nprim: int
+) -> _Orbitals:
+    if nmo * nprim > len(stream.source):
         raise ValueError("Incomplete WFN coefficient matrix")
     matrix = np.empty((nmo, nprim))
     indices, energies, occupations = [], [], []
@@ -181,15 +223,24 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
             indices.append(int(header.split()[1]))
         else:
             raise ValueError(f"Expected WFN orbital {i + 1}")
-        pos = 0
-        while pos < nprim:
-            block = _floats(_next(lines, "orbital coefficients"), 16)
-            if pos + len(block) > nprim:
-                raise ValueError("Too many WFN orbital coefficients")
-            matrix[i, pos : pos + len(block)] = block
-            pos += len(block)
+        matrix[i] = _coefficients(stream, nprim)
     if _next(lines, "END DATA").upper() != "END DATA":
         raise ValueError("Missing WFN END DATA")
+    if not np.isfinite(matrix).all():
+        raise ValueError("Non-finite WFN orbital coefficient")
+    return _Orbitals(matrix, indices, energies, occupations)
+
+
+def _run_footer_phase(
+    text: str,
+    lines: Iterator[str],
+    fields: dict[str, Any],
+    orbitals: _Orbitals,
+    *,
+    evidence: bool,
+) -> tuple[list[OrbitalSpin], float | None, set[str]]:
+    nmo = len(orbitals.indices)
+    energies = orbitals.energies
     spins: list[OrbitalSpin] = ["unknown"] * nmo
     virial = None
     pyscf = is_pyscf_wfn(text)
@@ -238,6 +289,19 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
             if len(codes) != nmo or not set(codes) <= _SPINS.keys():
                 raise ValueError("Invalid WFN $MOSPIN assignments")
             spins = [_SPINS[code] for code in codes]
+    return spins, virial, flags
+
+
+def _assemble_wavefunction(
+    orbitals: _Orbitals,
+    basis: GaussianBasis,
+    charges: list[float],
+    spins: list[OrbitalSpin],
+    virial: float | None,
+    flags: set[str],
+) -> Wavefunction:
+    nmo = len(orbitals.indices)
+    indices, energies, occupations = orbitals.indices, orbitals.energies, orbitals.occupations
     # Gaussian UHF WFN writes the occupied beta set after the full alpha
     # index range. A gap alone cannot distinguish this from omitted levels.
     breaks = [i for i in range(1, nmo) if indices[i] > indices[i - 1] + 1]
@@ -252,11 +316,11 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
         split = breaks[0]
         spins = ["alpha" if i < split else "beta" for i in range(nmo)]
         inferred = True
-    wf = Wavefunction(
+    return Wavefunction(
         source_format="wfn",
         basis=basis,
         nuclear_charges=np.asarray(charges),
-        coefficients=matrix,
+        coefficients=orbitals.matrix,
         orbital_kind="natural" if "natural" in flags else "molecular",
         source_indices=indices,
         occupations=np.asarray(occupations) if occupations else None,
@@ -271,5 +335,39 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
         else "reported",
         occupancy_origin="observed" if occupations else "unknown",
     )
-    fields.update(orbital_fields(wf, effective_charges=True, flags=flags))
+
+
+def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str, Any]:
+    nmo, nprim, ncenters, offset = wfn_header(text)
+    if not ncenters or not nprim or not nmo:
+        raise ValueError("WFN counts must be positive")
+    stream = TextParseContext(text)
+    stream.cursor = offset
+    stream.readline()
+    lines = _lines(stream)
+    fields: dict[str, Any] = {}
+    charges: list[float] = []
+    basis = None
+    orbitals = None
+    phase = WFNParsePhase.CENTERS
+    while phase is not WFNParsePhase.DONE:
+        if phase is WFNParsePhase.CENTERS:
+            charges = _run_centers_phase(lines, ncenters, fields)
+            phase = WFNParsePhase.DONE if structure_only else WFNParsePhase.PRIMITIVES
+        elif phase is WFNParsePhase.PRIMITIVES:
+            basis = _basis(lines, nprim, ncenters)
+            phase = WFNParsePhase.ORBITALS
+        elif phase is WFNParsePhase.ORBITALS:
+            orbitals = _run_orbitals_phase(stream, lines, nmo, nprim)
+            phase = WFNParsePhase.FOOTER
+        elif phase is WFNParsePhase.FOOTER:
+            assert basis is not None and orbitals is not None
+            spins, virial, flags = _run_footer_phase(
+                text, lines, fields, orbitals, evidence=evidence
+            )
+            wf = _assemble_wavefunction(orbitals, basis, charges, spins, virial, flags)
+            fields.update(orbital_fields(wf, effective_charges=True, flags=flags))
+            phase = WFNParsePhase.DONE
+        else:
+            raise AssertionError(f"Unexpected WFN phase {phase!r}")
     return fields

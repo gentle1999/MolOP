@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
+from enum import Enum, auto
 from typing import Any
 
 import numpy as np
@@ -35,28 +37,30 @@ def check_molden(text: str) -> None:
         raise FormatMismatchError("Missing [Molden Format] header")
 
 
-def _sections(text: str) -> list[tuple[str, str, slice]]:
-    markers = _SECTION.find_matches(text)
-    return [
-        (
-            marker.group("name").strip().lower().replace(" ", ""),
-            marker.group("unit").strip().strip("()").lower(),
-            slice(marker.end(), markers[i + 1].start() if i + 1 < len(markers) else len(text)),
-        )
-        for i, marker in enumerate(markers)
-    ]
+def _sections(text: str) -> Iterator[tuple[str, str, slice]]:
+    markers = iter(_SECTION.find_iter(text) or ())
+    marker = next(markers, None)
+    while marker is not None:
+        name = marker["name"].strip().lower().replace(" ", "")
+        unit = marker["unit"].strip().strip("()").lower()
+        start = marker.end()
+        marker = next(markers, None)
+        yield name, unit, slice(start, marker.start() if marker is not None else len(text))
 
 
 def molden_blocks(text: str) -> tuple[LocatedTextBlock, ...]:
     """Keep an orbital file intact. Locate XYZ snapshots in a geometry-only file."""
-    sections = _sections(text)
-    if not any(name in {"atoms", "fr-coord", "gto", "mo"} for name, _, _ in sections):
-        for name, unit, block in sections:
-            if name == "geometries" and unit == "xyz":
-                return tuple(
-                    LocatedTextBlock(block.start + frame.start_char, block.start + frame.end_char)
-                    for frame in locate_xyz_frames(text[block])
-                )
+    geometry = None
+    for name, unit, block in _sections(text):
+        if name in {"atoms", "fr-coord", "gto", "mo"}:
+            return (LocatedTextBlock(0, len(text)),)
+        if name == "geometries" and unit == "xyz" and geometry is None:
+            geometry = block
+    if geometry is not None:
+        return tuple(
+            LocatedTextBlock(geometry.start + frame.start_char, geometry.start + frame.end_char)
+            for frame in locate_xyz_frames(text[geometry])
+        )
     return (LocatedTextBlock(0, len(text)),)
 
 
@@ -175,26 +179,15 @@ def _embedded_normalization(basis: GaussianBasis) -> bool:
     )
 
 
-def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
-    check_molden(text)
-    blocks = _sections(text)
-    sections: dict[str, str] = {}
-    mo_blocks = []
-    unit = ""
-    for name, suffix, block in blocks:
-        if structure_only and name not in {"atoms", "fr-coord"}:
-            continue
-        if name == "mo":
-            mo_blocks.append(text[block])
-            continue
-        if (
-            name in {"atoms", "fr-coord", "gto", "freq", "int", "fr-norm-coord", "core", "pseudo"}
-            and name in sections
-        ):
-            raise ValueError(f"Duplicate Molden [{name}] section")
-        if name == "atoms":
-            unit = suffix
-        sections[name] = text[block]
+class MoldenParsePhase(Enum):
+    STRUCTURE = auto()
+    BASIS = auto()
+    ORBITALS = auto()
+    VIBRATIONS = auto()
+    DONE = auto()
+
+
+def _run_structure_phase(sections: dict[str, str], unit: str) -> tuple[list[int], Any, list[float]]:
     if "atoms" in sections:
         atoms, coords, charges = _geometry(sections["atoms"], unit, indexed=True)
         if "fr-coord" in sections:
@@ -207,47 +200,105 @@ def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
         atoms, coords, charges = _geometry(sections["fr-coord"], "au", indexed=False)
     else:
         raise ValueError("Missing Molden [Atoms] or [FR-COORD] geometry")
-    fields: dict[str, Any] = {"atoms": atoms, "coords": coords}
-    if structure_only:
-        return fields
-    if "sto" in sections:
-        raise ValueError("Slater-type Molden basis functions are unsupported")
-    if "gto" in sections:
-        basis = extract_basis(sections["gto"], sections, len(atoms))
-        effective = _effective_charges(sections, atoms, charges)
-        title = (sections.get("title", "") + sections.get("moldenformat", "")).strip().lower()
-        exported = title.startswith(EXPORT_TITLE.lower())
-        flags = export_flags(title)
-        if "orca_2mkl" in title:
-            basis.spherical_phase = "orca"
-            basis.normalization = "included_in_contraction_coefficients"
-        elif "tblite output" in title or (
-            not title and "title" in sections and _embedded_normalization(basis)
+    return atoms, coords, charges
+
+
+def _run_basis_phase(sections: dict[str, str], n_atoms: int, title: str) -> GaussianBasis:
+    basis = extract_basis(sections["gto"], sections, n_atoms)
+    if "orca_2mkl" in title:
+        basis.spherical_phase = "orca"
+        basis.normalization = "included_in_contraction_coefficients"
+    elif "tblite output" in title or (
+        not title and "title" in sections and _embedded_normalization(basis)
+    ):
+        basis.normalization = "included_in_contraction_coefficients"
+    elif "pyscf" in title or title.startswith(EXPORT_TITLE.lower()):
+        basis.normalization = "normalized_primitives"
+    return basis
+
+
+def _run_orbitals_phase(
+    basis: GaussianBasis,
+    sections: dict[str, str],
+    mo_blocks: Iterable[str],
+    atoms: list[int],
+    charges: list[float],
+    title: str,
+) -> dict[str, Any]:
+    effective = _effective_charges(sections, atoms, charges)
+    exported = title.startswith(EXPORT_TITLE.lower())
+    flags = export_flags(title)
+    wf = extract_wavefunction(basis, charges, mo_blocks)
+    if "natural" in flags:
+        wf.orbital_kind = "natural"
+    if "no-mo-energy" in flags:
+        wf.energies = None
+    if "alpha-only" in flags:
+        wf.spin_resolved = True
+    # In particular, native xTB writes Z but omits core electrons.
+    # A complete, explicitly identified light-element all-electron export
+    # or a file with effective nuclear charges supports electron counting.
+    complete = wf.n_orbitals == basis.n_functions * (2 if wf.spin_resolved else 1)
+    all_electron = max(atoms) <= 2 or (
+        max(atoms) <= 18 and ("orca_2mkl" in title or "pyscf" in title or exported)
+    )
+    return orbital_fields(
+        wf, effective_charges=effective or (complete and all_electron), flags=flags
+    )
+
+
+def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
+    check_molden(text)
+    sections: dict[str, str] = {}
+    mo_blocks: list[slice] = []
+    unit = ""
+    for name, suffix, block in _sections(text):
+        if structure_only and name not in {"atoms", "fr-coord"}:
+            continue
+        if name == "mo":
+            mo_blocks.append(block)
+            continue
+        if (
+            name in {"atoms", "fr-coord", "gto", "freq", "int", "fr-norm-coord", "core", "pseudo"}
+            and name in sections
         ):
-            basis.normalization = "included_in_contraction_coefficients"
-        elif "pyscf" in title or exported:
-            basis.normalization = "normalized_primitives"
-        wf = extract_wavefunction(basis, charges, mo_blocks)
-        if "natural" in flags:
-            wf.orbital_kind = "natural"
-        if "no-mo-energy" in flags:
-            wf.energies = None
-        if "alpha-only" in flags:
-            wf.spin_resolved = True
-        # In particular, native xTB writes Z but omits core electrons.
-        # A complete, explicitly identified light-element all-electron export
-        # or a file with effective nuclear charges supports electron counting.
-        complete = wf.n_orbitals == basis.n_functions * (2 if wf.spin_resolved else 1)
-        all_electron = max(atoms) <= 2 or (
-            max(atoms) <= 18 and ("orca_2mkl" in title or "pyscf" in title or exported)
-        )
-        fields.update(
-            orbital_fields(
-                wf, effective_charges=effective or (complete and all_electron), flags=flags
+            raise ValueError(f"Duplicate Molden [{name}] section")
+        if name == "atoms":
+            unit = suffix
+        sections[name] = text[block]
+    title = (sections.get("title", "") + sections.get("moldenformat", "")).strip().lower()
+    fields: dict[str, Any] = {}
+    atoms: list[int] = []
+    charges: list[float] = []
+    basis = None
+    phase = MoldenParsePhase.STRUCTURE
+    while phase is not MoldenParsePhase.DONE:
+        if phase is MoldenParsePhase.STRUCTURE:
+            atoms, coords, charges = _run_structure_phase(sections, unit)
+            fields.update(atoms=atoms, coords=coords)
+            phase = MoldenParsePhase.DONE if structure_only else MoldenParsePhase.BASIS
+        elif phase is MoldenParsePhase.BASIS:
+            if "sto" in sections:
+                raise ValueError("Slater-type Molden basis functions are unsupported")
+            if "gto" in sections:
+                basis = _run_basis_phase(sections, len(atoms), title)
+                phase = MoldenParsePhase.ORBITALS
+            elif mo_blocks:
+                raise ValueError("Molden [MO] needs a [GTO] basis to identify its columns")
+            else:
+                phase = MoldenParsePhase.VIBRATIONS
+        elif phase is MoldenParsePhase.ORBITALS:
+            assert basis is not None
+            fields.update(
+                _run_orbitals_phase(
+                    basis, sections, (text[block] for block in mo_blocks), atoms, charges, title
+                )
             )
-        )
-    elif mo_blocks:
-        raise ValueError("Molden [MO] needs a [GTO] basis to identify its columns")
-    if sections.keys() & {"freq", "fr-norm-coord", "int"}:
-        fields["vibrations"] = _vibrations(sections, len(atoms))
+            phase = MoldenParsePhase.VIBRATIONS
+        elif phase is MoldenParsePhase.VIBRATIONS:
+            if sections.keys() & {"freq", "fr-norm-coord", "int"}:
+                fields["vibrations"] = _vibrations(sections, len(atoms))
+            phase = MoldenParsePhase.DONE
+        else:
+            raise AssertionError(f"Unexpected Molden phase {phase!r}")
     return fields
