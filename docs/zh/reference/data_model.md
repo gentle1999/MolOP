@@ -267,7 +267,9 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 `basis.normalization` 标识原函数采用的归一化约定。`normalized_primitives` 表示收缩权重作用于
 归一化原函数。`included_in_contraction_coefficients` 和 `included_in_mo_coefficients` 分别
 表示归一化因子已并入收缩系数或轨道系数。`source` 表示沿用文件数值，约定未确认。
-不同来源的 p 轨道列顺序、球谐函数相位和几何方向可能不同，比较前请核对这些约定。
+`basis.spherical_phase` 标明实球谐函数采用 `standard` 或 `orca` 相位约定。
+用 `frame.format_transform("molden")` 或 `frame.format_transform("wfn")` 写出时，
+MolOP 按目标格式调整基函数列序和相位，并使用波函数对应的坐标方向。
 
 ### 布居与键级
 

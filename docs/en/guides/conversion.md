@@ -86,10 +86,30 @@ at the position of each failed graph.
 | `smi` | SMILES datasets | Molecular graph, no 3D coordinates |
 | `gjf` | Next Gaussian input | Coordinates, charge/multiplicity, route/link0 |
 | `orcainp` | Next ORCA input | Coordinates, keywords, resources, `%block` data |
+| [`molden`](../reference/formats/molden.md) | Orbital visualization | Coordinates, Gaussian basis, MO coefficients, spin and occupations |
+| [`wfn`](../reference/formats/wfn.md) | Wavefunction analysis | Cartesian Gaussian primitives and expanded MO coefficients |
 | `cml` | XML chemical structure exchange | Molecular graph and coordinates |
 | `fakeg` | Gaussian-like text | Compatibility display, not an original Gaussian output |
 
 See the [format overview](../reference/format_support.md) for exact reader and writer status.
+
+## Export a wavefunction
+
+With a complete basis, MO coefficients and occupations, use `frame.format_transform("molden")`
+or `frame.format_transform("wfn")` to get the text. Both keep all available orbitals by default.
+Each file holds one wavefunction. For multiple frames, pass `frame="all", embed_in_one_file=False`.
+Writers protect the input and loaded companions. If a destination matches an input,
+choose another `file_path` or specify `output_dir` for a batch.
+
+```bash
+molop parse ion.fchk format-transform --format wfn --occupied-only --output-dir orbitals
+```
+
+??? example "Generated file"
+
+    ```text
+    orbitals/ion.wfn
+    ```
 
 ## Generate next-step inputs
 

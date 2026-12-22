@@ -13,7 +13,7 @@
       [`orcaout`](formats/orcaout.md) 或 [`xtbout`](formats/xtbout.md)。
     - ORCA 附加文件使用 [`orcahess`](formats/orcahess.md) 或 [`orcajson`](formats/orcajson.md)。
     - [`gxtbout`](formats/gxtbout.md) 读取独立版 g-xTB，[`xtbaux`](formats/xtbaux.md) 读取 xTB 和 g-xTB 附加文件。
-    - 波函数文件使用 [`molden`](formats/molden.md) 或 [`wfn`](formats/wfn.md)。
+    - 读写波函数文件使用 [`molden`](formats/molden.md) 或 [`wfn`](formats/wfn.md)。
     - 需要从已解析数据生成 Gaussian-like 文本时使用 [`fakeg`](formats/fakeg.md)。
 
 === "按扩展名选择"
@@ -25,7 +25,7 @@
 | ---- | ---- | ---- |
 | 结构格式 | [`xyz`](formats/xyz.md), [`sdf`](formats/sdf.md), [`smi`](formats/smi.md), [`cml`](formats/cml.md) | 坐标/分子图结构读取与渲染。 |
 | QM 输入格式 | [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md) | Gaussian 和 ORCA 输入解析与渲染。 |
-| QM 输出格式 | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md) | 读取量化结果、波函数和附加文件，支持从 Gaussian 输出生成 Gaussian-like 文本。 |
+| QM 输出格式 | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md) | 读取量化结果和附加文件，读写波函数，支持从 Gaussian 输出生成 Gaussian-like 文本。 |
 | 特殊 reader | [OpenBabel fallback](formats/openbabel-fallback.md) | 通过 OpenBabel 兼容格式 fallback 读取未知扩展名文件。 |
 
 | 格式 ID | 常用扩展名 | 读取 | 写入 | 支持详情 |
@@ -44,8 +44,8 @@
 | `xtbout` | `.out`, `.log`, `.xtbout` | 是 | 否 | [xTB 输出](formats/xtbout.md) |
 | `gxtbout` | `.out`, `.log`, `.gxtbout`, `.gxtb` | 是 | 否 | [独立版 g-xTB](formats/gxtbout.md) |
 | `xtbaux` | `hessian`, `gradient`, `vibspectrum`, `.json` | 是 | 否 | [xTB 和 g-xTB 附加文件](formats/xtbaux.md) |
-| `molden` | `.molden`, `.moldeninput`, `.moldenin`, `.mld`, `.molf`, `.molden.input`, `.molden.inp` | 是 | 否 | [Molden 波函数与振动](formats/molden.md) |
-| `wfn` | `.wfn` | 是 | 否 | [WFN 波函数](formats/wfn.md) |
+| `molden` | `.molden`, `.moldeninput`, `.moldenin`, `.mld`, `.molf`, `.molden.input`, `.molden.inp` | 是 | 是 | [Molden 波函数与振动](formats/molden.md) |
+| `wfn` | `.wfn` | 是 | 是 | [WFN 波函数](formats/wfn.md) |
 | `cml` | `.cml` | 否 | 是 | [CML writer](formats/cml.md) |
 | `fakeg` | `.fakeg` | 否 | 是 | [Gaussian-like renderer](formats/fakeg.md) |
 | OpenBabel fallback | 未知扩展名或 OpenBabel 支持的扩展名 | 是 | 否 | [OpenBabel fallback](formats/openbabel-fallback.md) |

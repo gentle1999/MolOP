@@ -6,12 +6,19 @@ from typing import Any
 
 import numpy as np
 
-from molop.io.base_models.DataClasses import Vibrations
+from molop.io.base_models.DataClasses import GaussianBasis, Vibrations
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.base_models.source import LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.coords.parsers._coords_file_extractors import locate_xyz_frames
-from molop.io.logic.wavefunction.parsers._common import atomic_number, number, orbital_fields
+from molop.io.logic.wavefunction._gaussian import primitive_norm
+from molop.io.logic.wavefunction.parsers._common import (
+    EXPORT_TITLE,
+    atomic_number,
+    export_flags,
+    number,
+    orbital_fields,
+)
 from molop.io.logic.wavefunction.parsers._molden_basis import extract_basis, extract_wavefunction
 from molop.unit import atom_ureg
 
@@ -153,6 +160,21 @@ def _vibrations(sections: dict[str, str], atom_count: int) -> Vibrations:
     return Vibrations.model_validate(values)
 
 
+def _embedded_normalization(basis: GaussianBasis) -> bool:
+    """Recognize xTB's empty-title Molden convention from its first s contraction."""
+    fn = basis.functions[0]
+    if fn.angular_momentum or not 2 <= fn.primitive_count <= 32:
+        return False
+    alpha = basis.exponents.m_as("bohr**-2")[fn.primitive_slice]
+    weights = basis.contraction_coefficients[fn.primitive_slice]
+    overlap = (2 * np.sqrt(alpha[:, None] * alpha) / (alpha[:, None] + alpha)) ** 1.5
+    normalized = weights / primitive_norm(alpha, (0, 0, 0))
+    return bool(
+        abs(normalized @ overlap @ normalized - 1) < 1e-7
+        and abs(weights @ overlap @ weights - 1) > 1e-4
+    )
+
+
 def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
     check_molden(text)
     blocks = _sections(text)
@@ -193,21 +215,36 @@ def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
     if "gto" in sections:
         basis = extract_basis(sections["gto"], sections, len(atoms))
         effective = _effective_charges(sections, atoms, charges)
-        title = (sections.get("title", "") + sections.get("moldenformat", "")).lower()
+        title = (sections.get("title", "") + sections.get("moldenformat", "")).strip().lower()
+        exported = title.startswith(EXPORT_TITLE.lower())
+        flags = export_flags(title)
         if "orca_2mkl" in title:
+            basis.spherical_phase = "orca"
             basis.normalization = "included_in_contraction_coefficients"
-        elif "pyscf" in title:
+        elif "tblite output" in title or (
+            not title and "title" in sections and _embedded_normalization(basis)
+        ):
+            basis.normalization = "included_in_contraction_coefficients"
+        elif "pyscf" in title or exported:
             basis.normalization = "normalized_primitives"
         wf = extract_wavefunction(basis, charges, mo_blocks)
+        if "natural" in flags:
+            wf.orbital_kind = "natural"
+        if "no-mo-energy" in flags:
+            wf.energies = None
+        if "alpha-only" in flags:
+            wf.spin_resolved = True
         # In particular, native xTB writes Z but omits core electrons.
         # A complete, explicitly identified light-element all-electron export
         # or a file with effective nuclear charges supports electron counting.
         complete = wf.n_orbitals == basis.n_functions * (2 if wf.spin_resolved else 1)
         all_electron = max(atoms) <= 2 or (
-            max(atoms) <= 18 and ("orca_2mkl" in title or "pyscf" in title)
+            max(atoms) <= 18 and ("orca_2mkl" in title or "pyscf" in title or exported)
         )
         fields.update(
-            orbital_fields(wf, effective_charges=effective or (complete and all_electron))
+            orbital_fields(
+                wf, effective_charges=effective or (complete and all_electron), flags=flags
+            )
         )
     elif mo_blocks:
         raise ValueError("Molden [MO] needs a [GTO] basis to identify its columns")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from hashlib import sha256
-from math import factorial
+from math import factorial, prod
 from pathlib import Path
 
 import numpy as np
@@ -41,15 +41,17 @@ def _sample_orbitals(frame, points):
     """Evaluate real orbitals at points in bohr for the tested normalization conventions."""
     wf = frame.wavefunction
     basis = wf.basis
+    coords = frame.standard_coords if wf.orientation == "standard" else frame.coords
     columns = []
     for function in basis.functions:
         radial = function.primitive_slice
-        delta = points - frame.coords.m_as("bohr")[function.center_index]
+        delta = points - coords.m_as("bohr")[function.center_index]
         alpha = basis.exponents.m_as("1/bohr**2")[radial]
         weights = basis.contraction_coefficients[radial]
         if basis.normalization == "normalized_primitives":
             degree = function.angular_momentum
-            odd_factorial = factorial(2 * degree) / (2**degree * factorial(degree))
+            powers = function.cartesian_powers or (degree, 0, 0)
+            odd_factorial = prod(factorial(2 * p) / (2**p * factorial(p)) for p in powers)
             weights = (
                 weights
                 * (2 * alpha / np.pi) ** 0.75
@@ -73,6 +75,148 @@ def test_molden_solid_harmonics_and_wfn_cartesian_d_f_g_agree():
     points = np.random.default_rng(483).normal(size=(120, 3))
     np.testing.assert_allclose(
         _sample_orbitals(molden, points), _sample_orbitals(wfn, points), atol=4e-9, rtol=0
+    )
+
+
+@pytest.mark.parametrize("target", ["molden", "wfn"])
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "water.molden",
+        "water.wfn",
+        "angular.molden",
+        "angular.wfn",
+        "ion.log",
+        "ion.fchk",
+        "ion.out",
+        "ion.json",
+        "ion.molden.input",
+        "ion.wfn",
+        "natural.log",
+        "rohf.log",
+        "../xtbaux/open/molden.input",
+        "../xtbaux/optimized/molden.input",
+    ],
+)
+def test_wavefunction_writer_roundtrip(filename, target):
+    source = AutoFileParser(DATA / filename)
+    frame = source[-1]
+    wf = frame.wavefunction
+    points = np.random.default_rng(742).normal(size=(90, 3))
+    reference = _sample_orbitals(frame, points)
+    rendered = source.format_transform(target)
+    assert frame.format_transform(target) == rendered
+    result = AutoMemoryParser(rendered)
+    assert result.source_format == target
+    parsed = result[0]
+    copy = parsed.wavefunction
+    assert parsed.atoms == frame.atoms
+    assert (parsed.charge, parsed.multiplicity) == (frame.charge, frame.multiplicity)
+    assert copy.orbital_kind == wf.orbital_kind
+    assert copy.spin_resolved == wf.spin_resolved
+    if wf.spin_resolved or wf.spin_assignment == "unknown":
+        assert copy.spins == wf.spins
+    np.testing.assert_allclose(copy.nuclear_charges, wf.nuclear_charges)
+    np.testing.assert_allclose(copy.occupations, wf.occupations, atol=5e-8, rtol=0)
+    if wf.energies is None:
+        assert copy.energies is parsed.molecular_orbitals is None
+    else:
+        np.testing.assert_allclose(
+            copy.energies.m_as("hartree"), wf.energies.m_as("hartree"), atol=5.1e-7, rtol=0
+        )
+    if target == "wfn":
+        if frame.energies is None:
+            assert parsed.energies is None
+        else:
+            assert parsed.energies.total_energy.m_as("hartree") == pytest.approx(
+                frame.energies.total_energy.m_as("hartree"), abs=1e-11
+            )
+        if wf.virial_ratio is None:
+            assert copy.virial_ratio is None
+        else:
+            assert copy.virial_ratio == pytest.approx(wf.virial_ratio, abs=5.1e-9)
+    np.testing.assert_allclose(
+        _sample_orbitals(parsed, points), reference, atol=2e-7 if target == "wfn" else 1e-12, rtol=0
+    )
+    np.testing.assert_array_equal(_sample_orbitals(frame, points), reference)
+
+
+@pytest.mark.parametrize("target", ["molden", "wfn"])
+def test_wavefunction_writer_occupied_gaussian_orbitals(target):
+    frame = AutoFileParser(DATA / "ion.fchk")[0]
+    # Exercise unit conversions independently of the parser's default units.
+    frame.wavefunction.energies = frame.wavefunction.energies.to("eV")
+    frame.wavefunction.basis.exponents = frame.wavefunction.basis.exponents.to("angstrom**-2")
+    text = frame.format_transform(target, occupied_only=True)
+    result = AutoMemoryParser(text)[0]
+    reference = AutoFileParser(DATA / "ion.wfn")[0]
+    assert result.wavefunction.spins == ["alpha"] * 5 + ["beta"] * 4
+    points = np.random.default_rng(318).normal(size=(120, 3))
+    np.testing.assert_allclose(
+        _sample_orbitals(result, points), _sample_orbitals(reference, points), atol=4e-7, rtol=0
+    )
+    np.testing.assert_allclose(
+        result.wavefunction.energies.m_as("hartree"),
+        reference.wavefunction.energies.m_as("hartree"),
+        atol=1e-6,
+        rtol=0,
+    )
+
+
+@pytest.mark.parametrize("degree", [2, 3, 4, 5])
+def test_all_real_solid_harmonics_to_cartesian_primitives(degree):
+    label = "spdfgh"[degree]
+    width = 2 * degree + 1
+    # Keep each component separate, including negative m, so cancellation
+    # between components cannot mask a wrong phase or power.
+    text = f"""[Molden Format]
+made by PySCF
+[Atoms] AU
+He 1 2 0 0 0
+[GTO]
+1 0
+{label} 2 1
+1.4 0.75
+0.5 -0.125
+[{width}{label.upper()}]
+[MO]
+"""
+    for i in range(width):
+        text += f"Ene= 0\nSpin= Alpha\nOccup= 0\n{i + 1} 1\n"
+    source = AutoMemoryParser(text)[0]
+    target = AutoMemoryParser(source.format_transform("wfn"))[0]
+    assert target.wavefunction.coefficients.shape == (width, (degree + 1) * (degree + 2))
+    points = np.random.default_rng(329).normal(size=(110, 3))
+    np.testing.assert_allclose(
+        _sample_orbitals(target, points), _sample_orbitals(source, points), atol=5e-9, rtol=0
+    )
+    if degree == 5:
+        with pytest.raises(ValueError, match="angular momentum"):
+            target.format_transform("molden")
+
+
+@pytest.mark.parametrize("label,degree", [("d", 2), ("f", 3), ("g", 4)])
+def test_mixed_shells_use_a_single_cartesian_molden_convention(label, degree):
+    from molop.io.logic.wavefunction.parsers._basis import BasisBuilder
+
+    builder = BasisBuilder("gaussian")
+    builder.add(0, label, [[1.4, 0.8], [0.5, -0.1]], pure=True)
+    builder.add(0, label, [[0.85, 1.0]])
+    basis = builder.build()
+    frame = AutoFileParser(DATA / "angular.molden")[0]
+    frame.wavefunction = Wavefunction(
+        source_format="g16fchk",
+        basis=basis,
+        nuclear_charges=np.array([2.0]),
+        coefficients=np.eye(basis.n_functions),
+        occupations=np.zeros(basis.n_functions),
+    )
+    result = AutoMemoryParser(frame.format_transform("molden"))[0]
+    assert result.wavefunction.n_functions == (degree + 1) * (degree + 2)
+    assert all(fn.cartesian_powers is not None for fn in result.wavefunction.basis.functions)
+    points = np.random.default_rng(435).normal(size=(64, 3))
+    np.testing.assert_allclose(
+        _sample_orbitals(result, points), _sample_orbitals(frame, points), atol=2e-14, rtol=0
     )
 
 
@@ -290,6 +434,17 @@ Occup= 1.75
     assert wf.symmetries == ["B2"]
     assert frame.molecular_orbitals.total_occupancies == [1.75]
     assert frame.molecular_orbitals.alpha_occupancies == [None]
+    exported = AutoMemoryParser(frame.format_transform("molden"))[0]
+    assert exported.atoms == [17]
+    assert exported.wavefunction.nuclear_charges.tolist() == [7]
+    assert exported.wavefunction.symmetries == ["B2"]
+    assert exported.wavefunction.basis.functions[1].primitive_slice == slice(2, 4)
+    np.testing.assert_array_equal(exported.wavefunction.coefficients, wf.coefficients)
+    primitive = AutoMemoryParser(frame.format_transform("wfn"))[0]
+    points = np.random.default_rng(42).normal(size=(30, 3))
+    np.testing.assert_allclose(
+        _sample_orbitals(primitive, points), _sample_orbitals(exported, points), atol=2e-8
+    )
 
 
 def test_molden_frequencies_and_geometry_trajectory():

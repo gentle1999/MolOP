@@ -57,7 +57,27 @@ _CARTESIAN = {
 }
 
 
-def _components(
+# WFN f components 14..19 differ from Molden. Type 36 begins the h shell.
+WFN_COMPONENTS = (
+    *_CARTESIAN["s"],
+    *_CARTESIAN["p"],
+    *_CARTESIAN["d"],
+    "xxx",
+    "yyy",
+    "zzz",
+    "xxy",
+    "xxz",
+    "yyz",
+    "xyy",
+    "xzz",
+    "yzz",
+    "xyz",
+    *_CARTESIAN["g"],
+    *("x" * x + "y" * y + "z" * (5 - x - y) for x in range(6) for y in range(6 - x)),
+)
+
+
+def components(
     shell: str, pure: bool, order: Convention
 ) -> Iterator[tuple[tuple[int, int, int] | None, int | None]]:
     angular = ANGULAR.index(shell)
@@ -71,8 +91,8 @@ def _components(
             for y in range(angular + 1 - x):
                 yield (x, y, angular - x - y), None
     elif shell in _CARTESIAN:
-        components = ("z", "x", "y") if shell == "p" and order == "orca" else _CARTESIAN[shell]
-        for component in components:
+        labels = ("z", "x", "y") if shell == "p" and order == "orca" else _CARTESIAN[shell]
+        for component in labels:
             yield powers(component), None
     else:
         raise ValueError(f"Unsupported {order} Cartesian shell {shell!r}")
@@ -106,7 +126,7 @@ class BasisBuilder:
             start = len(self.exponents)
             self.exponents.extend(row[0] for row in primitives)
             self.coefficients.extend(row[column] for row in primitives)
-            for cartesian, m in _components(shell, pure, self.order):
+            for cartesian, m in components(shell, pure, self.order):
                 self.functions.append(
                     GaussianBasisFunction(
                         center_index=center,
@@ -127,7 +147,8 @@ class BasisBuilder:
             shell_coordinates=shell_coordinates * atom_ureg.bohr
             if shell_coordinates is not None
             else None,
-            normalization="normalized_primitives" if self.order == "gaussian" else "source",
+            spherical_phase="orca" if self.order == "orca" else "standard",
+            normalization="source" if self.order == "molden" else "normalized_primitives",
             exponents=np.asarray(self.exponents) * atom_ureg.Unit("bohr**-2"),
             contraction_coefficients=np.asarray(self.coefficients),
         )

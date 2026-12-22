@@ -71,6 +71,9 @@ class GaussianBasis(BaseDataClassWithUnit):
         default=None, description="Coordinates in shell index order when explicitly provided"
     )
     functions: list[GaussianBasisFunction] = Field(min_length=1)
+    spherical_phase: Literal["standard", "orca"] = Field(
+        default="standard", description="Sign convention for real solid harmonics"
+    )
     normalization: Literal[
         "source",
         "normalized_primitives",

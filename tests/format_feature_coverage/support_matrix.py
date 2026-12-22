@@ -51,7 +51,9 @@ BUILTIN_READER_FORMATS = frozenset(
         "xyz",
     }
 )
-BUILTIN_WRITER_FORMATS = frozenset({"cml", "fakeg", "gjf", "orcainp", "sdf", "smi", "xyz"})
+BUILTIN_WRITER_FORMATS = frozenset(
+    {"cml", "fakeg", "gjf", "molden", "orcainp", "sdf", "smi", "wfn", "xyz"}
+)
 SPECIAL_CODEC_IDS = frozenset({"openbabel-fallback"})
 
 FORMAT_GROUPS: dict[FormatGroup, tuple[str, ...]] = {
@@ -1225,8 +1227,8 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
             ".molden.inp",
         ),
         read=True,
-        write=False,
-        registry_role="reader",
+        write=True,
+        registry_role="reader, file writer, frame writer",
         data_level="coordinates and QM results",
         summary="Gaussian basis sets, molecular orbitals, coordinates and vibrational data.",
         features=(
@@ -1251,6 +1253,17 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                     "tests/test_wavefunction.py::test_orca_unrestricted_mo_order_and_molden_export",
                 ),
             ),
+            FeatureSupport(
+                area="Wavefunction export",
+                support="partial",
+                scope="Writes atom coordinates, normalized Gaussian contractions through g, angular flags and spin-labeled orbitals.",
+                limitations="One wavefunction per file. Requires occupations and a complete Gaussian basis. Vibrational records are read only.",
+                tests=(
+                    "tests/test_wavefunction.py::test_wavefunction_writer_roundtrip",
+                    "tests/test_wavefunction.py::test_wavefunction_writer_occupied_gaussian_orbitals",
+                    "tests/test_wavefunction.py::test_molden_pure_cartesian_sp_and_sparse_mos",
+                ),
+            ),
         ),
     ),
     "wfn": FormatSupport(
@@ -1259,8 +1272,8 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
         title="WFN",
         extensions=(".wfn",),
         read=True,
-        write=False,
-        registry_role="reader",
+        write=True,
+        registry_role="reader, file writer, frame writer",
         data_level="coordinates and QM results",
         summary="Molecular orbitals in the Cartesian Gaussian primitive basis.",
         features=(
@@ -1283,6 +1296,17 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                     "tests/test_wavefunction.py::test_wfn_open_shell_and_gaussian_fchk_log_agree",
                     "tests/test_wavefunction.py::test_wfn_multiwfn_spin_and_touching_fields",
                     "tests/test_wavefunction.py::test_pyscf_wfn_missing_metadata_and_adjacent_center_ids",
+                ),
+            ),
+            FeatureSupport(
+                area="Wavefunction export",
+                support="partial",
+                scope="Expands contracted Cartesian and spherical functions through h into fixed-width Gaussian WFN primitive records.",
+                limitations="One wavefunction per file. Requires occupations and unit shell scale factors. WFX is unsupported.",
+                tests=(
+                    "tests/test_wavefunction.py::test_wavefunction_writer_roundtrip",
+                    "tests/test_wavefunction.py::test_wavefunction_writer_occupied_gaussian_orbitals",
+                    "tests/test_wavefunction_writers.py::test_wfn_fixed_columns",
                 ),
             ),
         ),

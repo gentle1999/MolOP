@@ -18,8 +18,10 @@ from molop.io.base_models.DataClasses import (
 )
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.logic.wavefunction.parsers._basis import WFN_COMPONENTS
 from molop.io.logic.wavefunction.parsers._common import (
     atomic_number,
+    export_flags,
     number,
     orbital_fields,
     powers,
@@ -47,45 +49,6 @@ _ORBITAL = MolOPPattern(
 )
 _ENERGY = MolOPPattern(content_pattern=r"(?i)^(?P<label>.*?)\bENERGY\s*=\s*(?P<value>\S+)")
 _VIRIAL = MolOPPattern(content_pattern=r"(?i)\bVIRIAL[^=]*=\s*(?P<value>\S+)")
-# WFN f components 14..19 have a different ordering from Molden.
-_COMPONENTS = (
-    "",
-    "x",
-    "y",
-    "z",
-    "xx",
-    "yy",
-    "zz",
-    "xy",
-    "xz",
-    "yz",
-    "xxx",
-    "yyy",
-    "zzz",
-    "xxy",
-    "xxz",
-    "yyz",
-    "xyy",
-    "xzz",
-    "yzz",
-    "xyz",
-    "xxxx",
-    "yyyy",
-    "zzzz",
-    "xxxy",
-    "xxxz",
-    "xyyy",
-    "yyyz",
-    "xzzz",
-    "yzzz",
-    "xxyy",
-    "xxzz",
-    "yyzz",
-    "xxyz",
-    "xyyz",
-    "xyzz",
-    *("x" * x + "y" * y + "z" * (5 - x - y) for x in range(6) for y in range(6 - x)),
-)
 _SPINS: dict[int, OrbitalSpin] = {1: "alpha", 2: "beta", 3: "alpha_beta"}
 
 
@@ -155,9 +118,9 @@ def _basis(lines: Iterator[str], count: int, centers: int) -> GaussianBasis:
         raise ValueError("WFN EXPONENTS length disagrees with primitive count")
     functions = []
     for i, (center, code) in enumerate(zip(indices, codes, strict=True)):
-        if not 1 <= center <= centers or not 1 <= code <= len(_COMPONENTS):
+        if not 1 <= center <= centers or not 1 <= code <= len(WFN_COMPONENTS):
             raise ValueError(f"Invalid WFN primitive center {center} or type {code}")
-        component = _COMPONENTS[code - 1]
+        component = WFN_COMPONENTS[code - 1]
         functions.append(
             GaussianBasisFunction(
                 center_index=center - 1,
@@ -230,8 +193,11 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
     spins: list[OrbitalSpin] = ["unknown"] * nmo
     virial = None
     pyscf = is_pyscf_wfn(text)
+    flags = export_flags(text[:128].lstrip("\ufeff \t\r\n").partition("\n")[0])
+    if "no-mo-energy" in flags:
+        energies.clear()
     for line in lines:
-        if energy := _ENERGY.match(line):
+        if "no-total" not in flags and (energy := _ENERGY.match(line)):
             energy_hartree = number(energy.group("value"))
             label = energy.group("label").strip()
             # PySCF's WFN writer emits a literal zero/zero footer, even
@@ -263,7 +229,7 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
                 else []
             )
             fields["energies"] = Energies(electronic_energy=value, observations=observations)
-        if ratio := _VIRIAL.search(line):
+        if "no-virial" not in flags and (ratio := _VIRIAL.search(line)):
             virial = number(ratio.group("value"))
         if line.upper().startswith("$MOSPIN"):
             codes: list[int] = []
@@ -291,7 +257,7 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
         basis=basis,
         nuclear_charges=np.asarray(charges),
         coefficients=matrix,
-        orbital_kind="molecular",
+        orbital_kind="natural" if "natural" in flags else "molecular",
         source_indices=indices,
         occupations=np.asarray(occupations) if occupations else None,
         energies=np.asarray(energies) * atom_ureg.hartree if energies else None,
@@ -305,5 +271,5 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
         else "reported",
         occupancy_origin="observed" if occupations else "unknown",
     )
-    fields.update(orbital_fields(wf, effective_charges=True))
+    fields.update(orbital_fields(wf, effective_charges=True, flags=flags))
     return fields

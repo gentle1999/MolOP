@@ -4,7 +4,7 @@
 
 用 `molden` 读取 `[Molden Format]` 文本。支持 `.molden`、`.moldenin`、`.moldeninput`、
 `.mld`、`.molf`、`.molden.inp` 和 `.molden.input`，也能识别文件名 `molden`、`molden.inp`
-和 `molden.input`。目前只提供读取。
+和 `molden.input`。写出时默认使用 `.molden` 扩展名。
 
 ```python
 from molop import AutoFileParser
@@ -37,6 +37,37 @@ if wf is not None and wf.n_orbitals:
 两套自旋轨道。含有效核电荷时，`frame.atoms` 保存元素，`wf.nuclear_charges` 保存相应的核电荷。
 文件可能省略芯电子，无法确认总电荷时可传入 `total_charge` 和 `total_multiplicity`。
 
+## 写出 Molden 波函数
+
+从 Gaussian 的 FCHK 或 ORCA 的分子 JSON 导出时，可以直接使用基组和轨道系数。
+如果日志中只有能级，可用 `sidecars=True` 读取配套文件。写出需要完整的高斯壳层、
+轨道系数和占据数。只有坐标或振动数据时，写出器会报错。
+
+```python
+from molop import AutoFileParser, AutoMemoryParser
+
+source = AutoFileParser("ion.fchk")
+text = source.format_transform("molden", file_path="ion.molden", write_to_disk=True)
+print(AutoMemoryParser(text)[0].wavefunction.coefficients.shape)
+```
+
+??? example "输出示例"
+
+    STO-3G 水分子阳离子的两套自旋轨道各有 7 行。
+
+    ```text
+    (14, 7)
+    ```
+
+默认保留所有已有轨道，`occupied_only=True` 仅保留占据数大于零的轨道。
+`[GTO]` 支持 s 到 g 壳层。同一角动量同时出现球谐和笛卡尔壳层时，MolOP 将该角动量的壳层统一写成笛卡尔表示。
+从 [WFN](wfn.md) 导出时，原始收缩关系已丢失，MolOP 用未收缩的笛卡尔壳层表示同一组轨道。
+
+写出器处理 ORCA 的球谐函数相位和已并入收缩系数的归一化因子。
+若 `basis.normalization` 为 `source`，写出时按归一化原函数解释收缩系数。
+MolOP 保留源轨道的范数。源数据偏离单位范数时，严格检查归一化的程序可能拒绝读取。
+没有轨道能量的自然轨道在 `Ene` 栏填零，标题中的 `no-mo-energy` 让 MolOP 回读时将能量还原为空。
+
 ## 读取振动和轨迹
 
 只有 `[FR-COORD]` 和频率的文件也可读取。`frame.vibrations` 保留源文件提供的振动模式，
@@ -53,5 +84,6 @@ if wf is not None and wf.n_orbitals:
 | --- | --- | --- |
 | <!-- feature-area:Coordinates and vibrations --><!-- parsing-basis:Coordinates and vibrations -->坐标与振动 | `[Atoms]`、`[FR-COORD]`、`[FREQ]`、`[FR-NORM-COORD]`、`[INT]` | 按坐标单位转换为 Å。振动坐标和位移按 bohr 读取，IR 强度及可选 Raman 活性按频率行对应。 |
 | <!-- feature-area:Basis and orbitals --><!-- parsing-basis:Basis and orbitals -->基组与轨道 | `[GTO]`、角向标记、`[MO]`、`[Core]` 和 `[Pseudo]` | 指数用 bohr⁻²，轨道能量用 Hartree。只有基组时保留零行系数矩阵。归一化约定不明确时用 `source` 标记。 |
+| <!-- feature-area:Wavefunction export --><!-- parsing-basis:Wavefunction export -->写出波函数 | `[Atoms]`、`[GTO]`、角向标记和 `[MO]` | 坐标用 bohr。按目标角向顺序写出各列，空间轨道使用 Alpha 标签和完整占据数。 |
 
 <!-- parsing-basis:end -->

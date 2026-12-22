@@ -3,7 +3,8 @@
 <!-- format-support:wfn -->
 
 The `wfn` reader accepts Gaussian-type `.wfn` text. `AutoMemoryParser` also
-accepts strings and bytes. WFN writing and the XML-based WFX format are unsupported.
+accepts strings and bytes. The writer produces fixed-width Gaussian WFN files.
+The XML-based WFX format is unsupported.
 
 ```python
 from molop import AutoFileParser
@@ -42,6 +43,43 @@ that coincides with a drop in energy can identify two spin blocks. This inferenc
 is tagged `orbital_indices`. Other ambiguous assignments stay `unknown`.
 `CANMO` coefficients remain available without orbital energies.
 
+## Write a WFN wavefunction
+
+The default includes all available orbitals, including virtuals. The example uses
+`occupied_only=True` to keep positive occupations, including fractional ones.
+Supply complete Gaussian shells, MO coefficients and occupations. Prefer a
+Gaussian FCHK when available because logs print fewer digits.
+
+```python
+from molop import AutoFileParser, AutoMemoryParser
+
+frame = AutoFileParser("ion.fchk")[-1]
+text = frame.format_transform(
+    "wfn", occupied_only=True, file_path="occupied.wfn", write_to_disk=True
+)
+print(AutoMemoryParser(text)[0].wavefunction.coefficients.shape)
+```
+
+??? example "Example output"
+
+    The STO-3G water cation has five occupied alpha and four occupied beta orbitals.
+    Each row has 21 primitive coefficients after expansion.
+
+    ```text
+    (9, 21)
+    ```
+
+The writer expands Cartesian or spherical shells from s through h into Cartesian
+primitives. MO coefficients include the contraction and normalization factors.
+Each `scale_factor` must be one. Fixed-width fields allow up to 999 atoms.
+Values that exceed the field widths raise an error.
+
+The title records charge and multiplicity. Missing orbital energies, total energy
+and virial ratio use zero placeholders with `no-mo-energy`, `no-total` and
+`no-virial` in the title, respectively. MolOP restores missing values on read.
+Other programs may interpret these as actual zeros. The writer appends a
+`$MOSPIN` record when spin information is available.
+
 ## Parsing basis
 
 <!-- parsing-basis:start -->
@@ -52,5 +90,6 @@ See the [common data model](../data_model.md) for fields and units. See the [XAI
 | --- | --- | --- |
 | <!-- feature-area:Centers and Gaussian primitives --><!-- parsing-basis:Centers and Gaussian primitives -->Centers and primitives | `NUCLEI`, `CENTRE ASSIGNMENTS`, `TYPE ASSIGNMENTS`, `EXPONENTS` | Convert center indices to zero-based indices and bohr to Å. Map the printed type number to the Cartesian powers of each primitive. |
 | <!-- feature-area:Orbital coefficients and spin --><!-- parsing-basis:Orbital coefficients and spin -->Orbitals and spin | `MO`, `CANMO`, `END DATA`, `$MOSPIN` | Preserve orbital order, occupations and energies in Hartree. Read total energy and virial ratio, skipping the PySCF zero placeholders. |
+| <!-- feature-area:Wavefunction export --><!-- parsing-basis:Wavefunction export -->Wavefunction export | `GAUSSIAN`, `MO`, `END DATA` and `$MOSPIN` | Write fixed-width records in bohr and Hartree. Spin codes 1, 2 and 3 denote alpha, beta and shared spatial orbitals. |
 
 <!-- parsing-basis:end -->
