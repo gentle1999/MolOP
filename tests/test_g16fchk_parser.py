@@ -598,3 +598,31 @@ def test_fchk_malformed_values_are_not_coerced(kind, token, array):
 def test_fchk_count_must_use_fortran_integer_syntax():
     with pytest.raises(FormatMismatchError, match="array count"):
         parse_fchk_records(_minimal_checkpoint() + f"{'Other':<43}I   N= 0_1\n 0\n")
+
+
+@pytest.mark.parametrize("newline", ["\r", "\n", "\r\n"])
+def test_fchk_record_boundaries_cross_numeric_chunks(monkeypatch, newline):
+    from molop.io.logic.gaussian.fchk.output.parsers import _fchk_records
+
+    # End a chunk in the middle of an exponent. The next header has no final newline.
+    monkeypatch.setattr(_fchk_records, "_CHUNK_SIZE", 6)
+    source = newline.join(
+        [
+            "Snapshot",
+            "SP RHF STO-3G",
+            f"{'Values':<43}R   N= 5",
+            " 1.0D+01 -2d-1",
+            " *****",
+            " 0 1",
+            f"{'Empty':<43}I   N= 0",
+            f"{'Charge':<43}I   -1",
+        ]
+    )
+    records = parse_fchk_records(source)
+    np.testing.assert_equal(records["Values"].value, [10.0, -0.2, np.nan, 0.0, 1.0])
+    assert records["Empty"].value == []
+    assert records["Charge"].value == -1
+    assert parse_fchk_records(source, wanted_labels={"Charge"}) == {"Charge": records["Charge"]}
+    for count, message in [(4, "Too many"), (6, "Truncated")]:
+        with pytest.raises(FormatMismatchError, match=message):
+            parse_fchk_records(source.replace("N= 5", f"N= {count}"), wanted_labels={"Charge"})
