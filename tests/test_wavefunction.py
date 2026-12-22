@@ -109,7 +109,7 @@ def test_molden_and_wfn_represent_the_same_wavefunction():
 def test_wavefunction_public_readers_and_exports(filename):
     path = DATA / filename
     disk = AutoFileParser(path, capture_source_evidence=True)
-    raw = path.read_bytes().replace(b"\n", b"\r\n")
+    raw = path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")
     memory = AutoMemoryParser(raw, capture_source_evidence=True)
     fmt = "wfn" if filename.endswith("wfn") else "molden"
     assert disk.source_format == memory.source_format == fmt
@@ -386,7 +386,7 @@ def test_wavefunction_consistency_checks():
     ],
 )
 def test_malformed_wavefunctions_are_rejected(name, original, broken):
-    text = (DATA / name).read_text()
+    text = (DATA / name).read_text(encoding="utf-8")
     assert original in text
     invalid = text.replace(original, broken, 1)
     fmt = name.split(".")[-1]
@@ -491,7 +491,7 @@ ALDET    ENERGY =        0.0000000000   VIRIAL(-V/T)  =   0.00000000
 
 
 def test_orca_explicit_spin_headings_before_coefficients():
-    text = (DATA / "ion.out").read_text()
+    text = (DATA / "ion.out").read_text(encoding="utf-8")
     marker = "                      0         1         2         3         4         5\n"
     first, alpha, beta = text.split(marker)
     wf = AutoMemoryParser(

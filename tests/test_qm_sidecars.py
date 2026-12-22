@@ -61,7 +61,7 @@ def test_direct_parse_settings_and_reusable_snapshot():
 
 def test_mixed_batch_and_stream_choose_per_log(tmp_path):
     xyz = tmp_path / "water.xyz"
-    xyz.write_text("1\nhelium\nHe 0 0 0\n")
+    xyz.write_text("1\nhelium\nHe 0 0 0\n", encoding="utf-8")
     paths = [WF / "ion.log", WF / "ion.out", XTB / "stdout.out", xyz]
     expected = {"g16log": "g16fchk", "orcaout": "orcajson", "xtbout": "hessian"}
     result = AutoParser(paths, n_jobs=1, sidecars=True, return_report=True)
@@ -111,7 +111,7 @@ def test_gaussian_checkpoint_only_updates_last_geometry(tmp_path):
     assert other[0].wavefunction.orientation == "standard"
     assert other[0].wavefunction.coefficients.shape == (46, 46)
 
-    fchk.write_text("invalid checkpoint")
+    fchk.write_text("invalid checkpoint", encoding="utf-8")
     lean = AutoFileParser(log, sidecars=True, only_extract_structure=True)[-1]
     assert not lean.sidecar_sources and lean.wavefunction is None
     with pytest.raises(ParseError, match=r"g16fchk sidecar job.fch"):
@@ -121,7 +121,10 @@ def test_gaussian_checkpoint_only_updates_last_geometry(tmp_path):
 def test_gaussian_wfn_retains_virtual_levels_and_natural_orbitals(tmp_path):
     log = tmp_path / "job.log"
     log.write_text(
-        (WF / "ion.log").read_text().partition("Alpha Molecular Orbital Coefficients:")[0]
+        (WF / "ion.log")
+        .read_text(encoding="utf-8")
+        .partition("Alpha Molecular Orbital Coefficients:")[0],
+        encoding="utf-8",
     )
     wfn = copyfile(WF / "ion.wfn", tmp_path / "job.wfn")
     result = AutoFileParser(log, sidecars=True)[-1]
@@ -156,28 +159,28 @@ def test_matching_native_exports_complete_the_printed_ao_matrices(tmp_path):
         atol=1.1e-6,
         rtol=0,
     )
-    doc = json.loads((WF / "ion.json").read_text())
+    doc = json.loads((WF / "ion.json").read_text(encoding="utf-8"))
     doc["Molecule"]["Atoms"][0]["BasisFunctions"][0]["Exponents"][0] += 1
     other = tmp_path / "other.json"
-    other.write_text(json.dumps(doc))
+    other.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(ParseError, match="inconsistent basis primitives"):
         AutoFileParser(WF / "ion.out", sidecars=other)
-    doc = json.loads((WF / "ion.json").read_text())
+    doc = json.loads((WF / "ion.json").read_text(encoding="utf-8"))
     labels = doc["Molecule"]["MolecularOrbitals"]["OrbitalLabels"]
     # Keep both spin blocks identical while swapping axes on the same center.
     for offset in (0, 7):
         i, j = offset + 2, offset + 3
         labels[i], labels[j] = labels[j], labels[i]
-    other.write_text(json.dumps(doc))
+    other.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(ParseError, match="inconsistent AO labels"):
         AutoFileParser(WF / "ion.out", sidecars=other)
 
 
 @pytest.mark.parametrize("last_only", [False, True])
 def test_orca_interrupted_final_job_never_attaches_to_earlier_coordinates(tmp_path, last_only):
-    source = (WF / "ion.out").read_text()
+    source = (WF / "ion.out").read_text(encoding="utf-8")
     log = tmp_path / "job.out"
-    log.write_text(source + "\n" + source.partition("CARTESIAN COORDINATES")[0])
+    log.write_text(source + "\n" + source.partition("CARTESIAN COORDINATES")[0], encoding="utf-8")
     copyfile(WF / "ion.json", tmp_path / "job.json")
     parsed = AutoFileParser(
         log, sidecars=True, only_last_frame=last_only, capture_source_evidence=True
@@ -203,7 +206,10 @@ def test_sidecar_selection_rejects_aliases_and_mismatched_states(tmp_path):
         AutoFileParser(log, sidecars=FILES / "g16fchk/1.fchk")
 
     checkpoint.write_text(
-        checkpoint.read_text().replace("-7.465670267606066E+01", "-7.865670267606066E+01")
+        checkpoint.read_text(encoding="utf-8").replace(
+            "-7.465670267606066E+01", "-7.865670267606066E+01"
+        ),
+        encoding="utf-8",
     )
     result = AutoParser([log, WF / "ion.log"], sidecars=True, return_report=True, n_jobs=1)
     assert len(result.batch) == len(result.failures) == 1
@@ -233,20 +239,22 @@ def test_orca_hessian_sidecar_is_scoped_to_final_frame():
 
 def test_orca_json_molden_discovery_and_incompatible_sources(tmp_path):
     log = tmp_path / "job.out"
-    raw = (WF / "ion.out").read_text()
+    raw = (WF / "ion.out").read_text(encoding="utf-8")
     log.write_text(
         raw.partition("MOLECULAR ORBITALS")[0]
         + "FINAL SINGLE POINT ENERGY"
-        + raw.rpartition("FINAL SINGLE POINT ENERGY")[2]
+        + raw.rpartition("FINAL SINGLE POINT ENERGY")[2],
+        encoding="utf-8",
     )
     companion = tmp_path / "job.json"
-    companion.write_text('{"settings": {"program": "ORCA"}}')
+    companion.write_text('{"settings": {"program": "ORCA"}}', encoding="utf-8")
     assert not AutoFileParser(log, sidecars=True)[0].sidecar_sources
     with pytest.raises(ParseError, match="orcajson sidecar"):
         AutoFileParser(log, sidecars="job.json")
     copyfile(WF / "ion.molden.input", tmp_path / "job.molden.input")
     companion.write_text(
-        json.dumps({"ORCA Header": {"Version": "6.1.1"}, "Properties": "x" * 30000})
+        json.dumps({"ORCA Header": {"Version": "6.1.1"}, "Properties": "x" * 30000}),
+        encoding="utf-8",
     )
     molden = AutoFileParser(log, sidecars=True)[0]
     assert molden.wavefunction.source_format == "molden"
@@ -266,7 +274,7 @@ def test_orca_json_molden_discovery_and_incompatible_sources(tmp_path):
         ("OrbitalEnergy", "orbital energies"),
         ("Occupancy", "orbital occupancies"),
     ):
-        doc = json.loads((WF / "ion.json").read_text())
+        doc = json.loads((WF / "ion.json").read_text(encoding="utf-8"))
         mol = doc["Molecule"]
         if key == "Coords":
             mol["Atoms"][0][key][0] += 0.1
@@ -274,6 +282,6 @@ def test_orca_json_molden_discovery_and_incompatible_sources(tmp_path):
             mol[key] += 1
         else:
             mol["MolecularOrbitals"]["MOs"][0][key] -= 0.2
-        companion.write_text(json.dumps(doc))
+        companion.write_text(json.dumps(doc), encoding="utf-8")
         with pytest.raises(ParseError, match=message):
             AutoFileParser(log, sidecars=True)

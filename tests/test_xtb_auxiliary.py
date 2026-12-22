@@ -28,7 +28,7 @@ def _associated(directory, sidecars=True, **kwargs):
 
 def test_gxtb_standalone_stdout():
     path = STANDALONE / "stdout.out"
-    raw = path.read_bytes().replace(b"\n", b"\r\n")
+    raw = path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")
     parsed = AutoMemoryParser(raw, capture_source_evidence=True)
     assert parsed.source_format == AutoFileParser(path).source_format == "gxtbout"
     assert parsed.artifact_sha256 == sha256(raw).hexdigest()
@@ -57,7 +57,7 @@ def test_gxtb_standalone_stdout():
 
 
 def test_gxtb_standalone_spin_and_concatenated_runs():
-    first = (STANDALONE / "stdout.out").read_text()
+    first = (STANDALONE / "stdout.out").read_text(encoding="utf-8")
     second = """ coord file:ion.xyz
  preliminary g-xTB(EEQ BC) version: Tue Aug 12 10:30:12 CEST 2025
  charge            1
@@ -104,7 +104,7 @@ def test_gxtb_standalone_vibspec_and_g98():
     assert f.hessian is None
     old = (
         (STANDALONE / "stdout.out")
-        .read_text()
+        .read_text(encoding="utf-8")
         .replace(
             "eigval :        0.00     0.00     0.00     0.00     0.00     0.00\neigval :        0.00     0.00     0.00",
             "eigval :      114.32    82.19   161.47    42.01     2.59   102.77\neigval :       98.43     0.70     0.70",
@@ -137,7 +137,7 @@ def test_xtb_gxtb_unrestricted_stdout():
     )
     assert f.forces is f.wavefunction is None
     assert f.sidecar_sources == []
-    text = (OPEN / "stdout.out").read_text()
+    text = (OPEN / "stdout.out").read_text(encoding="utf-8")
     missing = (
         text[: text.index("     1    8 O       0.130015")]
         + text[text.index("Atomic and shell magnetization") :]
@@ -147,7 +147,7 @@ def test_xtb_gxtb_unrestricted_stdout():
 
 def test_xtb_gradient_engrad_and_energy():
     gradient = AutoFileParser(OPEN / "gradient", capture_source_evidence=True)[0]
-    engrad = AutoMemoryParser((OPEN / "water.engrad").read_text())[0]
+    engrad = AutoMemoryParser((OPEN / "water.engrad").read_text(encoding="utf-8"))[0]
     for f in (gradient, engrad):
         assert f.atoms == [8, 1, 1]
         np.testing.assert_allclose(f.coords.m_as("angstrom")[1], [0, 0, 0.96], atol=1e-8)
@@ -205,10 +205,8 @@ def test_xtb_open_shell_sidecars_and_molden():
 def test_xtb_cartesian_hessian_and_evidence():
     path = OPT / "hessian"
     disk = AutoFileParser(path, capture_source_evidence=True)
-    body = path.read_bytes()
-    memory = AutoMemoryParser(
-        body.replace(b"\n", b"\r\n") + b"$end\r\n", capture_source_evidence=True
-    )
+    raw = (path.read_text(encoding="utf-8") + "$end\n").replace("\n", "\r\n").encode("utf-8")
+    memory = AutoMemoryParser(raw, capture_source_evidence=True)
     assert disk.source_format == memory.source_format == "xtbaux"
     for f in (disk[0], memory[0]):
         assert f.auxiliary_kind == "hessian"
@@ -303,7 +301,9 @@ def test_xtb_ptb_raman_and_imaginary_modes():
     assert v[1].raman_scattering_cross_section.m_as("angstrom**2/steradian") == pytest.approx(
         3.1970e-15, abs=1e-20
     )
-    text = path.with_suffix(".vibspectrum").read_text().replace("1538.34", "-1538.34")
+    text = (
+        path.with_suffix(".vibspectrum").read_text(encoding="utf-8").replace("1538.34", "-1538.34")
+    )
     imaginary = AutoMemoryParser(text)[0].vibrations.imaginary_vibrations
     assert imaginary.source_mode_indices == [7]
     assert imaginary[0].raman_scattering_cross_section.m == pytest.approx(1.2283e-15, abs=1e-20)
@@ -343,10 +343,12 @@ def test_xtb_localized_orbitals_and_center_markers():
 
 
 def test_xtb_ceh_does_not_overwrite_mulliken(tmp_path):
-    source = (LOCALIZED / "stdout.out").read_text()
-    (tmp_path / "stdout.out").write_text(source.replace("--lmo", "--ceh --tblite"))
+    source = (LOCALIZED / "stdout.out").read_text(encoding="utf-8")
+    (tmp_path / "stdout.out").write_text(
+        source.replace("--lmo", "--ceh --tblite"), encoding="utf-8"
+    )
     path = tmp_path / "ceh.charges"
-    path.write_text("-0.28274280\n0.14137135\n0.14137146\n")
+    path.write_text("-0.28274280\n0.14137135\n0.14137146\n", encoding="utf-8")
     standalone = AutoFileParser(path)[0]
     assert standalone.auxiliary_kind == "ceh_charges"
     f = _associated(tmp_path)
@@ -360,7 +362,7 @@ def test_xtb_ceh_does_not_overwrite_mulliken(tmp_path):
 
 def test_xtb_ptb_partial_orbital_table_and_response():
     directory = DATA / "ptb"
-    text = (directory / "xtbout.json").read_text()
+    text = (directory / "xtbout.json").read_text(encoding="utf-8")
     auxiliary = AutoMemoryParser(text.replace('"bond orders": [\n', '"bond orders": [\n,\n'))[0]
     assert auxiliary.source_orbital_count == 23
     assert len(auxiliary.molecular_orbitals) == 12
@@ -393,12 +395,14 @@ def test_xtb_ptb_partial_orbital_table_and_response():
 def test_xtb_large_json_footer_probe(tmp_path):
     path = tmp_path / "large.json"
     text = (
-        (LINEAR / "xtbout.json").read_text().replace('"xtb version"', " " * 24000 + '"xtb version"')
+        (LINEAR / "xtbout.json")
+        .read_text(encoding="utf-8")
+        .replace('"xtb version"', " " * 24000 + '"xtb version"')
     )
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     assert XTBAuxiliaryFileParserDisk.probe_file_format(path)
     assert AutoFileParser(path).source_format == AutoMemoryParser(text).source_format == "xtbaux"
-    path.write_text(text.replace("xtb version", "other version"))
+    path.write_text(text.replace("xtb version", "other version"), encoding="utf-8")
     assert not XTBAuxiliaryFileParserDisk.probe_file_format(path)
 
 
@@ -415,9 +419,12 @@ def test_xtb_gfnff_internal_version_and_eeq(tmp_path):
           |                  Version 1.0.3                  |
           | TOTAL ENERGY               -0.327656042604 Eh   |
 """
-    (tmp_path / "stdout.out").write_text(log)
-    (tmp_path / "gfnff_charges").write_text("-0.61372846\n0.30686423\n0.30686423\n")
-    (tmp_path / "gfnff_lists.json").write_text("""{
+    (tmp_path / "stdout.out").write_text(log, encoding="utf-8")
+    (tmp_path / "gfnff_charges").write_text(
+        "-0.61372846\n0.30686423\n0.30686423\n", encoding="utf-8"
+    )
+    (tmp_path / "gfnff_lists.json").write_text(
+        """{
         "total energy": -0.327656042603653,
         "gradient norm": 0.000228188541729,
         "tlist": [[0, 0, 0, 0,********, 5, 369, 0]],
@@ -425,7 +432,9 @@ def test_xtb_gfnff_internal_version_and_eeq(tmp_path):
         "program call": "xtb water.xyz --gfnff --json",
         "method": "GFN-FF",
         "xtb version": "6.7.1 (edcfbbe)"
-    }""")
+    }""",
+        encoding="utf-8",
+    )
     assert len(AutoMemoryParser(log + log)) == 2
     f = _associated(tmp_path)
     assert f.qm_software_version == "6.7.1"
@@ -446,11 +455,13 @@ def test_xtb_gfnff_internal_version_and_eeq(tmp_path):
 
 
 def test_xtb_namespace_discovery_and_explicit_selection(tmp_path):
-    log = (OPT / "stdout.out").read_text()
+    log = (OPT / "stdout.out").read_text(encoding="utf-8")
     assert "--ohess" in log
-    (tmp_path / "stdout.out").write_text(log.replace("--ohess", "--namespace job --ohess"))
+    (tmp_path / "stdout.out").write_text(
+        log.replace("--ohess", "--namespace job --ohess"), encoding="utf-8"
+    )
     (tmp_path / "job.hessian").write_bytes((OPT / "hessian").read_bytes())
-    (tmp_path / "hessian").write_text("$hessian\n1")
+    (tmp_path / "hessian").write_text("$hessian\n1", encoding="utf-8")
     (tmp_path / "job.xtbopt.xyz").write_bytes((OPT / "xtbopt.xyz").read_bytes())
     assert AutoFileParser(tmp_path / "job.xtbopt.xyz").source_format == "xtbaux"
     f = _associated(tmp_path)
@@ -468,14 +479,16 @@ def test_xtb_namespace_discovery_and_explicit_selection(tmp_path):
     with pytest.raises(ValueError, match="distinct"):
         _associated(tmp_path, ("stdout.out",))
     with pytest.raises(ValueError, match="namespace"):
-        (tmp_path / "stdout.out").write_text(log.replace("--ohess", "--namespace ../job --ohess"))
+        (tmp_path / "stdout.out").write_text(
+            log.replace("--ohess", "--namespace ../job --ohess"), encoding="utf-8"
+        )
         _associated(tmp_path)
 
 
 def test_xtb_auto_discovery_selects_one_wavefunction(tmp_path):
     for name in ("stdout.out", "molden.input"):
         (tmp_path / name).write_bytes((OPT / name).read_bytes())
-    (tmp_path / "stdout.wfn").write_text("unselected WFN")
+    (tmp_path / "stdout.wfn").write_text("unselected WFN", encoding="utf-8")
     frame = _associated(tmp_path)
     assert [source.kind for source in frame.sidecar_sources] == ["molden"]
     assert frame.wavefunction.source_format == "molden"
@@ -503,23 +516,26 @@ MO 4 OCC NO = 2 ORB. ENERGY = -0.426096
 0 0 0 1
 END DATA
 """
-    wfn.write_text(text)
+    wfn.write_text(text, encoding="utf-8")
     frame = _associated(tmp_path)
     assert [source.kind for source in frame.sidecar_sources] == ["wfn"]
     assert frame.wavefunction.coefficients.shape == (4, 4)
     assert len(frame.molecular_orbitals) == 6
     assert frame.molecular_orbitals.LUMO_id == 4
     assert frame.molecular_orbitals[4].alpha_energy.m_as("hartree") == pytest.approx(0.3000400)
-    wfn.write_text(text.replace("-0.426096", "-0.526096"))
+    wfn.write_text(text.replace("-0.426096", "-0.526096"), encoding="utf-8")
     with pytest.raises(ValueError, match="orbital energies"):
         _associated(tmp_path)
 
 
 def test_xtb_occupied_open_shell_molden_keeps_both_spin_channels(tmp_path):
-    raw = (OPEN / "molden.input").read_text()
+    raw = (OPEN / "molden.input").read_text(encoding="utf-8")
     start, *mos = raw.split("Sym=")
     path = tmp_path / "occupied.molden"
-    path.write_text(start + "".join("Sym=" + mo for mo in mos if "Occup=     1.00000000" in mo))
+    path.write_text(
+        start + "".join("Sym=" + mo for mo in mos if "Occup=     1.00000000" in mo),
+        encoding="utf-8",
+    )
     frame = _associated(OPEN, path)
     assert frame.wavefunction.coefficients.shape == (7, 6)
     assert frame.wavefunction.spins == ["alpha"] * 4 + ["beta"] * 3
@@ -552,10 +568,10 @@ def test_xtb_structure_only_does_not_load_hessian(tmp_path, monkeypatch):
 
 
 def test_xtb_association_requires_a_single_disk_run(tmp_path):
-    log = (OPT / "stdout.out").read_text()
+    log = (OPT / "stdout.out").read_text(encoding="utf-8")
     with pytest.raises(ValueError, match="disk-backed"):
         AutoMemoryParser(log, parse_options=ParseOptions(sidecars=True))
-    (tmp_path / "stdout.out").write_text(log + log)
+    (tmp_path / "stdout.out").write_text(log + log, encoding="utf-8")
     with pytest.raises(ValueError, match="one selected run"):
         _associated(tmp_path, (OPT / "hessian",))
     f = _associated(tmp_path, (OPT / "hessian",), only_last_frame=True)
@@ -613,10 +629,10 @@ def test_xtb_batch_auxiliary_names():
     ],
 )
 def test_xtb_conflicting_sources_fail(tmp_path, path, before, after, error):
-    source = path.read_text()
+    source = path.read_text(encoding="utf-8")
     assert before in source
     modified = tmp_path / path.name
-    modified.write_text(source.replace(before, after, 1))
+    modified.write_text(source.replace(before, after, 1), encoding="utf-8")
     with pytest.raises(ValueError, match=error):
         _associated(path.parent, (modified,))
 
@@ -661,7 +677,7 @@ def test_xtb_rejects_malformed_memory_auxiliary(body):
 )
 def test_xtb_rejects_malformed_numeric_table(tmp_path, name, body):
     path = tmp_path / name
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
     with pytest.raises(ValueError):
         AutoFileParser(path)
 

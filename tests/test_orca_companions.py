@@ -36,7 +36,7 @@ def test_standalone_engrad_keeps_unknown_program_and_validates_arrays():
     assert lean.forces is lean.energies is None
     np.testing.assert_array_equal(lean.coords.m, disk[0].coords.m)
     with pytest.raises(ValueError, match="Incomplete engrad"):
-        AutoMemoryParser(path.read_text().rstrip().rsplit("\n", 1)[0])
+        AutoMemoryParser(path.read_text(encoding="utf-8").rstrip().rsplit("\n", 1)[0])
 
 
 def test_orca_six_orbital_headers_complete_truncated_virtual_levels():
@@ -88,19 +88,19 @@ def test_orca_six_analytic_gradient_and_engrad(tmp_path):
 1 0 0 1.8141371
 1 1.7563530 0 -0.4542240
 """
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
     f = AutoFileParser(log, sidecars=True, capture_source_evidence=True)[0]
     assert f.force_source_field == "ORCA engrad"
     assert f.forces_orientation == "source"
     np.testing.assert_allclose(f.forces.m_as("hartree/bohr"), expected)
     assert f.sidecar_sources[0].kind == "engrad"
-    path.write_text(body.replace("-74.656702690211", "-73.0"))
+    path.write_text(body.replace("-74.656702690211", "-73.0"), encoding="utf-8")
     with pytest.raises(ParseError, match="inconsistent .*energy"):
         AutoFileParser(log, sidecars=True)
 
 
 def test_orca_hessian_file_and_memory():
-    raw = HESS.read_bytes().replace(b"\n", b"\r\n")
+    raw = HESS.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")
     memory = AutoMemoryParser(raw, capture_source_evidence=True)
     disk = AutoFileParser(HESS)
     assert disk.source_format == memory.source_format == "orcahess"
@@ -142,7 +142,7 @@ def test_orca_hessian_raman_modes_and_depolarization():
         v.raman_activities.m_as("angstrom**4/amu"), [8.2305, 44.2903, 17.7117]
     )
     np.testing.assert_allclose(v.raman_depolarization_ratios.m, [0.7182, 0.1857, 0.75])
-    header, rows = path.read_text().split("$raman_spectrum")
+    header, rows = path.read_text(encoding="utf-8").split("$raman_spectrum")
     with pytest.raises(ValueError, match="Raman spectrum row 6"):
         AutoMemoryParser(header + "$raman_spectrum" + rows.replace("2049.64", "2048.00"))
     assert AutoFileParser(path, only_extract_structure=True)[0].vibrations is None
@@ -175,12 +175,12 @@ $vibrational_frequencies
 
 
 def test_orca_frequency_scale_is_metadata_not_a_second_correction(tmp_path):
-    raw = HESS.read_text()
+    raw = HESS.read_text(encoding="utf-8")
     scaled = raw.replace(
         "$frequency_scale_factor\n  1.000000", "$frequency_scale_factor\n  1.035000"
     )
     path = tmp_path / "water.hess"
-    path.write_text(scaled)
+    path.write_text(scaled, encoding="utf-8")
     frame = AutoFileParser(path)[0]
     assert frame.thermal_informations.frequency_scale_factor == 1.035
     assert frame.vibrations.frequencies.m[0] == pytest.approx(1567.610851)
@@ -190,7 +190,7 @@ def test_orca_frequency_scale_is_metadata_not_a_second_correction(tmp_path):
 
 
 def test_orca_modern_hessian_fields_and_invalid_columns():
-    raw = HESS.read_text()
+    raw = HESS.read_text(encoding="utf-8")
     before, ir = raw.split("$ir_spectrum\n9\n")
     rows = ir.splitlines()
     for i in range(9):
@@ -246,7 +246,7 @@ def test_orca_json_native_basis_overlap_densities_and_spin():
         assert np.trace(wf.density_matrices[name] @ wf.overlap_matrix) == pytest.approx(count)
     assert f.molecular_orbitals.HOMO_id == 4
     assert AutoFileParser(path, only_extract_structure=True)[0].wavefunction is None
-    without_basis = json.loads(path.read_text())
+    without_basis = json.loads(path.read_text(encoding="utf-8"))
     for atom in without_basis["Molecule"]["Atoms"]:
         del atom["BasisFunctions"]
     minimal = AutoMemoryParser(json.dumps(without_basis))[0].wavefunction
@@ -318,7 +318,7 @@ def test_orca_six_json_basis_and_population_columns():
     ],
 )
 def test_orca_json_rejects_inconsistent_axes(field, message):
-    doc = json.loads((WF / "ion.json").read_text())
+    doc = json.loads((WF / "ion.json").read_text(encoding="utf-8"))
     mol = doc["Molecule"]
     orbitals = mol["MolecularOrbitals"]
     if field == "Idx":
