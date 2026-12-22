@@ -4328,7 +4328,11 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 <h2 id="reading_companion_files">Reading companion files<a class="headerlink" href="#reading_companion_files" title="Permanent link">&para;</a></h2>
 <p>Use <code>sidecars=True</code> to include gradients, Hessians,
 normal modes and wavefunctions. See <a href="../xtbaux/">companion files</a> for explicit selection
-and provenance. Results from <code>xtb --gxtb</code> report <code>qm_software="xTB"</code> and <code>method="g-xTB"</code>.</p>
+and provenance. Results from <code>xtb --gxtb</code> report <code>qm_software="xTB"</code> and <code>method="g-xTB"</code>.
+<code>model_chemistry.method_family</code> remains <code>"SEMIEMPIRICAL"</code>. MolOP checks the printed
+Hamiltonian, the <a href="https://github.com/grimme-lab/g-xtb">g-xTB command</a> and the calculation setup.
+If the command is missing, a numerical <code>core increment energy</code> in Eh with a
+<code>wavefunction</code> record identifies the g-xTB calculation. A citation alone also occurs in GFN runs.</p>
 <h2 id="coordinate_boundary">Coordinate Boundary<a class="headerlink" href="#coordinate_boundary" title="Permanent link">&para;</a></h2>
 <p>xTB commonly prints only the coordinate file path for single-point jobs. MolOP
 does not silently read that adjacent file: doing so would mix a second source
