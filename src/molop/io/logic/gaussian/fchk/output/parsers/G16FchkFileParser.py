@@ -10,6 +10,7 @@ from molop.io.base_models.FileParser import (
     _HasFileParseMethod,
 )
 from molop.io.base_models.source import LocatedSourceSegment
+from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.gaussian.fchk.output.frame_models.G16FchkFileFrame import (
     G16FchkFileFrameDisk,
     G16FchkFileFrameMemory,
@@ -29,6 +30,7 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     ensure_fchk_content,
+    fchk_producer,
 )
 
 
@@ -43,13 +45,14 @@ class G16FchkFileParserMixin:
     @classmethod
     def _quick_check_file_format(cls, file_content: str) -> None:
         ensure_fchk_content(file_content)
+        if fchk_producer(file_content) == "Q-Chem":
+            raise FormatMismatchError("Q-Chem formatted checkpoint")
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
         return locate_fchk_content(file_content)
 
     def _parse_artifact_metadata(self, file_content: str) -> dict[str, Any]:
-        _ = file_content
-        return {"qm_software": "Gaussian"}
+        return {"qm_software": fchk_producer(file_content)}
 
     def _parse_segment_metadata(
         self,
@@ -57,7 +60,6 @@ class G16FchkFileParserMixin:
         *,
         artifact_metadata: Mapping[str, Any],
     ) -> dict[str, Any]:
-        _ = artifact_metadata
         records = parse_fchk_frame_records(
             segment_content,
             only_extract_structure=cast(_HasFileParseMethod, self).only_extract_structure,
@@ -65,6 +67,7 @@ class G16FchkFileParserMixin:
         )
         return {
             **extract_fchk_metadata(segment_content, records=records),
+            "qm_software": artifact_metadata["qm_software"],
             "_source_records": records,
         }
 

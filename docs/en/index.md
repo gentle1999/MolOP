@@ -1,7 +1,7 @@
 # MolOP
 
 MolOP is a Python library and command-line tool for computational chemistry files. It reads existing
-Gaussian, ORCA, xTB, and structure files, detects their formats, and maps them into a common
+Gaussian, ORCA, Q-Chem, xTB, and structure files, detects their formats, and maps them into a common
 `batch -> file -> frame` object model.
 
 MolOP does not run quantum-chemistry calculations. It reads calculation results, supports batch
@@ -13,7 +13,7 @@ filtering and summaries, converts structures, and provides an automation-friendl
 flowchart TB
     subgraph inputs["Different sources and file formats"]
         direction TB
-        qm["Quantum-chemistry outputs<br/>Gaussian / ORCA / xTB / ..."]
+        qm["Quantum-chemistry outputs<br/>Gaussian / ORCA / Q-Chem / xTB / ..."]
         qminput["Quantum-chemistry inputs<br/>GJF / ORCA input / ..."]
         structure["Structure files<br/>XYZ / SDF / SMILES / ..."]
         future["Future formats<br/>register another reader"]
@@ -106,7 +106,7 @@ common fields; missing values remain `None` instead of being synthesized from ab
 
 ## Supported scope
 
-MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, xTB output, XYZ,
+MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, Q-Chem output/fchk, xTB output, XYZ,
 SDF/MOL, SMILES, and CML-related workflows. See the [format overview](reference/format_support.md)
 for exact fields, targets, and information boundaries.
 

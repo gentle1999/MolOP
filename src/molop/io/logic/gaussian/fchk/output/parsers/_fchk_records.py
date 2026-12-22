@@ -67,6 +67,19 @@ def parse_fchk_header(file_content: str) -> FCHKHeader:
     )
 
 
+def fchk_producer(text: str) -> str:
+    """Identify the producer using program-specific records, never the file suffix."""
+
+    def has(label: str) -> bool:
+        return f"\n{label:<40}   " in text or f"\r{label:<40}   " in text
+
+    if has("Gaussian Version") or has("Route"):
+        return "Gaussian"
+    if has("Pure Switching") and (has("Dipole_Data") or has("Core Hamiltonian Matrix")):
+        return "Q-Chem"
+    return ""
+
+
 def ensure_fchk_content(file_content: str, *, partial: bool = False) -> None:
     parse_fchk_header(file_content)
     # A large atom array can push coordinates beyond the disk probe window.

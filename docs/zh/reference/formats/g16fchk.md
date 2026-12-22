@@ -2,6 +2,9 @@
 
 <!-- format-support:g16fchk -->
 
+读取 [Q-Chem 检查点](qchemfchk.md)时建议使用自动识别。文件缺少程序特有的记录时，
+`g16fchk` 仍可读取兼容数据，`qm_software` 留空。
+
 | 项目 | 值 |
 | ---- | -- |
 | 格式 ID | `g16fchk` |

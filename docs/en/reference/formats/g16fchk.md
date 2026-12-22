@@ -2,6 +2,9 @@
 
 <!-- format-support:g16fchk -->
 
+For [Q-Chem checkpoints](qchemfchk.md), use automatic detection. Files without
+program-specific records can use the `g16fchk` reader with an empty `qm_software`.
+
 | Item | Value |
 | ---- | ----- |
 | Format ID | `g16fchk` |

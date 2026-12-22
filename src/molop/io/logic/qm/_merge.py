@@ -56,7 +56,10 @@ def _match_geometry(
 def _check_electronic_state(
     fields: dict[str, Any], extra: dict[str, Any], metadata: Mapping[str, Any], trace: SidecarTrace
 ) -> None:
-    for name in ("method", "basis_set", "functional"):
+    keys = ["method", "basis_set", "functional"]
+    if metadata.get("source_format") == "qchemout":
+        keys.append("spin_treatment")
+    for name in keys:
         a = getattr(metadata.get("model_chemistry"), name, None)
         b = getattr(extra.get("model_chemistry"), name, None)
         if a and b:
@@ -188,14 +191,19 @@ def _with_ao_data(
 
 
 def _merge_orbitals(
-    fields: dict[str, Any], extra: dict[str, Any], orientation: Orientation, trace: SidecarTrace
+    fields: dict[str, Any],
+    extra: dict[str, Any],
+    orientation: Orientation,
+    trace: SidecarTrace,
+    *,
+    atol: float,
 ) -> None:
     main = fields.get("molecular_orbitals")
     if main is not None:
         main = MolecularOrbitals.model_validate(main)
     other = extra.get("molecular_orbitals")
     if other is not None and main is not None:
-        check_orbital_levels(main, other, trace)
+        check_orbital_levels(main, other, trace, atol=atol)
     previous: Wavefunction | None = fields.get("wavefunction")
     incoming: Wavefunction | None = extra.get("wavefunction")
     if incoming is not None:
@@ -296,7 +304,9 @@ def merge_qm_properties(
         fields["grid"] = grid
         trace.provided.add("grid")
     _check_electronic_state(fields, extra, metadata, trace)
-    _merge_orbitals(fields, extra, orientation, trace)
+    # Symmetry-resolved Q-Chem tables print only three decimals in hartree.
+    orbital_atol = 5.1e-4 if metadata.get("source_format") == "qchemout" else 1e-5
+    _merge_orbitals(fields, extra, orientation, trace, atol=orbital_atol)
     if kind == "orcahess" and (thermal := extra.get("thermal_informations")) is not None:
         main = fields.get("thermal_informations")
         if main is None:

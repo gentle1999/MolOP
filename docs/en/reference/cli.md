@@ -37,7 +37,7 @@ needed.
 | `--only-extract-structure` | off | Skip energies, frequencies, and other non-structural results |
 | `--only-last-frame` | off | Retain only the final frame from each file |
 | `--capture-source-evidence` | off | Capture supported source spans, hashes, and parser provenance |
-| `--sidecars` | off | Find [companion files](../guides/parsing.md) beside Gaussian, ORCA, xTB and g-xTB logs |
+| `--sidecars` | off | Find [companion files](../guides/parsing.md) beside Gaussian, ORCA, Q-Chem, xTB and g-xTB logs |
 | `--sidecar PATH` | none | Select one file per option, relative to each log directory or by absolute path. Excludes automatic discovery |
 | `--source-encoding` | `utf-8` | Text decoding and source-offset encoding |
 | `--source-decode-errors` | `strict` | `strict` fails on invalid bytes; `surrogateescape` preserves them and continues parsing |

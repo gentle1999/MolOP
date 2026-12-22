@@ -153,6 +153,8 @@ plugins:
             Gaussian 输入: Gaussian Input
             Gaussian 输出: Gaussian Output
             ORCA 输入: ORCA Input
+            Q-Chem 输出: Q-Chem Output
+            Q-Chem 格式化检查点: Q-Chem Formatted Checkpoint
             ORCA 输出: ORCA Output
             ORCA Hessian 与振动: ORCA Hessian and Vibrations
             ORCA 波函数 JSON: ORCA Wavefunction JSON
@@ -224,6 +226,8 @@ nav:
       - Gaussian 输出: reference/formats/g16log.md
       - Gaussian 格式化检查点: reference/formats/g16fchk.md
       - ORCA 输入: reference/formats/orcainp.md
+      - Q-Chem 输出: reference/formats/qchemout.md
+      - Q-Chem 格式化检查点: reference/formats/qchemfchk.md
       - ORCA 输出: reference/formats/orcaout.md
       - ORCA Hessian 与振动: reference/formats/orcahess.md
       - ORCA 波函数 JSON: reference/formats/orcajson.md

@@ -155,8 +155,8 @@ for frame selection, vibration animation, batch export, and the non-optimized en
 
 ## Supported scope
 
-- Read Gaussian log/fchk, ORCA, xTB and g-xTB results, including xTB gradients, Hessians and spectra.
-- Use `AutoFileParser("job.out", sidecars=True)` to find companion files for Gaussian, ORCA, xTB and g-xTB logs, or select files with `sidecars=["job.hess", "job.json"]`.
+- Read Gaussian log/fchk, ORCA, Q-Chem output/fchk, xTB and g-xTB results, including xTB gradients, Hessians and spectra.
+- Use `AutoFileParser("job.out", sidecars=True)` to find companion files for Gaussian, ORCA, Q-Chem, xTB and g-xTB logs, or select files with `sidecars=["job.hess", "job.json"]`.
 - Inspect stages in `file.calculation` and trace fields with `file.calculation.sources_for("hessian")`. Use `batch.calculations` to group logs with their companions.
 - Check missing fields with `batch.check_export("wfn")`. Use `batch.format_transform("wfn", return_report=True)` for rendered text and per-file diagnostics in one call.
 - Access basis functions and orbital coefficients through `frame.wavefunction` in Molden, WFN and supported QM outputs.

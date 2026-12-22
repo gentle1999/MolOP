@@ -1,0 +1,160 @@
+                  Welcome to Q-Chem
+ Q-Chem 5.4 (devel), Q-Chem, Inc., Pleasanton, CA (2021)
+ Q-Chem 5.4.1 for Intel X86 EM64T Linux
+ Q-Chem begins on Sun Sep 19 10:15:06 2021
+
+--------------------------------------------------------------
+User input:
+--------------------------------------------------------------
+$comment
+ Water, single point, RMP2/STO-3G
+$end
+
+$rem
+ method = mp2
+ basis = sto-3g
+ gui = 2
+$end
+
+$molecule
+ 0 1
+ O
+ H 1 R1
+ H 1 R1 2 A1
+
+ R1=0.99
+ A1=106.0
+$end
+--------------------------------------------------------------
+ ----------------------------------------------------------------
+             Standard Nuclear Orientation (Angstroms)
+    I     Atom           X                Y                Z
+ ----------------------------------------------------------------
+    1      O      -0.0000000000     0.0000000000     0.1191593746
+    2      H      -0.7906491549    -0.0000000000    -0.4766374983
+    3      H       0.7906491549    -0.0000000000    -0.4766374983
+ ----------------------------------------------------------------
+ Molecular Point Group                 C2v   NOp =  4
+ Largest Abelian Subgroup              C2v   NOp =  4
+ Nuclear Repulsion Energy =           8.88700626 hartrees
+ There are        5 alpha and        5 beta electrons
+ Requested basis set is STO-3G
+ There are 4 shells and 7 basis functions
+
+ Total QAlloc Memory Limit   2000 MB
+ Mega-Array Size       188 MB
+ MEM_STATIC part       192 MB
+
+                       Distance Matrix (Angstroms)
+             O (  1)   H (  2)
+   H (  2)  0.990000
+   H (  3)  0.990000  1.581298
+
+ A cutoff of  1.0D-08 yielded     10 shell pairs
+ There are        34 function pairs
+ Smallest overlap matrix eigenvalue = 3.64E-01
+
+ Scale SEOQF with 1.000000e+00/1.000000e+00/1.000000e+00
+
+ Standard Electronic Orientation quadrupole field applied
+ Nucleus-field energy     =    -0.0000000002 hartrees
+ Guess from superposition of atomic densities
+ Warning:  Energy on first SCF cycle will be non-variational
+ SAD guess density has 10.000000 electrons
+
+ -----------------------------------------------------------------------
+  General SCF calculation program by
+  Eric Jon Sundstrom, Paul Horn, Yuezhi Mao, Dmitri Zuev, Alec White,
+  David Stuck, Shaama M.S., Shane Yost, Joonho Lee, David Small,
+  Daniel Levine, Susi Lehtola, Hugh Burton, Evgeny Epifanovsky,
+  Bang C. Huynh
+ -----------------------------------------------------------------------
+ Hartree-Fock
+ A restricted SCF calculation will be
+ performed using DIIS
+ SCF converges when DIIS error is below 1.0e-05
+ ---------------------------------------
+  Cycle       Energy         DIIS error
+ ---------------------------------------
+    1     -74.6004034609      3.98e-01
+    2     -74.9231294862      6.68e-02
+    3     -74.9638278671      8.22e-03
+    4     -74.9643050830      1.60e-03
+    5     -74.9643287475      2.83e-05
+    6     -74.9643287618      8.23e-06  Convergence criterion met
+ ---------------------------------------
+ SCF time:   CPU 0.00s  wall 0.00s
+ SCF   energy in the final basis set =      -74.9643287618
+ Total energy in the final basis set =      -74.9643287618
+
+ Components of the MP2 correlation energy:
+        aaaa  correlation energy =        -0.0010885444 au
+        abab  correlation energy =        -0.0357762854 au
+        bbbb  correlation energy =        -0.0010885444 au
+        non-Brillouin singles    =        -0.0000000000 au
+
+ Total  MP2   correlation energy =                    -0.03795337 au
+        MP2         total energy =                   -75.00228214 au
+
+ --------------------------------------------------------------
+             Orbital Energies (a.u.) and Symmetries
+ --------------------------------------------------------------
+
+ Alpha MOs, Restricted
+ -- Occupied --
+-20.244  -1.251  -0.603  -0.445  -0.388
+  1 A1    2 A1    1 B1    3 A1    1 B2
+ -- Virtual --
+  0.571   0.709
+  4 A1    2 B1
+
+ Beta MOs, Restricted
+ -- Occupied --
+-20.244  -1.251  -0.603  -0.445  -0.388
+  1 A1    2 A1    1 B1    3 A1    1 B2
+ -- Virtual --
+  0.571   0.709
+  4 A1    2 B1
+ --------------------------------------------------------------
+
+          Ground-State Mulliken Net Atomic Charges
+
+     Atom                 Charge (a.u.)
+  ----------------------------------------
+      1 O                    -0.339215
+      2 H                     0.169607
+      3 H                     0.169607
+  ----------------------------------------
+  Sum of atomic charges =     0.000000
+
+ -----------------------------------------------------------------
+                    Cartesian Multipole Moments
+ -----------------------------------------------------------------
+    Charge (ESU x 10^10)
+                 0.0000
+    Dipole Moment (Debye)
+         X      -0.0000      Y      -0.0000      Z      -1.6735
+       Tot       1.6735
+    Quadrupole Moments (Debye-Ang)
+        XX      -4.2950     XY       0.0000     YY      -6.1213
+        XZ       0.0000     YZ      -0.0000     ZZ      -5.4175
+    Octopole Moments (Debye-Ang^2)
+       XXX      -0.0000    XXY      -0.0000    XYY      -0.0000
+       YYY      -0.0000    XXZ      -0.5848    XYZ      -0.0000
+       YYZ       0.0136    XZZ      -0.0000    YZZ      -0.0000
+       ZZZ      -0.1457
+    Hexadecapole Moments (Debye-Ang^3)
+      XXXX      -6.8264   XXXY       0.0000   XXYY      -1.8585
+      XYYY      -0.0000   YYYY      -3.2614   XXXZ       0.0000
+      XXYZ      -0.0000   XYYZ       0.0000   YYYZ      -0.0000
+      XXZZ      -1.7504   XYZZ       0.0000   YYZZ      -1.4123
+      XZZZ       0.0000   YZZZ      -0.0000   ZZZZ      -4.9965
+ -----------------------------------------------------------------
+ Total job time:  0.02s(wall), 0.02s(cpu)
+ Sun Sep 19 10:15:06 2021
+
+        *************************************************************
+        *                                                           *
+        *  Thank you very much for using Q-Chem.  Have a nice day.  *
+        *                                                           *
+        *************************************************************
