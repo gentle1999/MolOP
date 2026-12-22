@@ -1266,6 +1266,9 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                 limitations="Standalone gxtb output has its own reader. Association needs a single selected disk run.",
                 tests=(
                     "tests/test_xtb_auxiliary.py::test_xtb_gxtb_unrestricted_stdout",
+                    "tests/test_xtb_auxiliary.py::test_xtb_gxtb_method_in_setup_summary_and_energy_evidence",
+                    "tests/test_xtb_auxiliary.py::test_xtb_gxtb_citation_does_not_select_method_or_leak_between_runs",
+                    "tests/test_xtb_auxiliary.py::test_xtb_json_can_identify_gxtb_without_a_specific_method_field",
                     "tests/test_xtb_auxiliary.py::test_xtb_open_shell_sidecars_and_molden",
                     "tests/test_xtb_auxiliary.py::test_xtb_vibrations_optimization_and_provenance",
                 ),

@@ -24,7 +24,6 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     _state_integer,
     _xtb_atomic_table,
     extract_xtb_bond_orders,
-    extract_xtb_vibrations,
     legacy_orbital_table,
     spin_orbitals,
     xtb_energy,
@@ -93,25 +92,6 @@ def extract_gxtb_metadata(text: str) -> dict[str, Any]:
         tasks.append(QMTaskRequest(task_type="gradient", derivative_order=1))
     if "numerical hessian" in lower or "vibrational frequencies" in lower:
         tasks.append(QMTaskRequest(task_type="freq", derivative_order=2))
-    seconds = _last_number(_TIME, text)
-    energy = _last_number(_TOTAL, text)
-    failed = any(
-        word in lower for word in ("scf failed", "scf not converged", "scf did not converge")
-    )
-    stopped = failed or any(
-        word in lower for word in ("error stop", "abnormal termination", "fatal error")
-    )
-    records = {
-        "status": Status(
-            scf_converged=False if failed else True if energy is not None else None,
-            normal_terminated=False
-            if stopped
-            else True
-            if seconds is not None and energy is not None
-            else None,
-        ),
-        "wall_time": seconds * atom_ureg.second if seconds is not None else None,
-    }
     temperature = _last_number(_TEL, text)
     return {
         "qm_software": "g-xTB",
@@ -125,8 +105,29 @@ def extract_gxtb_metadata(text: str) -> dict[str, Any]:
         "charge": _state_integer(_last_group(_CHARGE, text), "charge"),
         "multiplicity": unpaired + 1,
         "electron_temperature": temperature * atom_ureg.kelvin if temperature is not None else None,
-        **records,
-        "_source_records": records,
+    }
+
+
+def extract_gxtb_status(text: str) -> dict[str, Any]:
+    lower = text.lower()
+    seconds = _last_number(_TIME, text)
+    energy = _last_number(_TOTAL, text)
+    failed = any(
+        word in lower for word in ("scf failed", "scf not converged", "scf did not converge")
+    )
+    stopped = failed or any(
+        word in lower for word in ("error stop", "abnormal termination", "fatal error")
+    )
+    return {
+        "status": Status(
+            scf_converged=False if failed else True if energy is not None else None,
+            normal_terminated=False
+            if stopped
+            else True
+            if seconds is not None and energy is not None
+            else None,
+        ),
+        "wall_time": seconds * atom_ureg.second if seconds is not None else None,
     }
 
 
@@ -150,7 +151,7 @@ def gxtb_charge_table(text: str) -> tuple[list[int], dict[str, list[float]]]:
     return [], {}
 
 
-def extract_gxtb_properties(text: str, *, capture_source_evidence: bool) -> dict[str, Any]:
+def extract_gxtb_energy(text: str, *, capture_source_evidence: bool) -> dict[str, Any]:
     fields: dict[str, Any] = {}
     rows = _TOTAL.find_matches(text)
     if rows and (energy := _finite_number(rows[-1].group("value"))) is not None:
@@ -159,6 +160,11 @@ def extract_gxtb_properties(text: str, *, capture_source_evidence: bool) -> dict
         )
     if (norm := _last_number(_GRADIENT, text)) is not None:
         fields["final_gradient_norm"] = norm * atom_ureg.Unit("hartree / bohr")
+    return fields
+
+
+def extract_gxtb_electronic(text: str) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
     atoms, values = gxtb_charge_table(text)
     if atoms:
         fields["charge_spin_populations"] = ChargeSpinPopulations.model_validate(
@@ -185,6 +191,4 @@ def extract_gxtb_properties(text: str, *, capture_source_evidence: bool) -> dict
         fields["bond_orders"] = orders
     if orbitals := _orbitals(text):
         fields["molecular_orbitals"] = orbitals
-    if modes := extract_xtb_vibrations(text, standalone=True):
-        fields["vibrations"] = modes
     return fields

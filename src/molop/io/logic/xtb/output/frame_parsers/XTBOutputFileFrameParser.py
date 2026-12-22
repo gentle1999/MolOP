@@ -18,7 +18,10 @@ from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import (
     XTBOutputFileFrameMemory,
 )
 from molop.io.logic.xtb.output.parsers._companions import supplement_xtb_result
-from molop.io.logic.xtb.output.parsers._gxtb_extractors import extract_gxtb_properties
+from molop.io.logic.xtb.output.parsers._gxtb_extractors import (
+    extract_gxtb_electronic,
+    extract_gxtb_energy,
+)
 from molop.io.logic.xtb.output.parsers._xtb_auxiliary import extract_auxiliary
 from molop.io.logic.xtb.output.parsers._xtb_localized import extract_localized_orbitals
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
@@ -41,6 +44,9 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
 
 
 class XTBOutputParsePhase(Enum):
+    AUXILIARY = auto()
+    GXTB_ENERGY = auto()
+    GXTB_ELECTRONIC = auto()
     STRUCTURE = auto()
     STRUCTURE_ONLY_CHECK = auto()
     ENERGY = auto()
@@ -73,9 +79,11 @@ class XTBOutputFileFrameParserMixin:
                     result.set("coordinate_decimal_places", precision)
         return XTBOutputParsePhase.STRUCTURE_ONLY_CHECK
 
-    def _run_structure_only_check(self) -> XTBOutputParsePhase:
+    def _run_structure_only_check(self, *, standalone: bool) -> XTBOutputParsePhase:
         if cast(_HasParseMethod, self).only_extract_structure:
             return XTBOutputParsePhase.DONE
+        if standalone:
+            return XTBOutputParsePhase.GXTB_ENERGY
         return XTBOutputParsePhase.ENERGY
 
     def _run_energy_phase(
@@ -124,8 +132,11 @@ class XTBOutputFileFrameParserMixin:
         return XTBOutputParsePhase.ORBITALS
 
     @staticmethod
-    def _run_orbitals_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
-        if orbitals := extract_xtb_orbitals(text):
+    def _run_orbitals_phase(
+        text: str, result: ModelParseResult, context: FrameParseContext
+    ) -> XTBOutputParsePhase:
+        multiplicity = (context.source_records or {}).get("multiplicity")
+        if orbitals := extract_xtb_orbitals(text, multiplicity=multiplicity):
             result.set("molecular_orbitals", orbitals)
         if localized := extract_localized_orbitals(text):
             result.set("localized_orbitals", localized)
@@ -150,11 +161,16 @@ class XTBOutputFileFrameParserMixin:
         return XTBOutputParsePhase.VIBRATIONS
 
     @staticmethod
-    def _run_vibration_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
-        if vibrations := extract_xtb_vibrations(text):
+    def _run_vibration_phase(
+        text: str, result: ModelParseResult, context: FrameParseContext, *, standalone: bool
+    ) -> XTBOutputParsePhase:
+        method = context.additional_data.get("method")
+        if vibrations := extract_xtb_vibrations(text, standalone=standalone, method=method):
             atoms = result.fields.get("atoms")
             if not atoms or compatible_mode_count(len(atoms), len(vibrations)):
                 result.set("vibrations", vibrations)
+        if standalone:
+            return XTBOutputParsePhase.STATUS
         return XTBOutputParsePhase.THERMOCHEMISTRY
 
     @staticmethod
@@ -164,8 +180,14 @@ class XTBOutputFileFrameParserMixin:
         return XTBOutputParsePhase.OPTIMIZATION
 
     @staticmethod
-    def _run_optimization_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
-        optimization, gradient_norm, gradient_threshold = extract_xtb_optimization_status(text)
+    def _run_optimization_phase(
+        text: str, result: ModelParseResult, context: FrameParseContext
+    ) -> XTBOutputParsePhase:
+        tasks = context.additional_data.get("task_requests")
+        requested = any(task.task_type == "opt" for task in tasks) if tasks is not None else None
+        optimization, gradient_norm, gradient_threshold = extract_xtb_optimization_status(
+            text, requested=requested
+        )
         if optimization is not None:
             result.set("geometry_optimization_status", optimization)
         if gradient_norm is not None:
@@ -179,7 +201,7 @@ class XTBOutputFileFrameParserMixin:
         text: str, result: ModelParseResult, context: FrameParseContext
     ) -> XTBOutputParsePhase:
         if context.source_records is not None:
-            result.update(deepcopy(dict(context.source_records)))
+            result.update(deepcopy(context.source_records["status_fields"]))
         else:
             result.set("status", extract_xtb_status(text))
             result.update(extract_xtb_timings(text))
@@ -192,39 +214,53 @@ class XTBOutputFileFrameParserMixin:
     ) -> ModelParseResult:
         context = context or FrameParseContext(additional_data={})
         parser = cast(_HasParseMethod, self)
-        if kind := context.additional_data.get("auxiliary_kind"):
-            return ModelParseResult(
-                extract_auxiliary(
-                    text,
-                    kind,
-                    structure_only=parser.only_extract_structure,
-                    evidence=parser.capture_source_evidence,
-                    method=context.additional_data.get("method"),
-                    json_data=(context.source_records or {}).get("json"),
-                )
-            )
-        if context.additional_data.get("qm_software") == "g-xTB":
-            result = ModelParseResult({"qm_software": "g-xTB"})
-            if not parser.only_extract_structure:
+        standalone = context.additional_data.get("qm_software") == "g-xTB"
+        kind = context.additional_data.get("auxiliary_kind")
+        result = ModelParseResult()
+        if kind:
+            phase = XTBOutputParsePhase.AUXILIARY
+        elif standalone:
+            result.set("qm_software", "g-xTB")
+            phase = XTBOutputParsePhase.STRUCTURE_ONLY_CHECK
+        else:
+            result.set("qm_software", "xTB")
+            phase = XTBOutputParsePhase.STRUCTURE
+        reference = text
+        while phase is not XTBOutputParsePhase.DONE:
+            if phase is XTBOutputParsePhase.AUXILIARY:
                 result.update(
-                    extract_gxtb_properties(
+                    extract_auxiliary(
+                        text,
+                        context.additional_data["auxiliary_kind"],
+                        structure_only=parser.only_extract_structure,
+                        evidence=parser.capture_source_evidence,
+                        method=context.additional_data.get("method"),
+                        json_data=(context.source_records or {}).get("json"),
+                    )
+                )
+                phase = XTBOutputParsePhase.DONE
+            elif phase is XTBOutputParsePhase.STRUCTURE:
+                phase = self._run_structure_phase(text, result)
+            elif phase is XTBOutputParsePhase.STRUCTURE_ONLY_CHECK:
+                phase = self._run_structure_only_check(standalone=standalone)
+            elif phase is XTBOutputParsePhase.GXTB_ENERGY:
+                result.update(
+                    extract_gxtb_energy(
                         text, capture_source_evidence=parser.capture_source_evidence
                     )
                 )
-                result.update(deepcopy(dict(context.source_records or {})))
-            return result
-        result = ModelParseResult({"qm_software": "xTB"})
-        reference, ion_sections = split_xtb_vertical_sections(text)
-        phase = XTBOutputParsePhase.STRUCTURE
-        while phase is not XTBOutputParsePhase.DONE:
-            if phase is XTBOutputParsePhase.STRUCTURE:
-                phase = self._run_structure_phase(text, result)
-            elif phase is XTBOutputParsePhase.STRUCTURE_ONLY_CHECK:
-                phase = self._run_structure_only_check()
+                phase = XTBOutputParsePhase.GXTB_ELECTRONIC
+            elif phase is XTBOutputParsePhase.GXTB_ELECTRONIC:
+                result.update(extract_gxtb_electronic(text))
+                phase = XTBOutputParsePhase.VIBRATIONS
             elif phase is XTBOutputParsePhase.ENERGY:
+                if context.source_records is None:
+                    reference, ion_sections = split_xtb_vertical_sections(text)
+                else:
+                    reference, ion_sections = context.source_records.get("vertical", (text, {}))
                 phase = self._run_energy_phase(reference, ion_sections, result, context)
             elif phase is XTBOutputParsePhase.ORBITALS:
-                phase = self._run_orbitals_phase(reference, result)
+                phase = self._run_orbitals_phase(reference, result, context)
             elif phase is XTBOutputParsePhase.POPULATIONS:
                 phase = self._run_populations_phase(reference, result)
                 if properties := extract_xtb_single_point_properties(
@@ -234,11 +270,11 @@ class XTBOutputFileFrameParserMixin:
             elif phase is XTBOutputParsePhase.RESPONSE:
                 phase = self._run_response_phase(reference, result)
             elif phase is XTBOutputParsePhase.VIBRATIONS:
-                phase = self._run_vibration_phase(text, result)
+                phase = self._run_vibration_phase(text, result, context, standalone=standalone)
             elif phase is XTBOutputParsePhase.THERMOCHEMISTRY:
                 phase = self._run_thermochemistry_phase(text, result)
             elif phase is XTBOutputParsePhase.OPTIMIZATION:
-                phase = self._run_optimization_phase(reference, result)
+                phase = self._run_optimization_phase(reference, result, context)
             elif phase is XTBOutputParsePhase.STATUS:
                 phase = self._run_status_phase(text, result, context)
             else:

@@ -6,87 +6,102 @@ from molop.io.base_models.SearchPattern import MolOPPattern
 XTB_FLOAT_PATTERN = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[DdEe][-+]?\d+)?"
 
 
+# Start searches at literal labels. Check indentation only at a candidate
+# position so large numerical sections can be skipped by the regex engine.
+_LINE = r"(?im)(?<=^[ \t]*)"
+
+
 class XTBOutputPatterns:
     BANNER = MolOPPattern(content_pattern=r"(?i)\bx\s+T\s+B\b")
     MODERN_VERSION = MolOPPattern(
         content_pattern=(
-            r"(?im)^\s*\*\s*xtb\s+version\s+"
+            _LINE + r"\*\s*xtb\s+version\s+"
             r"(?P<version>\d+(?:\.\d+){1,2}(?:[-+._A-Za-z0-9]*))"
         ),
         content_repeat=0,
     )
     LEGACY_VERSION = MolOPPattern(
         content_pattern=(
-            r"(?im)^\s*\|\s*Version\s+"
+            _LINE + r"\|\s*Version\s+"
             r"(?P<version>\d+(?:\.\d+){1,2}(?:\s+[^|]+?)?)\s*\|\s*$"
         ),
         content_repeat=0,
     )
     PROGRAM_CALL = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*program call[ \t]*:[ \t]*(?P<value>[^\r\n]*)",
+        content_pattern=(
+            r"(?im)(?<=^[ \t]*)program call[ \t]*:[ \t]*(?P<value>[^\r\n]*"
+            r"(?:\r?\n[ \t]+--?[a-z][^\r\n]*)*)"
+        ),
         content_repeat=0,
     )
     COORDINATE_FILE = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*coordinate file[ \t]*:[ \t]*(?P<value>[^\r\n]*)",
+        content_pattern=_LINE + r"coordinate file[ \t]*:[ \t]*(?P<value>[^\r\n]*)",
         content_repeat=0,
     )
     OMP_THREADS = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*omp threads[ \t]*:[ \t]*(?P<value>\d+)[ \t]*\r?$",
+        content_pattern=_LINE + r"omp threads[ \t]*:[ \t]*(?P<value>\d+)[ \t]*\r?$",
         content_repeat=0,
     )
     HAMILTONIAN = MolOPPattern(
-        content_pattern=r"(?im)\bHamiltonian[ \t]+(?P<value>G(?:FN(?:\d+|[-]?FF)?)?-xTB|PTB)\b",
+        content_pattern=(
+            r"(?im)\bHamiltonian(?:[ \t]+|[ \t]*[:=][ \t]*)"
+            r"(?P<value>GFN(?:\d+|-?FF)?-xTB|G-?xTB|PTB)\b"
+        ),
         content_repeat=0,
     )
     GXTB_METHOD = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*\|[ \t]*g[ \t]*-[ \t]*x[ \t]*T[ \t]*B[ \t]*\|[ \t]*$"
+        content_pattern=_LINE + r"\|[ \t]*g[ \t]*-?[ \t]*x[ \t]*T[ \t]*B[ \t]*\|[ \t]*\r?$"
     )
-    GFNFF_METHOD = MolOPPattern(content_pattern=r"(?im)^\s*\|\s*G\s*F\s*N\s*-\s*F\s*F\s*\|\s*$")
+    GXTB_CORE_INCREMENT = MolOPPattern(
+        content_pattern=rf"(?im)(?<=^[ \t]*)core increment energy[ \t]+{XTB_FLOAT_PATTERN}[ \t]+Eh[ \t]*\r?$"
+    )
+    GFNFF_METHOD = MolOPPattern(content_pattern=_LINE + r"\|\s*G\s*F\s*N\s*-\s*F\s*F\s*\|\s*$")
     WAVEFUNCTION = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*wavefunction[ \t]+(?P<value>(?:un)?restricted)[ \t]*$",
+        content_pattern=_LINE + r"wavefunction[ \t]+(?P<value>(?:un)?restricted)[ \t]*\r?$",
         content_repeat=0,
     )
     SPACED_HAMILTONIAN = MolOPPattern(
         content_pattern=(
-            r"(?im)^\s*\|\s*G\s*F\s*N\s*"
+            _LINE + r"\|\s*G\s*F\s*N\s*"
             r"(?:(?P<level>\d+|[-]?F\s*F)\s*)?-\s*x\s*T\s*B\s*\|"
         ),
         content_repeat=0,
     )
     SOLVATION_MODEL = MolOPPattern(
-        content_pattern=r"(?im)^\s*\*?\s*Solvation model\s*:\s*(?P<value>\S+)",
+        content_pattern=_LINE + r"\*?\s*Solvation model\s*:\s*(?P<value>\S+)",
         content_repeat=0,
     )
     SOLVENT = MolOPPattern(
-        content_pattern=r"(?im)^\s*Solvent\s+(?P<value>\S+)\s*$",
+        content_pattern=_LINE + r"Solvent\s+(?P<value>\S+)\s*$",
         content_repeat=0,
     )
     ELECTRON_TEMPERATURE = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*(?::[ \t]*electronic temp\.[ \t]+|"
+            _LINE + r"(?::[ \t]*electronic temp\.[ \t]+|"
             r"(?:electronic temp\.|T\(el\))[ \t]*:[ \t]*)(?P<value>\S*)"
             r"(?:[ \t]+K)?[ \t]*:?[ \t]*\r?$"
         ),
         content_repeat=0,
     )
     VIB_TEMPERATURE = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*(?P<value>\S+)[ \t]+VIB\b",
+        content_pattern=r"(?im)(?<=^[ \t]*(?P<value>\S+)[ \t]+)VIB\b",
         content_repeat=0,
     )
     SOLVENT_TEMPERATURE = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*Temperature[ \t]+(?P<value>\S+)[ \t]+K\b",
+        content_pattern=_LINE + r"Temperature[ \t]+(?P<value>\S+)[ \t]+K\b",
         content_repeat=0,
     )
     SETUP_CHARGE = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*(?:charge[ \t]*:|:[ \t]*net charge\b|molecular charge\b)[ \t]*"
+            _LINE + r"(?:charge[ \t]*:|:[ \t]*net charge\b|molecular charge\b)[ \t]*"
             r"(?P<value>[^ \t:\r\n]*)[ \t]*(?::|e)?[ \t]*\r?$"
         ),
         content_repeat=0,
     )
     SETUP_SPIN = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*(?:spin[ \t]*:|:[ \t]*unpaired electrons\b|number of unpaired electrons\b)[ \t]*"
+            _LINE
+            + r"(?:spin[ \t]*:|:[ \t]*unpaired electrons\b|number of unpaired electrons\b)[ \t]*"
             r"(?P<value>[^ \t:\r\n]*)[ \t]*(?::|e)?[ \t]*\r?$"
         ),
         content_repeat=0,
@@ -97,7 +112,7 @@ class XTBOutputPatterns:
     )
     VERTICAL_CALCULATION = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*\|[ \t]*vertical[ \t]+delta[ \t]+SCC[ \t]+"
+            _LINE + r"\|[ \t]*vertical[ \t]+delta[ \t]+SCC[ \t]+"
             r"(?P<kind>IP|EA)[ \t]+calculation[ \t]*\|[ \t]*\r?$"
         ),
         content_repeat=0,
@@ -107,23 +122,23 @@ class XTBOutputPatterns:
     NUMBER_TOKEN = MolOPPattern(content_pattern=rf"\A{XTB_FLOAT_PATTERN}\Z")
     FINAL_ENERGIES = (
         MolOPPattern(
-            content_pattern=r"(?im)^[ \t]*total energy[ \t]+(?P<value>\S+)[ \t]+Eh[ \t]*$",
+            content_pattern=_LINE + r"total energy[ \t]+(?P<value>\S+)[ \t]+Eh[ \t]*$",
             content_repeat=0,
         ),
         MolOPPattern(
-            content_pattern=r"(?i)^[ \t]*\|[ \t]*TOTAL ENERGY[ \t]+(?P<value>\S+)[ \t]+Eh[ \t]*\|",
+            content_pattern=_LINE + r"\|[ \t]*TOTAL ENERGY[ \t]+(?P<value>\S+)[ \t]+Eh[ \t]*\|",
             content_repeat=0,
         ),
         MolOPPattern(
-            content_pattern=r"(?i)^[ \t]*::[ \t]*total energy[ \t]+(?P<value>\S+)[ \t]+Eh[ \t]*::",
+            content_pattern=_LINE + r"::[ \t]*total energy[ \t]+(?P<value>\S+)[ \t]+Eh[ \t]*::",
             content_repeat=0,
         ),
         MolOPPattern(
-            content_pattern=r"(?i)^[ \t]*total E[ \t]*:[ \t]*(?P<value>\S+)",
+            content_pattern=_LINE + r"total E[ \t]*:[ \t]*(?P<value>\S+)",
             content_repeat=0,
         ),
         MolOPPattern(
-            content_pattern=r"(?i)^[ \t]*\*[ \t]*total energy[ \t]*:[ \t]*(?P<value>\S+)[ \t]+Eh\b",
+            content_pattern=_LINE + r"\*[ \t]*total energy[ \t]*:[ \t]*(?P<value>\S+)[ \t]+Eh\b",
             content_repeat=0,
         ),
     )
@@ -131,7 +146,7 @@ class XTBOutputPatterns:
         r"(?P<days>\d+)\s*d,\s*(?P<hours>\d+)\s*h,\s*"
         rf"(?P<minutes>\d+)\s*min,\s*(?P<seconds>{XTB_FLOAT_PATTERN})\s*sec"
     )
-    TOTAL_TIME_HEADER = MolOPPattern(content_pattern=r"(?im)^\s*total:\s*$", content_repeat=0)
+    TOTAL_TIME_HEADER = MolOPPattern(content_pattern=_LINE + r"total:\s*$", content_repeat=0)
     TOTAL_WALL_TIME = MolOPPattern(
         content_pattern=rf"(?im)^\s*total:\s*$\s*^\s*\*\s*wall-time:\s*{TIME_VALUE}",
         content_repeat=0,
@@ -151,23 +166,23 @@ class XTBOutputPatterns:
         content_repeat=0,
     )
     FINAL_STRUCTURE = MolOPPattern(
-        content_pattern=r"(?im)^\s*final structure:\s*$",
+        content_pattern=_LINE + r"final structure:\s*$",
         content_repeat=0,
     )
     COORDINATE_VALUE = MolOPPattern(content_pattern=rf"^{XTB_FLOAT_PATTERN}$")
     LEGACY_COORDINATE_HEADER = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*Z[ \t]+(?:q\(EN\)[ \t]+CN[ \t]+RAES|AO/shell[^\r\n]*)"
+            _LINE + r"Z[ \t]+(?:q\(EN\)[ \t]+CN[ \t]+RAES|AO/shell[^\r\n]*)"
             r"[ \t]+Cart\.[ \t]+coordinates[ \t]*\r?$"
         ),
         content_repeat=0,
     )
     ATOM_COUNT = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*number of atoms[ \t]*:[ \t]*(?P<count>\d+)[ \t]*\r?$",
+        content_pattern=_LINE + r"number of atoms[ \t]*:[ \t]*(?P<count>\d+)[ \t]*\r?$",
         content_repeat=0,
     )
     ENERGY_CONVERGENCE = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*:?[ \t]*energy convergence[ \t]+(?P<value>\S+)",
+        content_pattern=r"(?im)(?<=^[ \t]*:?[ \t]*)energy convergence[ \t]+(?P<value>\S+)",
         content_repeat=0,
     )
     ENERGY_CHANGE = MolOPPattern(
@@ -175,15 +190,15 @@ class XTBOutputPatterns:
         content_repeat=0,
     )
     GRADIENT_CONVERGENCE = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*:?[ \t]*grad\. convergence[ \t]+(?P<value>\S+)",
+        content_pattern=r"(?im)(?<=^[ \t]*:?[ \t]*)grad\. convergence[ \t]+(?P<value>\S+)",
         content_repeat=0,
     )
     GRADIENT_NORM = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*gradient norm[ \t]*:[ \t]*(?P<value>\S+)[ \t]+Eh\b",
+        content_pattern=_LINE + r"gradient norm[ \t]*:[ \t]*(?P<value>\S+)[ \t]+Eh\b",
         content_repeat=0,
     )
     FINAL_GRADIENT_NORM = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*(?:\||::)[ \t]*gradient norm[ \t]+"
+        content_pattern=r"(?im)(?<=^[ \t]*(?:\||::)[ \t]*)gradient norm[ \t]+"
         r"(?P<value>\S+)[ \t]+Eh/(?:α|a0|bohr)\b",
         content_repeat=0,
     )
@@ -192,7 +207,8 @@ class XTBOutputPatterns:
         content_repeat=0,
     )
     FREQUENCY_HEADER = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*(?:projected )?vibrational frequencies \(cm(?:⁻¹|-1|\^-1)\)[ \t]*$",
+        content_pattern=_LINE
+        + r"(?:projected )?vibrational frequencies \(cm(?:⁻¹|-1|\^-1)\)[ \t]*$",
         content_repeat=0,
     )
     REDUCED_MASS_HEADER = MolOPPattern(content_pattern=r"(?im)^\s*reduced masses \(amu\)\s*$")
@@ -210,7 +226,8 @@ class XTBOutputPatterns:
     )
     WBO_HEADER = MolOPPattern(
         content_pattern=(
-            rf"(?im)^[ \t]*(?:largest[ \t]+\(>(?P<threshold>{XTB_FLOAT_PATTERN})\)[ \t]+Wiberg bond orders for each atom"
+            _LINE
+            + rf"(?:largest[ \t]+\(>(?P<threshold>{XTB_FLOAT_PATTERN})\)[ \t]+Wiberg bond orders for each atom"
             rf"|total WBO[ \t]+WBO to atom >[ \t]+(?P<threshold>{XTB_FLOAT_PATTERN})[ \t]+\.\.\.)[ \t]*$"
         ),
         content_repeat=0,
@@ -243,38 +260,38 @@ class XTBOutputPatterns:
         content_repeat=0,
     )
     ZPVE = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*::[ \t]*zero point energy[ \t]+(?P<value>\S+)[ \t]+Eh\b",
+        content_pattern=_LINE + r"::[ \t]*zero point energy[ \t]+(?P<value>\S+)[ \t]+Eh\b",
         content_repeat=0,
     )
     TOTAL_ENTHALPY = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*\|[ \t]*TOTAL ENTHALPY[ \t]+(?P<value>\S+)[ \t]+Eh\b",
+        content_pattern=_LINE + r"\|[ \t]*TOTAL ENTHALPY[ \t]+(?P<value>\S+)[ \t]+Eh\b",
         content_repeat=0,
     )
     TOTAL_FREE_ENERGY = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*\|[ \t]*TOTAL FREE ENERGY[ \t]+(?P<value>\S+)[ \t]+Eh\b",
+        content_pattern=_LINE + r"\|[ \t]*TOTAL FREE ENERGY[ \t]+(?P<value>\S+)[ \t]+Eh\b",
         content_repeat=0,
     )
     THERMO_TOTAL_ROW = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*TOT[ \t]+(?P<values>[^\r\n]*)\r?$",
+        content_pattern=_LINE + r"TOT[ \t]+(?P<values>[^\r\n]*)\r?$",
         content_repeat=0,
     )
     THERMO_SETTING = MolOPPattern(
-        content_pattern=r"^[ \t]*:[ \t]+(?P<label>scaling factor|rotor cutoff|imag\. cutoff)[ \t]+(?P<value>\S+)",
+        content_pattern=r"(?<=^[ \t]*:[ \t]+)(?P<label>scaling factor|rotor cutoff|imag\. cutoff)[ \t]+(?P<value>\S+)",
         content_repeat=0,
     )
     MOLECULAR_MASS = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*molecular mass/u[ \t]*:[ \t]*(?P<value>\S*)",
+        content_pattern=_LINE + r"molecular mass/u[ \t]*:[ \t]*(?P<value>\S*)",
         content_repeat=0,
     )
     ROTATION_CONSTANTS = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*rotational constants/cm(?:⁻¹|-1|\^-1)[ \t]*:[ \t]*"
+            _LINE + r"rotational constants/cm(?:⁻¹|-1|\^-1)[ \t]*:[ \t]*"
             r"(?P<values>[^\r\n]*)"
         ),
         content_repeat=0,
     )
     GFN1_CHARGE_HEADER = MolOPPattern(
-        content_pattern=(r"(?im)^\s*Mulliken/CM5 charges\s+n\(s\)\s+n\(p\)\s+n\(d\)\s*$"),
+        content_pattern=(_LINE + r"Mulliken/CM5 charges\s+n\(s\)\s+n\(p\)\s+n\(d\)\s*$"),
         content_repeat=0,
     )
     GFN1_CHARGE_ROW = MolOPPattern(
@@ -285,7 +302,7 @@ class XTBOutputPatterns:
         )
     )
     GFN2_CHARGE_HEADER = MolOPPattern(
-        content_pattern=r"(?im)^\s*#\s+Z\s+(?:sym\s+)?covCN\s+q\s+C6AA",
+        content_pattern=_LINE + r"#\s+Z\s+(?:sym\s+)?covCN\s+q\s+C6AA",
         content_repeat=0,
     )
     GFN2_CHARGE_ROW = MolOPPattern(
@@ -295,11 +312,12 @@ class XTBOutputPatterns:
         )
     )
     TBLITE_CHARGE_HEADER = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*Atomic charges and shell populations \(in atomic units\):[ \t]*$",
+        content_pattern=_LINE + r"Atomic charges and shell populations \(in atomic units\):[ \t]*$",
         content_repeat=0,
     )
     PTB_CHARGE_HEADER = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*\* Atomic partial charges \(q\)[ \t]+Shell populations \(p\)[ \t]*$",
+        content_pattern=_LINE
+        + r"\* Atomic partial charges \(q\)[ \t]+Shell populations \(p\)[ \t]*$",
         content_repeat=0,
     )
     PTB_CHARGE_ROW = MolOPPattern(
@@ -309,7 +327,7 @@ class XTBOutputPatterns:
         )
     )
     TBLITE_SPIN_HEADER = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*Atomic and shell magnetization \(in atomic units\):[ \t]*$",
+        content_pattern=_LINE + r"Atomic and shell magnetization \(in atomic units\):[ \t]*$",
         content_repeat=0,
     )
     TBLITE_ATOM_ROW = MolOPPattern(
@@ -326,13 +344,13 @@ class XTBOutputPatterns:
     )
     MODERN_ORBITAL_HEADER = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*(?:\*[ \t]*Orbital Energies and Occupations|"
+            _LINE + r"(?:\*[ \t]*Orbital Energies and Occupations|"
             r"#[ \t]+Occupation[ \t]+Energy/Eh[ \t]+Energy/eV)[ \t]*\r?$"
         ),
         content_repeat=0,
     )
     ATOMIC_ORBITAL_COUNT = MolOPPattern(
-        content_pattern=r"(?im)^[ \t]*:?[ \t]*#[ \t]+atomic orbitals[ \t]+(?P<value>\d+)[ \t]*:?[ \t]*\r?$",
+        content_pattern=r"(?im)(?<=^[ \t]*:?[ \t]*)#[ \t]+atomic orbitals[ \t]+(?P<value>\d+)[ \t]*:?[ \t]*\r?$",
         content_repeat=0,
     )
     MODERN_ORBITAL_ROW = MolOPPattern(
@@ -344,7 +362,7 @@ class XTBOutputPatterns:
     )
     HL_GAP = MolOPPattern(content_pattern=r"(?im)^\s*HL-Gap\b")
     LEGACY_ORBITAL_HEADER = MolOPPattern(
-        content_pattern=r"(?im)^\s*eigenvalues\s*$",
+        content_pattern=_LINE + r"eigenvalues\s*$",
         content_repeat=0,
     )
     SCC_ENERGY_HEADER = MolOPPattern(content_pattern=r"(?im)^\s*SCC energy\s*:")
@@ -357,7 +375,7 @@ class XTBOutputPatterns:
     )
     DIPOLE_HEADER = MolOPPattern(
         content_pattern=(
-            r"(?im)^[ \t]*(?:molecular dipole:|dipole moment from electron density \(au\)|"
+            _LINE + r"(?:molecular dipole:|dipole moment from electron density \(au\)|"
             r"Atomic dipole moments \(in atomic units\):|molecular dipole moment \(a\.u\.\))[ \t]*\r?$"
         ),
         content_repeat=0,
@@ -391,7 +409,7 @@ class XTBOutputPatterns:
         content_repeat=0,
     )
     FUKUI_HEADER = MolOPPattern(
-        content_pattern=r"(?im)^\s*#\s+f\(\+\)\s+f\(-\)\s+f\(0\)\s*$",
+        content_pattern=_LINE + r"#\s+f\(\+\)\s+f\(-\)\s+f\(0\)\s*$",
         content_repeat=0,
     )
     FUKUI_ROW = MolOPPattern(
