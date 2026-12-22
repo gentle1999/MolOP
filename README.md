@@ -155,7 +155,9 @@ for frame selection, vibration animation, batch export, and the non-optimized en
 
 ## Supported scope
 
-- QM outputs: Gaussian log/fchk, ORCA output, and xTB output.
+- Read Gaussian log/fchk, ORCA, xTB and g-xTB results, including xTB gradients, Hessians and spectra.
+- Use `AutoFileParser("job.out", sidecars=True)` to find companion files for Gaussian, ORCA, xTB and g-xTB logs, or select files with `sidecars=["job.hess", "job.json"]`.
+- Access basis functions and orbital coefficients through `frame.wavefunction` in Molden, WFN and supported QM outputs.
 - QM inputs: Gaussian and ORCA input reading and canonical writing.
 - Structure formats: XYZ, SDF/MOL, SMILES, and a CML writer.
 - Common results: structures, energies, thermochemistry, vibrations, orbitals,

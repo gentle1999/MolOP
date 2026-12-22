@@ -143,7 +143,7 @@ class ORCALogPatterns:
         content_repeat=0,
     )
 
-    BANNER = MolOPPattern(content_pattern=r"(?i)\*\s+O\s+R\s+C\s+A\s+\*")
+    BANNER = MolOPPattern(content_pattern=r"(?i)\*\s+O\s+R\s+C\s+A\s+\*", content_repeat=0)
     JOB_NUMBER_LINE = MolOPPattern(
         content_pattern=(
             r"^[^\S\r\n]*\*+[^\S\r\n]*JOB\s+NUMBER\s+(?P<number>\d+)"
@@ -259,11 +259,13 @@ class ORCALogPatterns:
         rf"(?P<z>{ORCA_FLOAT_PATTERN})\s*$",
         content_repeat=0,
     )
-    MP2_GRADIENT_HEADER = MolOPPattern(
-        content_pattern=r"^\s*The final MP2 gradient\s*$",
+    INDEXED_GRADIENT_HEADER = MolOPPattern(
+        content_pattern=(
+            r"^(?:\s*The final MP2 gradient|-+\s*\nCARTESIAN GRADIENT \(ANALYTIC\)\s*\n-+)\s*$"
+        ),
         content_repeat=0,
     )
-    MP2_GRADIENT_ROW = MolOPPattern(
+    INDEXED_GRADIENT_ROW = MolOPPattern(
         content_pattern=rf"^\s*(?P<index>\d+)\s*:\s*"
         rf"(?P<x>{ORCA_FLOAT_PATTERN})\s+"
         rf"(?P<y>{ORCA_FLOAT_PATTERN})\s+"

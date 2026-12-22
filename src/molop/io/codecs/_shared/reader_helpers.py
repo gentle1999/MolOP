@@ -1,13 +1,17 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
 from molop.io.base_models.source import normalize_parser_line_endings
 from molop.io.codec_exceptions import FormatMismatchError, UnsupportedFormatError
 from molop.io.codec_types import ParseOptions, ParseResult, ReaderCodec, StructureLevel
+
+
+if TYPE_CHECKING:
+    from molop.io.codec_registry import Registry
 
 
 def extensions_for_parser(
@@ -20,19 +24,12 @@ def _parse_options_from_kwargs(kwargs: dict[str, Any]) -> ParseOptions:
     parse_options = kwargs.pop("parse_options", None)
     if parse_options is not None and not isinstance(parse_options, ParseOptions):
         raise TypeError("parse_options must be a ParseOptions instance")
-    return (
-        parse_options
-        or ParseOptions(
-            total_charge=kwargs.pop("total_charge", None),
-            total_multiplicity=kwargs.pop("total_multiplicity", None),
-            only_extract_structure=kwargs.pop("only_extract_structure", False),
-            only_last_frame=kwargs.pop("only_last_frame", False),
-            capture_source_evidence=kwargs.pop("capture_source_evidence", False),
-            source_encoding=kwargs.pop("source_encoding", "utf-8"),
-            source_decode_errors=kwargs.pop("source_decode_errors", "strict"),
-            release_file_content=kwargs.pop("release_file_content", True),
-        )
-    ).resolved()
+    if parse_options is not None:
+        return parse_options.resolved()
+    values = {
+        item.name: kwargs.pop(item.name) for item in fields(ParseOptions) if item.name in kwargs
+    }
+    return ParseOptions(**values).resolved()
 
 
 MemoryParserClass = type[BaseFileParserMemory[Any, Any, Any]]
@@ -114,22 +111,7 @@ class ParserDiskReader:
         return self.parser_cls.probe_file_format(path)
 
     def read(self, path: str | Path, **kwargs: Any) -> ParseResult[object]:
-        parse_options = kwargs.pop("parse_options", None)
-        if parse_options is not None and not isinstance(parse_options, ParseOptions):
-            raise TypeError("parse_options must be a ParseOptions instance")
-        options = (
-            parse_options
-            or ParseOptions(
-                total_charge=kwargs.pop("total_charge", None),
-                total_multiplicity=kwargs.pop("total_multiplicity", None),
-                only_extract_structure=kwargs.pop("only_extract_structure", False),
-                only_last_frame=kwargs.pop("only_last_frame", False),
-                capture_source_evidence=kwargs.pop("capture_source_evidence", False),
-                source_encoding=kwargs.pop("source_encoding", "utf-8"),
-                source_decode_errors=kwargs.pop("source_decode_errors", "strict"),
-                release_file_content=kwargs.pop("release_file_content", True),
-            )
-        ).resolved()
+        options = _parse_options_from_kwargs(kwargs)
         parser = self.parser_cls(
             forced_charge=options.total_charge,
             forced_multiplicity=options.total_multiplicity,
@@ -173,7 +155,37 @@ class ParserDiskReader:
         return self._memory_reader().read_bytes(raw_bytes, **kwargs)
 
 
+def register_parser_reader(
+    registry: Registry,
+    disk: type[BaseFileParserDisk[Any, Any, Any]],
+    memory: type[BaseFileParserMemory[Any, Any, Any]],
+    *,
+    priority: int = 140,
+) -> None:
+    extensions = frozenset(extensions_for_parser(disk))
+
+    @registry.reader_factory(
+        format_id=disk.format_id,
+        extensions=extensions,
+        filenames=disk.allowed_filenames,
+        priority=priority,
+    )
+    def _factory() -> ReaderCodec:
+        return cast(
+            ReaderCodec,
+            ParserDiskReader(
+                format_id=disk.format_id,
+                extensions=extensions,
+                level=StructureLevel.COORDS,
+                parser_cls=disk,
+                priority=priority,
+                memory_parser_cls=memory,
+            ),
+        )
+
+
 __all__ = [
+    "register_parser_reader",
     "ParserDiskReader",
     "ParserMemoryReader",
     "ReaderCodec",

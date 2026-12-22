@@ -51,6 +51,7 @@ PARSE_VALUE_OPTIONS = {
     "-j",
     "--output-format",
     "--input",
+    "--sidecar",
     "--total-charge",
     "--total-multiplicity",
     "--source-encoding",
@@ -63,6 +64,7 @@ PARSE_FLAG_OPTIONS = {
     "--only-extract-structure",
     "--only-last-frame",
     "--capture-source-evidence",
+    "--sidecars",
     "--release-file-content",
     "--keep-file-content",
     "--force-unit-transform",
@@ -547,6 +549,17 @@ def completion_install(shell: Literal["auto", "bash", "zsh", "fish"] = "auto") -
     help="Override the configured stereochemistry reconstruction policy.",
 )
 @click.option(
+    "--sidecars",
+    is_flag=True,
+    help="Find matching companion files beside each Gaussian, ORCA, xTB or g-xTB log.",
+)
+@click.option(
+    "--sidecar",
+    multiple=True,
+    metavar="PATH",
+    help="Read a companion file relative to each log directory or by absolute path. Repeat for more files.",
+)
+@click.option(
     "--report",
     is_flag=True,
     help="Print one structured parse outcome per distinct expanded path; cannot be chained with operations.",
@@ -571,6 +584,8 @@ def _parse_callback(
     make_dative_bonds: bool | None = None,
     make_stereochemistry: bool | None = None,
     report: bool = False,
+    sidecars: bool = False,
+    sidecar: tuple[str, ...] = (),
 ) -> None:
     """Parse files into a FileBatchModelDisk state, then run operation commands."""
 
@@ -600,7 +615,13 @@ def execute_parse_chain(
     make_dative_bonds: bool | None = None,
     make_stereochemistry: bool | None = None,
     report: bool = False,
+    sidecars: bool = False,
+    sidecar: tuple[str, ...] = (),
 ) -> None:
+    if sidecars and sidecar:
+        raise click.UsageError("Choose either --sidecars or explicit --sidecar paths.")
+    if any(not path.strip() for path in sidecar):
+        raise click.UsageError("--sidecar requires a non-empty path.")
     try:
         plan = build_plan(
             BatchInputConfig(
@@ -623,6 +644,7 @@ def execute_parse_chain(
                 make_dative_bonds=make_dative_bonds,
                 make_stereochemistry=make_stereochemistry,
                 report=report,
+                sidecars=sidecar or sidecars,
             ),
             operations,
         )

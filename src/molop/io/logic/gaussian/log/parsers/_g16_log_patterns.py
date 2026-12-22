@@ -364,7 +364,7 @@ class G16LogPatterns:
         description="Gaussian spin-spin coupling matrix row.",
     )
     POPULATION_ANALYSIS = MolOPPattern(
-        start_pattern=r"^\s*Population analysis using the (?:SCF|CC) [Dd]ensity.",
+        start_pattern=r"^\s*Population analysis using the (?:SCF|CC|MP[234]|CI) [Dd]ensity\.",
         end_pattern=r"^\s*N-N=.*",
         description="The population analysis of the Gaussian calculation. link 601",
     )

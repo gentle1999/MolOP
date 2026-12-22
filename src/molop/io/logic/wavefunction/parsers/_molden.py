@@ -1,0 +1,216 @@
+"""Molden geometry, basis, orbital and normal-mode sections."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+from molop.io.base_models.DataClasses import Vibrations
+from molop.io.base_models.SearchPattern import MolOPPattern
+from molop.io.base_models.source import LocatedTextBlock
+from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.logic.coords.parsers._coords_file_extractors import locate_xyz_frames
+from molop.io.logic.wavefunction.parsers._common import atomic_number, number, orbital_fields
+from molop.io.logic.wavefunction.parsers._molden_basis import extract_basis, extract_wavefunction
+from molop.unit import atom_ureg
+
+
+_HEADER = MolOPPattern(content_pattern=r"(?i)^\s*\[\s*molden\s+format\s*\]")
+_SECTION = MolOPPattern(
+    content_pattern=r"^[ \t]*\[(?P<name>[^]\r\n]+)\](?P<unit>[^\r\n]*)",
+    content_repeat=0,
+)
+
+
+def check_molden(text: str) -> None:
+    if not _HEADER.match(text[:1024].lstrip("\ufeff")):
+        raise FormatMismatchError("Missing [Molden Format] header")
+
+
+def _sections(text: str) -> list[tuple[str, str, slice]]:
+    markers = _SECTION.find_matches(text)
+    return [
+        (
+            marker.group("name").strip().lower().replace(" ", ""),
+            marker.group("unit").strip().strip("()").lower(),
+            slice(marker.end(), markers[i + 1].start() if i + 1 < len(markers) else len(text)),
+        )
+        for i, marker in enumerate(markers)
+    ]
+
+
+def molden_blocks(text: str) -> tuple[LocatedTextBlock, ...]:
+    """Keep an orbital file intact. Locate XYZ snapshots in a geometry-only file."""
+    sections = _sections(text)
+    if not any(name in {"atoms", "fr-coord", "gto", "mo"} for name, _, _ in sections):
+        for name, unit, block in sections:
+            if name == "geometries" and unit == "xyz":
+                return tuple(
+                    LocatedTextBlock(block.start + frame.start_char, block.start + frame.end_char)
+                    for frame in locate_xyz_frames(text[block])
+                )
+    return (LocatedTextBlock(0, len(text)),)
+
+
+def _geometry(text: str, unit: str, *, indexed: bool) -> tuple[list[int], Any, list[float]]:
+    atoms: list[int] = []
+    charges, xyz = [], []
+    if unit not in {"au", "a.u.", "bohr", "angs", "ang", "angstrom", "angstroms"}:
+        raise ValueError(f"Unknown Molden coordinate unit {unit!r}")
+    for line in text.splitlines():
+        tokens = line.split()
+        if not tokens:
+            continue
+        if len(tokens) != (6 if indexed else 4):
+            raise ValueError(f"Invalid Molden coordinate row {line!r}")
+        if indexed and int(tokens[1]) != len(atoms) + 1:
+            raise ValueError("Molden atom indices must be sequential from 1")
+        # tblite puts the valence charge in the Z column. Use the element
+        # label for atom identity and keep the printed charge independently.
+        atoms.append(atomic_number(tokens[0]))
+        charges.append(number(tokens[2]) if indexed else float(atoms[-1]))
+        xyz.append([number(value) for value in tokens[-3:]])
+    if not atoms:
+        raise ValueError("Empty Molden geometry")
+    length = atom_ureg.bohr if unit in {"au", "a.u.", "bohr"} else atom_ureg.angstrom
+    return atoms, (np.asarray(xyz) * length).to(atom_ureg.angstrom), charges
+
+
+def _effective_charges(sections: dict[str, str], atoms: list[int], charges: list[float]) -> bool:
+    """Apply explicit core replacements once, leaving the atom identity intact."""
+    assigned: set[int] = set()
+    for name in ("core", "pseudo"):
+        for line in sections.get(name, "").splitlines():
+            row = line.replace(":", " ").split()
+            if not row:
+                continue
+            if name == "pseudo" and len(row) == 3:
+                row = row[1:]
+            if len(row) != 2:
+                raise ValueError(f"Invalid Molden [{name}] assignment")
+            label, raw = row
+            if label.isdecimal():
+                indices = [int(label) - 1]
+            else:
+                element = atomic_number(label)
+                indices = [i for i, atom in enumerate(atoms) if atom == element]
+            if not indices:
+                raise ValueError(f"Unknown Molden [{name}] center")
+            for index in indices:
+                if index < 0 or index >= len(atoms) or index in assigned:
+                    raise ValueError(f"Invalid or repeated Molden [{name}] center")
+                charge = number(raw)
+                if name == "core":
+                    charge = atoms[index] - charge
+                if not 0 <= charge <= atoms[index]:
+                    raise ValueError("Invalid Molden effective charge")
+                charges[index] = charge
+                assigned.add(index)
+    return bool(assigned) or charges != atoms
+
+
+def _vibrations(sections: dict[str, str], atom_count: int) -> Vibrations:
+    frequencies = [number(token) for token in sections.get("freq", "").split()]
+    if not frequencies or len(frequencies) > 3 * atom_count:
+        raise ValueError("Missing or inconsistent Molden frequencies")
+    values: dict[str, Any] = {
+        "frequencies": np.asarray(frequencies) * atom_ureg.cm_1,
+        "orientation": "source",
+    }
+    if "int" in sections:
+        rows = [
+            [number(value) for value in line.split()]
+            for line in sections["int"].splitlines()
+            if line.strip()
+        ]
+        if len(rows) != len(frequencies) or {len(row) for row in rows} not in ({1}, {2}):
+            raise ValueError("Molden [INT] must have one IR and optional Raman value per frequency")
+        values["IR_intensities"] = np.asarray(rows)[:, 0] * atom_ureg.Unit("km/mol")
+        if len(rows[0]) == 2:
+            values["raman_activities"] = np.asarray(rows)[:, 1] * atom_ureg.Unit("angstrom**4/amu")
+    if "fr-norm-coord" in sections:
+        lines = iter(
+            line.split() for line in sections["fr-norm-coord"].splitlines() if line.strip()
+        )
+        indices, modes = [], []
+        for header in lines:
+            if len(header) != 2 or header[0].lower() != "vibration":
+                raise ValueError("Expected Molden vibration number")
+            indices.append(int(header[1]))
+            mode = []
+            for _ in range(atom_count):
+                row = next(lines, [])
+                if len(row) != 3:
+                    raise ValueError("Incomplete Molden normal coordinate")
+                mode.append([number(value) for value in row])
+            modes.append(np.asarray(mode) * atom_ureg.bohr)
+        if len(modes) != len(frequencies):
+            raise ValueError("Molden normal modes must match frequencies")
+        values.update(
+            vibration_modes=modes, source_mode_indices=indices, normalization="source_program"
+        )
+    return Vibrations.model_validate(values)
+
+
+def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
+    check_molden(text)
+    blocks = _sections(text)
+    sections: dict[str, str] = {}
+    mo_blocks = []
+    unit = ""
+    for name, suffix, block in blocks:
+        if structure_only and name not in {"atoms", "fr-coord"}:
+            continue
+        if name == "mo":
+            mo_blocks.append(text[block])
+            continue
+        if (
+            name in {"atoms", "fr-coord", "gto", "freq", "int", "fr-norm-coord", "core", "pseudo"}
+            and name in sections
+        ):
+            raise ValueError(f"Duplicate Molden [{name}] section")
+        if name == "atoms":
+            unit = suffix
+        sections[name] = text[block]
+    if "atoms" in sections:
+        atoms, coords, charges = _geometry(sections["atoms"], unit, indexed=True)
+        if "fr-coord" in sections:
+            other_atoms, other_coords, _ = _geometry(sections["fr-coord"], "au", indexed=False)
+            if other_atoms != atoms or not np.allclose(
+                coords.magnitude, other_coords.magnitude, atol=1e-4, rtol=0
+            ):
+                raise ValueError("Molden [FR-COORD] differs from [Atoms]")
+    elif "fr-coord" in sections:
+        atoms, coords, charges = _geometry(sections["fr-coord"], "au", indexed=False)
+    else:
+        raise ValueError("Missing Molden [Atoms] or [FR-COORD] geometry")
+    fields: dict[str, Any] = {"atoms": atoms, "coords": coords}
+    if structure_only:
+        return fields
+    if "sto" in sections:
+        raise ValueError("Slater-type Molden basis functions are unsupported")
+    if "gto" in sections:
+        basis = extract_basis(sections["gto"], sections, len(atoms))
+        effective = _effective_charges(sections, atoms, charges)
+        title = (sections.get("title", "") + sections.get("moldenformat", "")).lower()
+        if "orca_2mkl" in title:
+            basis.normalization = "included_in_contraction_coefficients"
+        elif "pyscf" in title:
+            basis.normalization = "normalized_primitives"
+        wf = extract_wavefunction(basis, charges, mo_blocks)
+        # In particular, native xTB writes Z but omits core electrons.
+        # A complete, explicitly identified light-element all-electron export
+        # or a file with effective nuclear charges supports electron counting.
+        complete = wf.n_orbitals == basis.n_functions * (2 if wf.spin_resolved else 1)
+        all_electron = max(atoms) <= 2 or (
+            max(atoms) <= 18 and ("orca_2mkl" in title or "pyscf" in title)
+        )
+        fields.update(
+            orbital_fields(wf, effective_charges=effective or (complete and all_electron))
+        )
+    elif mo_blocks:
+        raise ValueError("Molden [MO] needs a [GTO] basis to identify its columns")
+    if sections.keys() & {"freq", "fr-norm-coord", "int"}:
+        fields["vibrations"] = _vibrations(sections, len(atoms))
+    return fields

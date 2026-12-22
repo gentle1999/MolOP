@@ -3,15 +3,24 @@ from __future__ import annotations
 from collections.abc import Mapping
 from copy import deepcopy
 from enum import Enum, auto
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from molop.io.base_models.data_classes.vibrations import compatible_mode_count
-from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
+from molop.io.base_models.FrameParser import (
+    BaseFrameParser,
+    FrameParseContext,
+    SidecarHandler,
+    _HasParseMethod,
+)
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import (
     XTBOutputFileFrameDisk,
     XTBOutputFileFrameMemory,
 )
+from molop.io.logic.xtb.output.parsers._companions import supplement_xtb_result
+from molop.io.logic.xtb.output.parsers._gxtb_extractors import extract_gxtb_properties
+from molop.io.logic.xtb.output.parsers._xtb_auxiliary import extract_auxiliary
+from molop.io.logic.xtb.output.parsers._xtb_localized import extract_localized_orbitals
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     extract_xtb_bond_orders,
     extract_xtb_coords,
@@ -46,6 +55,8 @@ class XTBOutputParsePhase(Enum):
 
 
 class XTBOutputFileFrameParserMixin:
+    sidecar_handler: ClassVar[SidecarHandler | None] = supplement_xtb_result
+
     def _run_structure_phase(
         self,
         text: str,
@@ -116,6 +127,8 @@ class XTBOutputFileFrameParserMixin:
     def _run_orbitals_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
         if orbitals := extract_xtb_orbitals(text):
             result.set("molecular_orbitals", orbitals)
+        if localized := extract_localized_orbitals(text):
+            result.set("localized_orbitals", localized)
         return XTBOutputParsePhase.POPULATIONS
 
     @staticmethod
@@ -178,6 +191,28 @@ class XTBOutputFileFrameParserMixin:
         context: FrameParseContext | None = None,
     ) -> ModelParseResult:
         context = context or FrameParseContext(additional_data={})
+        parser = cast(_HasParseMethod, self)
+        if kind := context.additional_data.get("auxiliary_kind"):
+            return ModelParseResult(
+                extract_auxiliary(
+                    text,
+                    kind,
+                    structure_only=parser.only_extract_structure,
+                    evidence=parser.capture_source_evidence,
+                    method=context.additional_data.get("method"),
+                    json_data=(context.source_records or {}).get("json"),
+                )
+            )
+        if context.additional_data.get("qm_software") == "g-xTB":
+            result = ModelParseResult({"qm_software": "g-xTB"})
+            if not parser.only_extract_structure:
+                result.update(
+                    extract_gxtb_properties(
+                        text, capture_source_evidence=parser.capture_source_evidence
+                    )
+                )
+                result.update(deepcopy(dict(context.source_records or {})))
+            return result
         result = ModelParseResult({"qm_software": "xTB"})
         reference, ion_sections = split_xtb_vertical_sections(text)
         phase = XTBOutputParsePhase.STRUCTURE

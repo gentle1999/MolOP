@@ -34,6 +34,8 @@ def execute_parse_chain(
     make_dative_bonds: bool | None = None,
     make_stereochemistry: bool | None = None,
     report: bool = False,
+    sidecars: bool = False,
+    sidecar: tuple[str, ...] = (),
 ) -> None: ...
 def filter_state(
     state: Literal["ts", "error", "opt", "normal", "thermal", "no-img"],

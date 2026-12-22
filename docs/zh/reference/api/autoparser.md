@@ -19,15 +19,19 @@ print(len(batch), batch[0].detected_format_id)
 扩展名如 `.out` 存在歧义时使用 `parser_detection="orcaout"`。路径规范化、frame 选择和失败文件
 处理见[解析文件](../../guides/parsing.md)。
 
+用 `AutoParser("results/*.out", sidecars=True)` 为每份日志自动查找附加文件。
+也可以直接传入 `sidecars="job.fchk"` 或 `sidecars=["job.hess", "job.json"]`。
+[附加文件的选择规则](../../guides/parsing.md)按输入格式区分。
+
 使用 `return_report=True` 获取 batch 和逐路径报告。路径展开后按绝对路径去重并排序，
 `input_index` 是排序后的序号。未匹配的 glob 产生零条记录；显式缺失路径产生一条 `missing`。
 
 ```python
-from molop import AutoParser, ParseOptions
+from molop import AutoParser
 
 report = AutoParser(
     ["water_mp2.out", "missing.out", "water_mp2.out"],
-    parse_options=ParseOptions(only_last_frame=True),
+    only_last_frame=True,
     return_report=True,
 )
 

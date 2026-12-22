@@ -13,6 +13,9 @@ boundaries. The coverage statements are tested against the registered codecs.
     - Use [`gjf`](formats/gjf.md) or [`orcainp`](formats/orcainp.md) for calculation inputs.
     - Use [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md),
       or [`xtbout`](formats/xtbout.md) for calculation results.
+    - Use [`orcahess`](formats/orcahess.md) and [`orcajson`](formats/orcajson.md) for ORCA companions.
+    - Use [`gxtbout`](formats/gxtbout.md) for standalone g-xTB and [`xtbaux`](formats/xtbaux.md) for companions.
+    - Use [`molden`](formats/molden.md) and [`wfn`](formats/wfn.md) for wavefunctions.
     - Use [`fakeg`](formats/fakeg.md) when a Gaussian-like text rendering is required from parsed data.
 
 === "Choose by extension"
@@ -25,7 +28,7 @@ boundaries. The coverage statements are tested against the registered codecs.
 | ----- | ------- | ------- |
 | Structure formats | [`xyz`](formats/xyz.md), [`sdf`](formats/sdf.md), [`smi`](formats/smi.md), [`cml`](formats/cml.md) | Coordinate/graph structure IO and rendering. |
 | QM input formats | [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md) | Gaussian and ORCA input parsing and rendering. |
-| QM output formats | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md) | Gaussian log/fchk, ORCA, and xTB output parsing plus Gaussian-like rendering from parsed Gaussian output. |
+| QM output formats | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md) | Read QM results, wavefunctions and companion files. Render Gaussian-like text from Gaussian results. |
 | Special readers | [OpenBabel fallback](formats/openbabel-fallback.md) | Unknown-extension fallback through OpenBabel-compatible readers. |
 
 | Format ID | Typical Extensions | Read | Write | Support Page |
@@ -38,7 +41,14 @@ boundaries. The coverage statements are tested against the registered codecs.
 | `g16fchk` | `.fchk`, `.fch`, `.fck` | Yes | No | [Gaussian formatted checkpoint](formats/g16fchk.md) |
 | `orcainp` | `.inp` | Yes | Yes | [ORCA input](formats/orcainp.md) |
 | `orcaout` | `.out`, `.log`, `.orcaout` | Yes | No | [ORCA output](formats/orcaout.md) |
+| `orcahess` | `.hess` | Yes | No | [ORCA Hessian and vibrations](formats/orcahess.md) |
+| `orcajson` | `.json` | Yes | No | [ORCA wavefunction JSON](formats/orcajson.md) |
+| `engrad` | `.engrad` | Yes | No | [Energy and gradient](formats/engrad.md) |
 | `xtbout` | `.out`, `.log`, `.xtbout` | Yes | No | [xTB output](formats/xtbout.md) |
+| `gxtbout` | `.out`, `.log`, `.gxtbout`, `.gxtb` | Yes | No | [Standalone g-xTB output](formats/gxtbout.md) |
+| `xtbaux` | `hessian`, `gradient`, `vibspectrum`, `.json` | Yes | No | [xTB and g-xTB auxiliary files](formats/xtbaux.md) |
+| `molden` | `.molden`, `.moldeninput`, `.moldenin`, `.mld`, `.molf`, `.molden.input`, `.molden.inp` | Yes | No | [Molden](formats/molden.md) |
+| `wfn` | `.wfn` | Yes | No | [WFN](formats/wfn.md) |
 | `cml` | `.cml` | No | Yes | [CML writer](formats/cml.md) |
 | `fakeg` | `.fakeg` | No | Yes | [Gaussian-like renderer](formats/fakeg.md) |
 | OpenBabel fallback | Unknown or OpenBabel-supported extensions | Yes | No | [OpenBabel fallback](formats/openbabel-fallback.md) |

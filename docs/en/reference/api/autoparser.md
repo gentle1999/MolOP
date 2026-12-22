@@ -20,16 +20,20 @@ print(len(batch), batch[0].detected_format_id)
 Use `parser_detection="orcaout"` when an extension such as `.out` is ambiguous. See
 [Parse files](../../guides/parsing.md) for path normalization, frame selection, and failure handling.
 
+Use `AutoParser("results/*.out", sidecars=True)` to find companion files for
+each log. You can also pass `sidecars="job.fchk"` or `sidecars=["job.hess", "job.json"]`.
+See the [selection rules by format](../../guides/parsing.md).
+
 Set `return_report=True` for a batch and a per-path report. Expanded paths are deduplicated and sorted
 by absolute path. The report indexes this sorted list. An unmatched glob contributes zero outcomes,
 while a missing literal path contributes one `missing` outcome.
 
 ```python
-from molop import AutoParser, ParseOptions
+from molop import AutoParser
 
 report = AutoParser(
     ["water_mp2.out", "missing.out", "water_mp2.out"],
-    parse_options=ParseOptions(only_last_frame=True),
+    only_last_frame=True,
     return_report=True,
 )
 

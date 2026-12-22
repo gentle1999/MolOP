@@ -32,6 +32,9 @@ from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import (
     G16LogFileFrameDisk,
     G16LogFileFrameMemory,
 )
+from molop.io.logic.gaussian.log.frame_parsers._g16_wavefunction import (
+    gaussian_wavefunction_records,
+)
 from molop.io.logic.gaussian.log.frame_parsers.G16LogFileFrameParser import (
     G16LogFileFrameParserDisk,
     G16LogFileFrameParserMemory,
@@ -235,6 +238,10 @@ class G16LogFileParserMixin:
         matrix = metadata.pop("standard_orientation_transformation_matrix", None)
         if matrix is not None:
             metadata["_source_records"] = {"standard_orientation_transformation_matrix": matrix}
+        if not cast(_HasFileParseMethod, self).only_extract_structure and (
+            records := gaussian_wavefunction_records(segment_content)
+        ):
+            metadata.setdefault("_source_records", {}).update(records)
         semantic_route = metadata.get("semantic_route")
         if semantic_route is not None:
             metadata["model_chemistry"] = build_gaussian_model_chemistry(
@@ -516,7 +523,11 @@ class G16LogFileParserMixin:
         metadata = dict(artifact_metadata)
         if segment_metadata:
             metadata.update(segment_metadata[0])
-        metadata.update(metadata.pop("_source_records", {}))
+        records = metadata.pop("_source_records", {})
+        if "standard_orientation_transformation_matrix" in records:
+            metadata["standard_orientation_transformation_matrix"] = records[
+                "standard_orientation_transformation_matrix"
+            ]
         metadata.pop("atomic_masses", None)
         metadata.pop("atomic_masses_source", None)
         metadata.update(accumulate_calculation_timings(segment_metadata))

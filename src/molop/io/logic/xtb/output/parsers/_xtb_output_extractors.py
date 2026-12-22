@@ -48,9 +48,17 @@ def _float_tokens(value: str) -> list[str]:
 
 
 def iter_xtb_version_matches(file_content: str) -> Iterator[MolOPMatch]:
+    # GFN-FF prints its own boxed Version under the force-field title.
+    # It does not start another xTB run, even in a concatenated file.
     matches = [
         *xtb_output_patterns.MODERN_VERSION.find_matches(file_content),
-        *xtb_output_patterns.LEGACY_VERSION.find_matches(file_content),
+        *(
+            match
+            for match in xtb_output_patterns.LEGACY_VERSION.find_matches(file_content)
+            if not xtb_output_patterns.GFNFF_METHOD.search(
+                file_content[max(0, match.start() - 256) : match.start()]
+            )
+        ),
     ]
     yield from sorted(matches, key=lambda matched: matched.start())
 
@@ -130,7 +138,20 @@ def _option_value(tokens: list[str], *names: str) -> str | None:
 
 def extract_xtb_method(file_content: str) -> str | None:
     if values := xtb_output_patterns.HAMILTONIAN.find_named_group_values(file_content, "value"):
-        return values[-1]
+        return "g-xTB" if values[-1].lower() == "g-xtb" else values[-1]
+    # The modified xTB executable cites g-xTB even on plain GFN runs.
+    tokens = _command_tokens(extract_xtb_program_call(file_content))
+    if any(
+        token.lower() == "--gfnff" for token in tokens
+    ) or xtb_output_patterns.GFNFF_METHOD.search(file_content):
+        return "GFN-FF"
+    driver = _option_value(tokens, "--driver")
+    if (
+        any(token.lower() in {"--gxtb", "--g-xtb"} for token in tokens)
+        or (driver and driver.split()[0].rsplit("/", 1)[-1].lower() == "gxtb")
+        or xtb_output_patterns.GXTB_METHOD.search(file_content)
+    ):
+        return "g-xTB"
     spaced_matches = xtb_output_patterns.SPACED_HAMILTONIAN.find_matches(file_content)
     if spaced_matches:
         level = "".join((spaced_matches[-1].group("level") or "").split())
@@ -176,15 +197,15 @@ def extract_xtb_tasks(program_call: str) -> list[QMTaskRequest]:
         return [token for token in tokens if token.partition("=")[0].lower() in options]
 
     tasks: list[QMTaskRequest] = []
-    if source := keywords("--opt", "--ohess"):
+    if source := keywords("-o", "--opt", "--ohess", "--bhess"):
         tasks.append(QMTaskRequest(task_type="opt", derivative_order=1, source_keywords=source))
-    if keywords("--hess", "--ohess"):
+    if keywords("--hess", "--ohess", "--bhess"):
         tasks.append(
             QMTaskRequest(
                 task_type="freq",
                 derivative_order=2,
                 properties=["raman"] if keywords("--raman") else [],
-                source_keywords=keywords("--hess", "--ohess", "--raman"),
+                source_keywords=keywords("--hess", "--ohess", "--bhess", "--raman"),
             )
         )
     if source := keywords("--grad"):
@@ -210,6 +231,10 @@ def extract_xtb_solvent(file_content: str) -> ImplicitSolvation | None:
     model = _last_group(xtb_output_patterns.SOLVATION_MODEL, file_content)
     solvent = _last_group(xtb_output_patterns.SOLVENT, file_content)
     if model is None and solvent is None:
+        tokens = _command_tokens(extract_xtb_program_call(file_content))
+        for option in ("--gbe", "--cosmo", "--alpb", "--gbsa"):
+            if value := _option_value(tokens, option):
+                return ImplicitSolvation(solvent_model=option[2:].upper(), solvent=value)
         return None
     return ImplicitSolvation(solvent_model=model, solvent=solvent)
 
@@ -250,8 +275,9 @@ def extract_xtb_metadata(file_content: str) -> dict[str, Any]:
     method = extract_xtb_method(file_content)
     solvent = extract_xtb_solvent(file_content)
     model_chemistry = QMModelChemistry(
-        method_family="SEMIEMPIRICAL",
+        method_family="MM" if method == "GFN-FF" else "SEMIEMPIRICAL",
         method=method,
+        spin_treatment=_last_group(xtb_output_patterns.WAVEFUNCTION, reference),
         solvation_model=solvent.solvent_model if solvent else None,
         solvent=solvent.solvent if solvent else None,
         raw_keywords=program_call,
@@ -459,6 +485,12 @@ def extract_xtb_final_energy(
     )
     if last is None or (value := _finite_number(last.group("value"))) is None:
         return None
+    return xtb_energy(value, last.group().strip(), method, capture_source_evidence)
+
+
+def xtb_energy(
+    value: float, label: str, method: str | None, capture_source_evidence: bool
+) -> Energies:
     energy = value * atom_ureg.hartree
     observations = []
     if capture_source_evidence:
@@ -467,7 +499,7 @@ def extract_xtb_final_energy(
                 method=method or "xTB",
                 quantity_semantics="total_energy",
                 value=energy,
-                source_label=last.group().strip(),
+                source_label=label,
             )
         )
     return Energies(electronic_energy=energy, observations=observations)
@@ -536,7 +568,10 @@ def extract_xtb_final_gradient_norm(file_content: str) -> PlainQuantity | None:
 
 def extract_xtb_optimization_status(file_content: str):
     lower = file_content.lower()
-    requested = "--opt" in lower or "--ohess" in lower or "geometry optimization" in lower
+    requested = "geometry optimization" in lower or any(
+        task.task_type == "opt"
+        for task in extract_xtb_tasks(extract_xtb_program_call(file_content))
+    )
     converged = "geometry optimization converged" in lower
     failed = "geometry optimization failed" in lower or "ancopt failed" in lower
     if not requested and not converged and not failed:
@@ -545,7 +580,11 @@ def extract_xtb_optimization_status(file_content: str):
     values: dict[str, Any] = {
         "geometry_optimized": True if converged else False if failed else None
     }
-    if (value := _last_number(xtb_output_patterns.ENERGY_CONVERGENCE, file_content)) is not None:
+    # tblite repeats the SCF energy threshold at the final single point.
+    # The optimizer's separate criterion precedes its gradient threshold.
+    limits = xtb_output_patterns.GRADIENT_CONVERGENCE.find_matches(file_content)
+    setup = file_content[: limits[-1].start()] if limits else file_content
+    if (value := _last_number(xtb_output_patterns.ENERGY_CONVERGENCE, setup)) is not None:
         values["energy_change_threshold"] = abs(value) * atom_ureg.hartree
     if (value := _last_number(xtb_output_patterns.ENERGY_CHANGE, file_content)) is not None:
         values["energy_change"] = abs(value) * atom_ureg.hartree
@@ -584,7 +623,17 @@ def _extract_indexed_values(block: str, modes: range) -> list[float]:
     return [indexed[index] for index in modes]
 
 
-def extract_xtb_vibrations(file_content: str) -> Vibrations | None:
+def external_mode_count(frequencies: list[float], *, tolerance: float = 0.0) -> int:
+    """Only full sets of leading projected translations and rotations can be dropped."""
+    count = 0
+    for frequency in frequencies[:6]:
+        if abs(frequency) > tolerance:
+            break
+        count += 1
+    return count if count >= 5 else 0
+
+
+def extract_xtb_vibrations(file_content: str, *, standalone: bool = False) -> Vibrations | None:
     """Read projected modes and unit-qualified Raman activities from stdout.
 
     Basis: xTB v6.7.1 hessian.F90 and the locally calculated PTB water fixture;
@@ -613,14 +662,9 @@ def extract_xtb_vibrations(file_content: str) -> Vibrations | None:
     if not frequencies or not np.isfinite(frequencies).all():
         return None
 
-    leading_external_modes = 0
     # The projected external modes print as signed zeros. Preserve every
     # nonzero eigenvalue, even a soft mode at the output precision limit.
-    for frequency in frequencies[:6]:
-        if frequency != 0:
-            break
-        leading_external_modes += 1
-    offset = leading_external_modes if leading_external_modes >= 5 else 0
+    offset = external_mode_count(frequencies)
     if len(frequencies) == offset:
         return None
     modes = range(offset + 1, len(frequencies) + 1)
@@ -629,13 +673,24 @@ def extract_xtb_vibrations(file_content: str) -> Vibrations | None:
         _extract_indexed_values(section(reduced_start.end()), modes) if reduced_start else []
     )
     intensities = _extract_indexed_values(section(ir_start.end()), modes) if ir_start else []
+    if standalone and ir_start:
+        # The development gxtb code prints the intensities as a second
+        # unnumbered eigval block. Require one entry for every frequency.
+        rows = xtb_output_patterns.FREQUENCY_ROW.find_named_group_values(
+            section(ir_start.end()), "values"
+        )
+        raw_ir = [_finite_number(token) for row in rows for token in row.split()]
+        if len(raw_ir) == modes.stop - 1 and None not in raw_ir:
+            intensities = [value for value in raw_ir[offset:] if value is not None]
     payload: dict[str, Any] = {
         "frequencies": np.asarray(frequencies) * atom_ureg.cm_1,
         "mode_indices": list(range(len(frequencies))),
-        "source_program": "xTB",
+        "source_program": "g-xTB" if standalone else "xTB",
     }
-    if reduced_masses or intensities:
+    if not standalone and (reduced_masses or intensities):
         payload["source_mode_indices"] = list(modes)
+    if standalone or extract_xtb_method(file_content) == "g-xTB":
+        payload["frequency_method"] = "g-xTB"
     if matches := xtb_output_patterns.HESSIAN_METHOD.find_matches(
         file_content[: starts[-1].start()]
     ):
@@ -653,7 +708,7 @@ def extract_xtb_vibrations(file_content: str) -> Vibrations | None:
         "Å^4/amu",
     }:
         values = _extract_indexed_values(section(raman_start.end()), modes)
-        if values:
+        if values and (any(values) or "--raman" in extract_xtb_program_call(file_content).lower()):
             payload["source_mode_indices"] = list(modes)
             payload["raman_activities"] = np.asarray(values) * atom_ureg.Unit("angstrom**4/amu")
             if matches := xtb_output_patterns.VIB_INTENSITY_METHOD.find_matches(
@@ -703,7 +758,7 @@ def extract_xtb_bond_orders(
         if (
             not text
             or not text.strip("-")
-            or text.startswith(("molecular ", "Topologies ", "Writing topology"))
+            or text.startswith(("molecular ", "Topologies ", "Writing topology", "dipole moment"))
         ):
             if numbers:
                 break
@@ -839,7 +894,7 @@ def extract_xtb_rotation_constants(file_content: str):
 
 
 def _xtb_atomic_table(
-    block: str, pattern: MolOPPattern
+    block: str, pattern: MolOPPattern, shells: list[list[float]] | None = None
 ) -> tuple[list[int], dict[str, list[float]]]:
     """Read a contiguous one-based table without shifting missing atom rows."""
     atoms: list[int] = []
@@ -855,6 +910,11 @@ def _xtb_atomic_table(
                 break
             continue
         fields = row.groupdict()
+        if (shell_values := fields.pop("shells", None)) and shells is not None:
+            entries = [_to_float(v) for v in shell_values.split()]
+            if not np.isfinite(entries).all():
+                return [], {}
+            shells.append(entries)
         number = ATOMIC_NUMBERS.get(fields.pop("symbol"))
         if number is None or int(fields.pop("index")) != len(atoms) + 1:
             return [], {}
@@ -869,10 +929,14 @@ def _xtb_atomic_table(
     return atoms, columns
 
 
-def _xtb_charge_table(file_content: str) -> tuple[list[int], dict[str, list[float]]]:
+def _xtb_charge_table(
+    file_content: str, shells: list[list[float]] | None = None
+) -> tuple[list[int], dict[str, list[float]]]:
     headers = (
         (xtb_output_patterns.GFN1_CHARGE_HEADER, xtb_output_patterns.GFN1_CHARGE_ROW),
         (xtb_output_patterns.GFN2_CHARGE_HEADER, xtb_output_patterns.GFN2_CHARGE_ROW),
+        (xtb_output_patterns.TBLITE_CHARGE_HEADER, xtb_output_patterns.TBLITE_ATOM_ROW),
+        (xtb_output_patterns.PTB_CHARGE_HEADER, xtb_output_patterns.PTB_CHARGE_ROW),
     )
     tables = [
         (match.end(), pattern)
@@ -882,27 +946,55 @@ def _xtb_charge_table(file_content: str) -> tuple[list[int], dict[str, list[floa
     if not tables:
         return [], {}
     start, row_pattern = max(tables, key=lambda table: table[0])
-    return _xtb_atomic_table(file_content[start:], row_pattern)
+    stop = xtb_output_patterns.TBLITE_SPIN_HEADER.search(file_content, start)
+    return _xtb_atomic_table(
+        file_content[start : stop.start() if stop else None], row_pattern, shells
+    )
 
 
 def extract_xtb_populations(
     file_content: str, atoms: list[int] | None = None
 ) -> ChargeSpinPopulations | None:
-    """Read the last GFN1/2 charge table, retaining source order and labels."""
-    table_atoms, columns = _xtb_charge_table(file_content)
+    """Read the last native or tblite charge table and any aligned magnetization."""
+    shells: list[list[float]] = []
+    table_atoms, columns = _xtb_charge_table(file_content, shells)
     if not columns or (atoms and table_atoms != atoms):
         return None
     populations = {}
     for key, values in columns.items():
-        scheme = "mulliken" if key == "charge" else key
+        scheme = "mulliken" if key in ("charge", "value", "ptb") else key
         populations[f"{scheme}_charges"] = {
             "scheme": scheme,
             "quantity": "charge",
             "values": values,
-            "source_label": "GFN2 atom-resolved q column"
-            if key == "charge"
-            else "Mulliken/CM5 charges",
+            "source_label": {
+                "charge": "GFN2 atom-resolved q column",
+                "value": "tblite atomic charges and shell populations: q",
+                "ptb": "PTB atomic partial charges: q",
+            }.get(key, "Mulliken/CM5 charges"),
+            "metadata": {"shell_populations": shells} if shells else {},
         }
+    if "value" in columns:
+        headers = xtb_output_patterns.TBLITE_SPIN_HEADER.find_matches(file_content)
+        if (
+            headers
+            and headers[-1].start()
+            > xtb_output_patterns.TBLITE_CHARGE_HEADER.find_matches(file_content)[-1].end()
+        ):
+            magnetizations: list[list[float]] = []
+            spin_atoms, spins = _xtb_atomic_table(
+                file_content[headers[-1].end() :],
+                xtb_output_patterns.TBLITE_ATOM_ROW,
+                magnetizations,
+            )
+            if spin_atoms == table_atoms:
+                populations["mulliken_spins"] = {
+                    "scheme": "mulliken",
+                    "quantity": "spin_density",
+                    "values": spins["value"],
+                    "source_label": "tblite atomic and shell magnetization: m",
+                    "metadata": {"shell_magnetizations": magnetizations},
+                }
     return ChargeSpinPopulations.model_validate({"populations": populations})
 
 
@@ -923,24 +1015,20 @@ def _shared_xtb_orbitals(
     )
 
 
-def _extract_modern_orbitals(file_content: str) -> MolecularOrbitals | None:
-    starts = xtb_output_patterns.MODERN_ORBITAL_HEADER.find_matches(file_content)
-    if not starts:
-        return None
-    block = file_content[starts[-1].end() :]
+def _modern_orbital_table(
+    block: str, expected: int | None, *, spin_resolved: bool = False
+) -> tuple[Any, list[float | None], dict[str, int]] | None:
     ends = xtb_output_patterns.HL_GAP.find_matches(block)
     if ends:
         block = block[: ends[0].start()]
 
-    count = _last_group(xtb_output_patterns.ATOMIC_ORBITAL_COUNT, file_content)
-    expected = int(count) if count else None
     energies: list[float] = []
     occupancies: list[float | None] = []
     frontiers: dict[str, int] = {}
     omitted = False
     for line in block.splitlines():
         stripped = line.strip()
-        if not stripped:
+        if not stripped or _is_symmetry_message(stripped):
             continue
         if set(stripped) == {"-"}:
             if energies:
@@ -962,7 +1050,10 @@ def _extract_modern_orbitals(file_content: str) -> MolecularOrbitals | None:
             return None
         occupancy = _to_float(row.group("occupancy") or "0")
         energy = _to_float(row.group("hartree"))
-        if not 0 <= occupancy <= 2 or not np.isfinite([energy, _to_float(row.group("ev"))]).all():
+        if (
+            not 0 <= occupancy <= (1 if spin_resolved else 2)
+            or not np.isfinite([energy, _to_float(row.group("ev"))]).all()
+        ):
             return None
         if marker := row.group("frontier"):
             field = f"reported_{marker.lower()}_index"
@@ -981,14 +1072,52 @@ def _extract_modern_orbitals(file_content: str) -> MolecularOrbitals | None:
     ):
         return None
     energy_array = np.asarray(energies) * atom_ureg.hartree
-    return _shared_xtb_orbitals(file_content, energy_array, occupancies, **frontiers)
+    return energy_array, occupancies, frontiers
 
 
-def _extract_legacy_orbitals(file_content: str) -> MolecularOrbitals | None:
-    starts = xtb_output_patterns.LEGACY_ORBITAL_HEADER.find_matches(file_content)
-    if not starts:
+def spin_orbitals(
+    alpha: tuple[Any, list[float | None]],
+    beta: tuple[Any, list[float | None]],
+    **frontiers: Any,
+) -> MolecularOrbitals | None:
+    if len(alpha[0]) != len(beta[0]) or any(
+        value is not None and not 0 <= value <= 1
+        for channel in (alpha, beta)
+        for value in channel[1]
+    ):
         return None
-    block = file_content[starts[-1].end() :]
+    return MolecularOrbitals(
+        orbital_basis="spin_resolved",
+        alpha_energies=alpha[0],
+        beta_energies=beta[0],
+        alpha_occupancies=alpha[1],
+        beta_occupancies=beta[1],
+        **frontiers,
+    )
+
+
+def _extract_modern_orbitals(file_content: str) -> MolecularOrbitals | None:
+    starts = xtb_output_patterns.MODERN_ORBITAL_HEADER.find_matches(file_content)
+    block = file_content[starts[-1].end() :] if starts else file_content
+    count = _last_group(xtb_output_patterns.ATOMIC_ORBITAL_COUNT, file_content)
+    expected = int(count) if count else None
+    spins = xtb_output_patterns.SPIN_ORBITAL_HEADER.find_matches(block)
+    if spins:
+        if [row.group("spin").lower() for row in spins] != ["alpha", "beta"]:
+            return None
+        alpha = _modern_orbital_table(
+            block[spins[0].end() : spins[1].start()], expected, spin_resolved=True
+        )
+        beta = _modern_orbital_table(block[spins[1].end() :], expected, spin_resolved=True)
+        if alpha is None or beta is None:
+            return None
+        return spin_orbitals((alpha[0], alpha[1]), (beta[0], beta[1]), **alpha[2])
+    if not starts or (table := _modern_orbital_table(block, expected)) is None:
+        return None
+    return _shared_xtb_orbitals(file_content, table[0], table[1], **table[2])
+
+
+def legacy_orbital_table(block: str) -> tuple[Any, list[float | None]] | None:
     ends = xtb_output_patterns.SCC_ENERGY_HEADER.find_matches(block)
     if ends:
         block = block[: ends[0].start()]
@@ -1023,11 +1152,57 @@ def _extract_legacy_orbitals(file_content: str) -> MolecularOrbitals | None:
     if not energies_ev or width is not None or not np.isfinite(energies_ev).all():
         return None
     energy_array = (np.asarray(energies_ev) * atom_ureg.electron_volt).to(atom_ureg.hartree)
-    return _shared_xtb_orbitals(file_content, energy_array, occupancies)
+    return energy_array, occupancies
 
 
 def extract_xtb_orbitals(file_content: str) -> MolecularOrbitals | None:
-    return _extract_modern_orbitals(file_content) or _extract_legacy_orbitals(file_content)
+    starts = xtb_output_patterns.LEGACY_ORBITAL_HEADER.find_matches(file_content)
+    if starts:
+        table = legacy_orbital_table(file_content[starts[-1].end() :])
+        return _shared_xtb_orbitals(file_content, *table) if table is not None else None
+    return _extract_modern_orbitals(file_content)
+
+
+def _ptb_response(block: str) -> Polarizability | None:
+    """Dipole, lower-triangular quadrupole and optional full --alpha tensor."""
+    lines = [line.strip() for line in block.splitlines()]
+    if len(lines) < 4 or lines[1].split() != ["X", "Y", "Z"]:
+        return None
+    components = [_finite_number(v) for v in lines[3].split()]
+    if len(components) != 3 or None in components:
+        return None
+    result: dict[str, Any] = {
+        "dipole": np.asarray(components, dtype=float) * atom_ureg.elementary_charge * atom_ureg.bohr
+    }
+    for name, widths in (
+        ("Molecular quadrupole tensor: (a.u.)", (1, 2, 3)),
+        ("Numerical polarizability tensor: (a.u.)", (3, 3, 3)),
+    ):
+        if name not in lines:
+            continue
+        start = lines.index(name) + 2
+        rows = [line.split() for line in lines[start : start + 3]]
+        if len(rows) != 3 or any(
+            len(row) != width + 1 or row[0] != axis
+            for row, width, axis in zip(rows, widths, "XYZ", strict=True)
+        ):
+            continue
+        values = [_finite_number(v) for row in rows for v in row[1:]]
+        if None in values:
+            continue
+        array = np.asarray(values, dtype=float)
+        if len(array) == 6:
+            result["traceless_quadrupole"] = (
+                array[[0, 2, 5, 1, 3, 4]] * atom_ureg.elementary_charge * atom_ureg.bohr**2
+            )
+        else:
+            result["polarizability_tensor"] = array.reshape(3, 3) * atom_ureg.bohr**3
+    for index, line in enumerate(lines[:-1]):
+        if line.startswith("Total isotropic dipole polarizability (a.u."):
+            tokens = lines[index + 1].split()
+            if tokens and (value := _finite_number(tokens[0])) is not None:
+                result["isotropic_polarizability"] = value * atom_ureg.bohr**3
+    return Polarizability.model_validate(result)
 
 
 def extract_xtb_dipole(file_content: str) -> Polarizability | None:
@@ -1035,9 +1210,29 @@ def extract_xtb_dipole(file_content: str) -> Polarizability | None:
     # the last dipole table before looking for components, even if truncated.
     headers = xtb_output_patterns.DIPOLE_HEADER.find_matches(file_content)
     block = file_content[headers[-1].start() :] if headers else file_content
+    if block.lstrip().lower().startswith("molecular dipole moment (a.u.)"):
+        return _ptb_response(block)
+    traceless = None
     if quadrupole := xtb_output_patterns.QUADRUPOLE_HEADER.search(block):
+        tail = block[quadrupole.start() :]
         block = block[: quadrupole.start()]
-    if density := xtb_output_patterns.DENSITY_DIPOLE.search(block):
+        if tail.lstrip().lower().startswith("molecular quadrupole (traceless)"):
+            rows = xtb_output_patterns.DIPOLE.find_matches(tail)
+            if rows:
+                packed = [_finite_number(v) for v in rows[0].group("values").split()]
+                if len(packed) == 6 and None not in packed:
+                    # xTB prints xx, xy, yy, xz, yz, zz. MolOP groups the
+                    # three diagonal components before the off-diagonals.
+                    traceless = (
+                        np.asarray(packed, dtype=float)[[0, 2, 5, 1, 3, 4]]
+                        * atom_ureg.elementary_charge
+                        * atom_ureg.bohr**2
+                    )
+    if block.lstrip().lower().startswith("atomic dipole moments"):
+        row = xtb_output_patterns.TBLITE_DIPOLE.search(block)
+        if row is None or len(tokens := row.group("values").split()) != 3:
+            return None
+    elif density := xtb_output_patterns.DENSITY_DIPOLE.search(block):
         tokens = [density.group(axis) for axis in ("x", "y", "z")]
     elif matches := xtb_output_patterns.DIPOLE.find_matches(block):
         tokens = matches[-1].group("values").split()
@@ -1050,7 +1245,9 @@ def extract_xtb_dipole(file_content: str) -> Polarizability | None:
     if None in values:
         return None
     vector = np.asarray(values, dtype=float)
-    return Polarizability(dipole=vector * atom_ureg.elementary_charge * atom_ureg.bohr)
+    return Polarizability(
+        dipole=vector * atom_ureg.elementary_charge * atom_ureg.bohr, traceless_quadrupole=traceless
+    )
 
 
 def extract_xtb_single_point_properties(

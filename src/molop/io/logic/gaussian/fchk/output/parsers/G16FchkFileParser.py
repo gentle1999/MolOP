@@ -68,17 +68,6 @@ class G16FchkFileParserMixin:
             "_source_records": records,
         }
 
-    def _prepare_file_metadata(
-        self,
-        artifact_metadata: Mapping[str, Any],
-        segment_metadata: Sequence[Mapping[str, Any]],
-    ) -> dict[str, Any]:
-        metadata = dict(artifact_metadata)
-        if segment_metadata:
-            metadata.update(segment_metadata[0])
-        metadata.pop("_source_records", None)
-        return metadata
-
     def _source_frame_role(
         self,
         frame: Any,

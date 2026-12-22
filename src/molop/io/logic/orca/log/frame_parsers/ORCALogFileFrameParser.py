@@ -2,10 +2,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import Enum, auto
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from molop.io.base_models.data_classes.vibrations import compatible_mode_count
-from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
+from molop.io.base_models.FrameParser import (
+    BaseFrameParser,
+    FrameParseContext,
+    SidecarHandler,
+    _HasParseMethod,
+)
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import (
     ORCALogFileFrameDisk,
@@ -28,6 +33,8 @@ from molop.io.logic.orca.log.frame_parsers._orca_extractors import (
     extract_orca_total_spin,
     extract_orca_vibrations,
 )
+from molop.io.logic.orca.log.frame_parsers._orca_sidecars import ORCA_SIDECARS
+from molop.io.logic.orca.log.frame_parsers._orca_wavefunction import extract_orca_wavefunction
 from molop.io.logic.orca.log.parsers._orca_log_shared import (
     extract_orca_cpu_timing,
     extract_orca_running_time,
@@ -57,6 +64,8 @@ class ORCALogParsePhase(Enum):
 
 class ORCALogFileFrameParserMixin:
     """Explicit-state ORCA output frame parser."""
+
+    sidecar_handler: ClassVar[SidecarHandler | None] = ORCA_SIDECARS
 
     @staticmethod
     def _num_atoms_from_result(result: ModelParseResult) -> int | None:
@@ -133,9 +142,12 @@ class ORCALogFileFrameParserMixin:
                 )
         return ORCALogParsePhase.ORBITALS
 
-    def _run_orbitals_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
+    def _run_orbitals_phase(
+        self, text: str, result: ModelParseResult, context: FrameParseContext
+    ) -> ORCALogParsePhase:
         if orbitals := extract_orca_orbitals(text):
             result.set("molecular_orbitals", orbitals)
+        extract_orca_wavefunction(text, result.fields, context.source_records or {})
         return ORCALogParsePhase.VIBRATION
 
     def _run_vibration_phase(self, text: str, result: ModelParseResult) -> ORCALogParsePhase:
@@ -254,7 +266,7 @@ class ORCALogFileFrameParserMixin:
             elif phase is ORCALogParsePhase.GRADIENT:
                 phase = self._run_gradient_phase(text, result)
             elif phase is ORCALogParsePhase.ORBITALS:
-                phase = self._run_orbitals_phase(text, result)
+                phase = self._run_orbitals_phase(text, result, context)
             elif phase is ORCALogParsePhase.VIBRATION:
                 phase = self._run_vibration_phase(text, result)
             elif phase is ORCALogParsePhase.THERMOCHEMISTRY:

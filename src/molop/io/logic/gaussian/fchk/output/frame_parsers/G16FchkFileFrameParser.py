@@ -28,6 +28,7 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     parse_fchk_frame_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import parse_fchk_header
+from molop.io.logic.gaussian.fchk.output.parsers._fchk_wavefunction import extract_fchk_wavefunction
 
 
 class G16FchkParsePhase(Enum):
@@ -121,6 +122,14 @@ class G16FchkFileFrameParserMixin:
     ) -> G16FchkParsePhase:
         if orbitals := extract_fchk_orbitals(records, reference_method=reference_method):
             result.set("molecular_orbitals", orbitals)
+        if wavefunction := extract_fchk_wavefunction(records, result.fields["atoms"]):
+            result.set("wavefunction", wavefunction)
+            if (
+                orbitals
+                and not wavefunction.spin_resolved
+                and len(orbitals) == wavefunction.n_orbitals
+            ):
+                orbitals.coefficients = list(wavefunction.coefficients)
         if total_spin := extract_fchk_total_spin(records):
             result.set("total_spin", total_spin)
         return G16FchkParsePhase.POPULATIONS

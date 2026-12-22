@@ -46,6 +46,7 @@ from .spectroscopy import NMR, ShieldingTensor
 from .status import GeometryOptimizationStatus, Status
 from .thermochemistry import Energies, EnergyObservation, ThermalInformations
 from .vibrations import Vibration, Vibrations
+from .wavefunction import GaussianBasis, GaussianBasisFunction, Wavefunction
 
 
 __all__ = [
@@ -68,6 +69,8 @@ __all__ = [
     "Energies",
     "EnergyObservation",
     "ExplicitSolventRequest",
+    "GaussianBasis",
+    "GaussianBasisFunction",
     "ExcitedStateRequest",
     "GeometryOptimizationStatus",
     "ImplicitSolvation",
@@ -94,4 +97,5 @@ __all__ = [
     "TotalSpin",
     "Vibration",
     "Vibrations",
+    "Wavefunction",
 ]

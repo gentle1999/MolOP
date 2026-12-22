@@ -77,7 +77,8 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | <!-- feature-area:Input and standard orientations -->输入方向与标准方向 | 部分支持 | Gaussian 打印的 input orientation 与 standard orientation 中的原子和坐标。 | Distance matrix 和 stoichiometry 打印块不作为独立结构化字段声明。 |
 | <!-- feature-area:Rotational constants -->转动常数 | 部分支持 | Gaussian 输出中的转动常数，以帧级频率量暴露。 | 不单独保留 principal-axis 诊断文本。 |
 | <!-- feature-area:SCF and electronic energies -->电子能量与总自旋 | 部分支持 | SCF、Gaussian External、reference/electronic 和方法相关能量；主 log 中的能量优先于 archive-tail 重复值。 | External 能量要求 Gaussian 的 `External calculation of energy ...` / `Energy= ... NIter= ...` 返回结果或 `RExternal` archive 记录；不保证所有 post-HF 或 correction energy 表都结构化。 |
-| <!-- feature-area:Molecular orbitals and population analysis -->分子轨道、布居与键级 | 部分支持 | 轨道能级/占据数，Mulliken charge/spin、APT、Lowdin、Hirshfeld/CM5、NPA、ESP charge series，electronic spatial extent、多极矩，以及存在时的早期 polarizability。 | 不解析轨道系数与详细 NBO 轨道；Wiberg、重叠加权 NAO、MO 键级独立保存总量及 alpha/beta 通道。 |
+| <!-- feature-area:Molecular orbitals and population analysis -->分子轨道、布居与键级 | 部分支持 | 轨道能级/占据数，Mulliken charge/spin、APT、Lowdin、Hirshfeld/CM5、NPA、ESP charge series，electronic spatial extent、多极矩，以及存在时的早期 polarizability。 | 未覆盖详细 NBO 轨道分析。Wiberg、重叠加权 NAO、MO 键级独立保存总量及 alpha/beta 通道。 |
+| <!-- feature-area:Wavefunction and AO matrices -->波函数与 AO 矩阵 | 部分支持 | 保存已打印的分子轨道或自然轨道系数、基组、重叠矩阵和密度矩阵。 | `Pop=Regular` 可能只列出部分轨道。`source_indices` 记录原始编号。 |
 | <!-- feature-area:Vibrational frequencies and IR intensities -->振动、IR 与拉曼 | 部分支持 | 频率、约化质量、力常数、IR 强度、逐模式位移向量和虚频标记。 | 支持拉曼活性及独立 P/U 退偏振比；VCD/ROA 暂不映射。 |
 | <!-- feature-area:Thermochemistry -->热化学 | 部分支持 | 温度、压力、分子质量、惯性矩、转动对称数、转动/振动温度、转动常数、ZPVE、热能、焓、Gibbs 自由能、熵和热容。 | 覆盖主要面向 frequency 类型 Gaussian 输出和已有样例。 |
 | <!-- feature-area:Dipole and polarizability -->偶极矩与极化率 | 部分支持 | Gaussian 已覆盖响应性质区段中的 dipole 和 polarizability 值。 | 只声明部分支持的 response 字段；不保证所有响应性质打印变体都结构化。 |
@@ -90,6 +91,14 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | <!-- feature-area:CPU and elapsed time -->计算耗时 | 部分支持 | Job CPU / elapsed-time 风格记录会累计到运行时间字段。 | Per-link timing rows 不作为独立 timing record 暴露。 |
 | <!-- feature-area:Link1 multi-step jobs -->Link1 多步骤任务 | 部分支持 | Link1 section 元数据会传播到后续帧，使多步 Gaussian 任务保留逐帧上下文。 | 低层 link 边界行不作为用户级记录暴露。 |
 | <!-- feature-area:Registry conversion -->格式转换 | 已支持 | 已解析 Gaussian 输出可以通过 registry 转换为坐标格式和 graph 格式。 | 转换质量取决于结构和 graph 的成功恢复。 |
+
+## 从附加文件补充结果
+
+`AutoFileParser("job.log", sidecars=True)` 优先使用同名的 [FCHK](g16fchk.md)，
+也可以指定 `sidecars="job.wfn"` 或 `sidecars="job.molden"`。
+附加文件的坐标须与最后一帧的输入方向或标准方向匹配。
+用 `frame.wavefunction.orientation` 确认基函数所在的坐标系。
+日志里的自然轨道和已有的虚轨道能级会保留。详见[附加文件的选择规则](../../guides/parsing.md)。
 
 ## Gaussian 输出能力覆盖矩阵
 
@@ -113,7 +122,7 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | CCSD、CCSD(T) | 部分 | `energies.ccsd_energy`、`ccsd_t_energy` | 不支持 | 不支持 | 读取已支持的总能量行；其他 coupled-cluster 变体和 correction table 不保证。 |
 | 归档能量补全 | 部分 | 合并后的 `energies` | 间接 | 不支持 | 优先使用日志正文中直接输出的能量。若 `Scan` 归档列出多个扫描点的能量，MolOP 取最后一个值补全末帧。其他任务类型的多值能量列表会跳过。 |
 | 总自旋 | 部分 | `total_spin.spin_square`、`spin_quantum_number` | 支持 | 不支持 | 只覆盖标准 `S**2`/`S` 打印形式。 |
-| MO 能级、占据和对称性 | 部分 | `molecular_orbitals` | Raw/不支持 | 不支持 | 支持 alpha/beta、开壳层和无空格分隔的数值；不解析完整 MO coefficient matrix。 |
+| MO 能级、占据和对称性 | 部分 | `molecular_orbitals` | Raw/不支持 | 不支持 | 支持 alpha/beta、开壳层和无空格分隔的数值。已打印的系数矩阵见 `wavefunction`。 |
 | Mulliken / spin population | 部分 | `charge_spin_populations` | Raw/不支持 | 不支持 | 支持独立表和开壳层合并 charge/spin 表；表头、总和及打印精度不保留。 |
 | APT / Lowdin population | 部分 | `charge_spin_populations` | Raw/不支持 | 不支持 | 只覆盖已有样例的标准表格。 |
 | Hirshfeld / CM5 | 部分 | `populations["hirshfeld_charges"]`、`populations["hirshfeld_spins"]`、`populations["cm5_charges"]` | Raw/不支持 | 不支持 | 提取 Hirshfeld charge/spin 和 CM5 charge series。 |
@@ -168,6 +177,7 @@ Raman 结果包含 `raman_activities` 和独立的
 | <!-- parsing-basis:Rotational constants -->转动常数 | `Rotational constants (GHZ)/(cm-1), including overflow markers` | `rotation_constants` 统一 GHz，波数用光速转换；溢出标记不解释为零。 |
 | <!-- parsing-basis:SCF and electronic energies -->电子能量与总自旋 | `SCF Done`; `External Energy`; `EUMPn/MP5/E(Corr)/CCSD(T)`; `<S**2> and S` | `energies` 以 Eh 分别保留参考及相关总能量，可附原始标签；`total_spin` 使用打印的 <S²>/S；归档补全不覆盖直接输出参考能量，多重度不等于观测 <S²>。 |
 | <!-- parsing-basis:Molecular orbitals and population analysis -->分子轨道、布居与键级 | `Alpha/Beta occupied/virtual eigenvalues and symmetries`; `Mulliken/APT/Lowdin/Hirshfeld/CM5/NPA/ESP tables`; `NBO Wiberg/NAO-overlap/MO tables` | MO 能量为 Eh，自旋通道缺项保留未知而不截断；电荷/自旋布居保留方案。NBO 总量和 alpha/beta 矩阵独立，保留打印零及负值；电子空间范围与多极矩按来源单位转换。 |
+| <!-- parsing-basis:Wavefunction and AO matrices -->波函数与 AO 矩阵 | `GFInput`、`GFPrint`、`Molecular Orbital Coefficients`、`Natural Orbital Coefficients` | [布居分析选项](https://gaussian.com/population/)决定表格范围。按列号保留轨道，用 α、β 电子数区分 ROHF 单占轨道。自然轨道本征值是占据数。 |
 | <!-- parsing-basis:Vibrational frequencies and IR intensities -->振动、IR 与拉曼 | `Frequencies --`; `Red. masses`; `Frc consts`; `IR Inten`; `Atom AN X Y Z`; `Raman Activ`; `Depolar (P)/(U)` | 频率 cm⁻¹、质量 amu、力常数 mdyne/Å、IR km/mol、活性 Å⁴/amu；P/U 为不同无量纲比值。按每组实际模式数解析，原文模式号与内部索引区分；不完整 Raman 可选列保持缺失。 |
 | <!-- parsing-basis:Thermochemistry -->热化学 | `Temperature/Pressure`; `molecular mass/inertia/symmetry`; `rotational/vibrational temperatures`; `zero-point/thermal corrections`; `electronic+thermal sums`; `E(Thermal)/CV/S` | 区分 ZPVE、U₀、TCE/TCH/TCG 和 U/H/G 总量（原文为 Eh/particle，默认转换为 kcal/mol）；熵/CV 为 cal/mol/K，质量 amu、温度 K、压力 atm。保留 RRHO 依据及振动温度与正频模式的对应，不从单个能量猜测条件。 |
 | <!-- parsing-basis:Dipole and polarizability -->偶极矩与极化率 | `Dipole moment (Debye)`; `Exact/Approx polarizability`; `Dipole=/Polarizability=`; `multipole labels` | 不同打印节分别使用 Debye 或原子单位，按具体节转换；极化率（a₀³）、电子空间范围（a₀²）、偶极（Debye）及高阶多极矩（Debye·Åⁿ）分别保存，不假设与其他程序张量排列相同。 |

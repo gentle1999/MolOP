@@ -6,7 +6,11 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast
 
-from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
+from molop.io.base_models.FileParser import (
+    BaseFileParserDisk,
+    BaseFileParserMemory,
+    _HasFileParseMethod,
+)
 from molop.io.base_models.ParseContainers import ModelParseResult, TextParseContext
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.base_models.timing import accumulate_calculation_timings
@@ -14,6 +18,7 @@ from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import (
     ORCALogFileFrameDisk,
     ORCALogFileFrameMemory,
 )
+from molop.io.logic.orca.log.frame_parsers._orca_wavefunction import orca_wavefunction_records
 from molop.io.logic.orca.log.frame_parsers.ORCALogFileFrameParser import (
     ORCALogFileFrameParserDisk,
     ORCALogFileFrameParserMemory,
@@ -148,6 +153,10 @@ class ORCALogFileParserMixin:
         # report a dielectric constant and other observed solvent parameters.
         if solvent := metadata.pop("solvent", None):
             metadata["_source_records"] = {"solvent": solvent.model_dump(exclude_none=True)}
+        if not cast(_HasFileParseMethod, self).only_extract_structure and (
+            records := orca_wavefunction_records(segment_content)
+        ):
+            metadata.setdefault("_source_records", {}).update(records)
         if not metadata.get("qm_software_version") and artifact_metadata.get("qm_software_version"):
             metadata["qm_software_version"] = artifact_metadata["qm_software_version"]
         return metadata

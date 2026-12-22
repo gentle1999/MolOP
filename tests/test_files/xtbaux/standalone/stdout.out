@@ -1,0 +1,112 @@
+ coord file:water.xyz
+ ================================================================
+ preliminary g-xTB(EEQ BC) version: Tue Aug 12 10:30:12 CEST 2025
+ approximates wB97M-V/def2-TZVPPD
+ ================================================================
+ reading g-xTB parameter file .gxtb
+ basis read.
+ reading ... water.xyz
+ reading EEQ BC parameter file .eeq
+
+                      -------------------------------
+                          E E Q (BC)  c h a r g e s
+                        Sun Dec 15 12:18:58 CET 2024
+                      -------------------------------
+
+dipole moment  X         Y          Z
+        0.245940        0.000000        0.190427  total     (au/Debye)      :     0.3110     0.7906
+
+           CN       q_CN    CN(basis)   q
+    1 O    1.1487  -0.3579   0.8176  -0.2801
+    2 H    0.5744   0.1789   0.4088   0.1400
+    3 H    0.5744   0.1789   0.4088   0.1400
+
+                      -------------------------------
+                           g - x T B   e n e r g y
+                      -------------------------------
+  q-vSZP AO setup (q+aq^2+bCN^0.5+cqCN) :
+  at        q          CN       q change    CN change  qCN change    total
+   8    -0.28006     0.81764    -0.28098     0.28367    -0.04112    -0.03843
+   1     0.14003     0.40882     0.13557     0.27097    -0.00849     0.39806
+   1     0.14003     0.40882     0.13557     0.27097    -0.00849     0.39806
+ ncao              6
+ nsao              6
+ npr              40
+ basis setup done.
+ charge            0
+ nel               8
+ nalpha            4
+ nbeta             4
+ nopen             0
+ Tel(K)        0.0
+ acpsao           48
+ UKS ?   F
+wall time for setup, EEQ and integrals    0.00 s
+
+ SCF iter         E             dE                dP               gap(eV)
+   1      -76.41842674      -76.41842674        0.30157569        0.00000000   1    F
+   2      -76.43600249       -0.01757575        0.04984293        1.83606864   1    F
+   3      -76.43674309       -0.00074060        0.00548865        3.49625137   2    F
+   4      -76.43746832       -0.00072523        0.01327447        8.58098359   3    F
+   5      -76.43747148       -0.00000316        0.00149241       19.68312495   4    F
+   6      -76.43747205       -0.00000057        0.00038286       19.73645020   5    F
+   7      -76.43747205       -0.00000000        0.00007656       19.71920952   6    F
+   8      -76.43747205        0.00000000        0.00000190       19.72005586   7    F
+   9      -76.43747205       -0.00000000        0.00000004       19.72004292   7    F
+           9  scf iterations
+
+          eigenvalues
+ #    :           1          2          3          4          5          6
+ occ. :        2.000      2.000      2.000      2.000      0.000      0.000
+ eps  :      -34.8059   -13.8367   -12.2387   -10.6973     9.0228    10.0087
+
+ restart written
+        ord   CN    Z    Nel          s      p      d      f
+##     1 O   1.99  6.0  6.6555       1.785  4.871  0.000  0.000     a+b dens
+##     2 H   0.99  1.0  0.6722       0.672  0.000  0.000  0.000     a+b dens
+##     3 H   0.99  1.0  0.6723       0.672  0.000  0.000  0.000     a+b dens
+ largest Wiberg (=(PS)*(SP)) bond orders for each atom
+           total WBO             WBO to atom > 0.05 ...
+     1  O   1.782    H    3 0.891    H    2 0.891
+     2  H   0.893    O    1 0.891
+     3  H   0.893    O    1 0.891
+dipole moment  X         Y          Z
+        0.734614       -0.000000        0.569049  total     (au/Debye)      :     0.9292     2.3619
+gap (eV)                :       19.72004243
+Janaks theorem for IP   :       10.69728074
+Janaks theorem for EA   :       -9.02276169
+-----------------
+ES1 (charge SIE)        :        0.06107205
+ES2+3                   :        0.06291146
+ES multipole            :        0.00402472
+ES total                :        0.12800823
+Ex (Mulliken)           :       -1.52806797
+Espinpol                :        0.00000000
+-----------------
+electronic              :       -7.73607507
+-----------------
+atomic core increments  :      -69.01801770
+dispersion              :       -0.00077698
+nuclear repulsion       :        0.31739770
+-----------------
+total                          -76.43747205
+-----------------
+
+             =======================================
+             |                                     |
+             |         Numerical Hessian           |
+             |                                     |
+             =======================================
+step length          :   0.01000
+ linear: F
+ num deriv atom            1
+ num deriv atom            2
+ num deriv atom            3
+ vibrational frequencies (cm-1)
+eigval :       -0.00    -0.00    -0.00    -0.00     0.00     0.00
+eigval :     1623.28  3645.42  3701.47
+ IR intensities (km/mol)
+eigval :        0.00     0.00     0.00     0.00     0.00     0.00
+eigval :        0.00     0.00     0.00
+
+wall time for total    0.00 s

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
-from typing import Generic, Literal, Protocol, TypeVar
+from typing import Generic, Literal, Protocol, TypeAlias, TypedDict, TypeVar
 
 import numpy as np
+from typing_extensions import Unpack
 
 from molop.utils.functions import integer_index
 
@@ -17,6 +19,30 @@ class StructureLevel(str, Enum):
 
 GraphPolicy = Literal["prefer", "strict", "coords"]
 WriterDomain = Literal["file", "frame"]
+SidecarInput: TypeAlias = bool | str | Path | Sequence[str | Path]
+
+
+class ParseSettings(TypedDict, total=False):
+    """Additional per-call settings accepted by both disk and memory readers."""
+
+    source_decode_errors: Literal["strict", "surrogateescape"]
+    force_unit_transform: bool | None
+    graph_reconstruction_backend: Literal["cpp", "python"] | None
+    reconstruction_failure_policy: Literal["raise", "return_suspicious"] | None
+    make_dative_bonds: bool | None
+    make_stereochemistry: bool | None
+
+
+def _sidecar_selection(value: SidecarInput) -> bool | tuple[str, ...]:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (str, Path)):
+        value = (value,)
+    if not isinstance(value, Sequence) or isinstance(value, (bytes, bytearray)):
+        raise TypeError("sidecars must be a boolean, a path or a sequence of paths")
+    if not all(isinstance(p, (str, Path)) and str(p).strip() for p in value):
+        raise TypeError("sidecars entries must be non-empty paths")
+    return tuple(map(str, value))
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,8 +74,10 @@ class ParseOptions:
     make_dative_bonds: bool | None = None
     make_stereochemistry: bool | None = None
     source_decode_errors: Literal["strict", "surrogateescape"] = "strict"
+    sidecars: SidecarInput = False
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "sidecars", _sidecar_selection(self.sidecars))
         # Normalize integer scalars once so the immutable options and the
         # JSON provenance record describe the same electronic state.
         for name in ("total_charge", "total_multiplicity"):
@@ -118,6 +146,43 @@ class ParseOptions:
                 else self.make_stereochemistry
             ),
         )
+
+
+def resolve_parse_options(
+    *,
+    parse_options: ParseOptions | None = None,
+    total_charge: int | None = None,
+    total_multiplicity: int | None = None,
+    only_extract_structure: bool = False,
+    only_last_frame: bool = False,
+    capture_source_evidence: bool = False,
+    source_encoding: str = "utf-8",
+    release_file_content: bool = True,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
+) -> ParseOptions:
+    """Preserve legacy option precedence and apply per-call settings to a fresh snapshot."""
+    if parse_options is not None:
+        if not isinstance(parse_options, ParseOptions):
+            raise TypeError("parse_options must be a ParseOptions instance")
+        if sidecars is False and not settings:
+            return parse_options.resolved()
+        return replace(
+            parse_options,
+            sidecars=parse_options.sidecars if sidecars is False else sidecars,
+            **settings,
+        ).resolved()
+    return ParseOptions(
+        total_charge=total_charge,
+        total_multiplicity=total_multiplicity,
+        only_extract_structure=only_extract_structure,
+        only_last_frame=only_last_frame,
+        capture_source_evidence=capture_source_evidence,
+        source_encoding=source_encoding,
+        release_file_content=release_file_content,
+        sidecars=sidecars,
+        **settings,
+    ).resolved()
 
 
 T = TypeVar("T")

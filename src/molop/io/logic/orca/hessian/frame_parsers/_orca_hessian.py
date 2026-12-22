@@ -1,0 +1,194 @@
+"""ORCA formatted Cartesian Hessians and their mode-indexed vibrational data."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+from molop.io.base_models.DataClasses import Energies, ThermalInformations, Vibrations
+from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.logic.orca.log.frame_parsers._orca_extractors import orca_mode_offset
+from molop.io.logic.qm.derivatives import finite_number
+from molop.structure.utils import ATOMIC_NUMBERS
+from molop.unit import atom_ureg
+
+
+def check_orca_hessian(text: str) -> None:
+    if text.lstrip().partition("\n")[0].strip().lower() != "$orca_hessian_file":
+        raise FormatMismatchError("Expected an ORCA $orca_hessian_file header")
+
+
+def _sections(text: str, *, structure_only: bool) -> dict[str, list[str]]:
+    check_orca_hessian(text)
+    selected = {"$atoms", "$multiplicity", "$charge"}
+    if not structure_only:
+        selected.update(
+            {
+                "$hessian",
+                "$vibrational_frequencies",
+                "$normal_modes",
+                "$ir_spectrum",
+                "$raman_spectrum",
+                "$act_energy",
+                "$frequency_scale_factor",
+            }
+        )
+    records: dict[str, list[str]] = {}
+    block = None
+    repeated_ir: list[str] | None = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("$"):
+            label = line.lower()
+            if label == "$ir_spectrum" and label in records and repeated_ir is None:
+                # ORCA 5.0.4 can emit the zero spectrum twice for an isolated atom.
+                repeated_ir = []
+                block = repeated_ir
+                continue
+            if label in records:
+                raise ValueError(f"Duplicate ORCA {label} section")
+            if label == "$end":
+                break
+            block = records.setdefault(label, []) if label in selected else None
+        elif block is not None:
+            block.append(line)
+    if repeated_ir is not None and repeated_ir != records["$ir_spectrum"]:
+        raise ValueError("Conflicting ORCA $ir_spectrum sections")
+    return records
+
+
+def _matrix(rows: list[str], label: str, size: int) -> np.ndarray:
+    """Reassemble blocks by their zero-based indices without symmetrizing the data."""
+    shape = [size, size] if label == "$normal_modes" else [size]
+    if not rows or [int(v) for v in rows[0].split()] != shape:
+        raise ValueError(f"Missing or inconsistent ORCA {label} dimensions")
+    if (len(rows) - 1) % (size + 1) or sum(map(len, rows)) < size * size:
+        raise ValueError(f"Incomplete ORCA {label} matrix")
+    matrix = np.empty((size, size))
+    seen: set[int] = set()
+    for start in range(1, len(rows), size + 1):
+        columns = [int(i) for i in rows[start].split()]
+        if (
+            len(set(columns)) != len(columns)
+            or seen.intersection(columns)
+            or min(columns) < 0
+            or max(columns) >= size
+        ):
+            raise ValueError(f"Invalid ORCA {label} column indices")
+        seen.update(columns)
+        for index, line in enumerate(rows[start + 1 : start + 1 + size]):
+            row, *values = line.split()
+            if int(row) != index or len(values) != len(columns):
+                raise ValueError(f"Invalid ORCA {label} row {index}")
+            matrix[index, columns] = [finite_number(v) for v in values]
+    if len(seen) != size:
+        raise ValueError(f"Missing columns in ORCA {label}")
+    return matrix
+
+
+def _spectrum(rows: list[str], frequencies: np.ndarray, name: str) -> np.ndarray:
+    if len(rows) != len(frequencies) + 1 or int(rows[0]) != len(frequencies):
+        raise ValueError(f"Incomplete ORCA {name} spectrum")
+    width = len(rows[1].split())
+    if width not in ((5, 6) if name == "IR" else (3,)):
+        raise ValueError(f"Unrecognized ORCA {name} spectrum columns")
+    spectrum = np.empty((len(frequencies), width))
+    for i, line in enumerate(rows[1:]):
+        values = [finite_number(v) for v in line.split()]
+        if len(values) != width or abs(values[0] - frequencies[i]) > 0.0051:
+            raise ValueError(f"Inconsistent ORCA {name} spectrum row {i}")
+        spectrum[i] = values
+    return spectrum
+
+
+def _vibrations(records: dict[str, list[str]], count: int) -> Vibrations | None:
+    size = 3 * count
+    if "$vibrational_frequencies" not in records and not records.keys() & {
+        "$normal_modes",
+        "$ir_spectrum",
+        "$raman_spectrum",
+    }:
+        return None
+    rows = records.get("$vibrational_frequencies", [])
+    if len(rows) != size + 1 or int(rows[0]) != size:
+        raise ValueError("Incomplete ORCA $vibrational_frequencies")
+    frequencies = np.empty(size)
+    for i, line in enumerate(rows[1:]):
+        index, value = line.split()
+        if int(index) != i:
+            raise ValueError("Invalid ORCA frequency index")
+        frequencies[i] = finite_number(value)
+    zeros = next((i for i, f in enumerate(frequencies) if f != 0), size)
+    start = orca_mode_offset(zeros, size, count)
+    data: dict[str, Any] = {
+        "frequencies": frequencies[start:] * atom_ureg.cm_1,
+        "source_mode_indices": list(range(start, size)),
+        "source_program": "ORCA",
+        "orientation": "source",
+    }
+    if "$normal_modes" in records:
+        modes = _matrix(records["$normal_modes"], "$normal_modes", size)
+        data.update(
+            vibration_modes=[
+                column.reshape(count, 3) * atom_ureg.angstrom for column in modes.T[start:]
+            ],
+            normalization="source_program",
+            mass_weighting="not_mass_weighted",
+        )
+    if "$ir_spectrum" in records:
+        # Older files place intensity just after wavenumber. ORCA 5 adds
+        # epsilon before Int. Both layouts end with the three dipole axes.
+        ir = _spectrum(records["$ir_spectrum"], frequencies, "IR")
+        data["IR_intensities"] = ir[start:, -4] * atom_ureg.Unit("km/mol")
+    if "$raman_spectrum" in records:
+        raman = _spectrum(records["$raman_spectrum"], frequencies, "Raman")
+        data["raman_activities"] = raman[start:, 1] * atom_ureg.Unit("angstrom**4/amu")
+        data["raman_depolarization_ratios"] = raman[start:, 2] * atom_ureg.dimensionless
+    return Vibrations.model_validate(data) if start < size else None
+
+
+def extract_orca_hessian(text: str, *, structure_only: bool = False) -> dict[str, Any]:
+    records = _sections(text, structure_only=structure_only)
+    rows = records.get("$atoms", [])
+    if len(rows) < 2 or int(rows[0]) != len(rows) - 1:
+        raise ValueError("Missing or incomplete ORCA $atoms")
+    atoms, masses, coords = [], [], []
+    for line in rows[1:]:
+        symbol, mass, x, y, z = line.split()
+        number = ATOMIC_NUMBERS.get(symbol.capitalize())
+        if not number or (weight := finite_number(mass)) <= 0:
+            raise ValueError(f"Invalid ORCA Hessian atom or mass in {line!r}")
+        atoms.append(number)
+        masses.append(weight)
+        coords.append([finite_number(v) for v in (x, y, z)])
+    fields: dict[str, Any] = {
+        "atoms": atoms,
+        "coords": (np.asarray(coords) * atom_ureg.bohr).to("angstrom"),
+        "atomic_masses": np.asarray(masses) * atom_ureg.amu,
+        "atomic_masses_source": "orca_hess_atoms",
+    }
+    for name in ("charge", "multiplicity"):
+        if "$" + name in records:
+            (value,) = records["$" + name]
+            fields[name] = int(value)
+    if not structure_only:
+        if "$frequency_scale_factor" in records:
+            (token,) = records["$frequency_scale_factor"]
+            # Stored frequencies already include this scale factor.
+            fields["thermal_informations"] = ThermalInformations(
+                source_program="ORCA", frequency_scale_factor=finite_number(token)
+            )
+        if "$act_energy" in records:
+            (token,) = records["$act_energy"]
+            # Older writers leave a literal zero placeholder in this field.
+            if energy := finite_number(token):
+                fields["energies"] = Energies(electronic_energy=energy * atom_ureg.hartree)
+        matrix = _matrix(records.get("$hessian", []), "$hessian", 3 * len(atoms))
+        fields["hessian"] = matrix * atom_ureg.Unit("hartree / bohr**2")
+        fields["hessian_orientation"] = "source"
+        if modes := _vibrations(records, len(atoms)):
+            fields["vibrations"] = modes
+    return fields

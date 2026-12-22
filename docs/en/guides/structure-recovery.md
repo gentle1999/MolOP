@@ -87,7 +87,7 @@ molopconfig.make_stereochemistry = False  # default: True
 molopconfig.prewarm_topologies = True  # default: False
 ```
 
-For one parse, pass `parse_options=ParseOptions(reconstruction_failure_policy="return_suspicious")`.
+For one parse, pass `reconstruction_failure_policy="return_suspicious"`.
 MolOP records the effective settings on the frame and groups frames by policy during batch recovery.
 
 With the default `"raise"` policy, MolGR reports a solver error. When you access `frame.rdmol`,

@@ -1,0 +1,180 @@
+ Entering Gaussian System, Link 0=g16
+ ******************************************
+ Gaussian 16:  ES64L-G16RevC.01  3-Jul-2019
+                22-Dec-2026
+ ******************************************
+ %chk=spinpure.chk
+ %mem=400MB
+ %nprocshared=1
+ Will use up to    1 processors via shared memory.
+ -------------------------------
+ #p rohf/sto-3g gfinput pop=full
+ -------------------------------
+ 1/38=1,172=1/1;
+ 2/12=2,17=6,18=5,40=1/2;
+ 3/6=3,11=2,24=10,25=1,30=1,116=101/1,2,3;
+ 4//1;
+ 5/5=2,38=5/2;
+ 6/7=3,28=1/1;
+ 99/5=1,9=1/99;
+ Leave Link    1 at Tue Dec 22 01:02:50 2026, MaxMem=    52428800 cpu:               0.0 elap:               0.0
+ (Enter l101.exe)
+ -----
+ water
+ -----
+ Symbolic Z-matrix:
+ Charge =  1 Multiplicity = 2
+ O                     0.        0.        0.
+ H                     0.        0.        0.96
+ H                     0.92942   0.       -0.24037
+
+ ITRead=  0  0  0
+ MicOpt= -1 -1 -1
+ NAtoms=      3 NQM=        3 NQMF=       0 NMMI=      0 NMMIF=      0
+                NMic=       0 NMicF=      0.
+                    Isotopes and Nuclear Properties:
+ (Nuclear quadrupole moments (NQMom) in fm**2, nuclear magnetic moments (NMagM)
+  in nuclear magnetons)
+
+  Atom         1           2           3
+ IAtWgt=          16           1           1
+ AtmWgt=  15.9949146   1.0078250   1.0078250
+ NucSpn=           0           1           1
+ AtZEff=  -0.0000000  -0.0000000  -0.0000000
+ NQMom=    0.0000000   0.0000000   0.0000000
+ NMagM=    0.0000000   2.7928460   2.7928460
+ AtZNuc=   8.0000000   1.0000000   1.0000000
+ Leave Link  101 at Tue Dec 22 01:02:50 2026, MaxMem=    52428800 cpu:               0.1 elap:               0.1
+ (Enter l202.exe)
+                          Input orientation:
+ ---------------------------------------------------------------------
+ Center     Atomic      Atomic             Coordinates (Angstroms)
+ Number     Number       Type             X           Y           Z
+ ---------------------------------------------------------------------
+      1          8           0        0.000000    0.000000    0.000000
+      2          1           0        0.000000    0.000000    0.960000
+      3          1           0        0.929422    0.000000   -0.240365
+ ---------------------------------------------------------------------
+                    Distance matrix (angstroms):
+                    1          2          3
+     1  O    0.000000
+     2  H    0.960000   0.000000
+     3  H    0.960000   1.518124   0.000000
+ Stoichiometry    H2O(1+,2)
+ Framework group  C2V[C2(O),SGV(H2)]
+ Deg. of freedom     2
+ Full point group                 C2V     NOp   4
+ Largest Abelian subgroup         C2V     NOp   4
+ Largest concise Abelian subgroup C2      NOp   2
+                         Standard orientation:
+ ---------------------------------------------------------------------
+ Center     Atomic      Atomic             Coordinates (Angstroms)
+ Number     Number       Type             X           Y           Z
+ ---------------------------------------------------------------------
+      1          8           0        0.000000    0.000000    0.117546
+      2          1           0        0.000000   -0.759062   -0.470183
+      3          1           0        0.000000    0.759062   -0.470183
+ ---------------------------------------------------------------------
+ Rotational constants (GHZ):         817.3224432         435.1587586         283.9683496
+ Leave Link  202 at Tue Dec 22 01:02:50 2026, MaxMem=    52428800 cpu:               0.0 elap:               0.0
+ (Enter l301.exe)
+ Standard basis: STO-3G (5D, 7F)
+ Ernie: Thresh=  0.10000D-02 Tol=  0.10000D-05 Strict=F.
+ AO basis set in the form of general basis input (Overlap normalization):
+      1 0
+ S   3 1.00       0.000000000000
+      0.1307093214D+03  0.1543289673D+00
+      0.2380886605D+02  0.5353281423D+00
+      0.6443608313D+01  0.4446345422D+00
+ SP   3 1.00       0.000000000000
+      0.5033151319D+01 -0.9996722919D-01  0.1559162750D+00
+      0.1169596125D+01  0.3995128261D+00  0.6076837186D+00
+      0.3803889600D+00  0.7001154689D+00  0.3919573931D+00
+ ****
+      2 0
+ S   3 1.00       0.000000000000
+      0.3425250914D+01  0.1543289673D+00
+      0.6239137298D+00  0.5353281423D+00
+      0.1688554040D+00  0.4446345422D+00
+ ****
+      3 0
+ S   3 1.00       0.000000000000
+      0.3425250914D+01  0.1543289673D+00
+      0.6239137298D+00  0.5353281423D+00
+      0.1688554040D+00  0.4446345422D+00
+ ****
+
+ There are     4 symmetry adapted cartesian basis functions of A1  symmetry.
+ There are     0 symmetry adapted cartesian basis functions of A2  symmetry.
+ There are     1 symmetry adapted cartesian basis functions of B1  symmetry.
+ There are     2 symmetry adapted cartesian basis functions of B2  symmetry.
+ There are     4 symmetry adapted basis functions of A1  symmetry.
+ There are     0 symmetry adapted basis functions of A2  symmetry.
+ There are     1 symmetry adapted basis functions of B1  symmetry.
+ There are     2 symmetry adapted basis functions of B2  symmetry.
+     7 basis functions,    21 primitive gaussians,     7 cartesian basis functions
+     5 alpha electrons        4 beta electrons
+       nuclear repulsion energy         9.1681928244 Hartrees.
+ SCF Done:  E(ROHF) =  -74.6546849234     A.U. after    7 cycles
+            NFock=  7  Conv=0.97D-11     -V/T= 2.0219
+ (Enter l601.exe)
+ Copying SCF densities to generalized density rwf, IOpCl= 0 IROHF=1.
+
+ **********************************************************************
+
+            Population analysis using the SCF Density.
+
+ **********************************************************************
+
+ Orbital symmetries:
+       Occupied  (A1) (A1) (B2) (A1) (B1)
+       Virtual   (A1) (B2)
+ The electronic state is 2-B1.
+ Alpha  occ. eigenvalues --  -21.01180  -1.81440  -1.17095  -1.02794  -0.44633
+ Alpha virt. eigenvalues --    0.09371   0.20392
+     Molecular Orbital Coefficients:
+                           1         2         3         4         5
+                        (A1)--O   (A1)--O   (B2)--O   (A1)--O   (B1)--O
+     Eigenvalues --   -21.01180  -1.81440  -1.17095  -1.02794  -0.44633
+   1 1   O  1S          0.99446  -0.23833   0.00000  -0.09238   0.00000
+   2        2S          0.02512   0.88075   0.00000   0.45509   0.00000
+   3        2PX         0.00000   0.00000   0.00000   0.00000   1.00000
+   4        2PY         0.00000   0.00000   0.71982   0.00000   0.00000
+   5        2PZ        -0.00411  -0.18234   0.00000   0.84740   0.00000
+   6 2   H  1S         -0.00568   0.11273  -0.34246  -0.19107   0.00000
+   7 3   H  1S         -0.00568   0.11273   0.34246  -0.19107   0.00000
+                           6         7
+                        (A1)--V   (B2)--V
+     Eigenvalues --     0.09371   0.20392
+   1 1   O  1S         -0.12766   0.00000
+   2        2S          0.88037   0.00000
+   3        2PX         0.00000   0.00000
+   4        2PY         0.00000   0.90969
+   5        2PZ        -0.64686   0.00000
+   6 2   H  1S         -0.82821   0.88321
+   7 3   H  1S         -0.82821  -0.88321
+     Alpha Density Matrix:
+                           1         2         3         4         5
+   1 1   O  1S          1.05429
+   2        2S         -0.22697   0.98346
+   3        2PX        -0.00000   0.00000   1.00000
+   4        2PY         0.00000  -0.00000  -0.00000   0.51814
+   5        2PZ        -0.03892   0.22495   0.00000  -0.00000   0.75135
+   6 2   H  1S         -0.01487   0.01219   0.00000  -0.24651  -0.18244
+   7 3   H  1S         -0.01487   0.01219  -0.00000   0.24651  -0.18244
+                           6         7
+   6 2   H  1S          0.16652
+   7 3   H  1S         -0.06803   0.16652
+     Beta Density Matrix:
+                           1         2         3         4         5
+   1 1   O  1S          1.05429
+   2        2S         -0.22697   0.98346
+   3        2PX        -0.00000   0.00000   0.00000
+   4        2PY         0.00000  -0.00000  -0.00000   0.51814
+   5        2PZ        -0.03892   0.22495   0.00000  -0.00000   0.75135
+   6 2   H  1S         -0.01487   0.01219   0.00000  -0.24651  -0.18244
+   7 3   H  1S         -0.01487   0.01219  -0.00000   0.24651  -0.18244
+                           6         7
+   6 2   H  1S          0.16652
+   7 3   H  1S         -0.06803   0.16652
+ Normal termination of Gaussian 16 at Tue Dec 22 01:02:51 2026.

@@ -139,6 +139,7 @@ serialization](behavior/serialization.md) for export options.
 | -------------- | ---------------------- | ------- |
 | `SourceSpan` | Frame or segment `source_span` | Byte, character and line ranges for locating source text. |
 | `SourceSegmentEvidence` | File `source_segments` | Step provenance, tasks, status, original frame count and retained frames. |
+| `SidecarSource` | Frame `sidecar_sources` | Companion kind, path and byte count, with SHA-256 when source evidence is enabled. |
 | `ParserProvenance` | File `parser_provenance` | Parser/dependency versions and effective configuration. |
 | `ParseDiagnostic` | File or frame diagnostics | Code, severity, scope, associated field and message. |
 | `ParsePresence`, `ParseCompleteness` | `parse_presence`, `parse_completeness` | Content presence and parsing completeness, distinct from calculation convergence. |
@@ -272,6 +273,38 @@ or SOMO identity. Reported frontiers reside in `reported_homo_index` and `report
 from ideal spin for a contaminated wavefunction. Input multiplicity does not
 replace an observed `<S²>`.
 
+### Wavefunctions, basis functions and matrices
+
+Use `frame.wavefunction` to access a `Wavefunction` from [Molden](formats/molden.md),
+[WFN](formats/wfn.md), [ORCA JSON](formats/orcajson.md), [Gaussian FCHK](formats/g16fchk.md), or the corresponding
+tables in [Gaussian](formats/g16log.md) and [ORCA](formats/orcaout.md) logs.
+An energy listing alone can populate `frame.molecular_orbitals` and leave
+`frame.wavefunction` empty. Structure-only parsing skips wavefunction data.
+
+With `sidecars=True`, a Gaussian FCHK or ORCA molecular JSON export can supply
+overlap and density matrices when the coordinate orientation and basis
+function order agree. Printed natural orbitals stay in `wavefunction`.
+Canonical orbital energies remain available separately in `molecular_orbitals`
+when the source supplies them.
+
+| Field | Interpretation |
+| --- | --- |
+| `coefficients[i, j]` | Real coefficient of basis function `j` in orbital `i`. The shape is `(n_orbitals, n_functions)`. Basis-only and matrix-only data can have zero orbital rows. |
+| `basis.functions[j]` | A `GaussianBasisFunction` with zero-based center and shell indices and either `cartesian_powers` or `spherical_m`. |
+| `basis.exponents` and `basis.contraction_coefficients` | Radial data in `GaussianBasis`. Index both arrays with `primitive_slice`. Exponents use bohr⁻² and `scale_factor` is stored separately. |
+| `energies`, `occupations`, `spins`, `symmetries` | Values in coefficient row order. Energies use Hartree. `electron_count` sums the stored occupations, which may cover only a subset. Natural orbital occupations go in `occupations`. |
+| `source_indices`, `ao_labels`, `ao_center_indices` | Original orbital numbers and printed AO labels in source order. Center indices start at zero. |
+| `density_matrices`, `overlap_matrix` | Separate density matrices keyed by source label. Both axes use the same basis function order as the overlap matrix. |
+| `orthonormal_basis` | FCHK transformation with one row per independent function and `n_functions` columns. |
+
+Check `wf.basis` and `wf.n_orbitals` separately. Logs may print coefficients and
+AO labels without exponents. `basis.normalization` records how to interpret the
+radial terms. `normalized_primitives` uses contraction weights on normalized
+primitives. `included_in_contraction_coefficients` and `included_in_mo_coefficients`
+indicate where the normalization factors are already included. `source` means
+the file values are retained with an unconfirmed convention. Before comparing
+files, check the p orbital order, spherical harmonic phases and geometry orientation.
+
 ### Populations and bond orders
 
 Enumerate populations with `population_items()` / `population_names` and bond
@@ -302,7 +335,8 @@ normalized-vector magnitudes are not experimental absolute amplitudes.
 Gaussian P/U ratios reside in `raman_depolarization_ratios_polarized` and
 `raman_depolarization_ratios_unpolarized`; unspecified polarization uses the
 unsuffixed field. Ratios are dimensionless. Activity excludes experimental laser
-and temperature factors. xTB `frequency_method` and `raman_activity_method` can
+and temperature factors. `raman_scattering_cross_sections` uses Å²/sr, separate from Raman activities in Å⁴/amu.
+xTB `frequency_method` and `raman_activity_method` can
 differ; unprinted vectors and depolarization remain absent.
 
 ### NMR and electric response
