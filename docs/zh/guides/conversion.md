@@ -113,6 +113,7 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 | `orcainp` | ORCA 下一步输入 | 坐标、关键词、资源和 `%block` |
 | [`molden`](../reference/formats/molden.md) | 轨道可视化 | 坐标、高斯基组、轨道系数、自旋和占据数 |
 | [`wfn`](../reference/formats/wfn.md) | 波函数分析 | 笛卡尔高斯原函数和展开后的轨道系数 |
+| [`cube`](../reference/formats/cube.md) | 实空间网格 | 几何、网格向量、单通道或多通道采样值 |
 | `cml` | XML 化学结构交换 | 分子图和坐标 |
 | `fakeg` | Gaussian-like 文本 | 用于兼容性展示，不是 Gaussian 原始输出 |
 
@@ -136,6 +137,48 @@ molop parse ion.fchk format-transform --format wfn --occupied-only --output-dir 
     ```
 
 ## 生成下一步输入
+
+只需一套参数就能给同一组坐标生成 Gaussian 和 ORCA 输入。用 `method` 和
+`basis_set` 明确指定新的计算方法和基组，`task` 默认为 `sp`。
+
+```python
+from molop import AutoMemoryParser
+
+frame = AutoMemoryParser("2\nhydrogen\nH 0 0 0\nH 0 0 0.74\n")[0]
+settings = dict(method="B3LYP/G", basis_set="def2-TZVP", task="freq")
+for target in ("gjf", "orcainp"):
+    text = frame.format_transform(target, **settings)
+    print(next(line for line in text.splitlines() if line.startswith(("#p", "!"))))
+```
+
+??? example "生成的关键词"
+
+    ```text
+    #p B3LYP/Def2TZVP Freq
+    ! B3LYP/G def2-TZVP Freq
+    ```
+
+| `task` | Gaussian | ORCA |
+| --- | --- | --- |
+| `sp` | `SP` | `SP` |
+| `gradient` | `Force` | `EnGrad` |
+| `opt` | `Opt` | `Opt` |
+| `freq` | `Freq` | `Freq` |
+| `opt+freq` | `Opt Freq` | `Opt Freq` |
+
+两种程序的 `B3LYP` 默认定义有差别。若希望 ORCA 使用 Gaussian 的定义，请指定
+[`B3LYP/G`](https://www.faccts.de/docs/orca/6.1/manual/contents/modelchemistries/DensityFunctionalTheory.html)。
+直接指定 `B3LYP` 会采用目标程序的默认值，`check_export` 会给出 `method_variant` 提示。
+
+通用设置还支持 `HF`、`RHF`、`UHF`、`BLYP`、`BP86`、`PBE`、`PBE0`、`M06`、`M06-2X` 和 `MP2`。
+基组可选 `STO-3G`、`3-21G`、常用的 `6-31G` 和 `6-311G` 变体、`def2-SVP` 到 `def2-QZVPP`、
+`cc-pV[D,T,Q]Z` 及对应的 `aug-` 基组。MolOP 转换输入语法。实际可用的方法、导数和元素范围由计算程序决定。
+
+新任务沿用几何、电荷和自旋多重度，后两项可用 `charge` 和 `multiplicity` 覆盖。
+原任务的关键词、检查点、资源、溶剂模型和约束等设置需要重新指定。
+若需要程序专有选项，Gaussian 使用 `route_section`，ORCA 使用 `keywords`。
+把原生关键词和通用参数用于同一请求会报错。跨程序转换遇到无法保留的虚原子、幽灵原子、
+点电荷或原子级设置时，`check_export()` 会提示你在目标程序的输入中显式指定几何。
 
 ```python
 from pathlib import Path

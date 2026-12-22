@@ -10,7 +10,7 @@ from molop.io.codec_types import ParseOptions
 from molop.io.logic.gaussian.fchk.output.parsers.G16FchkFileParser import (
     G16FchkFileParserMemory,
 )
-from molop.io.logic.qm.sidecars import MOLDEN, WFN, CompanionReader, QMSidecars
+from molop.io.logic.qm.sidecars import CUBE, MOLDEN, WFN, CompanionReader, QMSidecars
 
 
 def _fchk(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
@@ -28,4 +28,4 @@ def _fchk(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
 
 
 FCHK = CompanionReader("g16fchk", ("fchk", "fch", "fck"), _fchk)
-GAUSSIAN_SIDECARS = QMSidecars(((FCHK, MOLDEN, WFN),))
+GAUSSIAN_SIDECARS = QMSidecars(((FCHK, MOLDEN, WFN), (CUBE,)))

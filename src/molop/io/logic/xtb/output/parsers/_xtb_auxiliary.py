@@ -8,6 +8,7 @@ from typing import Any
 from molop.io.base_models.DataClasses import QMTaskRequest
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.qm.derivatives import is_engrad
+from molop.io.logic.wavefunction.parsers._cube import extract_cube
 from molop.io.logic.wavefunction.parsers._molden import extract_molden
 from molop.io.logic.wavefunction.parsers._wfn import extract_wfn
 from molop.io.logic.xtb.output.parsers._xtb_derivatives import (
@@ -34,7 +35,7 @@ from molop.io.logic.xtb.output.parsers._xtb_vibrations import extract_g98, extra
 NAMED_TABLES = ("vibspec", "charges", "gfnff_charges", "wbo", "xtblmoinfo")
 AUXILIARY_NAMES = ("vibspectrum", "hessian", "gradient", "energy", "coord", *NAMED_TABLES)
 GEOMETRY_KINDS = frozenset(
-    {"gradient", "engrad", "coord", "xyz", "g98", "molden", "wfn", "xtblmoinfo", "lmocent"}
+    {"gradient", "engrad", "coord", "xyz", "g98", "molden", "wfn", "cube", "xtblmoinfo", "lmocent"}
 )
 
 
@@ -46,6 +47,8 @@ def auxiliary_kind(text: str, path: str | Path | None = None, *, companion: bool
     if name == "lmocent.coord" or name.endswith(".lmocent.coord"):
         return "lmocent"
     suffix = name.rsplit(".", 1)[-1]
+    if companion and suffix in {"cube", "cub"}:
+        return "cube"
     if suffix in NAMED_TABLES:
         return suffix
     prefix = text[:1024].lstrip("\ufeff \t\r\n").lower()
@@ -135,6 +138,9 @@ def extract_auxiliary(
         fields = {"atoms": atoms, "coords": coords}
     elif kind == "g98":
         fields = extract_g98(text, structure_only=structure_only)
+    elif kind == "cube":
+        fields = extract_cube(text, structure_only=structure_only)
+        fields.pop("comments")
     elif kind == "wfn":
         fields = extract_wfn(text, structure_only=structure_only, evidence=evidence)
     elif kind == "molden":

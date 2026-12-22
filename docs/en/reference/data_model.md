@@ -273,6 +273,15 @@ or SOMO identity. Reported frontiers reside in `reported_homo_index` and `report
 from ideal spin for a contaminated wavefunction. Input multiplicity does not
 replace an observed `<S²>`.
 
+### Real-space grids
+
+`frame.grid` holds a `ScalarGrid` of samples from a [Cube file](formats/cube.md).
+`origin` is the first point and each row of `axes` gives one step, both in Bohr.
+`shape` counts samples along the three axes. The last dimension of a multichannel
+array follows `channel_ids`, or file order when IDs are absent. `kind` and `unit`
+describe the quantity stored in `values`. `orientation` identifies the corresponding
+molecular orientation. `nuclear_charges` retains the effective charges from the file.
+
 ### Wavefunctions, basis functions and matrices
 
 Use `frame.wavefunction` to access a `Wavefunction` from [Molden](formats/molden.md),

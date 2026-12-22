@@ -10,6 +10,7 @@ from molop.io.logic.wavefunction.frame_models.WavefunctionFileFrame import (
     WavefunctionFileFrameDisk,
     WavefunctionFileFrameMemory,
 )
+from molop.io.logic.wavefunction.parsers._cube import extract_cube
 from molop.io.logic.wavefunction.parsers._molden import extract_molden
 from molop.io.logic.wavefunction.parsers._orca_json import extract_orca_json
 from molop.io.logic.wavefunction.parsers._wfn import extract_wfn
@@ -19,7 +20,9 @@ class WavefunctionFileFrameParserMixin:
     def _parse_block_to_result(self, block: str, context: FrameParseContext) -> ModelParseResult:
         parser = cast(_HasParseMethod, self)
         source = context.additional_data["source_format"]
-        if source == "wfn":
+        if source == "cube":
+            fields = extract_cube(block, structure_only=parser.only_extract_structure)
+        elif source == "wfn":
             fields = extract_wfn(
                 block,
                 structure_only=parser.only_extract_structure,

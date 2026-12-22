@@ -514,7 +514,15 @@ def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
 
 
 def _coerce_dynamic_value(key: str, value: str) -> object:
+    if key == "grid" and value.lstrip().startswith("{"):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise CliUsageError(f"Invalid --grid JSON. {exc.msg}") from exc
     if key in {
+        "method",
+        "basis_set",
+        "task",
         "comment",
         "title_card",
         "keywords",

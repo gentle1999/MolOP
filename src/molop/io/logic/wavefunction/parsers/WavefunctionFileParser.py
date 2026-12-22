@@ -1,4 +1,4 @@
-"""Molden, WFN and orca_2json readers sharing one wavefunction frame model."""
+"""Readers for wavefunctions and sampled scalar fields."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from molop.io.logic.wavefunction.models.WavefunctionFile import (
     WavefunctionFileDisk,
     WavefunctionFileMemory,
 )
+from molop.io.logic.wavefunction.parsers._cube import check_cube
 from molop.io.logic.wavefunction.parsers._molden import check_molden, molden_blocks
 from molop.io.logic.wavefunction.parsers._orca_json import check_orca_json, read_orca_json
 from molop.io.logic.wavefunction.parsers._wfn import is_pyscf_wfn, wfn_header
@@ -50,6 +51,15 @@ class MoldenFileParserMixin:
 def _single_wavefunction(file_content: str) -> Sequence[LocatedSourceSegment]:
     block = LocatedTextBlock(0, len(file_content))
     return (LocatedSourceSegment(segment=block, frames=(block,)),)
+
+
+class CubeFileParserMixin:
+    format_id: ClassVar[str] = "cube"
+    _geometry_optional = True
+    _quick_check_file_format = staticmethod(check_cube)
+
+    def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
+        return _single_wavefunction(file_content)
 
 
 class ORCAJSONFileParserMixin:
@@ -106,6 +116,13 @@ class _WavefunctionDisk(
 ):
     _chem_file = WavefunctionFileDisk
     _frame_parser = WavefunctionFileFrameParserDisk
+
+
+class CubeFileParserMemory(CubeFileParserMixin, _WavefunctionMemory): ...
+
+
+class CubeFileParserDisk(CubeFileParserMixin, _WavefunctionDisk):
+    allowed_formats = (".cube", ".cub")
 
 
 class MoldenFileParserMemory(MoldenFileParserMixin, _WavefunctionMemory): ...
@@ -171,9 +188,12 @@ def register(registry: Registry) -> None:
     register_parser_reader(registry, MoldenFileParserDisk, MoldenFileParserMemory)
     register_parser_reader(registry, WFNFileParserDisk, WFNFileParserMemory)
     register_parser_reader(registry, ORCAJSONFileParserDisk, ORCAJSONFileParserMemory)
+    register_parser_reader(registry, CubeFileParserDisk, CubeFileParserMemory)
 
 
 __all__ = [
+    "CubeFileParserDisk",
+    "CubeFileParserMemory",
     "MoldenFileParserDisk",
     "MoldenFileParserMemory",
     "ORCAJSONFileParserDisk",

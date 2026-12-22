@@ -8,7 +8,7 @@ from molop.io.base_models.source import DecodedSource, normalize_parser_line_end
 from molop.io.codec_types import ParseOptions
 from molop.io.logic.orca.hessian.frame_parsers._orca_hessian import extract_orca_hessian
 from molop.io.logic.qm.derivatives import extract_engrad
-from molop.io.logic.qm.sidecars import MOLDEN, WFN, CompanionReader, QMSidecars
+from molop.io.logic.qm.sidecars import CUBE, MOLDEN, WFN, CompanionReader, QMSidecars
 from molop.io.logic.wavefunction.parsers._orca_json import extract_orca_json, read_orca_json
 from molop.io.logic.wavefunction.parsers.WavefunctionFileParser import ORCAJSONFileParserDisk
 
@@ -40,5 +40,6 @@ ORCA_SIDECARS = QMSidecars(
             MOLDEN,
             WFN,
         ),
+        (CUBE,),
     )
 )

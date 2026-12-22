@@ -55,13 +55,16 @@ rendered = frame.format_transform(
     *
     ```
 
-Cross-format conversion requires `keywords`; MolOP does not reuse keyword syntax
-from another QM program. Raw `%block` text is also accepted through `blocks`.
+For cross-format conversion use `method`, `basis_set` and `task` from the
+[conversion guide](../../guides/conversion.md) or supply native `keywords` and `blocks`.
+When starting a common request, specify any resources again with `nprocs` or
+`maxcore`. Use native keywords for atom-specific basis overrides.
 
 MolOP stores inline coordinates and internal distances in Å. The `Units` setting in
 `%coords` takes precedence over `! Bohrs` or `! Angs`. When the output keywords
 include `Bohrs`, the `* xyz` writer converts both atom and point-charge positions
-to bohr. Input generated from an ORCA log retains the echoed `%pal` and `%maxcore`.
+to bohr. Input generated from an ORCA log retains the echoed `%pal` and `%maxcore`
+unless you start a new job with `method` and `basis_set`.
 Passing `nprocs` replaces any previous `PALn` and `%pal` directives.
 Both `nprocs` and `maxcore` take positive integers. Either `blocks={"maxcore": 4096}`
 or `maxcore=4096` writes `%maxcore 4096` on a single line.
@@ -78,7 +81,7 @@ direct edit to a bound coordinate raises `ValueError`.
 | <!-- feature-area:ORCA 6 manual fixture families -->ORCA 6 input syntax | Partial | Single point, SCF stability, optimization, frequency, excited-state, MRCI, and Solvator input examples. | Complete coordinates require an inline geometry declaration; external geometries remain references. |
 | <!-- feature-area:Excited-state and multireference requests -->Excited-state and multireference requests | Partial | Structured excited-state and multireference task semantics, including MRCI multi-job input. | ORCA excited-state and multireference keyword families outside the covered examples may still be raw. |
 | <!-- feature-area:Optimization, coordinates, frequency, and Solvator structures -->Optimization, frequency and Solvator settings | Partial | Optimization constraints, internal coordinates, fragments, NEB, frequency restart, and Solvator examples. | Only the syntax and options listed below are interpreted; unrecognized content retains its raw text. |
-| <!-- feature-area:Writer availability -->Input file writing | Partial | Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references. | Cross-format conversion requires ORCA keywords. Statement order and whitespace can change. |
+| <!-- feature-area:Writer availability -->Input file writing | Partial | Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references. | Specify a method and basis or native ORCA keywords for conversions. Statement order and whitespace can change. |
 
 ## ORCA 6.1 Capability Matrix
 

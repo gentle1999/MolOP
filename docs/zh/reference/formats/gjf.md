@@ -56,6 +56,11 @@ rendered = frame.format_transform(
 | <!-- feature-area:Additional sections -->附加输入区段 | 部分支持 | ModRedundant、GIC、NBO、结构化渲染和混合区段诊断。 | 混合 GIC/ModRedundant 区段按设计回退到 unknown，并保留诊断。 |
 | <!-- feature-area:Link1, includes, and writer options -->Link1、外部引用与写出选项 | 部分支持 | Link1 使用原文精确 span，并校验空行；支持 Geom=AllCheck 和转换时 checkpoint 传播。 | `@include` 涉及多个 source artifact，当前单 artifact `SourceSpan` 无法无歧义表达，因此 parser 以 `MOL.PARSE.GJF_INCLUDE_PROVENANCE_UNSUPPORTED` 明确拒绝；并非所有 Gaussian writer 选项都已覆盖。 |
 
+新建任务可传入 `method`、`basis_set` 和 `task`，详见[通用计算设置](../../guides/conversion.md)。
+例如 `method="PBE0", basis_set="def2-TZVP", task="gradient"` 会生成
+`#p PBE1PBE/Def2TZVP Force`。读取 `Force` 时，公共任务类型为 `gradient`，
+原关键词仍在 `source_keywords` 中。显式的 `charge` 和 `multiplicity` 只影响这次输出。
+
 ## Gaussian 输入能力覆盖矩阵
 
 下表中的“原文保真”表示能否在解析后保持原始顺序、空白、换行和 token 表示重新输出，

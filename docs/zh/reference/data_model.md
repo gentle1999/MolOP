@@ -241,6 +241,14 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 `spin_quantum_number = sqrt(<S²> + 1/4) - 1/2` 是推导的有效自旋，
 对有自旋污染的波函数可能不同于理想自旋。输入多重度不替代 `<S²>` 观测。
 
+### 实空间网格
+
+`frame.grid` 中的 `ScalarGrid` 保存[立方体网格文件](formats/cube.md)中的采样值。
+`origin` 是起点，`axes` 的每一行是一个步进向量。两者均以 Bohr 表示。
+`shape` 给出三个方向的采样数。多通道数组的最后一维对应 `channel_ids`，
+没有编号时按文件原序取值。`kind` 和 `unit` 指明 `values` 的物理量和单位。
+`orientation` 指明网格对应的分子朝向，`nuclear_charges` 保留原文件的有效核电荷。
+
 ### 波函数、基组与矩阵
 
 读取 [Molden](formats/molden.md)、[WFN](formats/wfn.md)、[ORCA JSON](formats/orcajson.md)、[Gaussian FCHK](formats/g16fchk.md)

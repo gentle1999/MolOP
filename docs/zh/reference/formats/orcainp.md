@@ -54,11 +54,14 @@ rendered = frame.format_transform(
     *
     ```
 
-跨格式转换必须提供 `keywords`；MolOP 不会复用其他 QM 软件的关键字语法。
+跨格式转换可以使用[通用计算设置](../../guides/conversion.md)中的 `method`、`basis_set` 和 `task`，
+也可以直接传入 ORCA 的 `keywords` 和 `blocks`。使用通用设置时，需要重新指定资源，
+例如 `nprocs` 或 `maxcore`。原子有单独的基组设置时，请用 ORCA 关键词。
 
 MolOP 将内联坐标和内坐标中的距离换算为 Å。`%coords` 中的 `Units` 优先于
 `! Bohrs` 或 `! Angs`。写出 `* xyz` 时，若输出关键字含 `Bohrs`，原子和点电荷坐标
-都换算为 bohr。由 ORCA 日志生成输入时，MolOP 沿用回显的 `%pal` 和 `%maxcore`。
+都换算为 bohr。由 ORCA 日志生成输入时，若未通过 `method` 和 `basis_set` 新建任务，
+MolOP 会沿用回显的 `%pal` 和 `%maxcore`。
 显式传入 `nprocs` 会替换原有的 `PALn` 和 `%pal`。
 `nprocs` 和 `maxcore` 都接受正整数。`blocks={"maxcore": 4096}` 与
 `maxcore=4096` 都会写出单行 `%maxcore 4096`。
@@ -75,7 +78,7 @@ MolOP 将内联坐标和内坐标中的距离换算为 Å。`%coords` 中的 `Un
 | <!-- feature-area:ORCA 6 manual fixture families -->ORCA 6 输入语法 | 部分支持 | ORCA 6 手册中的单点、SCF stability、优化、频率、激发态、MRCI 和 Solvator 输入示例。 | 完整坐标需要内联几何声明；外部几何保持路径引用。 |
 | <!-- feature-area:Excited-state and multireference requests -->激发态与多参考请求 | 部分支持 | 结构化激发态和多参考任务语义，包括 MRCI 多步骤任务。 | 覆盖示例之外的 ORCA 激发态和多参考关键字族可能仍为 raw。 |
 | <!-- feature-area:Optimization, coordinates, frequency, and Solvator structures -->优化、频率与 Solvator 设置 | 部分支持 | 优化约束、内坐标、fragments、NEB、频率 restart 和 Solvator 示例。 | 只解析下表列出的语法与选项，未识别的内容保留原文。 |
-| <!-- feature-area:Writer availability -->输入文件写出 | 部分支持 | 写出笛卡尔坐标、内坐标、资源设置、原始输入块和外部文件引用。 | 跨格式转换需指定 ORCA 关键词。语句顺序和空白可能改变。 |
+| <!-- feature-area:Writer availability -->输入文件写出 | 部分支持 | 写出笛卡尔坐标、内坐标、资源设置、原始输入块和外部文件引用。 | 跨格式转换需指定方法和基组，或传入 ORCA 关键词。语句顺序和空白可能改变。 |
 
 ## ORCA 6.1 能力覆盖矩阵
 

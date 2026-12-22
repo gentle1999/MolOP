@@ -11,6 +11,7 @@ from molop.io.base_models.FrameParser import FrameParseContext
 from molop.io.base_models.source import DecodedSource, normalize_parser_line_endings
 from molop.io.codec_types import ParseOptions
 from molop.io.logic.qm._merge import merge_qm_properties
+from molop.io.logic.wavefunction.parsers._cube import extract_cube
 from molop.io.logic.wavefunction.parsers._molden import extract_molden
 from molop.io.logic.wavefunction.parsers._wfn import extract_wfn
 from molop.io.sidecars import SidecarTrace, discoverable, read_sidecar, select_sidecars
@@ -39,6 +40,10 @@ class CompanionReader:
                     yield candidate
 
 
+def _cube(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
+    return extract_cube(normalize_parser_line_endings(source.parser_text()), structure_only=False)
+
+
 def _molden(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
     return extract_molden(normalize_parser_line_endings(source.parser_text()), structure_only=False)
 
@@ -56,6 +61,7 @@ MOLDEN = CompanionReader(
     ("molden.input", "molden", "molden.inp", "moldeninput", "moldenin", "mld", "molf"),
     _molden,
 )
+CUBE = CompanionReader("cube", ("cube", "cub"), _cube)
 WFN = CompanionReader("wfn", ("wfn",), _wfn)
 
 

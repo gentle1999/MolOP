@@ -441,6 +441,8 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         )
         if getattr(frame, "wavefunction", None) is not None:
             presence["wavefunction"] = ParsePresence.PARSED
+        if getattr(frame, "grid", None) is not None:
+            presence["grid"] = ParsePresence.PARSED
         presence["thermochemistry"] = optional_presence(
             getattr(frame, "thermal_informations", None),
             frequency_requested,

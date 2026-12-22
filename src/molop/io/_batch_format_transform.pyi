@@ -10,6 +10,7 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, overload
 
+from molop.io.base_models.DataClasses import ScalarGrid
 from molop.io.codec_types import GraphPolicy
 from molop.io.export_report import ExportReport
 from molop.io.frame_selection import FrameSelector
@@ -24,6 +25,7 @@ from molop.io.logic.gaussian.input.GaussianInput import (
     GJFUnknownSection,
 )
 from molop.io.logic.orca.common import ORCABlock
+from molop.io.logic.qm.input import InputTask
 
 class BatchFormatTransformMixin:
     def check_export(
@@ -142,6 +144,68 @@ class BatchFormatTransformMixin:
     @overload
     def format_transform(
         self,
+        format: Literal["cube"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        grid: ScalarGrid | None = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `cube` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write a Cube from the frame's grid or an explicitly supplied scalar field.
+
+        Format-specific parameters
+        --------------------------
+            grid : ScalarGrid | None
+                Format-specific writer argument (optional).
+
+        Write a Cube from the frame's grid or an explicitly supplied scalar field.
+
+        Parameters
+        ----------
+        grid : ScalarGrid, optional
+            Sampled field to write. The CLI accepts a JSON object for small grids.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:63
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
         format: Literal["fakeg"],
         output_dir: str | os.PathLike[str] | None = None,
         frame: FrameSelector = -1,
@@ -219,6 +283,11 @@ class BatchFormatTransformMixin:
         old_chk: bool | str | None = ...,
         coords_type: Literal["cartesian", "internal", "auto"] = ...,
         add_gjf_connectivity: bool = ...,
+        method: str | None = ...,
+        basis_set: str | None = ...,
+        task: InputTask | None = ...,
+        charge: int | None = ...,
+        multiplicity: int | None = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `gjf` writer overload.
@@ -268,6 +337,16 @@ class BatchFormatTransformMixin:
                 Format-specific writer argument (optional).
             add_gjf_connectivity : bool
                 Format-specific writer argument (optional).
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
 
         Render the current GJF frame as Gaussian input text.
 
@@ -284,6 +363,16 @@ class BatchFormatTransformMixin:
 
         Parameters
         ----------
+        method : str, optional
+            Start a new calculation with the named method and basis_set.
+        basis_set : str, optional
+            Global orbital basis for the new calculation, such as def2-TZVP.
+        task : str, optional
+            Calculation task. Defaults to a single point for a new request.
+        charge : int, optional
+            Override the total molecular charge for this output.
+        multiplicity : int, optional
+            Override the spin multiplicity for this output.
         link0_commands : str | GJFLink0Commands | dict[str, str | None] | None, optional
             Link0 content, i.e. the resource and job-control directives at the
             beginning of the file such as ``%mem``, ``%nprocshared``, and
@@ -451,7 +540,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:107
+        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:109
         """
         ...
     @overload
@@ -508,7 +597,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
+        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
         """
         ...
     @overload
@@ -530,6 +619,9 @@ class BatchFormatTransformMixin:
         charge: int | None = ...,
         multiplicity: int | None = ...,
         coordinate_decimal_places: int = ...,
+        method: str | None = ...,
+        basis_set: str | None = ...,
+        task: InputTask | None = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `orcainp` writer overload.
@@ -573,12 +665,27 @@ class BatchFormatTransformMixin:
                 Format-specific writer argument (optional).
             coordinate_decimal_places : int
                 Format-specific writer argument (optional).
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
+                Format-specific writer argument (optional).
 
         Render a canonical ORCA input frame.
 
         Explicit render arguments replace matching structured values for this
         render only. Unknown ORCA blocks can be supplied as raw block text or a
         mapping whose keys are block names.
+
+        Parameters
+        ----------
+        method : str, optional
+            Start a new calculation with the named method and basis_set.
+        basis_set : str, optional
+            Global orbital basis for the new calculation, such as def2-TZVP.
+        task : str, optional
+            Calculation task. Defaults to a single point for a new request.
 
         Returns
         -------
@@ -587,7 +694,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61
+        src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:62
         """
         ...
     @overload
@@ -762,7 +869,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
+        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
         """
         ...
     @overload
@@ -867,6 +974,8 @@ class BatchFormatTransformMixin:
         -------------------------
         cml :
             Render the selected structure as CML text.
+        cube :
+            Write a Cube from the frame's grid or an explicitly supplied scalar field.
         fakeg :
             Render the selected structure as fakeg text.
         gjf :
@@ -888,6 +997,9 @@ class BatchFormatTransformMixin:
         ------------------------------------
         cml :
             engine : Literal['rdkit', 'openbabel']
+                Format-specific writer argument (optional).
+        cube :
+            grid : ScalarGrid | None
                 Format-specific writer argument (optional).
         fakeg :
             None.
@@ -912,6 +1024,16 @@ class BatchFormatTransformMixin:
                 Format-specific writer argument (optional).
             add_gjf_connectivity : bool
                 Format-specific writer argument (optional).
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
         molden :
             occupied_only : bool
                 Format-specific writer argument (optional).
@@ -929,6 +1051,12 @@ class BatchFormatTransformMixin:
             multiplicity : int | None
                 Format-specific writer argument (optional).
             coordinate_decimal_places : int
+                Format-specific writer argument (optional).
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
                 Format-specific writer argument (optional).
         sdf :
             engine : Literal['rdkit', 'openbabel']
@@ -950,13 +1078,14 @@ class BatchFormatTransformMixin:
         Source
         ------
         cml : src/molop/io/codecs/cml_codec.py:127
+        cube : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:63
         fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
-        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:107
-        molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
-        orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:61
+        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:109
+        molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
+        orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:62
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
         smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
-        wfn : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:35
+        wfn : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
         xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:38
         """
         ...

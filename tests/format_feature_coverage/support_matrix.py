@@ -44,6 +44,7 @@ BUILTIN_READER_FORMATS = frozenset(
         "xtbout",
         "gxtbout",
         "xtbaux",
+        "cube",
         "molden",
         "wfn",
         "sdf",
@@ -52,7 +53,7 @@ BUILTIN_READER_FORMATS = frozenset(
     }
 )
 BUILTIN_WRITER_FORMATS = frozenset(
-    {"cml", "fakeg", "gjf", "molden", "orcainp", "sdf", "smi", "wfn", "xyz"}
+    {"cml", "cube", "fakeg", "gjf", "molden", "orcainp", "sdf", "smi", "wfn", "xyz"}
 )
 SPECIAL_CODEC_IDS = frozenset({"openbabel-fallback"})
 
@@ -69,6 +70,7 @@ FORMAT_GROUPS: dict[FormatGroup, tuple[str, ...]] = {
         "xtbout",
         "gxtbout",
         "xtbaux",
+        "cube",
         "molden",
         "wfn",
         "fakeg",
@@ -277,6 +279,8 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                     "tests/test_gjf_spec_strictness.py::test_geom_allcheck_allows_missing_title_and_molecule_sections",
                     "tests/test_gjf_include_handling.py::test_gjf_disk_parser_rejects_include_without_multi_artifact_spans",
                     "tests/test_format_transform_output_dir.py::test_format_transform_gjf_chk_propagation_single_file",
+                    "tests/test_qm_inputs.py::test_task_round_trip_and_charge_override",
+                    "tests/test_qm_inputs.py::test_common_input_is_a_fresh_non_mutating_request",
                 ),
             ),
         ),
@@ -764,8 +768,10 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                 area="Writer availability",
                 support="partial",
                 scope="Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references.",
-                limitations="Cross-format conversion requires ORCA keywords. Statement order and whitespace can change.",
+                limitations="Cross-format conversion requires a method and basis or native ORCA keywords. Statement order and whitespace can change.",
                 tests=(
+                    "tests/test_qm_inputs.py::test_common_input_is_a_fresh_non_mutating_request",
+                    "tests/test_qm_inputs.py::test_input_settings_batch_and_cli",
                     "tests/test_autoparser_orcainp_tmpfile.py::test_orcainp_writer_builds_common_sp_input",
                     "tests/test_autoparser_orcainp_tmpfile.py::test_orca_internal_coordinate_layouts_preserve_distances_and_torsion",
                     "tests/test_autoparser_orcainp_tmpfile.py::test_orca_inline_coords_header_retains_units_and_point_charge_expressions",
@@ -1209,6 +1215,51 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                     "tests/test_xtb_auxiliary.py::test_xtb_occupied_open_shell_molden_keeps_both_spin_channels",
                     "tests/test_xtb_auxiliary.py::test_xtb_conflicting_sources_fail",
                     "tests/test_xtb_auxiliary.py::test_xtb_association_requires_a_single_disk_run",
+                ),
+            ),
+        ),
+    ),
+    "cube": FormatSupport(
+        format_id="cube",
+        group="qm-output",
+        title="Gaussian Cube",
+        extensions=(".cube", ".cub"),
+        read=True,
+        write=True,
+        registry_role="reader, file writer, frame writer",
+        data_level="coordinates and sampled scalar fields",
+        summary="Real-space grids for orbitals, densities, potentials and unlabelled fields.",
+        features=(
+            FeatureSupport(
+                area="Geometry and lattice",
+                support="supported",
+                scope="Origin, skew step vectors, atom positions and effective nuclear charges.",
+                limitations="Mixed signs for axis counts are ambiguous and rejected.",
+                tests=(
+                    "tests/test_cube.py::test_multiwfn_grid",
+                    "tests/test_cube.py::test_negative_counts_and_structure_only",
+                ),
+            ),
+            FeatureSupport(
+                area="Scalar fields and channels",
+                support="supported",
+                scope="Read scalar samples, NVAL channels, dataset identifiers and loop order.",
+                limitations="Unlabelled fields have no inferred physical unit.",
+                tests=(
+                    "tests/test_cube.py::test_cube_channel_layout_and_permuted_loops",
+                    "tests/test_cube.py::test_cube_units_skew_axes_and_effective_charges",
+                    "tests/test_cube.py::test_bad_cube_records",
+                ),
+            ),
+            FeatureSupport(
+                area="Companions and export",
+                support="supported",
+                scope="Associate a matching grid with a log and write one grid per Cube.",
+                limitations="Export requires sampled values and a matching coordinate orientation.",
+                tests=(
+                    "tests/test_cube.py::test_cube_sidecars_with_checked_coordinates",
+                    "tests/test_cube.py::test_external_grid_and_export_validation",
+                    "tests/test_cube.py::test_cube_batch_and_cli",
                 ),
             ),
         ),

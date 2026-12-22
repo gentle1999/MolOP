@@ -25,6 +25,7 @@ from molop.io.logic.orca.input._orca_inp_renderer import (
     adapt_orca_writer_payload,
     render_orca_input_frame,
 )
+from molop.io.logic.qm.input import InputTask, input_keywords
 
 
 class ORCAInpFileFrameMixin(ORCACommonQMFieldsMixin):
@@ -67,6 +68,9 @@ class ORCAInpFileFrameMixin(ORCACommonQMFieldsMixin):
         charge: int | None = None,
         multiplicity: int | None = None,
         coordinate_decimal_places: int = 10,
+        method: str | None = None,
+        basis_set: str | None = None,
+        task: InputTask | None = None,
         **kwargs: Any,
     ) -> str:
         """Render a canonical ORCA input frame.
@@ -74,9 +78,36 @@ class ORCAInpFileFrameMixin(ORCACommonQMFieldsMixin):
         Explicit render arguments replace matching structured values for this
         render only. Unknown ORCA blocks can be supplied as raw block text or a
         mapping whose keys are block names.
+
+        Parameters
+        ----------
+        method : str, optional
+            Start a new calculation with the named method and basis_set.
+        basis_set : str, optional
+            Global orbital basis for the new calculation, such as def2-TZVP.
+        task : str, optional
+            Calculation task. Defaults to a single point for a new request.
         """
 
-        _ = kwargs
+        request = input_keywords(
+            "orcainp",
+            method=method,
+            basis_set=basis_set,
+            task=task,
+            keywords=keywords,
+            route_section=kwargs.get("route_section"),
+            route=kwargs.get("route"),
+            additional_sections=kwargs.get("additional_sections"),
+            parsed_additional_sections=kwargs.get("parsed_additional_sections"),
+            suffix=kwargs.get("suffix"),
+            blocks=blocks,
+        )
+        if request is not None:
+            if self.has_mixed_basis:
+                raise ValueError(
+                    "Use keywords for ORCA geometry with atom-specific basis overrides"
+                )
+            keywords = request
         typed_self = cast(BaseQMInputFrame, self)
         fallback_comments = self.comment_lines or [
             ORCACommentLine(text=comment.text)
@@ -86,9 +117,9 @@ class ORCAInpFileFrameMixin(ORCACommonQMFieldsMixin):
         return render_orca_input_frame(
             fallback_keywords=typed_self.keywords,
             fallback_keyword_lines=self.keyword_lines,
-            fallback_blocks=self.blocks,
+            fallback_blocks=self.blocks if request is None else (),
             fallback_comments=fallback_comments,
-            fallback_trailing_lines=self.trailing_lines,
+            fallback_trailing_lines=self.trailing_lines if request is None else (),
             geometry=self.geometry,
             keywords=keywords,
             nprocs=nprocs,

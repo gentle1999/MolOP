@@ -133,6 +133,10 @@ print(calc.results.hessian.shape)
 | [ORCA log](../reference/formats/orcaout.md) | Look for both [`.hess`](../reference/formats/orcahess.md) and [`.engrad`](../reference/formats/engrad.md) with the same stem. Prefer a [molecular export from `orca_2json`](../reference/formats/orcajson.md) for the wavefunction, followed by Molden and WFN. |
 | [xTB and g-xTB logs](../reference/formats/xtbaux.md) | Use the task and `--namespace` to find files such as `hessian`, `vibspectrum`, `g98.out` and `molden.input`. Add `only_last_frame=True` for concatenated runs. |
 
+Each log can also take one [Cube grid](../reference/formats/cube.md) with a matching stem
+and extension `.cube` or `.cub`. An xTB `--namespace` takes precedence over the stem.
+For other names, pass `sidecars="density.cube"`. Access the samples through `job[-1].grid`.
+
 If several jobs share a directory, specify `sidecars="job.fchk"` or
 `sidecars=["water.hess", "water.molden.input"]`. Explicit selection disables
 discovery. `AutoMemoryParser` reads only the supplied content. The CLI accepts

@@ -6,9 +6,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from molop.io.base_models.ChemFile import BaseCalcFile
+from molop.io.base_models.DataClasses import ScalarGrid
 from molop.io.base_models.Mixins import DiskStorageMixin, MemoryStorageMixin
 from molop.io.codec_types import StructureLevel, WriterCodec
-from molop.io.frame_selection import FrameSelector, normalize_frame_selector
+from molop.io.codecs._shared.writer_helpers import render_single_records
+from molop.io.frame_selection import FrameSelector
+from molop.io.logic.wavefunction._cube_writer import render_cube
 from molop.io.logic.wavefunction._writers import render_wavefunction
 from molop.io.logic.wavefunction.frame_models.WavefunctionFileFrame import (
     WavefunctionFileFrameDisk,
@@ -42,19 +45,64 @@ class _WavefunctionWriter:
         **kwargs: Any,
     ) -> str | list[str]:
         """Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals."""
-        frames = getattr(value, "frames", None)
-        if frames is None:
-            return render_wavefunction(value, self.format_id, occupied_only)
-        ids = normalize_frame_selector(frame, len(frames), validate_range=True)
-        if embed_in_one_file:
-            if len(ids) != 1:
-                raise ValueError("Select one wavefunction or set embed_in_one_file=False")
-            return render_wavefunction(frames[ids[0]], self.format_id, occupied_only)
-        return [render_wavefunction(frames[i], self.format_id, occupied_only) for i in ids]
+        return render_single_records(
+            value,
+            frame,
+            embed_in_one_file,
+            lambda selected: render_wavefunction(selected, self.format_id, occupied_only),
+            "wavefunction",
+        )
+
+
+@dataclass
+class _CubeWriter:
+    format_id: str = "cube"
+    required_level: StructureLevel = StructureLevel.COORDS
+    priority: int = 100
+
+    def write(
+        self,
+        value: object,
+        *,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        grid: ScalarGrid | None = None,
+        **kwargs: Any,
+    ) -> str | list[str]:
+        """Write a Cube from the frame's grid or an explicitly supplied scalar field.
+
+        Parameters
+        ----------
+        grid : ScalarGrid, optional
+            Sampled field to write. The CLI accepts a JSON object for small grids.
+        """
+        return render_single_records(
+            value, frame, embed_in_one_file, lambda selected: render_cube(selected, grid), "grid"
+        )
 
 
 def register(registry: Registry) -> None:
-    """Expose wavefunction output without reconstructing a molecular graph."""
+    """Expose orbital and real-space output without reconstructing a molecular graph."""
+
+    @registry.writer_factory(
+        format_id="cube",
+        required_level=StructureLevel.COORDS,
+        domain="file",
+        default_graph_policy="coords",
+        priority=100,
+    )
+    def _cube_file() -> WriterCodec:
+        return _CubeWriter()
+
+    @registry.writer_factory(
+        format_id="cube",
+        required_level=StructureLevel.COORDS,
+        domain="frame",
+        default_graph_policy="coords",
+        priority=100,
+    )
+    def _cube_frame() -> WriterCodec:
+        return _CubeWriter()
 
     @registry.writer_factory(
         format_id="molden",

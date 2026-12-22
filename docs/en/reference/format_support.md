@@ -16,6 +16,7 @@ boundaries. The coverage statements are tested against the registered codecs.
     - Use [`orcahess`](formats/orcahess.md) and [`orcajson`](formats/orcajson.md) for ORCA companions.
     - Use [`gxtbout`](formats/gxtbout.md) for standalone g-xTB and [`xtbaux`](formats/xtbaux.md) for companions.
     - Use [`molden`](formats/molden.md) and [`wfn`](formats/wfn.md) to read and write wavefunctions.
+    - Use [`cube`](formats/cube.md) for orbital, density and electrostatic potential grids.
     - Use [`fakeg`](formats/fakeg.md) when a Gaussian-like text rendering is required from parsed data.
 
 === "Choose by extension"
@@ -28,7 +29,7 @@ boundaries. The coverage statements are tested against the registered codecs.
 | ----- | ------- | ------- |
 | Structure formats | [`xyz`](formats/xyz.md), [`sdf`](formats/sdf.md), [`smi`](formats/smi.md), [`cml`](formats/cml.md) | Coordinate/graph structure IO and rendering. |
 | QM input formats | [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md) | Gaussian and ORCA input parsing and rendering. |
-| QM output formats | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md) | Read QM results and companion files. Read and write wavefunctions. Render Gaussian-like text from Gaussian results. |
+| QM output formats | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md), [`cube`](formats/cube.md) | Read QM results and companion files. Read and write wavefunctions and grids. Render Gaussian-like text from Gaussian results. |
 | Special readers | [OpenBabel fallback](formats/openbabel-fallback.md) | Unknown-extension fallback through OpenBabel-compatible readers. |
 
 | Format ID | Typical Extensions | Read | Write | Support Page |
@@ -49,6 +50,7 @@ boundaries. The coverage statements are tested against the registered codecs.
 | `xtbaux` | `hessian`, `gradient`, `vibspectrum`, `.json` | Yes | No | [xTB and g-xTB auxiliary files](formats/xtbaux.md) |
 | `molden` | `.molden`, `.moldeninput`, `.moldenin`, `.mld`, `.molf`, `.molden.input`, `.molden.inp` | Yes | Yes | [Molden](formats/molden.md) |
 | `wfn` | `.wfn` | Yes | Yes | [WFN](formats/wfn.md) |
+| `cube` | `.cube`, `.cub` | Yes | Yes | [Cube real-space grids](formats/cube.md) |
 | `cml` | `.cml` | No | Yes | [CML writer](formats/cml.md) |
 | `fakeg` | `.fakeg` | No | Yes | [Gaussian-like renderer](formats/fakeg.md) |
 | OpenBabel fallback | Unknown or OpenBabel-supported extensions | Yes | No | [OpenBabel fallback](formats/openbabel-fallback.md) |

@@ -115,7 +115,7 @@ def export_failure(exc: Exception) -> ExportFailure:
     return ExportFailure(code, str(exc), exception_type=name)
 
 
-_STRUCTURE_WRITERS = frozenset({"xyz", "smi", "gjf", "orcainp", "sdf", "cml"})
+_STRUCTURE_WRITERS = frozenset({"xyz", "smi", "gjf", "orcainp", "sdf", "cml", "cube"})
 _ORBITAL_WRITERS = frozenset({"molden", "wfn"})
 _OMITTED_RESULTS = (
     "hessian",
@@ -137,8 +137,43 @@ def export_warnings(
     notes = []
     omitted: set[str] = set()
     placeholders: set[str] = set()
+    new_request = target in {"gjf", "orcainp"} and options.get("method") is not None
+    if new_request and str(options["method"]).strip().upper() == "B3LYP":
+        notes.append(
+            ConversionWarning(
+                "method_variant",
+                "Gaussian and ORCA use different B3LYP defaults. Use B3LYP/G for "
+                "the Gaussian variant in ORCA.",
+                ("method",),
+            )
+        )
     for frame in frames:
         wf = getattr(frame, "wavefunction", None)
+        if new_request:
+            for name in (
+                "keywords",
+                "resources_raw",
+                "additional_sections",
+                "blocks",
+                "trailing_lines",
+            ):
+                if getattr(frame, name, None):
+                    omitted.add(name)
+            chemistry = getattr(frame, "model_chemistry", None)
+            for name in (
+                "dispersion_correction",
+                "solvation_model",
+                "solvent",
+                "relativistic",
+                "auxiliary_basis_set",
+            ):
+                if getattr(chemistry, name, None):
+                    omitted.add("model_chemistry." + name)
+            for name in ("excited_state_requests", "multireference_requests"):
+                if getattr(frame, name, None):
+                    omitted.add(name)
+        if target != "cube" and getattr(frame, "grid", None) is not None:
+            omitted.add("grid")
         if target == "fakeg":
             if wf is not None:
                 omitted.add("wavefunction")
