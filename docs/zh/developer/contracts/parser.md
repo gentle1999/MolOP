@@ -36,19 +36,18 @@ MolOP 的 IO 栈刻意分成三层：**解析（parsing）**、**存储（storag
 
 ### 解析插件的最低契约
 
-本节首先约束直接加入 MolOP 仓库、位于 `src/molop/io/logic/` 下的内置 reader。一个新格式的完整 reader 需要实现三个 parser 方法和一个模块级注册函数：
+`src/molop/io/logic/` 下的内置 reader 通过以下方法解析文件，并由模块级函数完成注册。
 
 | 所属类 | 必需成员 | 职责 |
 | --- | --- | --- |
 | file parser mixin | `format_id` | 声明小写、去空格后的规范格式标识。 |
 | file parser mixin | `_quick_check_file_format()` | 检查文件前部可用的稳定指纹；不执行完整解析。 |
 | file parser mixin | `_locate_segments()` | 返回原文中所有 segment 及其 frame 的精确字符区间。 |
-| frame parser mixin | `_parse_frame()` | 将一个 locator 原文切片解析成目标 frame model 的字段 mapping。 |
+| frame parser mixin | `_parse_block_to_result()` | 运行帧状态机或调用共享解码器，返回 `ModelParseResult`。 |
+| frame parser mixin | `_parse_frame()` | 将解析结果转换为帧模型的字段映射。 |
 | `*FileParser.py` 模块 | `register(registry)` | 向 registry 注册 disk reader。 |
 
-只计算 file parser 本身时是两个必需方法；把 frame parser 计算在内时，完整 reader 是三个必需方法。`register(registry)` 是模块集成函数，不是 parser 方法。
-
-还必须完成以下类绑定，但不需要增加方法：
+解析器还需绑定相应的模型和格式。
 
 - disk file parser 声明 `allowed_formats`、`_frame_parser` 和 `_chem_file`
 - disk frame parser 声明 `_file_frame_class_`
@@ -74,9 +73,27 @@ MolOP 的 IO 栈刻意分成三层：**解析（parsing）**、**存储（storag
 
 `_quick_check_file_format()` 同时用于完整解析前检查和自动探测。自动探测默认只读取文件前 `20_000` 个字符，因此有稳定头部指纹时应在这里检查，并在不匹配时抛出 `FormatMismatchError`；不要依赖文件尾终止标志。没有廉价、稳定指纹的格式可以有意识地使用空实现，但 locator 或 frame extractor 必须最终拒绝不匹配内容。
 
+#### 解析阶段
+
+磁盘和内存入口都继承 `BaseFileParser` 的文件状态机。它先定位所有作业和帧，读取元数据，
+创建文件模型，再按需记录来源信息。随后逐个处理选中的作业和帧，最后汇总文件级结果。
+使用 `only_last_frame=True` 时，最后一个几何构型保留原始帧序号。如果后续作业在输出坐标前
+失败，文件级计算状态仍能反映这次失败。
+
+每次解析独立保存帧状态。根据当前作业实际包含的记录选择下一阶段，完成后进入 `DONE`。
+只读结构时可以在读完原子信息后结束。跳过大型表格时按记录边界定位。
+对于 FCHK 等声明数组长度的格式，即使跳过数值转换，也要核对元素个数。
+
+- Gaussian 和 Q-Chem 日志在帧解析器中调度各阶段。元数据阶段已解码的记录可通过
+  `context.source_records` 复用。
+- Molden、WFN、Cube 和 ORCA JSON 各自的解码器同时用于独立文件和附加文件。
+  帧解析器将解码结果封装为 `ModelParseResult`。
+- 测试要覆盖完整读取、提前结束和损坏的记录。`tests/test_parser_style_invariants.py`
+  会从注册表检查两种入口能否到达相应的状态机。
+
 #### 最小 reader 骨架
 
-以下骨架假定 `MyFmtFileDisk`、`MyFmtFrameDisk` 以及格式专用 extractor 已经定义。复杂提取逻辑应放进 extractor 模块，不要堆积在 parser 类中。
+以下示例假定已经定义文件模型和帧模型，并由 `extract_myfmt_frame_payload` 运行该格式的帧状态机。
 
 ```python
 from __future__ import annotations
@@ -86,6 +103,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from molop.io.base_models.FileParser import BaseFileParserDisk
 from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext
+from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.myfmt.frame_models.MyFmtFrame import MyFmtFrameDisk
@@ -103,6 +121,9 @@ if TYPE_CHECKING:
 
 
 class MyFmtFrameParserMixin:
+    def _parse_block_to_result(self, block: str) -> ModelParseResult:
+        return ModelParseResult(extract_myfmt_frame_payload(block))
+
     def _parse_frame(
         self,
         block: str,
@@ -110,7 +131,7 @@ class MyFmtFrameParserMixin:
         context: FrameParseContext,
     ) -> Mapping[str, Any]:
         _ = context
-        return extract_myfmt_frame_payload(block)
+        return self._parse_block_to_result(block).model_data()
 
 
 class MyFmtFrameParserDisk(MyFmtFrameParserMixin, BaseFrameParser[MyFmtFrameDisk]):
@@ -191,10 +212,9 @@ def register(registry: Registry) -> None:
 
 没有对应语义时不要覆盖这些钩子。文件级 metadata 只放 `_parse_artifact_metadata()`，segment-scoped metadata 只放 `_parse_segment_metadata()`；不要把终止状态等 segment 事实无条件复制成每帧事实。
 
-`BaseFrameParser` 会把精确 frame 原文和不可变 `FrameParseContext` 传入 `_parse_frame(...)`。
-文件级与 segment 级 metadata 应从 `context.additional_data` 读取，不要把当前 block 或 context
-保存到 parser 实例。组装 frame 模型时会在格式 payload 之后应用 context metadata，因此字段冲突
-由 context 值覆盖。
+帧解析器收到的是统一换行符后的文本切片和不可变的 `FrameParseContext`。
+偏移量与哈希值始终根据原文计算。通过 `context.additional_data` 读取元数据。
+组装帧模型时，同名字段采用上下文中的值。当前切片和上下文只在本次解析中使用。
 
 #### 内置与外部注册边界
 
