@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
@@ -13,10 +13,10 @@ from molop.io.logic.xtb.output.parsers._xtb_auxiliary import (
     AUXILIARY_NAMES,
     NAMED_TABLES,
     auxiliary_kind,
-    auxiliary_metadata,
 )
 from molop.io.logic.xtb.output.parsers._xtb_derivatives import xyz_version
 from molop.io.logic.xtb.output.parsers.XTBOutputFileParser import (
+    XTBMetadataParsePhase,
     XTBOutputFileParserDisk,
     XTBOutputFileParserMemory,
     XTBOutputFileParserMixin,
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 class XTBAuxiliaryFileParserMixin(XTBOutputFileParserMixin):
     format_id: ClassVar[str] = "xtbaux"
+    _initial_metadata_phase = XTBMetadataParsePhase.AUXILIARY
     _assess_segment_calculation_status = False
 
     @classmethod
@@ -39,12 +40,6 @@ class XTBAuxiliaryFileParserMixin(XTBOutputFileParserMixin):
         block = LocatedTextBlock(0, len(file_content))
         frames = locate_xyz_frames(file_content) if xyz_version(file_content) else (block,)
         return (LocatedSourceSegment(segment=block, frames=frames),)
-
-    def _parse_segment_metadata(
-        self, segment_content: str, *, artifact_metadata: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        kind = auxiliary_kind(segment_content, cast(Any, self)._file_path)
-        return auxiliary_metadata(kind, segment_content)
 
     def _source_frame_role(self, frame: Any, *, frame_index: int, frame_count: int) -> str:
         return "optimization_step" if frame.auxiliary_kind == "xyz" else "auxiliary"
@@ -66,7 +61,7 @@ class XTBAuxiliaryFileParserDisk(XTBAuxiliaryFileParserMixin, XTBOutputFileParse
 
     @classmethod
     def _quick_check_file_format(cls, file_content: str) -> None:
-        # The full disk check in _parse_segment_metadata has the filename
+        # The auxiliary metadata phase has the filename
         # needed to identify unlabeled numeric tables.
         if file_content.lstrip()[:1] in tuple("+-0123456789."):
             return

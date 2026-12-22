@@ -104,7 +104,7 @@ class ORCALogPatterns:
     )
     # ORCA-NMR: zero-based output indices; fixtures define exact row spelling.
     NMR_NUCLEUS = MolOPPattern(
-        content_pattern=r"^[ \t]*Nucleus\s+(?P<index>\d+)\s*(?P<symbol>[A-Z][a-z]?)\s*:",
+        content_pattern=r"(?<=^[ \t]*)Nucleus\s+(?P<index>\d+)\s*(?P<symbol>[A-Z][a-z]?)\s*:",
         content_repeat=0,
     )
     TENSOR_ROW = MolOPPattern(
@@ -146,7 +146,7 @@ class ORCALogPatterns:
     BANNER = MolOPPattern(content_pattern=r"(?i)\*\s+O\s+R\s+C\s+A\s+\*", content_repeat=0)
     JOB_NUMBER_LINE = MolOPPattern(
         content_pattern=(
-            r"^[^\S\r\n]*\*+[^\S\r\n]*JOB\s+NUMBER\s+(?P<number>\d+)"
+            r"(?<=^[^\S\r\n]*\*+[^\S\r\n]*)JOB\s+NUMBER\s+(?P<number>\d+)"
             r"[^\S\r\n]*\*+[^\S\r\n]*\r?$"
         ),
         content_repeat=0,
@@ -161,19 +161,19 @@ class ORCALogPatterns:
 
     # ORCA-COORD: header units apply to coordinates; MASS in the A.U. table is amu.
     COORD_HEADER = MolOPPattern(
-        content_pattern=r"^-+\s*\nCARTESIAN COORDINATES \(ANGSTROEM\)\s*\n-+\s*$",
+        content_pattern=r"(?<=(?P<rule>^-+\s*\n))CARTESIAN COORDINATES \(ANGSTROEM\)\s*\n-+\s*$",
         content_repeat=0,
     )
     COORD_AU_HEADER = MolOPPattern(
-        content_pattern=r"^[ \t]*-+[ \t]*\r?\nCARTESIAN COORDINATES \(A\.U\.\)[ \t]*\r?\n"
+        content_pattern=r"(?<=^[ \t]*-+[ \t]*\r?\n)CARTESIAN COORDINATES \(A\.U\.\)[ \t]*\r?\n"
         r"[ \t]*-+[ \t]*$",
         content_repeat=0,
     )
     COORD_ROW = MolOPPattern(
-        content_pattern=rf"^\s*(?P<symbol>[A-Z][a-z]?)\s+"
-        rf"(?P<x>{ORCA_FLOAT_PATTERN})\s+"
-        rf"(?P<y>{ORCA_FLOAT_PATTERN})\s+"
-        rf"(?P<z>{ORCA_FLOAT_PATTERN})\s*$",
+        content_pattern=rf"^[^\S\r\n]*(?P<symbol>[A-Z][a-z]?)[^\S\r\n]+"
+        rf"(?P<x>{ORCA_FLOAT_PATTERN})[^\S\r\n]+"
+        rf"(?P<y>{ORCA_FLOAT_PATTERN})[^\S\r\n]+"
+        rf"(?P<z>{ORCA_FLOAT_PATTERN})[^\S\r\n]*\r?$",
         content_repeat=0,
     )
     COORD_AU_MASS_ROW = MolOPPattern(
@@ -187,11 +187,11 @@ class ORCALogPatterns:
     # the last occurrence, including when a final row contains overflow stars.
     NUMBER_TOKEN = MolOPPattern(content_pattern=rf"\A{ORCA_FLOAT_PATTERN}\Z")
     FINAL_ENERGY = MolOPPattern(
-        content_pattern=r"^[ \t]*FINAL SINGLE POINT ENERGY[ \t]+(?P<energy>\S+)",
+        content_pattern=r"(?<=^[ \t]*)FINAL SINGLE POINT ENERGY[ \t]+(?P<energy>\S+)",
         content_repeat=0,
     )
     SCF_ENERGY = MolOPPattern(
-        content_pattern=r"^[ \t]*Total Energy[ \t]*:[ \t]*(?P<energy>\S+)[ \t]+Eh\b",
+        content_pattern=r"(?<=^[ \t]*)Total Energy[ \t]*:[ \t]*(?P<energy>\S+)[ \t]+Eh\b",
         content_repeat=0,
     )
     MP2_ENERGY = MolOPPattern(
@@ -224,11 +224,11 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     CCSD_TOTAL_ENERGY = MolOPPattern(
-        content_pattern=r"(?i)^[ \t]*E\(TOT\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)[ \t]*\r?$",
+        content_pattern=r"(?i)(?<=^[ \t]*)E\(TOT\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     CCSD_CORRELATION_ENERGY = MolOPPattern(
-        content_pattern=r"(?i)^[ \t]*E\(CORR\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)[ \t]*\r?$",
+        content_pattern=r"(?i)(?<=^[ \t]*)E\(CORR\)[ \t]*(?:=|\.{3})[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     CCSD_T_ENERGY = MolOPPattern(
@@ -236,11 +236,11 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     TRIPLES_CORRECTION = MolOPPattern(
-        content_pattern=r"(?i)^[ \t]*triples correction \(T\)[ \t]*\.{3}[ \t]*(?P<energy>\S+)[ \t]*\r?$",
+        content_pattern=r"(?i)(?<=^[ \t]*)triples correction \(T\)[ \t]*\.{3}[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     SCALED_TRIPLES_CORRECTION = MolOPPattern(
-        content_pattern=r"(?i)^[ \t]*scaled triples correction \(T\)[ \t]*\.{3}[ \t]*(?P<energy>\S+)[ \t]*\r?$",
+        content_pattern=r"(?i)(?<=^[ \t]*)scaled triples correction \(T\)[ \t]*\.{3}[ \t]*(?P<energy>\S+)[ \t]*\r?$",
         content_repeat=0,
     )
     FINAL_CORRELATION_ENERGY = MolOPPattern(
@@ -288,7 +288,7 @@ class ORCALogPatterns:
     # ORCA-OPT: preserve printed thresholds and source YES/NO decisions.
     OPTIMIZATION_CONVERGENCE_METRIC = MolOPPattern(
         content_pattern=(
-            rf"^\s*(?P<label>Energy change|RMS gradient|MAX gradient|RMS step|MAX step)\s+"
+            rf"(?<=^\s*)(?P<label>Energy change|RMS gradient|MAX gradient|RMS step|MAX step)\s+"
             rf"(?P<value>{ORCA_FLOAT_PATTERN})\s+"
             rf"(?P<threshold>{ORCA_FLOAT_PATTERN})\s+"
             r"(?P<converged>YES|NO)\s*$"
@@ -339,8 +339,15 @@ class ORCALogPatterns:
         content_repeat=0,
     )
     # ORCA-EXCITED: observed STATE/ROOT/absorption layouts in corpus fixtures.
+    ABSORPTION_HEADING = MolOPPattern(
+        content_pattern=(
+            r"(?<=^[ \t]*)(?:SPECTRUM FOR (?P<variant>[^\r\n]+?) TRANSITION MOMENTS|"
+            r"ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS)[ \t]*\r?$"
+        ),
+        content_repeat=0,
+    )
     STATE = MolOPPattern(
-        content_pattern=rf"(?i)^[ \t]*STATE[ \t]+(?P<root>\d+):[ \t]+E[ \t]*=[ \t]*"
+        content_pattern=rf"(?i)(?<=^[ \t]*)STATE[ \t]+(?P<root>\d+):[ \t]+E[ \t]*=[ \t]*"
         rf"(?P<au>{ORCA_FLOAT_PATTERN})[ \t]+au[ \t]+"
         rf"(?P<ev>{ORCA_FLOAT_PATTERN})[ \t]+eV\b(?P<tail>.*)$",
         content_repeat=0,
@@ -370,11 +377,11 @@ class ORCALogPatterns:
     )
     # ORCA-SOLVENT: CPCM/SMD output labels, not inferred solvent defaults.
     SOLVENT_NAME = MolOPPattern(
-        content_pattern=r"^[ \t]*Solvent:[ \t]*\.\.\.[ \t]*(?P<solvent>\S*)",
+        content_pattern=r"(?<=^[ \t]*)Solvent:[ \t]*\.\.\.[ \t]*(?P<solvent>\S*)",
         content_repeat=0,
     )
     SOLVENT_EPSILON = MolOPPattern(
-        content_pattern=r"^[ \t]*Epsilon[ \t]*\.\.\.[ \t]*(?P<epsilon>\S*)",
+        content_pattern=r"(?<=^[ \t]*)Epsilon[ \t]*\.\.\.[ \t]*(?P<epsilon>\S*)",
         content_repeat=0,
     )
 

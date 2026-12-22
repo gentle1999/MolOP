@@ -1,7 +1,9 @@
 import ast
 import importlib
+import inspect
 import re
 from collections.abc import Mapping
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -191,6 +193,8 @@ def _logic_frame_parser_files() -> list[Path]:
 def _state_machine_frame_parser_files() -> list[Path]:
     state_machine_roots = (
         GAUSSIAN_INPUT_ROOT / "frame_parsers",
+        GAUSSIAN_LOGIC_ROOT / "fchk" / "output" / "frame_parsers",
+        LOGIC_ROOT / "xtb" / "output" / "frame_parsers",
         GAUSSIAN_LOG_ROOT / "frame_parsers",
         ORCA_INPUT_ROOT / "frame_parsers",
         ORCA_LOG_ROOT / "frame_parsers",
@@ -217,6 +221,7 @@ def _state_machine_file_parser_files() -> list[Path]:
         path
         for root in (
             GAUSSIAN_LOG_ROOT / "parsers",
+            GAUSSIAN_LOGIC_ROOT / "fchk" / "output" / "parsers",
             ORCA_LOG_ROOT / "parsers",
             QCHEM_OUTPUT_ROOT / "parsers",
         )
@@ -481,6 +486,54 @@ def test_frame_parsers_use_model_parse_result_boundary() -> None:
                 )
 
     assert violations == []
+
+
+def _assert_phase_loop(driver: Any) -> None:
+    source = inspect.getsource(driver)
+    loop = re.search(r"while phase is not (\w*ParsePhase)\.DONE:", source)
+    assert loop is not None, driver.__qualname__
+    states = driver.__globals__[loop[1]]
+    assert issubclass(states, Enum) and len(states) >= 3
+    assert "raise AssertionError" in source, driver.__qualname__
+
+
+def test_registered_readers_reach_file_and_frame_state_machines() -> None:
+    """Check the actual disk and memory routes, including shared companion decoders."""
+    from molop.io.base_models.FileParser import BaseFileParser
+    from molop.io.codec_registry import Registry
+    from molop.io.codecs.catalog import load_builtin_codecs
+    from molop.io.codecs.openbabel_reader import _OpenBabelFallbackReader
+
+    _assert_phase_loop(_OpenBabelFallbackReader.read)
+    # Follow the thin model adapters to the same decoder used for sidecars.
+    delegated = {
+        "xyz": ("extract_xyz_frame_payload", "_parse_coordinate_record"),
+        "smi": ("extract_smi_frame_payload", "_parse_coordinate_record"),
+        "sdf": ("extract_sdf_frame_payload", "_parse_coordinate_record"),
+        "engrad": ("extract_engrad", "read_engrad"),
+        "orcahess": ("extract_orca_hessian",),
+        "molden": ("extract_molden",),
+        "wfn": ("extract_wfn",),
+        "orcajson": ("extract_orca_json",),
+        "cube": ("extract_cube",),
+    }
+    registry = Registry(autoload_defaults=False)
+    load_builtin_codecs(registry)
+    seen = set()
+    for reader in registry.select_memory_reader():
+        codec = reader._factory()
+        seen.add(codec.format_id)
+        for cls in (codec.parser_cls, codec.memory_parser_cls):
+            assert cls._parse_decoded_source is BaseFileParser._parse_decoded_source
+            _assert_phase_loop(cls._parse_decoded_source)
+            if codec.format_id in {"xtbout", "xtbaux", "gxtbout"}:
+                _assert_phase_loop(cls._parse_segment_metadata_result)
+            driver = cls()._frame_parser._parse_block_to_result
+            for name in delegated.get(codec.format_id, ()):
+                assert name in driver.__code__.co_names, codec.format_id
+                driver = driver.__globals__[name]
+            _assert_phase_loop(driver)
+    assert seen.issuperset(delegated)
 
 
 def test_complex_frame_parsers_use_explicit_phase_machine() -> None:

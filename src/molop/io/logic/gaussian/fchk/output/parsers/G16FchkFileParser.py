@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
+from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from molop.io.base_models.FileParser import (
@@ -9,6 +10,7 @@ from molop.io.base_models.FileParser import (
     BaseFileParserMemory,
     _HasFileParseMethod,
 )
+from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.gaussian.fchk.output.frame_models.G16FchkFileFrame import (
@@ -38,6 +40,12 @@ if TYPE_CHECKING:
     from molop.io.codec_registry import Registry
 
 
+class G16FchkMetadataParsePhase(Enum):
+    RECORDS = auto()
+    METADATA = auto()
+    DONE = auto()
+
+
 class G16FchkFileParserMixin:
     format_id: ClassVar[str] = "g16fchk"
     _assess_segment_calculation_status = True
@@ -54,22 +62,46 @@ class G16FchkFileParserMixin:
     def _parse_artifact_metadata(self, file_content: str) -> dict[str, Any]:
         return {"qm_software": fchk_producer(file_content)}
 
+    def _run_records_metadata_phase(
+        self, text: str, result: ModelParseResult
+    ) -> G16FchkMetadataParsePhase:
+        records = parse_fchk_frame_records(
+            text,
+            only_extract_structure=cast(_HasFileParseMethod, self).only_extract_structure,
+            include_metadata=True,
+        )
+        result.set("_source_records", records)
+        return G16FchkMetadataParsePhase.METADATA
+
+    @staticmethod
+    def _run_header_metadata_phase(
+        text: str, result: ModelParseResult, artifact_metadata: Mapping[str, Any]
+    ) -> G16FchkMetadataParsePhase:
+        result.update(extract_fchk_metadata(text, records=result.fields["_source_records"]))
+        result.set("qm_software", artifact_metadata["qm_software"])
+        return G16FchkMetadataParsePhase.DONE
+
+    def _parse_segment_metadata_result(
+        self, text: str, artifact_metadata: Mapping[str, Any]
+    ) -> ModelParseResult:
+        result = ModelParseResult()
+        phase = G16FchkMetadataParsePhase.RECORDS
+        while phase is not G16FchkMetadataParsePhase.DONE:
+            if phase is G16FchkMetadataParsePhase.RECORDS:
+                phase = self._run_records_metadata_phase(text, result)
+            elif phase is G16FchkMetadataParsePhase.METADATA:
+                phase = self._run_header_metadata_phase(text, result, artifact_metadata)
+            else:
+                raise AssertionError(f"Unexpected Gaussian checkpoint phase {phase!r}")
+        return result
+
     def _parse_segment_metadata(
         self,
         segment_content: str,
         *,
         artifact_metadata: Mapping[str, Any],
     ) -> dict[str, Any]:
-        records = parse_fchk_frame_records(
-            segment_content,
-            only_extract_structure=cast(_HasFileParseMethod, self).only_extract_structure,
-            include_metadata=True,
-        )
-        return {
-            **extract_fchk_metadata(segment_content, records=records),
-            "qm_software": artifact_metadata["qm_software"],
-            "_source_records": records,
-        }
+        return self._parse_segment_metadata_result(segment_content, artifact_metadata).model_data()
 
     def _source_frame_role(
         self,

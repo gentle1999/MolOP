@@ -64,6 +64,16 @@ class TextParseContext:
         self.source = text
         self.cursor = 0
 
+    def readline(self) -> str:
+        """Read one row without copying the rest of the source."""
+        start = self.cursor
+        end = self.source.find("\n", start)
+        if end < 0:
+            self.cursor = len(self.source)
+            return self.source[start:].rstrip("\r")
+        self.cursor = end + 1
+        return self.source[start:end].rstrip("\r")
+
     def split(self, pattern: Any) -> str:
         if hasattr(pattern, "split_content_from"):
             focus_content, self.cursor = pattern.split_content_from(self.source, self.cursor)

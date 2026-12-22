@@ -40,16 +40,18 @@ def locate_g16_section_frames(
     starts: list[int] = []
     input_end: int | None = None
     for header in g16_log_patterns.ORIENTATION_HEADER.find_matches(section_content):
+        # The search starts at the first literal. Retain indentation in the raw frame.
+        offset = header.start("leading")
         is_input = header.group("kind") == "Input"
         # Pair adjacent input and standard tables for a single geometry.
         # A completed SCF between them belongs to an input-only step.
         paired = (
             not is_input
             and input_end is not None
-            and section_content.find("SCF Done:", input_end, header.start()) < 0
+            and section_content.find("SCF Done:", input_end, offset) < 0
         )
         if not paired:
-            starts.append(section.start_char + (header.start() if starts else 0))
+            starts.append(section.start_char + (offset if starts else 0))
         input_end = header.end() if is_input else None
     return tuple(
         LocatedTextBlock(start, starts[index + 1] if index + 1 < len(starts) else section.end_char)

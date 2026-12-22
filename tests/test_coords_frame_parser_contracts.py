@@ -219,3 +219,34 @@ def test_wildcard_attachment_atoms_roundtrip_through_xyz_but_require_substitutio
     for target, options in [("gjf", {}), ("orcainp", {"keywords": "HF"})]:
         with pytest.raises(ValueError, match="wildcard"):
             model.format_transform(target, **options)
+
+
+@pytest.mark.parametrize("end", ["\n", "\r", "\r\n"])
+def test_last_coordinate_frame_keeps_raw_offsets_across_blank_lines(end):
+    mol = Chem.MolToMolBlock(Chem.MolFromSmiles("CO"))
+    for parser_cls, first, last in (
+        (XYZFileParserMemory, "1\nfirst\nH 0 0 0\n", "2\nlast\nC 1 0 0\nO 2 0 0"),
+        (SMIFileParserMemory, "O water\n", "  CO methanol"),
+        (SDFFileParserMemory, mol + "  $$$$ \n", mol.rstrip()),
+    ):
+        source = (first + "\n\n" + last).replace("\n", end)
+        full = parser_cls(capture_source_evidence=True).parse(source)
+        single = parser_cls(only_last_frame=True, capture_source_evidence=True).parse(source)
+        assert len(full) == 2 and len(single) == 1
+        assert single[0].atoms == [6, 8]
+        assert single[0].source_span == full[-1].source_span
+        assert single[0].file_frame_index == 1
+        assert single[0].frame_content == source[single[0].source_span.start_char :]
+        assert single.source_segments[0].captured_frame_indices == [1]
+        assert not single.source_complete
+
+
+def test_xyz_parser_can_be_reused_after_a_truncated_frame():
+    parser = XYZFileParserMemory(only_last_frame=True, capture_source_evidence=True)
+    good = "1\nmolecule\nC 0.0 0.0 0.0\n"
+    with pytest.raises(FormatMismatchError, match="incomplete"):
+        parser.parse(good + "2\ntruncated\nC 1 2 3\n")
+    result = parser.parse(good)
+    assert result.source_complete
+    assert result[0].file_frame_index == 0
+    assert result[0].source_span.start_char == 0

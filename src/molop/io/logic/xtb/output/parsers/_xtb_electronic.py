@@ -17,10 +17,12 @@ from molop.io.base_models.DataClasses import (
 )
 from molop.io.logic.xtb.output.parsers._xtb_derivatives import number
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
+    _command_tokens,
     _state_integer,
     extract_xtb_charge,
     extract_xtb_multiplicity,
     extract_xtb_tasks,
+    resolve_xtb_method,
     xtb_energy,
 )
 from molop.io.logic.xtb.output.parsers._xtb_vibrations import physical_modes
@@ -127,15 +129,20 @@ def read_xtb_json(text: str) -> dict[str, Any]:
         or not data["xtb version"].strip()
     ):
         raise ValueError("Missing xtb version in xtbout.json")
+    call = data.get("program call", "")
+    method = data.get("method")
+    if not isinstance(call, str) or not isinstance(method, (str, type(None))):
+        raise ValueError("Malformed xTB JSON metadata")
+    # Normalize once for metadata, companion checks and energy evidence.
+    data["method"] = resolve_xtb_method(method, _command_tokens(call))
     return data
 
 
 def xtb_json_metadata(data: dict[str, Any]) -> dict[str, Any]:
     call = data.get("program call", "")
     method = data.get("method")
-    if not isinstance(call, str) or not isinstance(method, (str, type(None))):
-        raise ValueError("Malformed xTB JSON metadata")
-    multiplicity = extract_xtb_multiplicity("", call)
+    tokens = _command_tokens(call)
+    multiplicity = extract_xtb_multiplicity("", tokens)
     if "number of unpaired electrons" in data:
         multiplicity = 1 + _state_integer(
             str(data["number of unpaired electrons"]), "unpaired electrons"
@@ -152,8 +159,8 @@ def xtb_json_metadata(data: dict[str, Any]) -> dict[str, Any]:
         ),
         "keywords": call,
         "multiplicity": multiplicity,
-        "charge": extract_xtb_charge("", call),
-        "task_requests": extract_xtb_tasks(call),
+        "charge": extract_xtb_charge("", tokens),
+        "task_requests": extract_xtb_tasks(tokens),
     }
 
 

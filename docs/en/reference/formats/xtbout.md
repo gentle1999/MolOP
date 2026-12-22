@@ -129,6 +129,10 @@ Later major versions use the same reader, but their compatibility is unconfirmed
 Use `sidecars=True` to include gradients, Hessians,
 normal modes and wavefunctions. See [companion files](xtbaux.md) for explicit selection
 and provenance. Results from `xtb --gxtb` report `qm_software="xTB"` and `method="g-xTB"`.
+`model_chemistry.method_family` remains `"SEMIEMPIRICAL"`. MolOP checks the printed
+Hamiltonian, the [g-xTB command](https://github.com/grimme-lab/g-xtb) and the calculation setup.
+If the command is missing, a numerical `core increment energy` in Eh with a
+`wavefunction` record identifies the g-xTB calculation. A citation alone also occurs in GFN runs.
 
 ## Coordinate Boundary
 

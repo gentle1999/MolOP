@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
+from molop.io.base_models.source import normalize_parser_line_endings
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_patterns import fchk_patterns
 
@@ -102,16 +103,6 @@ def _parse_scalar(data_type: str, value: str) -> FCHKScalar:
     return value.rstrip()
 
 
-def _parse_array_tokens(data_type: str, tokens: list[str]) -> FCHKValue:
-    if data_type == "I":
-        return [_to_int(token) for token in tokens]
-    if data_type == "R":
-        return [_to_float(token) for token in tokens]
-    if data_type == "L":
-        return [_to_logical(token) for token in tokens]
-    return tokens
-
-
 def _record_header(line: str) -> bool:
     return len(line) >= 44 and line[40:43] == "   " and line[43] in "IRCLH"
 
@@ -133,111 +124,132 @@ def _ends_character_array(line: str) -> bool:
     return True
 
 
+_IDENTITY = frozenset(
+    {"Number of atoms", "Atomic numbers", "Current cartesian coordinates", "Charge", "Multiplicity"}
+)
+# Bound temporary token storage even when the orbital matrix spans many MB.
+_CHUNK_SIZE = 64 * 1024
+
+
+def _read_character_array(text: str, start: int, label: str, count: int) -> tuple[str, int]:
+    chunks: list[str] = []
+    remaining = count
+    while remaining and start < len(text):
+        end = text.find("\n", start)
+        if end == -1:
+            end = len(text)
+        line = text[start:end]
+        if _ends_character_array(line):
+            raise FormatMismatchError(f"Truncated fchk character array {label!r}.")
+        # C and H payloads have fixed-width fields, including blank fields.
+        fields = min(remaining, max(1, (len(line) + 11) // 12))
+        if line[12 * fields :].strip():
+            raise FormatMismatchError(f"Too many values for fchk character array {label!r}.")
+        chunks.append(line[: 12 * fields].ljust(12 * fields))
+        remaining -= fields
+        start = end + 1
+    if remaining:
+        raise FormatMismatchError(f"Truncated fchk character array {label!r}.")
+    return "".join(chunks).rstrip(), start
+
+
+def _logical_tokens(chunk: str) -> list[str]:
+    tokens: list[str] = []
+    for line in chunk.splitlines():
+        # Fortran L1 records pack flags. Other producers print whole words.
+        row = line.split()
+        compact = "".join(row).upper()
+        tokens.extend(compact if not compact.strip("TF01") else row)
+    return tokens
+
+
+def _read_numeric_array(
+    text: str, start: int, end: int, label: str, kind: str, count: int, *, keep: bool
+) -> FCHKValue:
+    values: list[Any] = []
+    remaining = count
+    while start < end:
+        # Split only on complete rows so a D exponent or packed flag cannot
+        # straddle chunks. Skipped arrays still have to match the declared N.
+        stop = text.find("\n", start + _CHUNK_SIZE, end) + 1 or end
+        chunk = text[start:stop]
+        start = stop
+        if kind == "R" and keep:
+            chunk = chunk.replace("D", "E").replace("d", "e")
+        tokens = _logical_tokens(chunk) if kind == "L" else chunk.split()
+        remaining -= len(tokens)
+        if remaining < 0:
+            raise FormatMismatchError(f"Too many values for fchk numeric array {label!r}.")
+        if not keep:
+            continue
+        try:
+            if kind == "L":
+                values.extend(map(_to_logical, tokens))
+            elif kind == "R" and "*" in chunk:
+                values.extend(map(_to_float, tokens))
+            else:
+                if "_" in chunk or not chunk.isascii():
+                    raise ValueError("Expected Fortran numeric tokens")
+                values.extend(map(float if kind == "R" else int, tokens))
+        except ValueError as exc:
+            raise FormatMismatchError(f"Invalid FCHK numeric array {label!r}.") from exc
+    if remaining:
+        raise FormatMismatchError(f"Truncated fchk numeric array {label!r}.")
+    return values
+
+
 def parse_fchk_records(
     file_content: str,
     *,
     wanted_labels: set[str] | frozenset[str] | None = None,
 ) -> dict[str, FCHKRecord]:
-    lines = file_content.splitlines()
+    """Advance between record headers, consuming free text by its declared width."""
+    text = normalize_parser_line_endings(file_content)
     records: dict[str, FCHKRecord] = {}
     identity: set[str] = set()
-    index = 2
-    while index < len(lines):
-        line = lines[index]
-        index += 1
-        if not _record_header(line):
-            continue
-        data_type = line[43]
-        label = line[:40].rstrip()
+    header = fchk_patterns.HEADER.match(text)
+    if header is None:
+        return records
+    record = fchk_patterns.RECORD.search(text, header.end())
+    while record is not None:
+        label = record["label"].rstrip()
+        kind = record["kind"]
+        remainder = record["value"].strip()
+        start = record.end()
         if not label:
+            record = fchk_patterns.RECORD.search(text, start)
             continue
-        # FCHK describes one snapshot. Some other labels (e.g. Force Field)
-        # can repeat, but a second geometry would silently mix calculations.
-        if label in {
-            "Number of atoms",
-            "Atomic numbers",
-            "Current cartesian coordinates",
-            "Charge",
-            "Multiplicity",
-        }:
+        # Force Field can repeat. A second geometry would mix calculations.
+        if label in _IDENTITY:
             if label in identity:
                 raise FormatMismatchError(f"Duplicate FCHK record {label!r}.")
             identity.add(label)
-        remainder = line[44:].strip()
+        keep = wanted_labels is None or label in wanted_labels
         if not remainder.startswith("N="):
-            if wanted_labels is None or label in wanted_labels:
+            if keep:
                 try:
-                    value = _parse_scalar(data_type, remainder)
+                    value = _parse_scalar(kind, remainder)
                 except ValueError as exc:
                     raise FormatMismatchError(f"Invalid FCHK scalar {label!r}.") from exc
-                records[label] = FCHKRecord(
-                    label=label,
-                    data_type=data_type,
-                    value=value,
-                )
+                records[label] = FCHKRecord(label, kind, value)
+            record = fchk_patterns.RECORD.search(text, start)
             continue
-
         try:
-            count = _to_int(remainder.split("=", 1)[1])
+            count = _to_int(remainder[2:])
         except ValueError as exc:
             raise FormatMismatchError(f"Invalid fchk array count for {label!r}.") from exc
         if count < 0:
             raise FormatMismatchError(f"Invalid fchk array count for {label!r}.")
-
-        keep = wanted_labels is None or label in wanted_labels
-        if data_type in {"C", "H"}:
-            chunks: list[str] = []
-            while len(chunks) < count and index < len(lines):
-                data_line = lines[index]
-                if _ends_character_array(data_line):
-                    raise FormatMismatchError(f"Truncated fchk character array {label!r}.")
-                index += 1
-                padded_length = max(12, ((len(data_line) + 11) // 12) * 12)
-                padded = data_line.ljust(padded_length)
-                chunks.extend(padded[offset : offset + 12] for offset in range(0, len(padded), 12))
-            if len(chunks) < count:
-                raise FormatMismatchError(f"Truncated fchk character array {label!r}.")
-            if any(chunk.strip() for chunk in chunks[count:]):
-                raise FormatMismatchError(f"Too many values for fchk character array {label!r}.")
-            if keep:
-                records[label] = FCHKRecord(
-                    label=label,
-                    data_type=data_type,
-                    value="".join(chunks[:count]).rstrip(),
-                    count=count,
-                )
-            continue
-
-        tokens: list[str] = []
-        remaining = count
-        while remaining > 0 and index < len(lines):
-            if _record_header(lines[index]):
-                raise FormatMismatchError(f"Truncated fchk numeric array {label!r}.")
-            row = lines[index].split()
-            if data_type == "L":
-                # Fortran L1 arrays have no spaces between adjacent flags.
-                compact = "".join(row).upper()
-                if set(compact) <= set("TF01"):
-                    row = list(compact)
-            index += 1
-            remaining -= len(row)
-            if keep:
-                tokens.extend(row)
-        if remaining > 0:
-            raise FormatMismatchError(f"Truncated fchk numeric array {label!r}.")
-        if remaining < 0:
-            raise FormatMismatchError(f"Too many values for fchk numeric array {label!r}.")
+        data: FCHKValue
+        if kind in {"C", "H"}:
+            data, start = _read_character_array(text, start, label, count)
+            record = fchk_patterns.RECORD.search(text, start)
+        else:
+            record = fchk_patterns.RECORD.search(text, start)
+            end = record.start() if record is not None else len(text)
+            data = _read_numeric_array(text, start, end, label, kind, count, keep=keep)
         if keep:
-            try:
-                values = _parse_array_tokens(data_type, tokens)
-            except ValueError as exc:
-                raise FormatMismatchError(f"Invalid FCHK numeric array {label!r}.") from exc
-            records[label] = FCHKRecord(
-                label=label,
-                data_type=data_type,
-                value=values,
-                count=count,
-            )
+            records[label] = FCHKRecord(label, kind, data, count)
     return records
 
 

@@ -656,3 +656,42 @@ def test_orca_explicit_spin_headings_before_coefficients():
     np.testing.assert_array_equal(
         wf.coefficients, AutoMemoryParser(text)[0].wavefunction.coefficients
     )
+
+
+def test_molden_sparse_and_dense_orbitals_keep_column_order_across_sections():
+    text = """[Molden Format]
+[Atoms] Angs
+H 1 1 0 0 0
+[GTO]
+1 0
+p 1 1
+1 1
+[MO]
+Sym= First
+! This comment contains Occup= and is not a header
+Occup = 1
+1 0.25
+2 -0.5D+00
+3 0.75
+[MO]
+ Sym= Second
+ Occup=0
+3 1
+# Zero omitted
+1 0.5
+"""
+    wf = AutoMemoryParser(text)[0].wavefunction
+    assert wf.symmetries == ["First", "Second"]
+    np.testing.assert_array_equal(wf.coefficients, [[0.25, -0.5, 0.75], [0.5, 0, 1]])
+    for invalid in ("1", "1 nan", "1 1.0 2 2.0", "1 0_5", "1 1\n1 2", "Occup=1"):
+        with pytest.raises(ValueError):
+            AutoMemoryParser(text.replace("1 0.5", invalid), parser_detection="molden")
+
+
+@pytest.mark.parametrize("extra", ["", " 1.0 2.0", " nan", " 1_0"])
+def test_wfn_rejects_wrong_coefficient_count_before_the_next_mo(extra):
+    lines = (DATA / "water.wfn").read_text(encoding="utf-8").splitlines()
+    next_mo = next(i for i, line in enumerate(lines) if line.startswith("MO  2 "))
+    lines[next_mo - 1] = extra
+    with pytest.raises(ValueError, match="coefficient"):
+        AutoMemoryParser("\n".join(lines), parser_detection="wfn")

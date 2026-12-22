@@ -203,6 +203,40 @@ CARTESIAN COORDINATES (A.U.)
     assert extract_orca_atomic_masses(one_row, expected_atom_count=2) is None
 
 
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        ("FINAL SINGLE POINT ENERGY   -1.0", []),
+        ("The final MP2 gradient", ["gradient"]),
+        ("VIBRATIONAL FREQUENCIES", ["vibration"]),
+        ("THERMOCHEMISTRY AT 298.15 K", ["thermochemistry"]),
+        ("J[ 0, 1](Total)", ["nmr"]),
+        (
+            "CARTESIAN GRADIENT\nVIBRATIONAL FREQUENCIES\nTHERMOCHEMISTRY AT 300 K\nNucleus 0 C:",
+            ["gradient", "vibration", "thermochemistry", "nmr"],
+        ),
+    ],
+)
+def test_orca_optional_phases_follow_present_sections(
+    monkeypatch: pytest.MonkeyPatch, block: str, expected: list[str]
+) -> None:
+    parser = ORCALogFileFrameParserMemory()
+    visited = []
+
+    def track(phase, run):
+        def record(*args):
+            visited.append(phase)
+            return run(*args)
+
+        return record
+
+    for phase in ("gradient", "vibration", "thermochemistry", "nmr"):
+        name = f"_run_{phase}_phase"
+        monkeypatch.setattr(parser, name, track(phase, getattr(parser, name)))
+    parser._parse_block_to_result(block)
+    assert visited == expected
+
+
 def test_orca_log_state_machine_rejects_unexpected_phase(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

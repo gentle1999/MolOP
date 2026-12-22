@@ -142,6 +142,39 @@ def test_openbabel_unknown_extension_fallback_keeps_first_molecule_coordinates(
     assert frame.coords.to("angstrom").magnitude[1, 2] == pytest.approx(0.7)
 
 
+def test_openbabel_fallback_materializes_atoms_only_for_the_selected_molecule(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from openbabel import pybel
+
+    from molop.io.codec_exceptions import ParseError
+    from molop.io.codecs import openbabel_reader
+
+    path = tmp_path / "atoms.foo"
+    path.write_text("1\nfirst\nHe 0 0 0\n1\nlast\nNe 0 0 2\n", encoding="utf-8")
+    formats = ["empty", "xyz"]
+    monkeypatch.setattr(openbabel_reader, "_candidate_formats", lambda _: formats)
+    readfile = pybel.readfile
+    monkeypatch.setattr(
+        pybel, "readfile", lambda fmt, name: iter(()) if fmt == "empty" else readfile(fmt, name)
+    )
+    atoms = pybel.Molecule.atoms
+    reads = []
+
+    def read_atoms(mol):
+        reads.append(mol.title)
+        return atoms.__get__(mol)
+
+    monkeypatch.setattr(pybel.Molecule, "atoms", property(read_atoms))
+    reader = openbabel_reader._OpenBabelFallbackReader()
+    result = reader.read(path, only_last_frame=True)
+    assert result.detected_format == "xyz"
+    assert reads == ["last"]
+    formats.pop()
+    with pytest.raises(ParseError, match="OpenBabel could not parse"):
+        reader.read(path)
+
+
 def test_openbabel_fallback_respects_last_frame_and_state_overrides(tmp_path):
     path = tmp_path / "molecules.foo"
     path.write_text("1\nfirst\nHe 0 0 0\n1\nlast\nO 0 0 2\n", encoding="utf-8")

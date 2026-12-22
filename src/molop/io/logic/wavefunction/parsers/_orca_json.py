@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from enum import Enum, auto
 from typing import Any
 
 import numpy as np
@@ -174,36 +175,57 @@ def _populations(atoms: list[dict[str, Any]]) -> ChargeSpinPopulations | None:
     )
 
 
+class ORCAJSONParsePhase(Enum):
+    STRUCTURE = auto()
+    ORBITALS = auto()
+    POPULATIONS = auto()
+    DONE = auto()
+
+
+def _run_structure_phase(mol: dict[str, Any], atoms: list[dict[str, Any]]) -> dict[str, Any]:
+    numbers = [atom["ElementNumber"] for atom in atoms]
+    for i, (atom, z) in enumerate(zip(atoms, numbers, strict=True)):
+        if atom.get("Idx", i) != i or z not in ATOMIC_NUMBERS.values() or not z:
+            raise ValueError("Invalid ORCA JSON atom index or element")
+    xyz = np.asarray([atom["Coords"] for atom in atoms], dtype=float)
+    if xyz.shape != (len(atoms), 3) or not np.isfinite(xyz).all():
+        raise ValueError("Invalid ORCA JSON coordinates")
+    unit = mol["CoordinateUnits"].lower()
+    if unit not in ("angs", "angstrom", "angstroms", "bohr", "bohrs", "au"):
+        raise ValueError("Unknown ORCA JSON CoordinateUnits")
+    return {
+        "atoms": numbers,
+        "coords": (xyz * (atom_ureg.angstrom if unit.startswith("ang") else atom_ureg.bohr)).to(
+            "angstrom"
+        ),
+        "charge": mol["Charge"],
+        "multiplicity": mol["Multiplicity"],
+        "method": mol["HFTyp"],
+    }
+
+
 def extract_orca_json(mol: dict[str, Any], *, structure_only: bool) -> dict[str, Any]:
     try:
         atoms = mol["Atoms"]
-        numbers = [atom["ElementNumber"] for atom in atoms]
-        for i, (atom, z) in enumerate(zip(atoms, numbers, strict=True)):
-            if atom.get("Idx", i) != i or z not in ATOMIC_NUMBERS.values() or not z:
-                raise ValueError("Invalid ORCA JSON atom index or element")
-        xyz = np.asarray([atom["Coords"] for atom in atoms], dtype=float)
-        if xyz.shape != (len(atoms), 3) or not np.isfinite(xyz).all():
-            raise ValueError("Invalid ORCA JSON coordinates")
-        unit = mol["CoordinateUnits"].lower()
-        if unit not in ("angs", "angstrom", "angstroms", "bohr", "bohrs", "au"):
-            raise ValueError("Unknown ORCA JSON CoordinateUnits")
-        fields: dict[str, Any] = {
-            "atoms": numbers,
-            "coords": (xyz * (atom_ureg.angstrom if unit.startswith("ang") else atom_ureg.bohr)).to(
-                "angstrom"
-            ),
-            "charge": mol["Charge"],
-            "multiplicity": mol["Multiplicity"],
-            "method": mol["HFTyp"],
-        }
-        if not structure_only:
-            if (wf := _orbitals(mol, atoms)) is not None:
-                values = orbital_fields(wf, effective_charges=False)
-                # The molecular metadata is authoritative, including broken-symmetry cases.
-                values.pop("multiplicity", None)
-                fields.update(values)
-            if (populations := _populations(atoms)) is not None:
-                fields["charge_spin_populations"] = populations
+        fields: dict[str, Any] = {}
+        phase = ORCAJSONParsePhase.STRUCTURE
+        while phase is not ORCAJSONParsePhase.DONE:
+            if phase is ORCAJSONParsePhase.STRUCTURE:
+                fields = _run_structure_phase(mol, atoms)
+                phase = ORCAJSONParsePhase.DONE if structure_only else ORCAJSONParsePhase.ORBITALS
+            elif phase is ORCAJSONParsePhase.ORBITALS:
+                if (wf := _orbitals(mol, atoms)) is not None:
+                    values = orbital_fields(wf, effective_charges=False)
+                    # The molecular metadata is authoritative for broken-symmetry cases.
+                    values.pop("multiplicity", None)
+                    fields.update(values)
+                phase = ORCAJSONParsePhase.POPULATIONS
+            elif phase is ORCAJSONParsePhase.POPULATIONS:
+                if (populations := _populations(atoms)) is not None:
+                    fields["charge_spin_populations"] = populations
+                phase = ORCAJSONParsePhase.DONE
+            else:
+                raise AssertionError(f"Unexpected ORCA JSON phase {phase!r}")
         return fields
     except (AttributeError, TypeError, KeyError) as exc:
         raise ValueError(f"Malformed ORCA JSON molecular record ({exc})") from exc

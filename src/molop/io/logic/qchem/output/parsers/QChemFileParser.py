@@ -12,6 +12,7 @@ from molop.io.base_models.FileParser import (
     BaseFileParser,
     BaseFileParserDisk,
     BaseFileParserMemory,
+    _FileParseState,
     _HasFileParseMethod,
 )
 from molop.io.base_models.ParseContainers import ModelParseResult
@@ -147,13 +148,11 @@ class QChemOutFileParserMixin:
         return result
 
     def _parse_located_segment_metadata(
-        self,
-        source: str,
-        layout: LocatedSourceSegment,
-        *,
-        artifact_metadata: Mapping[str, Any],
+        self, state: _FileParseState[Any], layout: LocatedSourceSegment
     ) -> dict[str, Any]:
-        return self._parse_segment_metadata_result(QChemMetadataState(source, layout)).model_data()
+        return self._parse_segment_metadata_result(
+            QChemMetadataState(state.parser_text, layout)
+        ).model_data()
 
     def _postprocess_segment_metadata(
         self,

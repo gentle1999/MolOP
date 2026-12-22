@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import warnings
+from enum import Enum, auto
 from math import prod
 from typing import Any
 
@@ -23,19 +24,8 @@ _LOOPS = MolOPPattern(
 )
 
 
-def _line(stream: TextParseContext) -> str:
-    # Read the header in place. StringIO would copy the entire scalar field
-    # even when only the molecular structure is requested.
-    start = stream.cursor
-    end = stream.source.find("\n", start)
-    if end < 0:
-        end = len(stream.source)
-    stream.cursor = end + 1
-    return stream.source[start:end].rstrip("\r")
-
-
 def _row(stream: TextParseContext, size: int, *, optional: bool = False) -> list[str]:
-    tokens = _line(stream).split()
+    tokens = stream.readline().split()
     if not size <= len(tokens) <= size + int(optional):
         raise ValueError("Invalid or incomplete Cube header or geometry")
     return tokens
@@ -44,8 +34,8 @@ def _row(stream: TextParseContext, size: int, *, optional: bool = False) -> list
 def check_cube(text: str) -> None:
     # A Cube has no magic string. Probe only its short numeric header.
     stream = TextParseContext(text[:8192])
-    _line(stream)
-    _line(stream)
+    stream.readline()
+    stream.readline()
     try:
         for i in range(4):
             row = _row(stream, 4, optional=i == 0)
@@ -84,12 +74,12 @@ def _kind(description: str) -> GridKind:
 
 
 def _datasets(stream: TextParseContext) -> tuple[int, ...]:
-    first = _line(stream).split()
+    first = stream.readline().split()
     if not first or (count := int(first[0])) <= 0:
         raise ValueError("Expected Cube dataset identifiers")
     ids = first[1:]
     while len(ids) < count:
-        line = _line(stream).split()
+        line = stream.readline().split()
         if not line:
             raise ValueError("Incomplete Cube dataset identifiers")
         ids.extend(line)
@@ -116,24 +106,18 @@ def _values(data: str, shape: list[int], order: tuple[int, ...], channels: int) 
     return values.reshape(*dims, channels).transpose(*(order.index(i) for i in range(3)), 3)
 
 
-def extract_cube(text: str, *, structure_only: bool) -> dict[str, Any]:
-    stream = TextParseContext(text)
-    comments = [_line(stream), _line(stream)]
-    header = _row(stream, 4, optional=True)
-    natoms = int(header[0])
-    origin = [number(v) for v in header[1:4]]
-    channels = int(header[4]) if len(header) == 5 else 1
-    if channels < 1 or (natoms < 0 and channels != 1):
-        raise ValueError("Invalid Cube NVAL for the given atom count")
-    rows = [_row(stream, 4) for _ in range(3)]
-    counts = [int(row[0]) for row in rows]
-    if not all(v > 0 for v in counts) and not all(v < 0 for v in counts):
-        raise ValueError("Cube axis counts must be nonzero and have the same sign")
-    # Accept the legacy all-negative Angstrom convention. Writers always use Bohr.
-    length = atom_ureg.bohr if counts[0] > 0 else atom_ureg.angstrom
-    axes = [[number(v) for v in row[1:]] for row in rows]
+class CubeParsePhase(Enum):
+    ATOMS = auto()
+    DATASETS = auto()
+    GRID = auto()
+    DONE = auto()
+
+
+def _run_atoms_phase(
+    stream: TextParseContext, count: int, length: Any, comments: list[str]
+) -> tuple[dict[str, Any], list[float]]:
     atoms, charges, coords = [], [], []
-    for _ in range(abs(natoms)):
+    for _ in range(count):
         atom, charge, *xyz = _row(stream, 5)
         atoms.append(int(atom))
         charges.append(number(charge))
@@ -154,20 +138,56 @@ def extract_cube(text: str, *, structure_only: bool) -> dict[str, Any]:
             ]
         ),
     }
-    if structure_only:
-        return fields
-    ids = _datasets(stream) if natoms < 0 else None
-    fields["grid"] = ScalarGrid(
-        origin=np.asarray(origin) * length,
-        axes=np.asarray(axes) * length,
-        values=_values(
-            stream.content,
-            list(map(abs, counts)),
-            _order(comments[1]),
-            len(ids) if ids else channels,
-        ),
-        channel_ids=ids,
-        nuclear_charges=tuple(charges),
-        kind=_kind(" ".join(comments)),
-    )
+    return fields, charges
+
+
+def extract_cube(text: str, *, structure_only: bool) -> dict[str, Any]:
+    stream = TextParseContext(text)
+    comments = [stream.readline(), stream.readline()]
+    header = _row(stream, 4, optional=True)
+    natoms = int(header[0])
+    origin = [number(v) for v in header[1:4]]
+    channels = int(header[4]) if len(header) == 5 else 1
+    if channels < 1 or (natoms < 0 and channels != 1):
+        raise ValueError("Invalid Cube NVAL for the given atom count")
+    rows = [_row(stream, 4) for _ in range(3)]
+    counts = [int(row[0]) for row in rows]
+    if not all(v > 0 for v in counts) and not all(v < 0 for v in counts):
+        raise ValueError("Cube axis counts must be nonzero and have the same sign")
+    # Accept the legacy all-negative Angstrom convention. Writers always use Bohr.
+    length = atom_ureg.bohr if counts[0] > 0 else atom_ureg.angstrom
+    axes = [[number(v) for v in row[1:]] for row in rows]
+    fields: dict[str, Any] = {}
+    charges: list[float] = []
+    ids: tuple[int, ...] | None = None
+    phase = CubeParsePhase.ATOMS
+    while phase is not CubeParsePhase.DONE:
+        if phase is CubeParsePhase.ATOMS:
+            fields, charges = _run_atoms_phase(stream, abs(natoms), length, comments)
+            if structure_only:
+                phase = CubeParsePhase.DONE
+            elif natoms < 0:
+                phase = CubeParsePhase.DATASETS
+            else:
+                phase = CubeParsePhase.GRID
+        elif phase is CubeParsePhase.DATASETS:
+            ids = _datasets(stream)
+            phase = CubeParsePhase.GRID
+        elif phase is CubeParsePhase.GRID:
+            fields["grid"] = ScalarGrid(
+                origin=np.asarray(origin) * length,
+                axes=np.asarray(axes) * length,
+                values=_values(
+                    stream.content,
+                    list(map(abs, counts)),
+                    _order(comments[1]),
+                    len(ids) if ids else channels,
+                ),
+                channel_ids=ids,
+                nuclear_charges=tuple(charges),
+                kind=_kind(" ".join(comments)),
+            )
+            phase = CubeParsePhase.DONE
+        else:
+            raise AssertionError(f"Unexpected Cube phase {phase!r}")
     return fields

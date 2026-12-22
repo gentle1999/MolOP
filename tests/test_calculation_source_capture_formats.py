@@ -203,7 +203,21 @@ def test_only_last_frame_retains_true_source_indices(
     assert actual.frame_content == ""
 
 
-@pytest.mark.parametrize("relative", ["g16log/H2O.log", "orca/opt_orca.out", "xtbout/6-6-1.out"])
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "g16log/H2O.log",
+        "orca/opt_orca.out",
+        "xtbout/6-6-1.out",
+        "g16fchk/water_raman_hf_sto3g.fchk",
+        "qchem/water_hf_solvent_pcm_cpcm.fchk",
+        "wavefunction/water.wfn",
+        "wavefunction/water.molden",
+        "wavefunction/ion.json",
+        "xtbaux/open/water.engrad",
+        "orca/H2O_hess_orca.hess",
+    ],
+)
 @pytest.mark.parametrize("mixed", [False, True])
 def test_cr_line_endings_keep_source_spans_and_scientific_data(relative, mixed):
     text = (FIXTURE_ROOT / relative).read_text(encoding="utf-8")

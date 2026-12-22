@@ -115,7 +115,9 @@ def extract_xtb_input_file_name(file_content: str) -> str:
     return _last_group(xtb_output_patterns.COORDINATE_FILE, file_content) or ""
 
 
-def _command_tokens(program_call: str) -> list[str]:
+def _command_tokens(program_call: str | list[str]) -> list[str]:
+    if isinstance(program_call, list):
+        return program_call
     if not program_call:
         return []
     try:
@@ -136,26 +138,48 @@ def _option_value(tokens: list[str], *names: str) -> str | None:
     return None
 
 
-def extract_xtb_method(file_content: str) -> str | None:
-    if values := xtb_output_patterns.HAMILTONIAN.find_named_group_values(file_content, "value"):
-        return "g-xTB" if values[-1].lower() == "g-xtb" else values[-1]
-    # The modified xTB executable cites g-xTB even on plain GFN runs.
-    tokens = _command_tokens(extract_xtb_program_call(file_content))
-    if any(
-        token.lower() == "--gfnff" for token in tokens
-    ) or xtb_output_patterns.GFNFF_METHOD.search(file_content):
+def resolve_xtb_method(reported: str | None, tokens: list[str]) -> str | None:
+    """Resolve the method from a printed identifier or an explicit invocation."""
+    name = (reported or "").strip()
+    if name.lower() in {"g-xtb", "gxtb"}:
+        return "g-xTB"
+    if name and name.upper() != "SEMIEMPIRICAL":
+        return name
+    flags = {token.lower() for token in tokens}
+    if flags & {"--gfnff", "-gfnff"}:
         return "GFN-FF"
-    driver = _option_value(tokens, "--driver")
-    if (
-        any(token.lower() in {"--gxtb", "--g-xtb"} for token in tokens)
-        or (driver and driver.split()[0].rsplit("/", 1)[-1].lower() == "gxtb")
-        or xtb_output_patterns.GXTB_METHOD.search(file_content)
+    driver = (_option_value(tokens, "--driver") or "").strip()
+    if flags & {"--gxtb", "--g-xtb", "-gxtb", "-g-xtb"} or (
+        driver and driver.split()[0].rsplit("/", 1)[-1].lower() == "gxtb"
     ):
         return "g-xTB"
+    level = _option_value(tokens, "--gfn", "-gfn")
+    if level in {"0", "1", "2"}:
+        return f"GFN{level}-xTB"
+    return None
+
+
+def extract_xtb_method(file_content: str, tokens: list[str] | None = None) -> str | None:
+    if tokens is None:
+        tokens = _command_tokens(extract_xtb_program_call(file_content))
+    if reported := _last_group(xtb_output_patterns.HAMILTONIAN, file_content):
+        return resolve_xtb_method(reported, tokens)
+    if xtb_output_patterns.GFNFF_METHOD.search(file_content):
+        return "GFN-FF"
+    if xtb_output_patterns.GXTB_METHOD.search(file_content):
+        return "g-xTB"
+    if method := resolve_xtb_method(None, tokens):
+        return method
     spaced_matches = xtb_output_patterns.SPACED_HAMILTONIAN.find_matches(file_content)
     if spaced_matches:
         level = "".join((spaced_matches[-1].group("level") or "").split())
         return f"GFN{level}-xTB" if level else "GFN-xTB"
+    # The modified executable cites g-xTB even on ordinary GFN runs.
+    # If setup was suppressed, require the characteristic numerical record.
+    if xtb_output_patterns.GXTB_CORE_INCREMENT.search(
+        file_content
+    ) and xtb_output_patterns.WAVEFUNCTION.search(file_content):
+        return "g-xTB"
     return None
 
 
@@ -168,7 +192,7 @@ def _state_integer(token: str | None, label: str, *, tolerance: float = 0.0) -> 
     return round(value)
 
 
-def extract_xtb_charge(file_content: str, program_call: str) -> int:
+def extract_xtb_charge(file_content: str, program_call: str | list[str]) -> int:
     token = _option_value(_command_tokens(program_call), "--charge", "--chrg", "-c")
     if token is None:
         token = _last_group(xtb_output_patterns.SETUP_CHARGE, file_content)
@@ -180,7 +204,7 @@ def extract_xtb_charge(file_content: str, program_call: str) -> int:
     )
 
 
-def extract_xtb_multiplicity(file_content: str, program_call: str) -> int:
+def extract_xtb_multiplicity(file_content: str, program_call: str | list[str]) -> int:
     token = _option_value(_command_tokens(program_call), "--uhf", "-u")
     if token is None:
         token = _last_group(xtb_output_patterns.SETUP_SPIN, file_content)
@@ -190,7 +214,7 @@ def extract_xtb_multiplicity(file_content: str, program_call: str) -> int:
     return unpaired + 1
 
 
-def extract_xtb_tasks(program_call: str) -> list[QMTaskRequest]:
+def extract_xtb_tasks(program_call: str | list[str]) -> list[QMTaskRequest]:
     tokens = _command_tokens(program_call)
 
     def keywords(*options: str) -> list[str]:
@@ -227,11 +251,10 @@ def extract_xtb_tasks(program_call: str) -> list[QMTaskRequest]:
     return tasks
 
 
-def extract_xtb_solvent(file_content: str) -> ImplicitSolvation | None:
+def extract_xtb_solvent(file_content: str, tokens: list[str]) -> ImplicitSolvation | None:
     model = _last_group(xtb_output_patterns.SOLVATION_MODEL, file_content)
     solvent = _last_group(xtb_output_patterns.SOLVENT, file_content)
     if model is None and solvent is None:
-        tokens = _command_tokens(extract_xtb_program_call(file_content))
         for option in ("--gbe", "--cosmo", "--alpb", "--gbsa"):
             if value := _option_value(tokens, option):
                 return ImplicitSolvation(solvent_model=option[2:].upper(), solvent=value)
@@ -268,12 +291,14 @@ def split_xtb_vertical_sections(text: str) -> tuple[str, dict[str, str]]:
     return text[: headers[0].start()], ions
 
 
-def extract_xtb_metadata(file_content: str) -> dict[str, Any]:
+def extract_xtb_metadata(file_content: str, *, reference: str | None = None) -> dict[str, Any]:
     program_call = extract_xtb_program_call(file_content)
-    reference, _ = split_xtb_vertical_sections(file_content)
+    if reference is None:
+        reference, _ = split_xtb_vertical_sections(file_content)
     input_file_name = extract_xtb_input_file_name(file_content)
-    method = extract_xtb_method(file_content)
-    solvent = extract_xtb_solvent(file_content)
+    tokens = _command_tokens(program_call)
+    method = extract_xtb_method(reference, tokens)
+    solvent = extract_xtb_solvent(file_content, tokens)
     model_chemistry = QMModelChemistry(
         method_family="MM" if method == "GFN-FF" else "SEMIEMPIRICAL",
         method=method,
@@ -289,9 +314,9 @@ def extract_xtb_metadata(file_content: str) -> dict[str, Any]:
         "keywords": program_call,
         "method": method or "",
         "model_chemistry": model_chemistry,
-        "task_requests": extract_xtb_tasks(program_call),
-        "charge": extract_xtb_charge(reference, program_call),
-        "multiplicity": extract_xtb_multiplicity(reference, program_call),
+        "task_requests": extract_xtb_tasks(tokens),
+        "charge": extract_xtb_charge(reference, tokens),
+        "multiplicity": extract_xtb_multiplicity(reference, tokens),
     }
     if solvent is not None:
         metadata["solvent"] = solvent
@@ -566,12 +591,14 @@ def extract_xtb_final_gradient_norm(file_content: str) -> PlainQuantity | None:
     return abs(value) * atom_ureg.Unit("hartree / bohr") if value is not None else None
 
 
-def extract_xtb_optimization_status(file_content: str):
+def extract_xtb_optimization_status(file_content: str, *, requested: bool | None = None):
     lower = file_content.lower()
-    requested = "geometry optimization" in lower or any(
-        task.task_type == "opt"
-        for task in extract_xtb_tasks(extract_xtb_program_call(file_content))
-    )
+    if requested is None:
+        requested = any(
+            task.task_type == "opt"
+            for task in extract_xtb_tasks(extract_xtb_program_call(file_content))
+        )
+    requested = requested or "geometry optimization" in lower
     converged = "geometry optimization converged" in lower
     failed = "geometry optimization failed" in lower or "ancopt failed" in lower
     if not requested and not converged and not failed:
@@ -589,7 +616,7 @@ def extract_xtb_optimization_status(file_content: str):
     if (value := _last_number(xtb_output_patterns.ENERGY_CHANGE, file_content)) is not None:
         values["energy_change"] = abs(value) * atom_ureg.hartree
     gradient_threshold = None
-    if (value := _last_number(xtb_output_patterns.GRADIENT_CONVERGENCE, file_content)) is not None:
+    if limits and (value := _finite_number(limits[-1].group("value"))) is not None:
         gradient_threshold = abs(value) * atom_ureg.Unit("hartree / bohr")
     gradient_norm = None
     if (value := _last_number(xtb_output_patterns.GRADIENT_NORM, file_content)) is not None:
@@ -633,7 +660,9 @@ def external_mode_count(frequencies: list[float], *, tolerance: float = 0.0) -> 
     return count if count >= 5 else 0
 
 
-def extract_xtb_vibrations(file_content: str, *, standalone: bool = False) -> Vibrations | None:
+def extract_xtb_vibrations(
+    file_content: str, *, standalone: bool = False, method: str | None = None
+) -> Vibrations | None:
     """Read projected modes and unit-qualified Raman activities from stdout.
 
     Basis: xTB v6.7.1 hessian.F90 and the locally calculated PTB water fixture;
@@ -689,7 +718,7 @@ def extract_xtb_vibrations(file_content: str, *, standalone: bool = False) -> Vi
     }
     if not standalone and (reduced_masses or intensities):
         payload["source_mode_indices"] = list(modes)
-    if standalone or extract_xtb_method(file_content) == "g-xTB":
+    if standalone or (method or extract_xtb_method(file_content)) == "g-xTB":
         payload["frequency_method"] = "g-xTB"
     if matches := xtb_output_patterns.HESSIAN_METHOD.find_matches(
         file_content[: starts[-1].start()]
@@ -999,12 +1028,20 @@ def extract_xtb_populations(
 
 
 def _shared_xtb_orbitals(
-    file_content: str, energies: Any, occupancies: list[float | None], **frontiers: Any
+    file_content: str,
+    energies: Any,
+    occupancies: list[float | None],
+    *,
+    multiplicity: int | None,
+    **frontiers: Any,
 ) -> MolecularOrbitals:
     if xtb_output_patterns.VERTICAL_CALCULATION.match(file_content):
         # The original --uhf value gives no spin assignment for the ion.
         return MolecularOrbitals.from_spatial_orbitals(energies, occupancies, **frontiers)
-    multiplicity = extract_xtb_multiplicity(file_content, extract_xtb_program_call(file_content))
+    if multiplicity is None:
+        multiplicity = extract_xtb_multiplicity(
+            file_content, extract_xtb_program_call(file_content)
+        )
     high_spin = (
         multiplicity > 1
         and all(value in (0, 1, 2) for value in occupancies)
@@ -1096,7 +1133,9 @@ def spin_orbitals(
     )
 
 
-def _extract_modern_orbitals(file_content: str) -> MolecularOrbitals | None:
+def _extract_modern_orbitals(
+    file_content: str, multiplicity: int | None
+) -> MolecularOrbitals | None:
     starts = xtb_output_patterns.MODERN_ORBITAL_HEADER.find_matches(file_content)
     block = file_content[starts[-1].end() :] if starts else file_content
     count = _last_group(xtb_output_patterns.ATOMIC_ORBITAL_COUNT, file_content)
@@ -1114,7 +1153,9 @@ def _extract_modern_orbitals(file_content: str) -> MolecularOrbitals | None:
         return spin_orbitals((alpha[0], alpha[1]), (beta[0], beta[1]), **alpha[2])
     if not starts or (table := _modern_orbital_table(block, expected)) is None:
         return None
-    return _shared_xtb_orbitals(file_content, table[0], table[1], **table[2])
+    return _shared_xtb_orbitals(
+        file_content, table[0], table[1], multiplicity=multiplicity, **table[2]
+    )
 
 
 def legacy_orbital_table(block: str) -> tuple[Any, list[float | None]] | None:
@@ -1155,12 +1196,18 @@ def legacy_orbital_table(block: str) -> tuple[Any, list[float | None]] | None:
     return energy_array, occupancies
 
 
-def extract_xtb_orbitals(file_content: str) -> MolecularOrbitals | None:
+def extract_xtb_orbitals(
+    file_content: str, *, multiplicity: int | None = None
+) -> MolecularOrbitals | None:
     starts = xtb_output_patterns.LEGACY_ORBITAL_HEADER.find_matches(file_content)
     if starts:
         table = legacy_orbital_table(file_content[starts[-1].end() :])
-        return _shared_xtb_orbitals(file_content, *table) if table is not None else None
-    return _extract_modern_orbitals(file_content)
+        return (
+            _shared_xtb_orbitals(file_content, *table, multiplicity=multiplicity)
+            if table is not None
+            else None
+        )
+    return _extract_modern_orbitals(file_content, multiplicity)
 
 
 def _ptb_response(block: str) -> Polarizability | None:

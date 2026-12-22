@@ -71,43 +71,71 @@ def extract_basis(text: str, headers: Iterable[str], n_atoms: int) -> GaussianBa
     return builder.build()
 
 
-def _mo_rows(text: str, width: int) -> Iterator[tuple[dict[str, str], np.ndarray]]:
+_ATTRIBUTE = MolOPPattern(
+    content_pattern=r"(?<=^[ \t]*(?P<key>[A-Za-z]+)[ \t]*)=(?P<value>[^\r\n]*)",
+    content_repeat=0,
+)
+
+
+def _coefficients(block: str, axis: tuple[str, ...]) -> np.ndarray | None:
+    """Decode one orbital. Only the explicit AO index identifies a column."""
+    block = block.strip()
+    if not block:
+        return None
+    if "#" in block or "!" in block:
+        block = "\n".join(_lines(block))
+        if not block:
+            return None
+    if "_" in block:
+        raise ValueError("Invalid Molden MO coefficient")
+    lines = block.replace("D", "E").replace("d", "e").splitlines()
+    try:
+        columns, tokens = zip(*filter(None, map(str.split, lines)), strict=True)
+    except ValueError as exc:
+        raise ValueError("Expected a Molden AO index and coefficient on each row") from exc
+    values = np.asarray(tokens, dtype=float)
+    if not np.isfinite(values).all():
+        raise ValueError("Non-finite Molden MO coefficient")
+    if columns == axis:
+        return values
+    # Sparse writers omit zeros, and rows can be in arbitrary order.
+    indices = [int(i) - 1 for i in columns]
+    if len(set(indices)) != len(indices) or min(indices) < 0 or max(indices) >= len(axis):
+        raise ValueError("Duplicate or out-of-range Molden MO column")
+    row = np.zeros(len(axis))
+    row[indices] = values
+    return row
+
+
+def _mo_rows(text: str, axis: tuple[str, ...]) -> Iterator[tuple[dict[str, str], np.ndarray]]:
     metadata: dict[str, str] = {}
-    row = np.zeros(width)
-    seen: set[int] = set()
-    for line in _lines(text):
-        if "=" in line:
-            if seen:
-                yield metadata, row
-                metadata, row, seen = {}, np.zeros(width), set()
-            key, _, value = line.partition("=")
-            key = key.strip().lower()
-            if key not in {"sym", "ene", "spin", "occup"} or key in metadata:
-                raise ValueError(f"Unexpected Molden MO header {line!r}")
-            metadata[key] = value.strip()
-        else:
-            tokens = line.split()
-            if not metadata or len(tokens) != 2:
-                raise ValueError(f"Invalid Molden MO coefficient {line!r}")
-            index = int(tokens[0]) - 1
-            if not 0 <= index < width or index in seen:
-                raise ValueError(f"Duplicate or out-of-range Molden MO column {index + 1}")
-            # Sparse writers omit zero entries. Only the explicit AO index
-            # identifies a column, never the position within this block.
-            row[index] = number(tokens[1])
-            seen.add(index)
-    if not seen:
-        raise ValueError("Molden MO record has no coefficients")
+    start = 0
+    for header in _ATTRIBUTE.find_iter(text) or ():
+        row = _coefficients(text[start : header.start("key")], axis)
+        if row is not None:
+            if not metadata:
+                raise ValueError("Missing Molden MO header")
+            yield metadata, row
+            metadata = {}
+        key = header["key"].lower()
+        if key not in {"sym", "ene", "spin", "occup"} or key in metadata:
+            raise ValueError(f"Unexpected Molden MO header {key!r}")
+        metadata[key] = header["value"].strip()
+        start = header.end()
+    row = _coefficients(text[start:], axis)
+    if row is None or not metadata:
+        raise ValueError("Incomplete Molden MO record")
     yield metadata, row
 
 
 def extract_wavefunction(
-    basis: GaussianBasis, charges: list[float], sections: list[str]
+    basis: GaussianBasis, charges: list[float], sections: Iterable[str]
 ) -> Wavefunction:
     rows, symmetries, energies, occupations = [], [], [], []
     spins: list[OrbitalSpin] = []
+    axis = tuple(map(str, range(1, basis.n_functions + 1)))
     for section in sections:
-        for metadata, row in _mo_rows(section, basis.n_functions):
+        for metadata, row in _mo_rows(section, axis):
             rows.append(row)
             symmetries.append(metadata.get("sym"))
             if "ene" in metadata:

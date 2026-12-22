@@ -2,24 +2,39 @@
 
 from __future__ import annotations
 
+from enum import Enum, auto
 from typing import Any
 
 import numpy as np
 
 from molop.io.base_models.DataClasses import Energies, ThermalInformations, Vibrations
+from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.orca.log.frame_parsers._orca_extractors import orca_mode_offset
-from molop.io.logic.qm.derivatives import finite_number
+from molop.io.logic.qm.derivatives import finite_array, finite_number, numeric_columns
 from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
 
+class ORCAHessianParsePhase(Enum):
+    INDEX = auto()
+    ATOMS = auto()
+    MATRIX = auto()
+    VIBRATIONS = auto()
+    DONE = auto()
+
+
+_HEADER = MolOPPattern(content_pattern=r"(?i)\A\s*\$orca_hessian_file[ \t]*\r?$")
+_SECTION = MolOPPattern(content_pattern=r"(?<=^[ \t]*)\$[^\r\n]*", content_repeat=0)
+
+
 def check_orca_hessian(text: str) -> None:
-    if text.lstrip().partition("\n")[0].strip().lower() != "$orca_hessian_file":
+    if not _HEADER.match(text):
         raise FormatMismatchError("Expected an ORCA $orca_hessian_file header")
 
 
 def _sections(text: str, *, structure_only: bool) -> dict[str, list[str]]:
+    """Locate dollar sections first. Only split the rows of selected tables."""
     check_orca_hessian(text)
     selected = {"$atoms", "$multiplicity", "$charge"}
     if not structure_only:
@@ -35,28 +50,32 @@ def _sections(text: str, *, structure_only: bool) -> dict[str, list[str]]:
             }
         )
     records: dict[str, list[str]] = {}
-    block = None
-    repeated_ir: list[str] | None = None
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
+    repeated_ir = False
+    markers = iter(_SECTION.find_iter(text) or ())
+    marker = next(markers, None)
+    while marker is not None:
+        label = marker.group().strip().lower()
+        if label == "$end":
+            break
+        start = marker.end()
+        marker = next(markers, None)
+        if label not in selected:
             continue
-        if line.startswith("$"):
-            label = line.lower()
-            if label == "$ir_spectrum" and label in records and repeated_ir is None:
-                # ORCA 5.0.4 can emit the zero spectrum twice for an isolated atom.
-                repeated_ir = []
-                block = repeated_ir
-                continue
-            if label in records:
-                raise ValueError(f"Duplicate ORCA {label} section")
-            if label == "$end":
-                break
-            block = records.setdefault(label, []) if label in selected else None
-        elif block is not None:
-            block.append(line)
-    if repeated_ir is not None and repeated_ir != records["$ir_spectrum"]:
-        raise ValueError("Conflicting ORCA $ir_spectrum sections")
+        end = marker.start() if marker is not None else len(text)
+        lines = [
+            line
+            for raw in text[start:end].splitlines()
+            if (line := raw.strip()) and not line.startswith("#")
+        ]
+        if label == "$ir_spectrum" and label in records and not repeated_ir:
+            # ORCA 5.0.4 can repeat the zero spectrum of an isolated atom.
+            if records[label] != lines:
+                raise ValueError("Conflicting ORCA $ir_spectrum sections")
+            repeated_ir = True
+        elif label in records:
+            raise ValueError(f"Duplicate ORCA {label} section")
+        else:
+            records[label] = lines
     return records
 
 
@@ -69,6 +88,7 @@ def _matrix(rows: list[str], label: str, size: int) -> np.ndarray:
         raise ValueError(f"Incomplete ORCA {label} matrix")
     matrix = np.empty((size, size))
     seen: set[int] = set()
+    expected_rows = tuple(range(size))
     for start in range(1, len(rows), size + 1):
         columns = [int(i) for i in rows[start].split()]
         if (
@@ -79,11 +99,10 @@ def _matrix(rows: list[str], label: str, size: int) -> np.ndarray:
         ):
             raise ValueError(f"Invalid ORCA {label} column indices")
         seen.update(columns)
-        for index, line in enumerate(rows[start + 1 : start + 1 + size]):
-            row, *values = line.split()
-            if int(row) != index or len(values) != len(columns):
-                raise ValueError(f"Invalid ORCA {label} row {index}")
-            matrix[index, columns] = [finite_number(v) for v in values]
+        indices, *values = numeric_columns(rows[start + 1 : start + 1 + size])
+        if len(values) != len(columns) or tuple(map(int, indices)) != expected_rows:
+            raise ValueError(f"Invalid ORCA {label} row indices or width")
+        matrix[:, columns] = finite_array(values).T
     if len(seen) != size:
         raise ValueError(f"Missing columns in ORCA {label}")
     return matrix
@@ -150,8 +169,7 @@ def _vibrations(records: dict[str, list[str]], count: int) -> Vibrations | None:
     return Vibrations.model_validate(data) if start < size else None
 
 
-def extract_orca_hessian(text: str, *, structure_only: bool = False) -> dict[str, Any]:
-    records = _sections(text, structure_only=structure_only)
+def _run_atoms_phase(records: dict[str, list[str]]) -> dict[str, Any]:
     rows = records.get("$atoms", [])
     if len(rows) < 2 or int(rows[0]) != len(rows) - 1:
         raise ValueError("Missing or incomplete ORCA $atoms")
@@ -174,21 +192,45 @@ def extract_orca_hessian(text: str, *, structure_only: bool = False) -> dict[str
         if "$" + name in records:
             (value,) = records["$" + name]
             fields[name] = int(value)
-    if not structure_only:
-        if "$frequency_scale_factor" in records:
-            (token,) = records["$frequency_scale_factor"]
-            # Stored frequencies already include this scale factor.
-            fields["thermal_informations"] = ThermalInformations(
-                source_program="ORCA", frequency_scale_factor=finite_number(token)
-            )
-        if "$act_energy" in records:
-            (token,) = records["$act_energy"]
-            # Older writers leave a literal zero placeholder in this field.
-            if energy := finite_number(token):
-                fields["energies"] = Energies(electronic_energy=energy * atom_ureg.hartree)
-        matrix = _matrix(records.get("$hessian", []), "$hessian", 3 * len(atoms))
-        fields["hessian"] = matrix * atom_ureg.Unit("hartree / bohr**2")
-        fields["hessian_orientation"] = "source"
-        if modes := _vibrations(records, len(atoms)):
-            fields["vibrations"] = modes
+    return fields
+
+
+def _run_matrix_phase(records: dict[str, list[str]], fields: dict[str, Any]) -> None:
+    if "$frequency_scale_factor" in records:
+        (token,) = records["$frequency_scale_factor"]
+        # Stored frequencies already include this scale factor.
+        fields["thermal_informations"] = ThermalInformations(
+            source_program="ORCA", frequency_scale_factor=finite_number(token)
+        )
+    if "$act_energy" in records:
+        (token,) = records["$act_energy"]
+        # Older writers leave a literal zero placeholder in this field.
+        if energy := finite_number(token):
+            fields["energies"] = Energies(electronic_energy=energy * atom_ureg.hartree)
+    matrix = _matrix(records.get("$hessian", []), "$hessian", 3 * len(fields["atoms"]))
+    fields["hessian"] = matrix * atom_ureg.Unit("hartree / bohr**2")
+    fields["hessian_orientation"] = "source"
+
+
+def extract_orca_hessian(text: str, *, structure_only: bool = False) -> dict[str, Any]:
+    """Use the same transitions for standalone files and log companions."""
+    records: dict[str, list[str]] = {}
+    fields: dict[str, Any] = {}
+    phase = ORCAHessianParsePhase.INDEX
+    while phase is not ORCAHessianParsePhase.DONE:
+        if phase is ORCAHessianParsePhase.INDEX:
+            records = _sections(text, structure_only=structure_only)
+            phase = ORCAHessianParsePhase.ATOMS
+        elif phase is ORCAHessianParsePhase.ATOMS:
+            fields = _run_atoms_phase(records)
+            phase = ORCAHessianParsePhase.DONE if structure_only else ORCAHessianParsePhase.MATRIX
+        elif phase is ORCAHessianParsePhase.MATRIX:
+            _run_matrix_phase(records, fields)
+            phase = ORCAHessianParsePhase.VIBRATIONS
+        elif phase is ORCAHessianParsePhase.VIBRATIONS:
+            if modes := _vibrations(records, len(fields["atoms"])):
+                fields["vibrations"] = modes
+            phase = ORCAHessianParsePhase.DONE
+        else:
+            raise AssertionError(f"Unexpected ORCA Hessian phase: {phase!r}")
     return fields

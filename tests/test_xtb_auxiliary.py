@@ -686,3 +686,72 @@ def test_xtb_rejects_malformed_numeric_table(tmp_path, name, body):
 def test_sidecar_options_are_unambiguous(option):
     with pytest.raises(TypeError, match="sidecars"):
         ParseOptions(sidecars=option)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "xtb water.xyz --gxtb",
+        "xtb water.xyz -gxtb",
+        "xtb water.xyz\n                 --gxtb --ohess",
+        "xtb water.xyz --driver /opt/bin/gxtb",
+        "xtb water.xyz --driver '   '",
+        "xtb water.xyz --g-xtb",
+        "",
+    ],
+)
+def test_xtb_gxtb_method_in_setup_summary_and_energy_evidence(call, tmp_path):
+    text = (OPT / "stdout.out").read_text(encoding="utf-8")
+    original = next(line for line in text.splitlines() if "program call" in line)
+    text = text.replace(original, f"program call : {call}" if call else "")
+    path = tmp_path / "job.out"
+    path.write_text(text, encoding="utf-8")
+    for job in (
+        AutoFileParser(path, capture_source_evidence=True),
+        AutoMemoryParser(text, capture_source_evidence=True, only_last_frame=True),
+    ):
+        frame = job[0]
+        for model in (job, frame):
+            assert model.method == model.model_chemistry.method == "g-xTB"
+            assert model.model_chemistry.method_family == "SEMIEMPIRICAL"
+            assert model.qm_software == "xTB"
+        assert frame.to_summary_dict(brief=False)["Calc Parameter", "Method", ""] == "g-xTB"
+        assert {entry.method for entry in frame.energies.observations} == {"g-xTB"}
+        assert frame.vibrations.frequency_method == "g-xTB"
+    assert AutoMemoryParser(text, only_extract_structure=True)[0].method == "g-xTB"
+
+
+@pytest.mark.parametrize("title", ["Hamiltonian: G-XTB", "Hamiltonian = gxtb", "| g x T B |"])
+def test_xtb_method_label_does_not_require_command_echo(title):
+    text = (OPEN / "stdout.out").read_text(encoding="utf-8")
+    text = "\n".join(
+        line
+        for line in text.splitlines()
+        if "program call" not in line and "core increment energy" not in line
+    )
+    assert AutoMemoryParser(text)[0].model_chemistry.method is None
+    assert AutoMemoryParser(text + "\n" + title + "\n")[0].method == "g-xTB"
+
+
+def test_xtb_gxtb_citation_does_not_select_method_or_leak_between_runs():
+    content = (OPEN / "stdout.out").read_text(encoding="utf-8")
+    plain = content.replace("--gxtb", "--gfn 1 --tblite").replace(
+        "core increment energy", "dispersion energy"
+    )
+    assert "for g-xTB:" in plain
+    job = AutoMemoryParser(content + "\n" + plain)
+    assert [f.method for f in job] == ["g-xTB", "GFN1-xTB"]
+    assert AutoMemoryParser(plain.replace("--gfn 1", ""))[0].model_chemistry.method is None
+    assert AutoMemoryParser(plain + "\nHamiltonian GFN2-xTB\n")[0].method == "GFN2-xTB"
+
+
+@pytest.mark.parametrize("label", ["", "SEMIEMPIRICAL", "G-XTB", "gxtb"])
+def test_xtb_json_can_identify_gxtb_without_a_specific_method_field(label):
+    import json
+
+    data = {"xtb version": "6.7.1", "program call": "xtb water.xyz --gxtb", "total energy": -75.9}
+    if label:
+        data["method"] = label
+    parsed = AutoMemoryParser(json.dumps(data), capture_source_evidence=True)
+    assert parsed.method == parsed[0].method == parsed[0].model_chemistry.method == "g-xTB"
+    assert parsed[0].energies.observations[0].method == "g-xTB"

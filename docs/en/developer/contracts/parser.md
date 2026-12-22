@@ -41,19 +41,18 @@ Relevant runtime files:
 
 ### Minimum parser plugin contract
 
-This section first covers builtin readers added directly under `src/molop/io/logic/` in the MolOP repository. A complete reader for a new format implements three parser methods and one module-level registration function:
+Builtin readers under `src/molop/io/logic/` use the following methods and registration function.
 
 | Owner | Required member | Responsibility |
 | --- | --- | --- |
 | file parser mixin | `format_id` | Declare the canonical lowercase, stripped format identifier. |
 | file parser mixin | `_quick_check_file_format()` | Check any stable format fingerprint available near the start of the file. |
 | file parser mixin | `_locate_segments()` | Return exact source ranges for all segments and their frames. |
-| frame parser mixin | `_parse_frame()` | Parse one locator-provided source slice into fields for the target frame model. |
+| frame parser mixin | `_parse_block_to_result()` | Run the frame state machine or call a shared decoder. Return a `ModelParseResult`. |
+| frame parser mixin | `_parse_frame()` | Project the result into the field mapping for the frame model. |
 | `*FileParser.py` module | `register(registry)` | Register the disk reader with the codec registry. |
 
-The file parser itself therefore has two required methods. Counting the frame parser, a complete reader has three required parser methods. `register(registry)` is an integration function, not a parser method.
-
-The following class bindings are also required but do not add methods:
+The parser classes also bind the following models and formats.
 
 - the disk file parser declares `allowed_formats`, `_frame_parser`, and `_chem_file`
 - the disk frame parser declares `_file_frame_class_`
@@ -79,9 +78,29 @@ Plugins return character ranges and do not create `SourceSpan` values themselves
 
 `_quick_check_file_format()` runs both before a full parse and during automatic probing. Probing reads only the first `20_000` characters by default. When a stable leading fingerprint exists, check it here, raise `FormatMismatchError` on mismatch, and do not depend on a file-ending termination marker. A format with no cheap, stable fingerprint may deliberately use a no-op implementation, but its locator or frame extractor must ultimately reject mismatched content.
 
+#### Parsing phases
+
+Disk and memory readers inherit the same file state machine from `BaseFileParser`.
+It locates all jobs and frames, reads metadata, builds the file model and optionally records
+source evidence. It then parses the selected frames in each job and finalizes the file.
+With `only_last_frame=True`, the last geometry keeps its original index. A later job that failed
+before printing coordinates can still determine the calculation status.
+
+Keep frame state local to one call. Choose the next phase from the records present in
+the current job, and finish at `DONE`. A structure-only read can stop after the atoms.
+Use record boundaries to skip large tables. For counted arrays such as FCHK, check the
+declared size even when skipping numeric conversion.
+
+- Gaussian and Q-Chem logs dispatch phases in their frame parser. Use
+  `context.source_records` to reuse records that the metadata phase already decoded.
+- Molden, WFN, Cube and ORCA JSON share their format-specific decoder with the corresponding
+  sidecar reader. The frame adapter wraps the decoder output in `ModelParseResult`.
+- Exercise full reads, early exits and malformed records. The registry checks in
+  `tests/test_parser_style_invariants.py` follow both reader entry points to the phase loop.
+
 #### Minimal reader skeleton
 
-This skeleton assumes that `MyFmtFileDisk`, `MyFmtFrameDisk`, and format-specific extractor functions already exist. Keep complex extraction in extractor modules instead of accumulating it in parser classes.
+The example assumes that the file and frame models exist and `extract_myfmt_frame_payload` runs the format's frame state machine.
 
 ```python
 from __future__ import annotations
@@ -91,6 +110,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from molop.io.base_models.FileParser import BaseFileParserDisk
 from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext
+from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.myfmt.frame_models.MyFmtFrame import MyFmtFrameDisk
@@ -108,6 +128,9 @@ if TYPE_CHECKING:
 
 
 class MyFmtFrameParserMixin:
+    def _parse_block_to_result(self, block: str) -> ModelParseResult:
+        return ModelParseResult(extract_myfmt_frame_payload(block))
+
     def _parse_frame(
         self,
         block: str,
@@ -115,7 +138,7 @@ class MyFmtFrameParserMixin:
         context: FrameParseContext,
     ) -> Mapping[str, Any]:
         _ = context
-        return extract_myfmt_frame_payload(block)
+        return self._parse_block_to_result(block).model_data()
 
 
 class MyFmtFrameParserDisk(MyFmtFrameParserMixin, BaseFrameParser[MyFmtFrameDisk]):
@@ -196,10 +219,10 @@ Use `StructureLevel.COORDS` when atoms and coordinates are the reader's minimum 
 
 Do not override a hook when the format has no corresponding semantics. Keep artifact-wide metadata in `_parse_artifact_metadata()` and segment-scoped metadata in `_parse_segment_metadata()`. Do not copy segment facts such as termination status onto every frame unconditionally.
 
-`BaseFrameParser` passes the exact frame text and an immutable `FrameParseContext` into
-`_parse_frame(...)`. Read file- and segment-level metadata from `context.additional_data`; do not
-store the active block or context on the parser instance. Context metadata is applied after the
-format payload when the frame model is assembled, so context values intentionally own collisions.
+The frame parser receives a slice with normalized line endings and an immutable
+`FrameParseContext`. The original source determines all offsets and hashes.
+Read metadata from `context.additional_data`. Context values take precedence during frame
+assembly. Keep the active block and context local to the parse call.
 
 #### Builtin and external registration boundary
 

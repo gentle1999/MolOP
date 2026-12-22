@@ -55,25 +55,15 @@ def locate_orca_job_frames(
     matches = orca_log_patterns.COORD_HEADER.find_matches(job_content)
     if not matches:
         return ()
-    starts = [job.start_char]
-    starts.extend(job.start_char + matched.start() for matched in matches[1:])
-    candidates = tuple(
-        LocatedTextBlock(start, starts[index + 1] if index + 1 < len(starts) else job.end_char)
-        for index, start in enumerate(starts)
-    )
-    return tuple(
-        frame for frame in candidates if _contains_parseable_coordinates(frame.text(file_content))
-    )
-
-
-def _contains_parseable_coordinates(frame_content: str) -> bool:
-    headers = orca_log_patterns.COORD_HEADER.find_matches(frame_content)
-    if not headers:
-        return False
-    return any(
-        orca_log_patterns.COORD_ROW.match(line) is not None
-        for line in frame_content[headers[-1].end() :].splitlines()
-    )
+    starts = [0, *(header.start("rule") for header in matches[1:]), len(job_content)]
+    frames = []
+    for i, header in enumerate(matches):
+        end = starts[i + 1]
+        # Stay within this printout. A later complete table cannot supply
+        # coordinates for an empty one, even when only the last frame is read.
+        if orca_log_patterns.COORD_ROW.search(job_content, header.end(), end):
+            frames.append(LocatedTextBlock(job.start_char + starts[i], job.start_char + end))
+    return tuple(frames)
 
 
 __all__ = ["locate_orca_job_frames", "locate_orca_jobs"]

@@ -9,8 +9,9 @@ Description: 请填写简介
 import os
 from abc import abstractmethod
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, replace
-from enum import Enum
+from dataclasses import asdict, dataclass, replace
+from dataclasses import field as dataclass_field
+from enum import Enum, auto
 from functools import cache
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError
@@ -50,7 +51,64 @@ FrameT = TypeVar("FrameT", bound=BaseChemFileFrame)
 FrameParserT = TypeVar("FrameParserT", bound=BaseFrameParser[Any])
 
 
+class _FileParsePhase(Enum):
+    LOCATE = auto()
+    METADATA = auto()
+    MODEL = auto()
+    EVIDENCE = auto()
+    SEGMENT = auto()
+    FINALIZE = auto()
+    DONE = auto()
+
+
+@dataclass(slots=True)
+class _Segment:
+    """A source job and the contiguous range of frames retained from it."""
+
+    index: int
+    layout: LocatedSourceSegment
+    frame_offset: int
+    first_frame: int = 0
+    metadata: dict[str, Any] = dataclass_field(default_factory=dict)
+
+    @property
+    def frame_indices(self) -> range:
+        return range(self.first_frame, len(self.layout.frames))
+
+
+@dataclass(slots=True)
+class _FileParseState(Generic[FileT]):
+    """Per-call data. Never cache offsets, decoded records or models on a reader."""
+
+    source: DecodedSource
+    parser_text: str
+    normalized_text: str | None
+    context: dict[str, Any]
+    artifact: dict[str, Any]
+    options: ParseOptions
+    provenance: ParserProvenance
+    segments: list[_Segment] = dataclass_field(default_factory=list)
+    selected: list[_Segment] = dataclass_field(default_factory=list)
+    metadata: dict[str, Any] = dataclass_field(default_factory=dict)
+    model: FileT = dataclass_field(init=False)
+    next_segment: int = 0
+
+    def normalized_block(self, block: LocatedTextBlock, text: str | None = None) -> str:
+        # Raw offsets remain authoritative. Only a block covering the entire
+        # artifact can reuse the normalized probe without translating offsets.
+        if (
+            self.normalized_text is not None
+            and block.start_char == 0
+            and block.end_char == len(self.parser_text)
+        ):
+            return self.normalized_text
+        return normalize_parser_line_endings(
+            text if text is not None else block.text(self.parser_text)
+        )
+
+
 class _HasFileParseMethod(Protocol):
+    _file_path: str | None
     _file_content: str
     only_extract_structure: bool
     only_last_frame: bool
@@ -225,16 +283,11 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         return None
 
     def _parse_located_segment_metadata(
-        self,
-        source: str,
-        layout: LocatedSourceSegment,
-        *,
-        artifact_metadata: Mapping[str, Any],
+        self, state: _FileParseState[FileT], layout: LocatedSourceSegment
     ) -> dict[str, Any] | None:
         """Allow metadata readers to reuse frame offsets before normalizing newlines."""
         return self._parse_segment_metadata(
-            normalize_parser_line_endings(layout.segment.text(source)),
-            artifact_metadata=artifact_metadata,
+            state.normalized_block(layout.segment), artifact_metadata=state.artifact
         )
 
     def _postprocess_segment_metadata(
@@ -838,6 +891,150 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             total_multiplicity=total_multiplicity,
         )
 
+    def _run_locate_phase(self, state: _FileParseState[FileT]) -> _FileParsePhase:
+        """Keep one absolute frame offset per job, even when only its last frame is read."""
+        frame_offset = 0
+        for index, layout in enumerate(self._validated_located_segments(state.source.text)):
+            state.segments.append(_Segment(index, layout, frame_offset))
+            frame_offset += len(layout.frames)
+
+        if not state.options.only_last_frame:
+            state.selected = state.segments
+        else:
+            last = next(
+                (segment for segment in reversed(state.segments) if segment.layout.frames),
+                state.segments[-1],
+            )
+            last.first_frame = max(0, len(last.layout.frames) - 1)
+            # Later jobs may fail before printing a geometry. Their status still
+            # belongs to the file and their companions cannot enrich this frame.
+            state.selected = (
+                state.segments[last.index :] if self._assess_segment_calculation_status else [last]
+            )
+        return _FileParsePhase.METADATA
+
+    def _run_metadata_phase(self, state: _FileParseState[FileT]) -> _FileParsePhase:
+        # Formats with cross-job dependencies can require earlier settings
+        # even when only the last geometry will be materialized.
+        jobs = state.segments if self._parse_unselected_segment_metadata else state.selected
+        parsed = tuple(
+            dict(self._parse_located_segment_metadata(state, job.layout) or {}) for job in jobs
+        )
+        if len(state.segments) != 1 or len(state.segments[0].layout.frames) != 1:
+            state.normalized_text = None
+        processed = self._postprocess_segment_metadata(parsed, artifact_metadata=state.artifact)
+        if len(processed) != len(jobs):
+            raise ValueError("_postprocess_segment_metadata() must preserve the segment count")
+        for job, metadata in zip(jobs, processed, strict=True):
+            job.metadata = dict(metadata)
+        state.metadata = self._prepare_file_metadata(
+            state.artifact, [job.metadata for job in state.selected]
+        )
+        state.metadata.update(state.context)
+        state.metadata["parser_provenance"] = state.provenance
+        return _FileParsePhase.MODEL
+
+    def _run_model_phase(self, state: _FileParseState[FileT]) -> _FileParsePhase:
+        model = self._chem_file.model_validate(
+            state.metadata,
+            context={"force_unit_transform": state.options.force_unit_transform},
+        )
+        model._source_size_bytes = len(state.source.raw_bytes)
+        model._segment_frame_counts = tuple(len(job.layout.frames) for job in state.segments)
+        state.model = model
+        if state.options.capture_source_evidence:
+            return _FileParsePhase.EVIDENCE
+        return _FileParsePhase.SEGMENT
+
+    def _run_evidence_phase(self, state: _FileParseState[FileT]) -> _FileParsePhase:
+        state.source.prepare_blocks(
+            tuple(
+                block
+                for job in state.selected
+                for block in (job.layout.segment, *job.layout.frames[job.first_frame :])
+            )
+        )
+        self._attach_artifact_identity(state.source, state.model)
+        state.model.source_complete = len(state.selected) == len(state.segments) and all(
+            job.first_frame == 0 for job in state.selected
+        )
+        return _FileParsePhase.SEGMENT
+
+    def _run_segment_phase(self, state: _FileParseState[FileT]) -> _FileParsePhase:
+        job = state.selected[state.next_segment]
+        state.next_segment += 1
+        count = len(job.layout.frames)
+        frame_metadata = self._frame_metadata(state.artifact, job.metadata, state.context)
+        if state.options.capture_source_evidence:
+            span, digest = self._source_block_identity(state.source, job.layout.segment)
+            evidence = self._build_segment_evidence(
+                segment_index=job.index,
+                source_span=span,
+                source_block_sha256=digest,
+                frame_count=count,
+                captured_frame_indices=list(job.frame_indices),
+                artifact_metadata=state.artifact,
+                segment_metadata=job.metadata,
+            )
+            state.model.source_segments.append(evidence)
+            state.model.source_diagnostics.extend(evidence.diagnostics)
+
+        for index in job.frame_indices:
+            block = job.layout.frames[index]
+            text = block.text(state.parser_text)
+            frame = self._parse_frame(
+                state.normalized_block(block, text),
+                additional_data=frame_metadata,
+                is_final_frame=job.index == len(state.segments) - 1 and index == count - 1,
+            )
+            frame.frame_content = (
+                text if state.parser_text is state.source.text else block.text(state.source.text)
+            )
+            frame._source_frame_index = job.frame_offset + index
+            frame._source_segment_index = job.index
+            self._apply_forced_charge_and_multiplicity(
+                frame,
+                charge=state.options.total_charge,
+                multiplicity=state.options.total_multiplicity,
+            )
+            self._postprocess_frame_configuration(
+                frame,
+                job.metadata,
+                segment_index=job.index,
+                segment_frame_index=index,
+                segment_frame_count=count,
+            )
+            self._postprocess_parsed_frame(
+                frame,
+                state.model,
+                segment_index=job.index,
+                segment_frame_index=index,
+                segment_frame_count=count,
+            )
+            if state.options.capture_source_evidence:
+                self._attach_located_frame_source(
+                    state.source,
+                    frame,
+                    block,
+                    segment_index=job.index,
+                    segment_frame_index=index,
+                    file_frame_index=job.frame_offset + index,
+                    segment_frame_count=count,
+                )
+            state.model._attach_frame(frame)
+        if state.next_segment < len(state.selected):
+            return _FileParsePhase.SEGMENT
+        return _FileParsePhase.FINALIZE
+
+    def _run_finalize_phase(self, state: _FileParseState[FileT]) -> _FileParsePhase:
+        # Only the final frame contributes the file's projected QM fields.
+        if state.model.frames:
+            state.model._sync_file_metadata_from_frame(state.model.frames[-1])
+        self._update_file_metadata_from_frames(state.model, state.metadata)
+        if state.options.capture_source_evidence:
+            self._update_file_parse_completeness(state.model)
+        return _FileParsePhase.DONE
+
     def _parse_decoded_source(
         self,
         decoded_source: DecodedSource,
@@ -902,232 +1099,33 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             context_metadata["multiplicity"] = final_multiplicity
 
         artifact_metadata = dict(self._parse_artifact_metadata(parser_file_content) or {})
+        state = _FileParseState[FileT](
+            source=decoded_source,
+            parser_text=parser_text,
+            normalized_text=parser_file_content,
+            context=context_metadata,
+            artifact=artifact_metadata,
+            options=self.parse_options,
+            provenance=parser_provenance,
+        )
         del parser_file_content
-        located_segments = self._validated_located_segments(file_content)
-        segment_layouts = [
-            (
-                segment_index,
-                located_segment,
-                tuple(enumerate(located_segment.frames)),
-            )
-            for segment_index, located_segment in enumerate(located_segments)
-        ]
-        file_frame_indices = {
-            (segment_index, segment_frame_index): file_frame_index
-            for file_frame_index, (segment_index, segment_frame_index) in enumerate(
-                (segment_index, segment_frame_index)
-                for segment_index, _, located_frame_blocks in segment_layouts
-                for segment_frame_index, _ in located_frame_blocks
-            )
-        }
-
-        if self.only_last_frame:
-            last_layout_with_frames = next(
-                (layout for layout in reversed(segment_layouts) if layout[2]),
-                None,
-            )
-            if last_layout_with_frames is None:
-                segment_index, segment, located_frame_blocks = segment_layouts[-1]
-                selected_source_layouts = [(segment_index, segment, located_frame_blocks)]
+        phase = _FileParsePhase.LOCATE
+        while phase is not _FileParsePhase.DONE:
+            if phase is _FileParsePhase.LOCATE:
+                phase = self._run_locate_phase(state)
+            elif phase is _FileParsePhase.METADATA:
+                phase = self._run_metadata_phase(state)
+            elif phase is _FileParsePhase.MODEL:
+                phase = self._run_model_phase(state)
+            elif phase is _FileParsePhase.EVIDENCE:
+                phase = self._run_evidence_phase(state)
+            elif phase is _FileParsePhase.SEGMENT:
+                phase = self._run_segment_phase(state)
+            elif phase is _FileParsePhase.FINALIZE:
+                phase = self._run_finalize_phase(state)
             else:
-                segment_index, segment, located_frame_blocks = last_layout_with_frames
-                selected_source_layouts = [(segment_index, segment, located_frame_blocks[-1:])]
-                # A later job can fail before printing a geometry. Its status
-                # still belongs to the file, even when only one frame is kept.
-                if self._assess_segment_calculation_status:
-                    selected_source_layouts.extend(segment_layouts[segment_index + 1 :])
-        else:
-            selected_source_layouts = segment_layouts
-
-        metadata_source_layouts = (
-            segment_layouts if self._parse_unselected_segment_metadata else selected_source_layouts
-        )
-        parsed_segment_metadata = {
-            segment_index: dict(
-                self._parse_located_segment_metadata(
-                    parser_text,
-                    located_segment,
-                    artifact_metadata=artifact_metadata,
-                )
-                or {}
-            )
-            for segment_index, located_segment, _selected_source_frames in metadata_source_layouts
-        }
-        if self._parse_unselected_segment_metadata:
-            ordered_segment_metadata = tuple(
-                parsed_segment_metadata[segment_index] for segment_index, _, _ in segment_layouts
-            )
-            processed_segment_metadata = self._postprocess_segment_metadata(
-                ordered_segment_metadata,
-                artifact_metadata=artifact_metadata,
-            )
-            if len(processed_segment_metadata) != len(ordered_segment_metadata):
-                raise ValueError("_postprocess_segment_metadata() must preserve the segment count")
-            parsed_segment_metadata = {
-                segment_index: dict(metadata)
-                for segment_index, metadata in enumerate(processed_segment_metadata)
-            }
-        else:
-            selected_metadata = tuple(
-                parsed_segment_metadata[segment_index]
-                for segment_index, _, _ in selected_source_layouts
-            )
-            processed_segment_metadata = self._postprocess_segment_metadata(
-                selected_metadata,
-                artifact_metadata=artifact_metadata,
-            )
-            if len(processed_segment_metadata) != len(selected_metadata):
-                raise ValueError("_postprocess_segment_metadata() must preserve the segment count")
-            parsed_segment_metadata = {
-                segment_index: dict(metadata)
-                for (segment_index, _, _), metadata in zip(
-                    selected_source_layouts,
-                    processed_segment_metadata,
-                    strict=True,
-                )
-            }
-
-        selected_layouts = [
-            (
-                segment_index,
-                located_segment,
-                selected_source_frames,
-                parsed_segment_metadata[segment_index],
-            )
-            for segment_index, located_segment, selected_source_frames in selected_source_layouts
-        ]
-
-        metadata = self._prepare_file_metadata(
-            artifact_metadata,
-            [segment_metadata for _, _, _, segment_metadata in selected_layouts],
-        )
-        metadata.update(context_metadata)
-        metadata["parser_provenance"] = parser_provenance
-        _chem_file = self._chem_file.model_validate(
-            metadata,
-            context={"force_unit_transform": self.parse_options.force_unit_transform},
-        )
-        _chem_file._source_size_bytes = len(decoded_source.raw_bytes)
-        # Keep the cheap stage layout even without hashing source evidence.
-        # Empty and unretained stages must not inherit a preceding result.
-        _chem_file._segment_frame_counts = tuple(len(s.frames) for s in located_segments)
-        if self.capture_source_evidence:
-            decoded_source.prepare_blocks(
-                tuple(
-                    block
-                    for _, located_segment, selected_source_frames, _ in selected_layouts
-                    for block in (
-                        located_segment.segment,
-                        *(frame_block for _, frame_block in selected_source_frames),
-                    )
-                )
-            )
-            self._attach_artifact_identity(decoded_source, _chem_file)
-            selected_frame_keys = {
-                (segment_index, frame_index)
-                for segment_index, _, selected_source_frames, _ in selected_layouts
-                for frame_index, _ in selected_source_frames
-            }
-            all_frame_keys = {
-                (segment_index, frame_index)
-                for segment_index, _, located_frame_blocks in segment_layouts
-                for frame_index, _ in located_frame_blocks
-            }
-            selected_segment_indices = {
-                segment_index for segment_index, _, _, _ in selected_layouts
-            }
-            all_segment_indices = {segment_index for segment_index, _, _ in segment_layouts}
-            _chem_file.source_complete = (
-                selected_segment_indices == all_segment_indices
-                and selected_frame_keys == all_frame_keys
-            )
-
-        for (
-            segment_index,
-            located_segment,
-            selected_source_frames,
-            segment_metadata,
-        ) in selected_layouts:
-            all_frame_count = len(located_segment.frames)
-            frame_metadata = self._frame_metadata(
-                artifact_metadata,
-                segment_metadata,
-                context_metadata,
-            )
-            if self.capture_source_evidence:
-                segment_span, segment_hash = self._source_block_identity(
-                    decoded_source,
-                    located_segment.segment,
-                )
-                segment_evidence = self._build_segment_evidence(
-                    segment_index=segment_index,
-                    source_span=segment_span,
-                    source_block_sha256=segment_hash,
-                    frame_count=all_frame_count,
-                    captured_frame_indices=[
-                        frame_index for frame_index, _ in selected_source_frames
-                    ],
-                    artifact_metadata=artifact_metadata,
-                    segment_metadata=segment_metadata,
-                )
-                _chem_file.source_segments.append(segment_evidence)
-                _chem_file.source_diagnostics.extend(segment_evidence.diagnostics)
-            for segment_frame_index, frame_block in selected_source_frames:
-                frame_text = frame_block.text(parser_text)
-                frame = self._parse_frame(
-                    normalize_parser_line_endings(frame_text),
-                    additional_data=frame_metadata,
-                    # A trailing job with no geometry must not lend its files
-                    # to a preceding step, even under only_last_frame.
-                    is_final_frame=(
-                        segment_index == len(segment_layouts) - 1
-                        and segment_frame_index == all_frame_count - 1
-                    ),
-                )
-                frame.frame_content = (
-                    frame_text if parser_text is file_content else frame_block.text(file_content)
-                )
-                frame._source_frame_index = file_frame_indices[(segment_index, segment_frame_index)]
-                frame._source_segment_index = segment_index
-                self._apply_forced_charge_and_multiplicity(
-                    frame,
-                    charge=final_charge,
-                    multiplicity=final_multiplicity,
-                )
-                self._postprocess_frame_configuration(
-                    frame,
-                    segment_metadata,
-                    segment_index=segment_index,
-                    segment_frame_index=segment_frame_index,
-                    segment_frame_count=all_frame_count,
-                )
-                self._postprocess_parsed_frame(
-                    frame,
-                    _chem_file,
-                    segment_index=segment_index,
-                    segment_frame_index=segment_frame_index,
-                    segment_frame_count=all_frame_count,
-                )
-                if self.capture_source_evidence:
-                    self._attach_located_frame_source(
-                        decoded_source,
-                        frame,
-                        frame_block,
-                        segment_index=segment_index,
-                        segment_frame_index=segment_frame_index,
-                        file_frame_index=file_frame_indices[(segment_index, segment_frame_index)],
-                        segment_frame_count=all_frame_count,
-                    )
-                _chem_file._attach_frame(frame)
-
-        # Only the final frame contributes the file's projected QM fields.
-        # Copying earlier frames' nested metadata here would discard it again.
-        if _chem_file.frames:
-            _chem_file._sync_file_metadata_from_frame(_chem_file.frames[-1])
-        self._update_file_metadata_from_frames(_chem_file, metadata)
-        if self.capture_source_evidence:
-            self._update_file_parse_completeness(_chem_file)
-        return _chem_file
+                raise AssertionError(f"Unexpected file parse phase: {phase!r}")
+        return state.model
 
     def to_summary_dict(self, **kwargs) -> SummaryDict:
         return {

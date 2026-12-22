@@ -39,7 +39,7 @@ _ORIENTATION_ROW = (
 def _orientation_header(kind: str) -> str:
     # Title cards and archive entries may quote the name of the table.
     return (
-        rf"^[ \t]*{kind} orientation:[ \t]*\r?$"
+        rf"(?<=(?P<leading>^[ \t]*)){kind} orientation:[ \t]*\r?$"
         r"(?=\n[ \t]*-+[ \t]*\r?\n[ \t]*Center[ \t]+Atomic\b)"
     )
 
@@ -536,7 +536,10 @@ class G16LogPatterns:
         r"(?P<x>\s*-?\d*\.\d*)(?P<y>\s*-?\d*\.\d*)(?P<z>\s*-?\d*\.\d*)",
         description="The diagonal vibrational polarizability of the Gaussian calculation. link 716",
     )
-    FREQUENCY_LABEL = MolOPPattern(content_pattern=r"^[ \t]*Frequencies[ \t]+--(?!-[ \t])")
+    FREQUENCY_LABEL = MolOPPattern(
+        content_pattern=r"(?<=^[ \t]*)Frequencies[ \t]+--(?!-[ \t])",
+        content_repeat=0,
+    )
     FREQUENCIES = MolOPPattern(
         content_pattern=r"Frequencies[ \t]+--[ \t]*" + _MODE_VALUES,
         content_repeat=0,

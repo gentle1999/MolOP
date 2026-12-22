@@ -122,6 +122,10 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 传入 `sidecars=True` 可补充梯度、Hessian、振动位移和波函数。
 来源记录和显式文件选择见[附加文件说明](xtbaux.md)。使用 `xtb --gxtb` 的结果保留
 `qm_software="xTB"` 和 `method="g-xTB"`。
+`model_chemistry.method_family` 保留方法类别 `"SEMIEMPIRICAL"`。
+MolOP 会核对打印的哈密顿量、[g-xTB 命令](https://github.com/grimme-lab/g-xtb)和计算设置。
+如果缺少命令回显，带 Eh 单位的 `core increment energy` 数值和 `wavefunction` 记录可以共同识别 g-xTB。
+普通 GFN 计算也可能引用 g-xTB 论文，因此仅凭引用无法确定方法。
 
 ## 坐标边界
 

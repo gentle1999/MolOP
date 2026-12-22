@@ -641,10 +641,15 @@ def extract_bond_orders_from_state(
 
 def _parse_number_row(values: str) -> list[float]:
     """Convert a validated Gaussian row, including adjacent signed fields."""
-    return [
-        float(token.replace("D", "E").replace("d", "e"))
-        for token in g16_log_patterns.NUMBER_TOKEN.find_named_group_values(values, "value")
-    ]
+    normalized = values.replace("D", "E").replace("d", "e")
+    try:
+        return list(map(float, normalized.split()))
+    except ValueError:
+        # Adjacent fixed-width columns can share a boundary at a sign.
+        return [
+            float(token)
+            for token in g16_log_patterns.NUMBER_TOKEN.find_named_group_values(normalized, "value")
+        ]
 
 
 def extract_vibrations_from_state(
@@ -661,25 +666,29 @@ def extract_vibrations_from_state(
     state.advance_to(next_cursor)
     xtb_g98 = g16_log_patterns.XTB_G98_HEADER.search(state.content) is not None
     vib_dict: dict[str, Any] = {"source_program": "xTB" if xtb_g98 else "Gaussian"}
-    lines = focus_content.splitlines()
-    labels = [i for i, line in enumerate(lines) if g16_log_patterns.FREQUENCY_LABEL.match(line)]
-    frequency_groups = g16_log_patterns.FREQUENCIES.find_matches(focus_content)
-    # Skipping one malformed group can turn a transition state into a minimum.
-    if len(labels) != len(frequency_groups):
-        return None
-    if not frequency_groups:
+    labels = g16_log_patterns.FREQUENCY_LABEL.find_matches(focus_content)
+    if not labels:
         return vib_dict
     groups: list[tuple[int, str]] = []
     frequencies: list[float] = []
     source_indices: list[int] = []
-    for i, group in enumerate(frequency_groups):
+    for i, label in enumerate(labels):
+        # Skipping a malformed group can turn a transition state into a minimum.
+        group = g16_log_patterns.FREQUENCIES.match(focus_content, label.start())
+        if group is None:
+            return None
         values = _parse_number_row(group.group("values"))
         frequencies.extend(values)
-        end = (
-            frequency_groups[i + 1].start() if i + 1 < len(frequency_groups) else len(focus_content)
-        )
+        end = labels[i + 1].start() if i + 1 < len(labels) else len(focus_content)
         groups.append((len(values), focus_content[group.end() : end]))
-        for previous in reversed(lines[max(0, labels[i] - 2) : labels[i]]):
+        # Only the two rows immediately before Frequencies can identify modes.
+        stop = focus_content.rfind("\n", 0, label.start())
+        for _ in range(2):
+            if stop < 0:
+                break
+            start = focus_content.rfind("\n", 0, stop) + 1
+            previous = focus_content[start:stop].rstrip("\r")
+            stop = start - 1
             if header := g16_log_patterns.MODE_INDEX_ROW.match(previous):
                 indices = header.group("indices").split()
                 if len(indices) == len(values):
@@ -692,7 +701,9 @@ def extract_vibrations_from_state(
     marker = "MolOP imaginary modes:"
     if marker in focus_content:
         marker_rows = [
-            line.strip()[len(marker) :].split() for line in lines if line.strip().startswith(marker)
+            line.strip()[len(marker) :].split()
+            for line in focus_content.splitlines()
+            if line.strip().startswith(marker)
         ]
         if (
             len(marker_rows) != 1
