@@ -37,6 +37,7 @@ def test_format_transform_public_signature_contract() -> None:
         "format",
         "file_path",
         "write_to_disk",
+        "return_report",
         "kwargs",
     ]
     assert frame_sig.parameters["file_path"].default is None
@@ -50,6 +51,7 @@ def test_format_transform_public_signature_contract() -> None:
         "file_path",
         "embed_in_one_file",
         "write_to_disk",
+        "return_report",
         "kwargs",
     ]
     assert file_sig.parameters["frame"].default == -1
@@ -66,6 +68,7 @@ def test_format_transform_public_signature_contract() -> None:
         "embed_in_one_file",
         "write_to_disk",
         "n_jobs",
+        "return_report",
         "kwargs",
     ]
     assert batch_sig.parameters["output_dir"].default is None
@@ -73,6 +76,23 @@ def test_format_transform_public_signature_contract() -> None:
     assert batch_sig.parameters["embed_in_one_file"].default is True
     assert batch_sig.parameters["write_to_disk"].default is False
     assert batch_sig.parameters["n_jobs"].default == -1
+    for sig in (frame_sig, file_sig, batch_sig):
+        assert sig.parameters["return_report"].default is False
+        assert sig.parameters["return_report"].kind is Parameter.KEYWORD_ONLY
+
+
+@pytest.mark.parametrize(
+    "mixin", [FrameFormatTransformMixin, FormatTransformMixin, BatchFormatTransformMixin]
+)
+def test_export_check_accepts_the_same_writer_arguments(mixin) -> None:
+    params = signature(mixin.check_export).parameters
+    transform = signature(mixin.format_transform).parameters
+    assert set(params) == set(transform) - {"return_report"}
+    assert params["write_to_disk"].default is None
+    assert params["write_to_disk"].kind is Parameter.KEYWORD_ONLY
+    assert params["format"].kind is Parameter.POSITIONAL_OR_KEYWORD
+    if "frame" in params:
+        assert params["frame"].default == -1
 
 
 def test_to_summary_df_public_signature_contract() -> None:
@@ -154,6 +174,7 @@ def test_all_public_n_jobs_defaults_are_minus_one() -> None:
         FileBatchModelDisk.copy_to,
         FileBatchModelDisk.move_to,
         BatchFormatTransformMixin.format_transform,
+        BatchFormatTransformMixin.check_export,
     )
 
     for callable_obj in callables:
@@ -194,7 +215,9 @@ def test_frame_selector_contract() -> None:
 
 
 def test_cli_chain_contract_metadata_and_terminal_validation() -> None:
-    assert {"--write", "--no-write"}.issubset(FORMAT_TRANSFORM_STATIC_OPTIONS)
+    assert {"--write", "--no-write", "--check", "--report"}.issubset(
+        FORMAT_TRANSFORM_STATIC_OPTIONS
+    )
     assert OPERATION_REGISTRY["format-transform"].return_kind == "terminal"
     assert OPERATION_REGISTRY["format-transform"].effect == "writes-files"
     assert OPERATION_REGISTRY["to-summary-df"].return_kind == "terminal"

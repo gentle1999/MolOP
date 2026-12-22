@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 from stat import S_ISREG
 
+from molop.io._output_paths import absolute_path
 from molop.io.base_models.source import DecodedSource, SidecarSource
 from molop.io.codec_types import ParseOptions, SidecarInput
 
@@ -60,13 +62,24 @@ def read_sidecar(path: Path, options: ParseOptions) -> DecodedSource:
     )
 
 
-def sidecar_source(
-    path: Path, kind: str, source: DecodedSource, options: ParseOptions
-) -> SidecarSource:
-    raw = source.raw_bytes
-    return SidecarSource(
-        kind=kind,
-        path=str(path),
-        size_bytes=len(raw),
-        sha256=sha256(raw).hexdigest() if options.capture_source_evidence else None,
-    )
+@dataclass
+class SidecarTrace:
+    """Collect merge decisions at the point where a reader makes them."""
+
+    provided: set[str] = field(default_factory=set)
+    merged: set[str] = field(default_factory=set)
+    checked: set[str] = field(default_factory=set)
+
+    def source(
+        self, path: Path, kind: str, source: DecodedSource, options: ParseOptions
+    ) -> SidecarSource:
+        raw = source.raw_bytes
+        return SidecarSource(
+            kind=kind,
+            path=absolute_path(path),
+            size_bytes=len(raw),
+            sha256=sha256(raw).hexdigest() if options.capture_source_evidence else None,
+            provided_fields=tuple(sorted(self.provided)),
+            merged_fields=tuple(sorted(self.merged)),
+            checked_fields=tuple(sorted(self.checked)),
+        )

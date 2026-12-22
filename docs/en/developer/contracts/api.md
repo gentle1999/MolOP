@@ -13,7 +13,9 @@ the [parser contract](parser.md).
 | Parse files and globs | [`AutoParser(...)`](#autoparser) | `FileBatchModelDisk` |
 | Stream one outcome per input | [`iter_parse_outcomes(...)`](#iter_parse_outcomes) | `FileParseOutcome` iterator |
 | Select frames | [Frame selector](#frame-selector) | Normalized frame indices |
-| Convert formats | [`format_transform(...)`](#format_transform) | Rendered text or path mapping |
+| Trace one calculation | [`file.calculation`](#calculation) | `Calculation` view over existing frames |
+| Check an export | [`check_export(...)`](#check_export) | `ExportOutcome` or `ExportReport` |
+| Convert formats | [`format_transform(...)`](#format_transform) | Rendered text, path mapping or optional report |
 | Render trajectories | [`draw_animation(...)`](#draw_animation) | GIF or animated SVG |
 | Export TS endpoints | [`save_pre_post_ts(...)`](#save_pre_post_ts) | Endpoint path mapping |
 | Build a table | [`to_summary_df(...)`](#to_summary_df) | `pandas.DataFrame` |
@@ -109,6 +111,21 @@ outcomes. Closing the iterator early releases MolOP-created workers and result
 streams. With `fail_fast=True`, the first non-`ok` outcome raises
 `BatchParseError` and cancels remaining work.
 
+## `calculation`
+
+`file.calculation.primary` references the original file. Each entry in `stages` has the
+original `frame_count` and a tuple of retained `frames`. `input` exposes the settings
+on the first retained frame of the first stage. `results` is the last frame of the final
+stage. An unavailable frame or absent input settings yield `None`.
+`batch.calculations` groups only linked companions. Batch indexing and transforms
+still operate on individual files.
+
+`sources_for(field, frame=None)` queries the final result by default. Pass an integer
+to select a retained frame by position. Companions list fields they supplied in
+`provided_fields`, fields combined with existing data in `merged_fields` and
+consistency checks in `checked_fields`. A checked field can also supply a result.
+Sources reflect parse-time decisions and do not track subsequent edits.
+
 ## Frame selector {#frame-selector}
 
 The same selector is used by Python conversion and summary APIs:
@@ -124,6 +141,20 @@ Strings other than `"all"` raise `ValueError`; a sequence containing a
 non-integer raises `TypeError`. For summaries, `on_missing_frame="skip"` drops
 out-of-range indices and `"error"` raises `IndexError`. `slice` is not part of
 this API contract.
+
+## `check_export`
+
+Frames and files return an `ExportOutcome`. Batches return an `ExportReport`.
+Checks use the same writer and format options and may trigger graph reconstruction.
+They discard the rendered text without writing. A path enables destination checks
+unless `write_to_disk=False`. Checks can plan paths in a future directory. Actual
+writes remain subject to directory requirements and filesystem permissions.
+
+An outcome has a `status` of `ready`, `rendered`, `written` or `failed`.
+`missing` lists required data gaps. `failure` includes a code, reason and a hint
+when available. Batch `outcomes` retain file order, with `succeeded` and `failures`
+for filtering. A path conflict blocks the entire batch write. `to_dict()` returns
+metadata only.
 
 ## `format_transform`
 
@@ -166,14 +197,15 @@ Use the object level that matches the desired output:
 | `embed_in_one_file` | file, batch | `True` | Combine selected frames when the writer supports it. |
 | `write_to_disk` | frame, file, batch | `False` | Write output; disk-backed objects use a source-derived path when no path is supplied. |
 | `file_path` / `output_dir` | frame/file / batch | `None` | Destination used only when writing. A memory-only object needs `file_path`; a batch `output_dir` must already exist in the Python API. |
-| `n_jobs` | batch | `1` | Number of workers for the batch operation. |
+| `n_jobs` | batch | `-1` | Number of workers for batch checks and conversions. |
+| `return_report` | frame, file, batch | `False` | Set to `True` for the same result types as `check_export`, with rendered text for successful conversions. |
 | `**kwargs` | frame, file, batch | - | Writer-specific options, such as Gaussian route or link-0 settings. |
 
-Returns `str` for one frame, `str` or `list[str]` for a file, and
-`dict[str, str | list[str]]` for a batch. Unsupported formats, writer
-validation errors, and write errors propagate to the caller. Batch conversion
-logs a warning and returns an empty value for a file whose conversion fails;
-inspect the log when a mapping contains an empty string or list.
+By default a frame returns `str`, a file returns `str` or `list[str]`, and a batch
+returns `dict[str, str | list[str]]`. Frames and files raise conversion errors.
+Batch conversion logs per-file failures and returns an empty string or list for each
+failed file. With `return_report=True`, inspect per-file failures and get successful
+conversions from `outcome.value` or `report.outputs`.
 
 See [transform behavior](../../reference/behavior/transforms.md) for writer domains, frame
 composition, and format-specific details.

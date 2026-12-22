@@ -105,6 +105,9 @@ An operation chain uses the successfully parsed inputs. It exits with a nonzero 
 parses or a conversion, copy, or move fails. Use `--report` separately to identify partial parse failures.
 File outputs are checked against the original inputs, including paths excluded by filters.
 
+With `parse --sidecars --report`, JSON also includes `calculations` with the
+`sources` and `stages` of each calculation. Parse counts still refer to individual files.
+
 ## Chainable operations
 
 | Operation | Required options | Result state |
@@ -122,7 +125,7 @@ For `filter-value`, `charge` and `multiplicity` require a finite number. `format
 | Operation | Main options | Output |
 | --- | --- | --- |
 | `to-summary-df` | `--frame`, `--full`, `--out`, `--format` | CSV/JSON or terminal table |
-| `format-transform` | `--format`, `--output-dir`, `--frame`, `--write/--no-write` | Rendered text or files |
+| `format-transform` | `--format`, `--output-dir`, `--frame`, `--write/--no-write`, `--check`, `--report` | Rendered text, files or a report |
 | `draw-grid-image` | `--out` | PNG/SVG image |
 | `groupby` | grouping options | Grouped paths |
 | `copy-to` | destination | Copied source files |
@@ -205,7 +208,15 @@ molop parse "input.out" format-transform --help
 - `--embed/--no-embed` controls multi-frame embedding.
 - `--output-dir DIR` selects a directory and enables writing by default.
 - `--write` writes beside the source when no output directory is given.
-- `--no-write` returns rendered output even when an output directory is present.
+- `--no-write` disables writing and prints rendered output by default.
+- `--check` checks the selected frames and planned paths without creating files or directories, even with `--write`.
+- `format-transform --report` converts with the usual write options and prints just the conversion report.
+
+For example, `molop -q parse job.out --sidecars --output-format json format-transform --format wfn --check`
+checks whether the input can produce a WFN file. Replace `--check` with `--report --output-dir orbitals`
+to write files and get a report. Both reports include conversion failures, known data losses and
+paths that failed to parse. Any failure sets exit code 1. Put `--output-format json` before
+`format-transform` and the conversion flag `--report` after it.
 
 Writer-specific options follow static options and accept both `--key value` and `--key=value`.
 

@@ -690,6 +690,41 @@ def _specs_use_annotation_name(specs: list[_RenderSpec], name: str) -> bool:
     return False
 
 
+def _report_methods(lines: list[str], domain: str, value_type: str) -> None:
+    """Keep report return types separate from the existing per-writer overloads."""
+    batch = domain == "batch"
+    result = "ExportReport" if batch else "ExportOutcome"
+    frame = "frame: FrameSelector = -1, " if domain != "frame" else ""
+    path = (
+        "output_dir: str | os.PathLike[str] | None = None, "
+        if batch
+        else "file_path: os.PathLike | str | None = None, "
+    )
+    embed = "embed_in_one_file: bool = True, " if frame else ""
+    jobs = "n_jobs: int = -1, " if batch else ""
+    lines.append(
+        f"    def check_export(self, format: str, {frame}*, {path}{embed}"
+        f"write_to_disk: bool | None = None, {jobs}**kwargs: Any) -> {result}: ..."
+    )
+    options = (
+        (path + frame if batch else frame + path) + embed + "write_to_disk: bool = False, " + jobs
+    )
+    for flag, output in (
+        ("Literal[True]", result),
+        ("Literal[False]", value_type),
+        ("bool", f"{value_type} | {result}"),
+    ):
+        lines.append("    @overload")
+        lines.append(
+            f"    def format_transform(self, format: str, {options}*, "
+            f"return_report: {flag}, **kwargs: Any) -> {output}:"
+        )
+        lines.append(
+            '        """Pass return_report=True to retain conversion diagnostics and rendered text."""'
+        )
+        lines.append("        ...")
+
+
 def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_RenderSpec]) -> str:
     file_specs = sorted(file_specs, key=lambda s: s.format_id)
     frame_specs = sorted(frame_specs, key=lambda s: s.format_id)
@@ -722,6 +757,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
             "from typing import Any, Literal, overload",
             "",
             "from molop.io.codec_types import GraphPolicy",
+            "from molop.io.export_report import ExportOutcome",
             "from molop.io.frame_selection import FrameSelector",
             *([""] + extra_imports if extra_imports else []),
         ]
@@ -733,6 +769,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     )
 
     lines.append("class FrameFormatTransformMixin:")
+    _report_methods(lines, "frame", frame_return_type)
     for s in frame_specs:
         lines.append("    @overload")
         lines.append("    def format_transform(")
@@ -742,6 +779,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
         lines.append("        write_to_disk: bool = False,")
         lines.append("        *,")
         lines.append("        graph_policy: GraphPolicy | None = None,")
+        lines.append("        return_report: Literal[False] = False,")
         for p in s.params:
             lines.append(f"        {_render_param_decl(p)}")
         lines.append("        **kwargs: Any,")
@@ -766,6 +804,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     lines.append("        write_to_disk: bool = False,")
     lines.append("        *,")
     lines.append("        graph_policy: GraphPolicy | None = None,")
+    lines.append("        return_report: Literal[False] = False,")
     lines.append("        **kwargs: Any,")
     lines.append("    ) -> str:")
     lines.extend(_render_doc_block(frame_combined_doc))
@@ -773,6 +812,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     lines.append("")
 
     lines.append("class FormatTransformMixin:")
+    _report_methods(lines, "file", file_return_type)
     for s in file_specs:
         lines.append("    @overload")
         lines.append("    def format_transform(")
@@ -784,6 +824,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
         lines.append("        write_to_disk: bool = False,")
         lines.append("        *,")
         lines.append("        graph_policy: GraphPolicy | None = None,")
+        lines.append("        return_report: Literal[False] = False,")
         for p in s.params:
             lines.append(f"        {_render_param_decl(p)}")
         lines.append("        **kwargs: Any,")
@@ -810,6 +851,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     lines.append("        write_to_disk: bool = False,")
     lines.append("        *,")
     lines.append("        graph_policy: GraphPolicy | None = None,")
+    lines.append("        return_report: Literal[False] = False,")
     lines.append("        **kwargs: Any,")
     lines.append("    ) -> str | list[str]:")
     lines.extend(_render_doc_block(file_combined_doc))
@@ -831,7 +873,7 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
     )
     lines: list[str] = []
     extra_imports = _render_extra_import_lines(specs)
-    prelude_imports = []
+    prelude_imports = ["import os"]
     if _specs_use_annotation_name(specs, "Sequence"):
         prelude_imports.append("from collections.abc import Sequence")
     prelude_imports.extend(
@@ -839,6 +881,7 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
             "from typing import Any, Literal, overload",
             "",
             "from molop.io.codec_types import GraphPolicy",
+            "from molop.io.export_report import ExportReport",
             "from molop.io.frame_selection import FrameSelector",
             *([""] + extra_imports if extra_imports else []),
         ]
@@ -849,18 +892,20 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
         prelude_imports,
     )
     lines.append("class BatchFormatTransformMixin:")
+    _report_methods(lines, "batch", return_type)
     for s in specs:
         lines.append("    @overload")
         lines.append("    def format_transform(")
         lines.append("        self,")
         lines.append(f'        format: Literal["{s.format_id}"],')
-        lines.append("        output_dir: str | None = None,")
+        lines.append("        output_dir: str | os.PathLike[str] | None = None,")
         lines.append("        frame: FrameSelector = -1,")
         lines.append("        embed_in_one_file: bool = True,")
         lines.append("        write_to_disk: bool = False,")
         lines.append("        n_jobs: int = -1,")
         lines.append("        *,")
         lines.append("        graph_policy: GraphPolicy | None = None,")
+        lines.append("        return_report: Literal[False] = False,")
         for p in s.params:
             lines.append(f"        {_render_param_decl(p)}")
         lines.append("        **kwargs: Any,")
@@ -881,13 +926,14 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
     lines.append("    def format_transform(")
     lines.append("        self,")
     lines.append("        format: str,")
-    lines.append("        output_dir: str | None = None,")
+    lines.append("        output_dir: str | os.PathLike[str] | None = None,")
     lines.append("        frame: FrameSelector = -1,")
     lines.append("        embed_in_one_file: bool = True,")
     lines.append("        write_to_disk: bool = False,")
     lines.append("        n_jobs: int = -1,")
     lines.append("        *,")
     lines.append("        graph_policy: GraphPolicy | None = None,")
+    lines.append("        return_report: Literal[False] = False,")
     lines.append("        **kwargs: Any,")
     lines.append("    ) -> dict[str, str | list[str]]:")
     lines.extend(_render_doc_block(combined_doc))

@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING, Literal, overload
 from typing_extensions import Unpack
 
 from molop.io._output_paths import absolute_path as _absolute_path
+from molop.io.base_models.calculation_view import Calculation
 from molop.io.codec_exceptions import FormatMismatchError, ParseError, UnsupportedFormatError
+from molop.io.export_report import ExportOutcome, ExportReport
 from molop.io.FileBatchModelDisk import FileBatchModelDisk
 from molop.io.FileBatchParserDisk import (
     FileBatchParserDisk,
@@ -383,6 +385,9 @@ __all__ = [
     "AutoTextParser",
     "BatchParseError",
     "BatchParseResult",
+    "Calculation",
+    "ExportOutcome",
+    "ExportReport",
     "FileParseOutcome",
     "ParseFailure",
     "iter_parse_outcomes",

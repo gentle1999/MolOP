@@ -976,6 +976,9 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             context={"force_unit_transform": self.parse_options.force_unit_transform},
         )
         _chem_file._source_size_bytes = len(decoded_source.raw_bytes)
+        # Keep the cheap stage layout even without hashing source evidence.
+        # Empty and unretained stages must not inherit a preceding result.
+        _chem_file._segment_frame_counts = tuple(len(s.frames) for s in located_segments)
         if self.capture_source_evidence:
             decoded_source.prepare_blocks(
                 tuple(
@@ -1053,6 +1056,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
                     frame_text if parser_text is file_content else frame_block.text(file_content)
                 )
                 frame._source_frame_index = file_frame_indices[(segment_index, segment_frame_index)]
+                frame._source_segment_index = segment_index
                 self._apply_forced_charge_and_multiplicity(
                     frame,
                     charge=final_charge,

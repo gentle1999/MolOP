@@ -14,6 +14,7 @@ from pydantic import Field, model_validator
 from molop.io.base_models.ChemFileFrame import BaseQMInputFrame
 from molop.io.base_models.DataClasses import Comment
 from molop.io.base_models.Mixins import DiskStorageMixin, MemoryStorageMixin
+from molop.io.codec_exceptions import MissingExportData
 from molop.io.logic.gaussian.input.GaussianInput import (
     GJFAtomSpecification as GJFAtomSpecification,
 )
@@ -380,7 +381,11 @@ class GJFFileFrameMixin:
             fragment.atom_specifications
             for fragment in molecule_specifications_to_use.molecule_fragments
         ):
-            raise ValueError("Gaussian input requires coordinates or a checkpoint geometry route")
+            raise MissingExportData(
+                "Gaussian input requires coordinates or a checkpoint geometry route",
+                "coords",
+                hint="Provide molecule_specifications or a route that reads checkpoint geometry.",
+            )
         connectivity_text: str | None = None
         if add_gjf_connectivity:
             if molecule_specifications is not None:

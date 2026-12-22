@@ -3,6 +3,7 @@ from typing import Any, Literal, cast
 
 import numpy as np
 
+from molop.io.codec_exceptions import MissingExportData
 from molop.io.logic.coords._xyz_comment import CHARGE_MULTIPLICITY
 from molop.structure.serialization import read_sdf_graph, sdf_block
 from molop.structure.topology import coupled_multiplicity, get_formal_num_radicals
@@ -11,7 +12,12 @@ from molop.utils.types import RdMol
 
 def render_xyz_frame(target: Any, *, comment: str | None = None, stored_comment: str = "") -> str:
     if not target.atoms:
-        raise ValueError("XYZ output requires at least one atom with coordinates")
+        raise MissingExportData(
+            "XYZ output requires at least one atom with coordinates",
+            "atoms",
+            "coords",
+            hint="Use a geometry-bearing input or supply the corresponding geometry with sidecars.",
+        )
     state = f"charge {target.charge} multiplicity {target.multiplicity}"
     comment_to_use = (comment or stored_comment or state).strip()
     if not comment:

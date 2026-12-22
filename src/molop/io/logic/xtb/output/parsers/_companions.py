@@ -26,7 +26,7 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     _xtb_charge_table,
     split_xtb_vertical_sections,
 )
-from molop.io.sidecars import discoverable, read_sidecar, select_sidecars, sidecar_source
+from molop.io.sidecars import SidecarTrace, discoverable, read_sidecar, select_sidecars
 
 
 def _discover(
@@ -105,7 +105,7 @@ def _same(left: Any, right: Any, name: str, tolerance: float) -> None:
         raise ValueError(f"inconsistent {name} between xTB sources")
 
 
-def _modes(main: Vibrations, extra: Vibrations, kind: str) -> Vibrations:
+def _modes(main: Vibrations, extra: Vibrations, kind: str, trace: SidecarTrace) -> Vibrations:
     # stdout has two decimal places, while g98 and JSON retain more.
     # Never sort frequencies separately from vectors, IR or Raman channels.
     data = main.model_dump(round_trip=True)
@@ -120,6 +120,7 @@ def _modes(main: Vibrations, extra: Vibrations, kind: str) -> Vibrations:
         if not len(new):
             continue
         if len(old):
+            trace.checked.add("vibrations." + name)
             _same(
                 old.magnitude,
                 new.magnitude,
@@ -133,6 +134,7 @@ def _modes(main: Vibrations, extra: Vibrations, kind: str) -> Vibrations:
             or (kind == "vibspectrum" and name != "frequencies")
         ):
             data[name] = new
+            trace.provided.add("vibrations." + name)
     if extra.vibration_modes:
         if main.vibration_modes:
             raise ValueError("multiple normal mode vector sources")
@@ -145,17 +147,23 @@ def _modes(main: Vibrations, extra: Vibrations, kind: str) -> Vibrations:
             "mass_weighting",
         ):
             data[name] = getattr(extra, name)
+            trace.provided.add("vibrations." + name)
     if kind == "vibspectrum" and any(i is not None for i in extra.source_mode_indices):
         data["source_mode_indices"] = extra.source_mode_indices
+        trace.provided.add("vibrations.source_mode_indices")
     return Vibrations.model_validate(data)
 
 
 def _orbitals(
-    main: MolecularOrbitals, extra: MolecularOrbitals, declared: int | None = None
+    main: MolecularOrbitals,
+    extra: MolecularOrbitals,
+    trace: SidecarTrace,
+    declared: int | None = None,
 ) -> MolecularOrbitals:
     if main.orbital_basis != extra.orbital_basis:
         raise ValueError("inconsistent spin channels between xTB sources")
-    if declared and len(extra) < declared:
+    partial = bool(declared and len(extra) < declared)
+    if partial:
         # PTB JSON provides consecutive levels through HOMO + 8. Use the
         # matching stdout suffix, including any holes in the printed table.
         if declared != len(main) or main.orbital_basis != "shared_spatial":
@@ -170,7 +178,7 @@ def _orbitals(
         )
     if declared and declared < len(main):
         raise ValueError("xTB sidecar omits previously observed orbitals")
-    check_orbital_levels(main, extra, atol=0.00051)
+    check_orbital_levels(main, extra, trace, atol=0.00051)
     # WFN and Molden can omit virtual orbitals in one or both spin channels.
     # The occupied coefficients remain accessible on the separate wavefunction.
     if len(extra) < len(main) or (
@@ -190,19 +198,40 @@ def _orbitals(
         ).model_copy(update={"coefficients": extra.coefficients})
     extra.reported_homo_index = main.reported_homo_index
     extra.reported_lumo_index = main.reported_lumo_index
+    if partial:
+        trace.merged.add("molecular_orbitals")
+    else:
+        trace.provided.update(
+            "molecular_orbitals." + key
+            for key in type(extra).model_fields
+            if key not in {"reported_homo_index", "reported_lumo_index"}
+            and getattr(extra, key) is not None
+            and (not isinstance(getattr(extra, key), list) or getattr(extra, key))
+        )
     return extra
 
 
-def _merge(fields: dict[str, Any], extra: dict[str, Any], kind: str, expected: list[int]) -> None:
+def _merge(
+    fields: dict[str, Any],
+    extra: dict[str, Any],
+    kind: str,
+    expected: list[int],
+    trace: SidecarTrace,
+) -> None:
     atoms = fields.get("atoms") or expected
     count = len(atoms) or fields.get("source_atom_count")
     new_count = len(extra.get("atoms", [])) or extra.get("source_atom_count")
     if count and new_count and count != new_count:
         raise ValueError("inconsistent atom count between xTB sources")
+    if count and new_count:
+        trace.checked.add("source_atom_count")
     if "atoms" in extra:
         if atoms and atoms != extra["atoms"]:
             raise ValueError("inconsistent atom order between xTB sources")
+        if atoms:
+            trace.checked.add("atoms")
         if fields.get("atoms"):
+            trace.checked.add("coords")
             _same(
                 fields["coords"].m_as("angstrom"),
                 extra["coords"].m_as("angstrom"),
@@ -213,6 +242,7 @@ def _merge(fields: dict[str, Any], extra: dict[str, Any], kind: str, expected: l
             for name in ("coordinate_source", "coordinate_provenance"):
                 extra.pop(name, None)
     if "energies" in fields and "energies" in extra:
+        trace.checked.add("energies.total_energy")
         _same(
             fields["energies"].total_energy.m_as("hartree"),
             extra["energies"].total_energy.m_as("hartree"),
@@ -222,12 +252,14 @@ def _merge(fields: dict[str, Any], extra: dict[str, Any], kind: str, expected: l
     for name in ("forces", "hessian"):
         if name in fields and name in extra:
             _same(fields[name].magnitude, extra[name].magnitude, name, 1e-7)
+            trace.checked.add(name)
     if "vibrations" in extra and "vibrations" in fields:
-        fields["vibrations"] = _modes(fields["vibrations"], extra["vibrations"], kind)
+        fields["vibrations"] = _modes(fields["vibrations"], extra["vibrations"], kind, trace)
     if "molecular_orbitals" in fields and "molecular_orbitals" in extra:
         fields["molecular_orbitals"] = _orbitals(
             fields["molecular_orbitals"],
             extra["molecular_orbitals"],
+            trace,
             extra.get("source_orbital_count"),
         )
     if "wavefunction" in extra and "wavefunction" in fields:
@@ -235,14 +267,18 @@ def _merge(fields: dict[str, Any], extra: dict[str, Any], kind: str, expected: l
     if "lmo_info" in extra and "lmo_info" in fields:
         previous, incoming = fields["lmo_info"], extra["lmo_info"]
         _same(previous.centers.m_as("bohr"), incoming.centers.m_as("bohr"), "LMO centers", 1e-8)
+        trace.checked.add("lmo_info.centers")
         if incoming.type_codes:
             fields["lmo_info"] = incoming
+            trace.provided.add("lmo_info")
     if "charge_spin_populations" in fields and "charge_spin_populations" in extra:
         old = fields["charge_spin_populations"].populations
         new = extra["charge_spin_populations"].populations
         for key in old.keys() & new.keys():
             _same(old[key].values, new[key].values, key, 0.00051)
+            trace.checked.add("charge_spin_populations.populations." + key)
             new[key].metadata = {**old[key].metadata, **new[key].metadata}
+        trace.provided.update("charge_spin_populations.populations." + key for key in new)
         fields["charge_spin_populations"] = ChargeSpinPopulations(populations={**old, **new})
     if "bond_orders" in fields and "bond_orders" in extra:
         old_values = fields["bond_orders"]["wiberg_bond_order"].values
@@ -251,12 +287,20 @@ def _merge(fields: dict[str, Any], extra: dict[str, Any], kind: str, expected: l
             raise ValueError("inconsistent Wiberg bond-order dimensions")
         observed = np.isfinite(old_values) & np.isfinite(record.values)
         _same(old_values[observed], record.values[observed], "Wiberg bond orders", 0.001)
+        if observed.any():
+            trace.checked.add("bond_orders")
         missing = ~np.isfinite(record.values)
+        if np.any(missing & np.isfinite(old_values)):
+            trace.merged.add("bond_orders")
+        else:
+            trace.provided.add("bond_orders")
         record.values[missing] = old_values[missing]
         fields["bond_orders"] = extra["bond_orders"]
     for key, value in extra.items():
         if key not in {"charge", "multiplicity", "method"} and fields.get(key) is None:
             fields[key] = value
+            if value is not None:
+                trace.provided.add(key)
 
 
 def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParseContext) -> None:
@@ -293,6 +337,7 @@ def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParse
         return {"json": 1, "input": 2, "molden": 2, "wfn": 2, "wbo": 3}.get(suffix, 0)
 
     for path in sorted(paths, key=priority):
+        trace = SidecarTrace()
         try:
             if options.only_extract_structure and path.name.lower().rsplit(".", 1)[-1] in {
                 "hessian",
@@ -332,6 +377,10 @@ def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParse
                     "multiplicity"
                 ] != metadata.get("multiplicity"):
                     raise ValueError("inconsistent multiplicity between xTB sources")
+                if info["method"] and metadata.get("method"):
+                    trace.checked.add("method")
+                if "number of unpaired electrons" in json_data:
+                    trace.checked.add("multiplicity")
             extra = extract_auxiliary(
                 block,
                 kind,
@@ -344,8 +393,10 @@ def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParse
             for key in ("charge", "multiplicity"):
                 if key in extra and key in metadata and extra[key] != metadata[key]:
                     raise ValueError(f"inconsistent {key} between xTB sources")
-            _merge(fields, extra, kind, expected)
+                if key in extra and key in metadata:
+                    trace.checked.add(key)
+            _merge(fields, extra, kind, expected, trace)
         except (ValueError, OSError) as exc:
             raise ValueError(f"Invalid xTB sidecar {path.name}: {exc}") from exc
-        sources.append(sidecar_source(path, kind, source, options))
+        sources.append(trace.source(path, kind, source, options))
     fields["sidecar_sources"] = sources

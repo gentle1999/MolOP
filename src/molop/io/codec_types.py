@@ -55,6 +55,7 @@ class ParseWarning:
 class ConversionWarning:
     code: str
     message: str
+    fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

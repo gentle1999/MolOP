@@ -81,6 +81,8 @@ FORMAT_TRANSFORM_STATIC_OPTIONS = {
     "--no-embed",
     "--write",
     "--no-write",
+    "--check",
+    "--report",
     "--n-jobs",
     "-h",
     "--help",
@@ -786,6 +788,17 @@ def sample(n: int = 10, seed: int | None = None) -> OperationCall:
     default=None,
     help="Write generated files. Without --output-dir, files are written next to each source file.",
 )
+@click.option(
+    "--check",
+    is_flag=True,
+    help="Check selected frames and planned paths without creating files or directories.",
+)
+@click.option(
+    "--report",
+    "return_report",
+    is_flag=True,
+    help="Report per-input conversion outcomes and data losses instead of printing file contents.",
+)
 @click.option("--n-jobs", type=int, default=-1, show_default=True, help="Number of parallel jobs.")
 @click.argument("extra_args", nargs=-1, type=click.UNPROCESSED, cls=DynamicFormatOptionsArgument)
 def format_transform(
@@ -794,6 +807,8 @@ def format_transform(
     frame: str = "-1",
     embed: bool = True,
     write_to_disk: bool | None = None,
+    check: bool = False,
+    return_report: bool = False,
     n_jobs: int = -1,
     extra_args: tuple[str, ...] = (),
 ) -> OperationCall:
@@ -810,6 +825,8 @@ def format_transform(
             frame=frame,
             embed=embed,
             write_to_disk=write_to_disk,
+            check=check,
+            return_report=return_report,
             n_jobs=n_jobs,
             format_options=options,
         ),

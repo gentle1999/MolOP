@@ -24,6 +24,37 @@ print(rendered[batch[0].file_path])
 
 The result is `{absolute source path: rendered value}`. `write_to_disk=False` creates no file.
 
+## Check for missing fields and information loss
+
+The sample ORCA log has coordinates for XYZ. WFN also requires a basis,
+orbital coefficients and occupations.
+
+```python
+check = batch.check_export("wfn")
+for item in check.failures:
+    print(", ".join(item.missing))
+
+report = batch.format_transform("xyz", return_report=True)
+print(report.outcomes[0].status, len(report.outputs))
+```
+
+??? example "Output"
+
+    ```text
+    wavefunction.basis, wavefunction.coefficients, wavefunction.occupations
+    rendered 1
+    ```
+
+- For diagnostics alone, use `check_export`. It runs the target writer and discards
+  the text without creating files or directories. Pass `file_path`, `output_dir`
+  or `write_to_disk=True` to check planned destinations for conflicts.
+- For both text and diagnostics, pass `return_report=True` directly to render once.
+  A frame or file returns one outcome with text in `item.value`. A batch report
+  includes only successful conversions in `outputs`.
+- `item.failure.hint` can suggest how to supply missing data, such as reading matching
+  companions with `sidecars=True`. Each entry in `item.warnings` lists known omissions
+  or zero placeholders in `fields`. Warnings leave `item.ok` unchanged.
+
 ## Write a batch
 
 ```python

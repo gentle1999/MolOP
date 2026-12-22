@@ -9,6 +9,7 @@ import numpy as np
 
 from molop.io.base_models.ChemFileFrame import BaseCalcFrame
 from molop.io.base_models.DataClasses import GaussianBasis
+from molop.io.codec_exceptions import MissingExportData
 from molop.io.logic.wavefunction._shells import molden_shells, wfn_primitives
 from molop.io.logic.wavefunction.parsers._basis import ANGULAR
 from molop.io.logic.wavefunction.parsers._common import EXPORT_TITLE
@@ -33,15 +34,23 @@ class _Orbitals:
 
 
 def _prepare(frame: object, occupied_only: bool) -> _Orbitals:
-    if (
-        not isinstance(frame, BaseCalcFrame)
-        or (wf := frame.wavefunction) is None
-        or wf.basis is None
-        or not wf.n_orbitals
-    ):
-        raise ValueError("Wavefunction export requires a Gaussian basis and MO coefficients")
-    if wf.occupations is None:
-        raise ValueError("Wavefunction export requires orbital occupations")
+    wf = frame.wavefunction if isinstance(frame, BaseCalcFrame) else None
+    if wf is None or wf.basis is None or not wf.n_orbitals or wf.occupations is None:
+        missing = []
+        if wf is None or wf.basis is None:
+            missing.append("wavefunction.basis")
+        if wf is None or not wf.n_orbitals:
+            missing.append("wavefunction.coefficients")
+        if wf is None or wf.occupations is None:
+            missing.append("wavefunction.occupations")
+        raise MissingExportData(
+            "Wavefunction export requires a Gaussian basis and MO coefficients with occupations. "
+            + "Missing: "
+            + ", ".join(missing),
+            *missing,
+            hint="Read a complete FCHK, ORCA JSON, Molden or WFN file, or use sidecars=True with its matching log.",
+        )
+    assert isinstance(frame, BaseCalcFrame)
     if np.iscomplexobj(wf.coefficients) or not np.isfinite(wf.coefficients).all():
         raise ValueError("Wavefunction export requires finite real MO coefficients")
     if (
@@ -54,7 +63,10 @@ def _prepare(frame: object, occupied_only: bool) -> _Orbitals:
         raise ValueError("Wavefunction data must be finite with positive Gaussian exponents")
     coords = getattr(frame, "standard_coords" if wf.orientation == "standard" else "coords", None)
     if coords is None:
-        raise ValueError(f"Missing {wf.orientation} coordinates for wavefunction export")
+        raise MissingExportData(
+            f"Missing {wf.orientation} coordinates for wavefunction export",
+            "standard_coords" if wf.orientation == "standard" else "coords",
+        )
     xyz = coords.m_as("bohr")
     atoms = frame.atoms
     if (

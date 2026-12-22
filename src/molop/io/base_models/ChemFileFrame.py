@@ -296,6 +296,7 @@ class BaseChemFileFrame(Molecule, Generic[ChemFileFrame]):
     )
     _frame_type: str = PrivateAttr(default="")
     _source_frame_index: int | None = PrivateAttr(default=None)
+    _source_segment_index: int | None = PrivateAttr(default=None)
     _next_frame: ChemFileFrame | None = PrivateAttr(default=None)
     _prev_frame: ChemFileFrame | None = PrivateAttr(default=None)
     _attached_to_file: bool = PrivateAttr(default=False)
