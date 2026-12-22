@@ -4108,6 +4108,8 @@
 若所有输入均未解析成功，或转换、复制、移动发生失败，命令链返回非零退出码。
 可单独运行 <code>--report</code> 查看哪些输入解析失败。写出前会检查目标是否与原始输入冲突，
 包括已被筛选排除的文件。</p>
+<p>组合使用 <code>parse --sidecars --report</code> 时，JSON 还包含 <code>calculations</code>，列出每次计算的
+<code>sources</code> 和 <code>stages</code>。报告仍按文件统计解析成败。</p>
 <h2 id="_3">可继续链接的操作<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -4159,8 +4161,8 @@
 </tr>
 <tr>
 <td><code>format-transform</code></td>
-<td><code>--format</code>, <code>--output-dir</code>, <code>--frame</code>, <code>--write/--no-write</code></td>
-<td>渲染文本或文件</td>
+<td><code>--format</code>, <code>--output-dir</code>, <code>--frame</code>, <code>--write/--no-write</code>, <code>--check</code>, <code>--report</code></td>
+<td>渲染文本、写出文件或生成报告</td>
 </tr>
 <tr>
 <td><code>draw-grid-image</code></td>
@@ -4245,8 +4247,14 @@
 <li><code>--embed/--no-embed</code> 控制多 frame 合并。</li>
 <li><code>--output-dir DIR</code> 指定目录并默认写盘。</li>
 <li><code>--write</code> 无输出目录时写到源目录。</li>
-<li><code>--no-write</code> 即使给出输出目录也只输出渲染结果。</li>
+<li><code>--no-write</code> 关闭写盘，默认输出渲染结果。</li>
+<li><code>--check</code> 检查所选帧和计划输出路径。即使指定了 <code>--write</code>，也不会创建文件或目录。</li>
+<li><code>format-transform --report</code> 执行转换，按原有选项决定是否写盘，终端只打印转换报告。</li>
 </ul>
+<p>例如，<code>molop -q parse job.out --sidecars --output-format json format-transform --format wfn --check</code>
+检查能否写出 WFN。把 <code>--check</code> 换成 <code>--report --output-dir orbitals</code> 可写盘并获取报告。
+两种报告都列出转换失败、已知信息损失及解析失败的路径。只要有一项失败，命令就返回退出码 1。
+<code>--output-format json</code> 放在 <code>format-transform</code> 前，转换报告的 <code>--report</code> 放在它后面。</p>
 <p>writer 特定参数跟在静态参数之后，支持 <code>--key value</code> 和 <code>--key=value</code> 两种写法。</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;input.out&quot;</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>orcainp<span class="w"> </span>--output-dir<span class="w"> </span>next<span class="w"> </span><span class="se">\</span>

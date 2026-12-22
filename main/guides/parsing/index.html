@@ -903,7 +903,7 @@
   <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        自动与显式格式检测
+        按计算查看结果和来源
       
     </span>
   </a>
@@ -914,7 +914,7 @@
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        并行与结构优先
+        自动与显式格式检测
       
     </span>
   </a>
@@ -925,7 +925,7 @@
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
-        发现失败文件
+        并行与结构优先
       
     </span>
   </a>
@@ -934,6 +934,17 @@
       
         <li class="md-nav__item">
   <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        发现失败文件
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
     <span class="md-ellipsis">
       
         深入了解
@@ -3829,7 +3840,7 @@
   <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        自动与显式格式检测
+        按计算查看结果和来源
       
     </span>
   </a>
@@ -3840,7 +3851,7 @@
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        并行与结构优先
+        自动与显式格式检测
       
     </span>
   </a>
@@ -3851,7 +3862,7 @@
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
-        发现失败文件
+        并行与结构优先
       
     </span>
   </a>
@@ -3860,6 +3871,17 @@
       
         <li class="md-nav__item">
   <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        发现失败文件
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
     <span class="md-ellipsis">
       
         深入了解
@@ -3978,14 +4000,16 @@ MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头�
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoFileParser</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">job</span> <span class="o">=</span> <span class="n">AutoFileParser</span><span class="p">(</span><span class="s2">&quot;water.out&quot;</span><span class="p">,</span> <span class="n">sidecars</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4"></a><a href="#__codelineno-8-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">job</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">([</span><span class="n">source</span><span class="o">.</span><span class="n">kind</span> <span class="k">for</span> <span class="n">source</span> <span class="ow">in</span> <span class="n">frame</span><span class="o">.</span><span class="n">sidecar_sources</span><span class="p">])</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6"></a><a href="#__codelineno-8-6"><span class="linenos" data-linenos="6 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">hessian</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4"></a><a href="#__codelineno-8-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">calc</span> <span class="o">=</span> <span class="n">job</span><span class="o">.</span><span class="n">calculation</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5"></a><a href="#__codelineno-8-5"><span class="linenos" data-linenos="5 "></span></a><span class="nb">print</span><span class="p">([</span><span class="n">source</span><span class="o">.</span><span class="n">kind</span> <span class="k">for</span> <span class="n">source</span> <span class="ow">in</span> <span class="n">calc</span><span class="o">.</span><span class="n">sources</span><span class="p">])</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6"></a><a href="#__codelineno-8-6"><span class="linenos" data-linenos="6 "></span></a><span class="nb">print</span><span class="p">([</span><span class="n">source</span><span class="o">.</span><span class="n">kind</span> <span class="k">for</span> <span class="n">source</span> <span class="ow">in</span> <span class="n">calc</span><span class="o">.</span><span class="n">sources_for</span><span class="p">(</span><span class="s2">&quot;hessian&quot;</span><span class="p">)])</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7"></a><a href="#__codelineno-8-7"><span class="linenos" data-linenos="7 "></span></a><span class="nb">print</span><span class="p">(</span><span class="n">calc</span><span class="o">.</span><span class="n">results</span><span class="o">.</span><span class="n">hessian</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
 </span></code></pre></div>
 <details class="example">
 <summary>输出示例</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1"></a><a href="#__codelineno-9-1"><span class="linenos" data-linenos="1 "></span></a>[&#39;orcahess&#39;]
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2"></a><a href="#__codelineno-9-2"><span class="linenos" data-linenos="2 "></span></a>(9, 9)
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1"></a><a href="#__codelineno-9-1"><span class="linenos" data-linenos="1 "></span></a>[&#39;orcaout&#39;, &#39;orcahess&#39;]
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2"></a><a href="#__codelineno-9-2"><span class="linenos" data-linenos="2 "></span></a>[&#39;orcahess&#39;]
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3"></a><a href="#__codelineno-9-3"><span class="linenos" data-linenos="3 "></span></a>(9, 9)
 </span></code></pre></div>
 </details>
 <table>
@@ -4018,7 +4042,18 @@ MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头�
 <code>only_extract_structure=True</code> 跳过性质文件。xTB 主输出缺少坐标时仍可从附加文件补齐几何。</p>
 <p>常用选项都能直接传给解析函数，例如 <code>source_decode_errors="surrogateescape"</code>。
 需要在多次调用中复用同一组设置时，可构造 <code>ParseOptions</code> 并传给 <code>parse_options</code>。</p>
-<h2 id="_5">自动与显式格式检测<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<h2 id="_5">按计算查看结果和来源<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<p><code>job.calculation</code> 直接引用已解析的帧，查询时不会重读文件或复制矩阵。
+<code>calc.input</code> 给出首阶段保留的计算设置，<code>calc.stages</code> 按原文件顺序列出各阶段，
+<code>calc.frames</code> 包含保留的帧。最后一个阶段没有可用帧时，<code>calc.results</code> 为 <code>None</code>。
+多阶段任务可逐个查看 <code>stage.input</code> 和 <code>stage.results</code>。</p>
+<p>用 <code>calc.sources_for("wavefunction.coefficients")</code> 查询轨道系数的来源，
+或用 <code>calc.sources_for("vibrations.frequencies", frame=0)</code> 指定帧。
+返回值只包含提供该项数据的文件。字段缺失时返回空元组。
+仅用于核对的项目列在各来源的 <code>checked_fields</code> 中。</p>
+<p>如果同一批输入包含日志和附加文件，<code>batch.calculations</code> 把日志实际读取的附加文件归入相应计算。
+仅文件主名相同的独立任务各自保留。原始 <code>batch</code> 仍按文件索引。</p>
+<h2 id="_6">自动与显式格式检测<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
 <p>默认 <code>parser_detection="auto"</code> 根据扩展名选择候选 reader，并用内容探测排除不匹配项。
 扩展名和格式 ID 均不区分大小写。若显式指定了未知 ID，解析器会报告不支持该格式，
 不会再按扩展名自动选择。扩展名含义不明确时，可以指定格式 ID。</p>
@@ -4027,7 +4062,7 @@ MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头�
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3"></a><a href="#__codelineno-10-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">fchk</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;molecule.fchk&quot;</span><span class="p">,</span> <span class="n">parser_detection</span><span class="o">=</span><span class="s2">&quot;g16fchk&quot;</span><span class="p">)</span>
 </span></code></pre></div>
 <p>可用格式 ID 见<a href="../../reference/format_support/">格式支持概览</a>。</p>
-<h2 id="_6">并行与结构优先<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<h2 id="_7">并行与结构优先<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a><span class="n">batch</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="s2">&quot;results/*&quot;</span><span class="p">)</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3"></a><a href="#__codelineno-11-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">structures</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span>
@@ -4044,7 +4079,7 @@ worker 数量；小批量或排查问题时使用 <code>n_jobs=1</code>。CLI �
 <p>文件解析本身不使用 MolGR 安全上限：<code>AutoParser</code> 仍使用完整的 <code>effective_max_jobs</code>。只有进入
 MolGR 的分子图相关操作才使用更严格的可用 CPU 三分之二上限。</p>
 <p><code>only_extract_structure=True</code> 会跳过非结构结果，不适合提取能量或热化学。</p>
-<h2 id="_7">发现失败文件<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<h2 id="_8">发现失败文件<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos=" 2 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParser</span>
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos=" 3 "></span></a>
@@ -4064,7 +4099,7 @@ MolGR 的分子图相关操作才使用更严格的可用 CPU 三分之二上限
 </details>
 <p>不存在、格式不支持或没有可用 frame 的文件不会进入 batch，并会写入 MolOP 日志。排查时先用
 <code>n_jobs=1</code>，再按<a href="../troubleshooting/">常见问题</a>检查扩展名、编码和格式 ID。</p>
-<h2 id="_8">深入了解<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
+<h2 id="_9">深入了解<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../results/">读取计算结果</a></li>
 <li><a href="../batch/">批量汇总</a></li>

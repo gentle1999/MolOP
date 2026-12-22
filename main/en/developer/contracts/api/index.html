@@ -3297,10 +3297,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#calculation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        calculation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#frame-selector" class="md-nav__link">
     <span class="md-ellipsis">
       
         Frame selector
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check_export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_export
       
     </span>
   </a>
@@ -3920,10 +3942,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#calculation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        calculation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#frame-selector" class="md-nav__link">
     <span class="md-ellipsis">
       
         Frame selector
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check_export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_export
       
     </span>
   </a>
@@ -4091,9 +4135,19 @@ the <a href="../parser/">parser contract</a>.</p>
 <td>Normalized frame indices</td>
 </tr>
 <tr>
+<td>Trace one calculation</td>
+<td><a href="#calculation"><code>file.calculation</code></a></td>
+<td><code>Calculation</code> view over existing frames</td>
+</tr>
+<tr>
+<td>Check an export</td>
+<td><a href="#check_export"><code>check_export(...)</code></a></td>
+<td><code>ExportOutcome</code> or <code>ExportReport</code></td>
+</tr>
+<tr>
 <td>Convert formats</td>
 <td><a href="#format_transform"><code>format_transform(...)</code></a></td>
-<td>Rendered text or path mapping</td>
+<td>Rendered text, path mapping or optional report</td>
 </tr>
 <tr>
 <td>Render trajectories</td>
@@ -4191,6 +4245,18 @@ complete while retaining <code>input_index</code>; repeated input paths produce 
 outcomes. Closing the iterator early releases MolOP-created workers and result
 streams. With <code>fail_fast=True</code>, the first non-<code>ok</code> outcome raises
 <code>BatchParseError</code> and cancels remaining work.</p>
+<h2 id="calculation"><code>calculation</code><a class="headerlink" href="#calculation" title="Permanent link">&para;</a></h2>
+<p><code>file.calculation.primary</code> references the original file. Each entry in <code>stages</code> has the
+original <code>frame_count</code> and a tuple of retained <code>frames</code>. <code>input</code> exposes the settings
+on the first retained frame of the first stage. <code>results</code> is the last frame of the final
+stage. An unavailable frame or absent input settings yield <code>None</code>.
+<code>batch.calculations</code> groups only linked companions. Batch indexing and transforms
+still operate on individual files.</p>
+<p><code>sources_for(field, frame=None)</code> queries the final result by default. Pass an integer
+to select a retained frame by position. Companions list fields they supplied in
+<code>provided_fields</code>, fields combined with existing data in <code>merged_fields</code> and
+consistency checks in <code>checked_fields</code>. A checked field can also supply a result.
+Sources reflect parse-time decisions and do not track subsequent edits.</p>
 <h2 id="frame-selector">Frame selector<a class="headerlink" href="#frame-selector" title="Permanent link">&para;</a></h2>
 <p>The same selector is used by Python conversion and summary APIs:
 <code>int | Sequence[int] | "all"</code>.</p>
@@ -4220,6 +4286,17 @@ streams. With <code>fail_fast=True</code>, the first non-<code>ok</code> outcome
 non-integer raises <code>TypeError</code>. For summaries, <code>on_missing_frame="skip"</code> drops
 out-of-range indices and <code>"error"</code> raises <code>IndexError</code>. <code>slice</code> is not part of
 this API contract.</p>
+<h2 id="check_export"><code>check_export</code><a class="headerlink" href="#check_export" title="Permanent link">&para;</a></h2>
+<p>Frames and files return an <code>ExportOutcome</code>. Batches return an <code>ExportReport</code>.
+Checks use the same writer and format options and may trigger graph reconstruction.
+They discard the rendered text without writing. A path enables destination checks
+unless <code>write_to_disk=False</code>. Checks can plan paths in a future directory. Actual
+writes remain subject to directory requirements and filesystem permissions.</p>
+<p>An outcome has a <code>status</code> of <code>ready</code>, <code>rendered</code>, <code>written</code> or <code>failed</code>.
+<code>missing</code> lists required data gaps. <code>failure</code> includes a code, reason and a hint
+when available. Batch <code>outcomes</code> retain file order, with <code>succeeded</code> and <code>failures</code>
+for filtering. A path conflict blocks the entire batch write. <code>to_dict()</code> returns
+metadata only.</p>
 <h2 id="format_transform"><code>format_transform</code><a class="headerlink" href="#format_transform" title="Permanent link">&para;</a></h2>
 <p>Use the object level that matches the desired output:</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Python</label><label for="__tabbed_1_2">CLI</label></div>
@@ -4293,8 +4370,14 @@ with <code>results/*.out</code> when processing a glob.</p>
 <tr>
 <td><code>n_jobs</code></td>
 <td>batch</td>
-<td><code>1</code></td>
-<td>Number of workers for the batch operation.</td>
+<td><code>-1</code></td>
+<td>Number of workers for batch checks and conversions.</td>
+</tr>
+<tr>
+<td><code>return_report</code></td>
+<td>frame, file, batch</td>
+<td><code>False</code></td>
+<td>Set to <code>True</code> for the same result types as <code>check_export</code>, with rendered text for successful conversions.</td>
 </tr>
 <tr>
 <td><code>**kwargs</code></td>
@@ -4304,11 +4387,11 @@ with <code>results/*.out</code> when processing a glob.</p>
 </tr>
 </tbody>
 </table>
-<p>Returns <code>str</code> for one frame, <code>str</code> or <code>list[str]</code> for a file, and
-<code>dict[str, str | list[str]]</code> for a batch. Unsupported formats, writer
-validation errors, and write errors propagate to the caller. Batch conversion
-logs a warning and returns an empty value for a file whose conversion fails;
-inspect the log when a mapping contains an empty string or list.</p>
+<p>By default a frame returns <code>str</code>, a file returns <code>str</code> or <code>list[str]</code>, and a batch
+returns <code>dict[str, str | list[str]]</code>. Frames and files raise conversion errors.
+Batch conversion logs per-file failures and returns an empty string or list for each
+failed file. With <code>return_report=True</code>, inspect per-file failures and get successful
+conversions from <code>outcome.value</code> or <code>report.outputs</code>.</p>
 <p>See <a href="../../../reference/behavior/transforms/">transform behavior</a> for writer domains, frame
 composition, and format-specific details.</p>
 <h2 id="draw_animation"><code>draw_animation</code><a class="headerlink" href="#draw_animation" title="Permanent link">&para;</a></h2>

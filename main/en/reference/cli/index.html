@@ -4112,6 +4112,8 @@ applicable. The default text output is a tab-separated diagnostic table.</p>
 An operation chain uses the successfully parsed inputs. It exits with a nonzero status if no input
 parses or a conversion, copy, or move fails. Use <code>--report</code> separately to identify partial parse failures.
 File outputs are checked against the original inputs, including paths excluded by filters.</p>
+<p>With <code>parse --sidecars --report</code>, JSON also includes <code>calculations</code> with the
+<code>sources</code> and <code>stages</code> of each calculation. Parse counts still refer to individual files.</p>
 <h2 id="chainable_operations">Chainable operations<a class="headerlink" href="#chainable_operations" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -4163,8 +4165,8 @@ For <code>filter-value</code>, <code>charge</code> and <code>multiplicity</code>
 </tr>
 <tr>
 <td><code>format-transform</code></td>
-<td><code>--format</code>, <code>--output-dir</code>, <code>--frame</code>, <code>--write/--no-write</code></td>
-<td>Rendered text or files</td>
+<td><code>--format</code>, <code>--output-dir</code>, <code>--frame</code>, <code>--write/--no-write</code>, <code>--check</code>, <code>--report</code></td>
+<td>Rendered text, files or a report</td>
 </tr>
 <tr>
 <td><code>draw-grid-image</code></td>
@@ -4250,8 +4252,15 @@ and leaves an existing output file unchanged.</p>
 <li><code>--embed/--no-embed</code> controls multi-frame embedding.</li>
 <li><code>--output-dir DIR</code> selects a directory and enables writing by default.</li>
 <li><code>--write</code> writes beside the source when no output directory is given.</li>
-<li><code>--no-write</code> returns rendered output even when an output directory is present.</li>
+<li><code>--no-write</code> disables writing and prints rendered output by default.</li>
+<li><code>--check</code> checks the selected frames and planned paths without creating files or directories, even with <code>--write</code>.</li>
+<li><code>format-transform --report</code> converts with the usual write options and prints just the conversion report.</li>
 </ul>
+<p>For example, <code>molop -q parse job.out --sidecars --output-format json format-transform --format wfn --check</code>
+checks whether the input can produce a WFN file. Replace <code>--check</code> with <code>--report --output-dir orbitals</code>
+to write files and get a report. Both reports include conversion failures, known data losses and
+paths that failed to parse. Any failure sets exit code 1. Put <code>--output-format json</code> before
+<code>format-transform</code> and the conversion flag <code>--report</code> after it.</p>
 <p>Writer-specific options follow static options and accept both <code>--key value</code> and <code>--key=value</code>.</p>
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;input.out&quot;</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>orcainp<span class="w"> </span>--output-dir<span class="w"> </span>next<span class="w"> </span><span class="se">\</span>
