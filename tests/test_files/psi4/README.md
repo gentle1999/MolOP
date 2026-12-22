@@ -7,6 +7,7 @@ To reproduce a calculation, copy the top-level input between the dashed lines af
 - `water_optfreq` runs an optimization followed by a frequency calculation. `h2_fd` includes displaced calculations inside a finite-difference job.
 - `per_irc` follows the backward H₂O₂ IRC. The excerpt keeps the evaluated geometries, gradients, step summaries and final geometry. Lines marked `[...]` stand for omitted output. The accepted energies were checked against OptKing's separate IRC step report.
 - `water_max`, `water_nonconv`, `water_optmax` and `water_fail` distinguish unconverged SCF, exhausted optimization steps and a driver error after a successful energy calculation.
+- `eom_first` targets the first of three roots. `open_eom_sym` has a non-totally-symmetric ground state. In `eom_partial`, three of four requested states converged and the target energy is absent despite normal program termination.
 - `pair_mp` and `pair_scaled` use two methods in the same process. Each results table includes multiple totals. The top-level calls identify the requested variants.
 - The `oh_*` files include UHF, ROHF and UKS examples. `hbr` checks printed AO labels with a two-letter element. `water_mocart` and `water_mopure` exercise Cartesian and spherical basis functions.
 

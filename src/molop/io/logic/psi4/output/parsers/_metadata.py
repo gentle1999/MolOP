@@ -16,7 +16,7 @@ from molop.io.base_models.DataClasses import (
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.logic.psi4.output._methods import correlated_method, requested_correlation
-from molop.io.logic.psi4.output._shared import LINE
+from molop.io.logic.psi4.output._shared import EOM_CURRENT, EOM_STATE_ROW, LINE
 from molop.io.logic.psi4.output.locators import (
     GEOMETRY,
     SCF_REFERENCE,
@@ -72,11 +72,30 @@ _PERMITTIVITY = MolOPPattern(
     content_repeat=0,
 )
 _EOM_ROOTS = MolOPPattern(content_pattern=r"States sought per irrep += +(?P<states>[^\n]+)")
+_EOM_PROPERTIES = MolOPPattern(
+    content_pattern=LINE + r"Root for properties += +(?P<local>\d+)\s+"
+    r"Sym of state for properties += +(?P<sym>\S+)"
+)
+_EOM_STATE = MolOPPattern(content_pattern=EOM_STATE_ROW + r"[ \t]*$")
 _SOLVER = MolOPPattern(content_pattern=r"Solver type +: +(?P<solver>RPA|TDA)\b")
 _STATES = MolOPPattern(
     content_pattern=LINE + r"(?P<count>\d+) (?P<spin>singlet|triplet) states? with ",
     content_repeat=0,
 )
+
+
+def _eom_target(text: str) -> int | None:
+    """Return the printed state number only when Psi4 identifies its energy."""
+    # PROP_ROOT is local to an irrep. Summing requested roots fails for
+    # partially converged runs and non-totally-symmetric ground states.
+    if current := EOM_CURRENT.search(text):
+        start = text.rfind("EOM State ", 0, current.start())
+        if start >= 0 and (row := _EOM_STATE.match(text, start)):
+            # CURRENT ENERGY and the state table carry 10 and 12 decimals.
+            difference = abs(number(current["value"]) - number(row["total"]))
+            if difference <= 5.1e-11:
+                return int(row["root"])
+    return None
 
 
 @dataclass
@@ -243,6 +262,10 @@ class Psi4Metadata:
                 pair = rule.split()
                 if len(pair) == 2 and pair[1].isdecimal():
                     counts[pair[0]] = int(pair[1])
+            options: dict[str, Any] = {"roots_per_irrep": counts}
+            if prop := _EOM_PROPERTIES.search(text):
+                options.update(prop_root=int(prop["local"]), prop_sym=prop["sym"])
+            request.target_state = _eom_target(text)
             fields["excited_state_requests"] = [
                 ExcitedStateRequest(
                     enabled=True,
@@ -251,7 +274,9 @@ class Psi4Metadata:
                     else "EOM",
                     reference_method=model.method,
                     nroots=sum(counts.values()) or None,
-                    options={"roots_per_irrep": counts},
+                    root=request.target_state,
+                    roots=[request.target_state] if request.target_state else [],
+                    options=options,
                 )
             ]
         elif solver := _SOLVER.search(text):

@@ -40,7 +40,9 @@ print(frame.thermal_informations.G_T.m_as("hartree/particle"))
 
 `frame.molecular_orbitals` 可能只有能级。传入 `sidecars=True` 可以读取配套的 [Psi4 FCHK](psi4fchk.md)、[Molden](molden.md) 或 [WFN](wfn.md) 文件。直接读取打印的系数时，MolOP 保留 Psi4 的壳层归一化约定。基组完整时，写出 Molden 或 WFN 会转换笛卡尔分量的归一化因子。
 
-`frame.electronic_states` 也能读取 [EOM-CCSD](https://psicode.org/psi4manual/master/cc.html) 的收敛根和打印的单、双激发组态。CCSD 基态总能量保留在 `energies` 中。使用 [PCMSolver](https://psicode.org/psi4manual/master/pcmsolver.html) 时，可从 `frame.solvent` 获取软件打印的溶剂名和介电常数。
+`frame.electronic_states` 也能读取 [EOM-CCSD](https://psicode.org/psi4manual/master/cc.html) 的收敛根和打印的单、双激发组态。CCSD 基态总能量保留在 `energies` 中。若 `frame.task_requests[0].target_state` 有值，在 `frame.electronic_states` 中找到 `state.root` 与它相等的态，`state.energy` 就是驱动程序返回的能量。MolOP 会将 `CURRENT ENERGY` 与前一个态的总能量核对，无法确认时将目标态留空。`frame.excited_state_requests[0].options` 保留 [CCEOM 参数](https://psicode.org/psi4manual/master/autodir_options_c/module__cceom.html) `prop_root` 和 `prop_sym`。其中 `prop_root` 是同一对称性内的编号，可能与汇总表中的编号不同。
+
+使用 [PCMSolver](https://psicode.org/psi4manual/master/pcmsolver.html) 时，可从 `frame.solvent` 获取软件打印的溶剂名和介电常数。
 
 ## 解析依据
 

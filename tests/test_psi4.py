@@ -736,3 +736,48 @@ def test_correlated_drivers_sharing_total_energy_tables():
     assert [f.energies.electronic_energy.m_as("hartree") for f in scaled] == pytest.approx(
         [-75.00892393287717, -75.00594276109923], abs=1e-11
     )
+
+
+@pytest.mark.parametrize(
+    "name,local,sym,root,total",
+    [
+        ("water_eom", 2, "A", 2, -74.465250168111),
+        ("sym_eom", 1, "B2", 3, -74.307590080757),
+        ("eom_first", 1, "A", 1, -74.549771732685),
+        ("open_eom_sym", 1, "A2", 2, -75.461950937768),
+    ],
+)
+def test_eom_driver_target_matches_returned_energy(name, local, sym, root, total):
+    job = AutoFileParser(DATA / f"{name}.out", capture_source_evidence=True)
+    frame = job[0]
+    (request,) = frame.excited_state_requests
+    assert request.options["prop_sym"] == sym
+    assert request.options["prop_root"] == local
+    assert (
+        request.root
+        == job.task_requests[0].target_state
+        == frame.task_requests[0].target_state
+        == root
+    )
+    selected = next(state for state in frame.electronic_states if state.root == request.root)
+    assert selected.energy.m_as("hartree") == pytest.approx(total, abs=1e-11)
+    assert frame.energies.electronic_energy == frame.energies.ccsd_energy
+    assert frame.energies.electronic_energy != selected.energy
+    current = frame.energies.observations[-1]
+    assert current.source_label == "CURRENT ENERGY" and current.method == "EOM-CCSD"
+    assert current.value.m_as("hartree") == pytest.approx(total, abs=5.1e-11)
+
+
+def test_missing_eom_target_does_not_select_another_converged_root():
+    partial = AutoFileParser(DATA / "eom_partial.out")[0]
+    (request,) = partial.excited_state_requests
+    assert request.options["prop_sym"] == "B1" and request.options["prop_root"] == 2
+    assert request.nroots == 4 and len(partial.electronic_states) == 3
+    assert partial.status.normal_terminated
+    assert request.root is partial.task_requests[0].target_state is None
+
+    source = _text(DATA / "water_eom.out").replace(
+        "CURRENT ENERGY:              -74.4652501681", "CURRENT ENERGY:              -74.5497717327"
+    )
+    frame = AutoMemoryParser(source)[0]
+    assert len(frame.electronic_states) == 2 and frame.task_requests[0].target_state is None

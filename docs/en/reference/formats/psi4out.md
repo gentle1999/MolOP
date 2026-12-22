@@ -40,7 +40,9 @@ For an IRC, `job.path_frames` selects accepted points. Iterating over `job` also
 
 `frame.molecular_orbitals` can contain levels without coefficients. Use `sidecars=True` to load a matching [Psi4 FCHK](psi4fchk.md), [Molden](molden.md) or [WFN](wfn.md) file. Printed coefficients retain Psi4's shell normalization. Export to Molden or WFN converts Cartesian factors when the basis is complete.
 
-`frame.electronic_states` also reads the final [EOM-CCSD](https://psicode.org/psi4manual/master/cc.html) summaries and their printed single and double excitations. The ground-state CCSD total stays in `energies`. For [PCMSolver](https://psicode.org/psi4manual/master/pcmsolver.html), `frame.solvent` exposes the reported solvent name and permittivities.
+`frame.electronic_states` also reads the final [EOM-CCSD](https://psicode.org/psi4manual/master/cc.html) summaries and their printed single and double excitations. The ground-state CCSD total stays in `energies`. To find the state returned by the driver, match `state.root` to `frame.task_requests[0].target_state` when the latter is present. MolOP checks `CURRENT ENERGY` against the preceding state total. The target stays empty if the output does not confirm it. The [CCEOM options](https://psicode.org/psi4manual/master/autodir_options_c/module__cceom.html) `prop_root` and `prop_sym` remain in `frame.excited_state_requests[0].options`. The root within a symmetry sector can differ from the number printed in the final summary.
+
+For [PCMSolver](https://psicode.org/psi4manual/master/pcmsolver.html), `frame.solvent` exposes the reported solvent name and permittivities.
 
 ## How to check the results
 

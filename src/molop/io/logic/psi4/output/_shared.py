@@ -15,6 +15,13 @@ FINAL_SCF = MolOPPattern(
     + rf"@(?P<label>(?:[\w-]+-)?{REFERENCE} Final Energy):[ \t]*(?P<value>{NUMBER})(?=\s|$)",
     content_repeat=0,
 )
+EOM_STATE_ROW = (
+    rf"EOM State +(?P<root>\d+) +{NUMBER} +{NUMBER} +(?P<excitation>{NUMBER}) +(?P<total>{NUMBER})"
+)
+EOM_CURRENT = MolOPPattern(
+    content_pattern=LINE
+    + rf"Putting into environment (?P<label>CURRENT ENERGY): +(?P<value>{NUMBER})[ \t]*$"
+)
 _SCF_FAILURE = MolOPPattern(
     content_pattern=r"(?i)(?:SCF (?:energy )?(?:failed to converge|did not converge|not converged)"
     r"|Could not converge SCF|SCFConvergenceError|Energy (?:and/or wave function )?did not converge)",

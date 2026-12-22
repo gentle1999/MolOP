@@ -8,7 +8,7 @@ from math import isfinite
 from molop.io.base_models.DataClasses import Energies, EnergyObservation, QMModelChemistry
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.psi4.output._methods import CORRELATION_METHOD, canonical_method
-from molop.io.logic.psi4.output._shared import FINAL_SCF
+from molop.io.logic.psi4.output._shared import EOM_CURRENT, FINAL_SCF
 from molop.io.logic.psi4.output.frame_parsers._sections import Psi4Sections
 from molop.io.logic.qm.numeric import NUMBER, number
 from molop.unit import atom_ureg
@@ -65,6 +65,11 @@ def _entries(sections: Psi4Sections, model: QMModelChemistry) -> Iterator[tuple[
                     )
                 else:
                     yield method, entry["label"], number(entry["value"])
+
+    for block in sections.blocks("eom"):
+        if current := EOM_CURRENT.search(block):
+            method = "EOM-CCSD" if "EOM CCSD R0" in sections.text else "EOM"
+            yield method, current["label"], number(current["value"])
 
 
 def energies(sections: Psi4Sections, model: QMModelChemistry, *, evidence: bool) -> Energies | None:

@@ -12,7 +12,7 @@ from molop.io.base_models.DataClasses import (
     QMModelChemistry,
 )
 from molop.io.base_models.SearchPattern import MolOPPattern
-from molop.io.logic.psi4.output._shared import LINE
+from molop.io.logic.psi4.output._shared import EOM_STATE_ROW, LINE
 from molop.io.logic.qm.numeric import NUMBER, number
 from molop.io.logic.qm.sections import QMSections
 from molop.unit import atom_ureg
@@ -47,8 +47,7 @@ def _indices(symmetries: list[str | None]) -> dict[str, int]:
 
 
 _EOM = MolOPPattern(
-    content_pattern=LINE
-    + rf"(?:EOM State +(?P<root>\d+) +{NUMBER} +{NUMBER} +(?P<excitation>{NUMBER}) +(?P<total>{NUMBER})"
+    content_pattern=LINE + rf"(?:{EOM_STATE_ROW}"
     r"|R(?P<channel>IA|ia|IJAB|ijab|IjAb) +\(libdpd indices\)[^\n]*"
     rf"|[\d >]+: +(?P<left>\S+(?: +\S+)?) +> +(?P<right>\S+(?: +\S+)?) +: +(?P<coeff>{NUMBER}))[ \t]*$",
     content_repeat=0,
