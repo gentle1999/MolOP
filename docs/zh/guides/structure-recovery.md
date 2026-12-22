@@ -83,7 +83,7 @@ molopconfig.make_stereochemistry = False  # 默认值为 True
 molopconfig.prewarm_topologies = True  # 默认值为 False
 ```
 
-单次解析可以传入 `parse_options=ParseOptions(reconstruction_failure_policy="return_suspicious")`。
+单次解析可以传入 `reconstruction_failure_policy="return_suspicious"`。
 MolOP 将实际使用的设置记录在帧上。不同策略的帧分组重建，互不影响。
 
 默认策略 `"raise"` 由 MolGR 报告求解错误。访问 `frame.rdmol` 时，MolOP 会捕获该错误，

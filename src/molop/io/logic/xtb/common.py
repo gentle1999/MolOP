@@ -11,7 +11,8 @@ from molop.unit import atom_ureg
 
 
 def populate_common_xtb_qm_fields(target: Any) -> None:
-    target.qm_software = "xTB"
+    if target.qm_software != "g-xTB":
+        target.qm_software = "xTB"
     target.backfill_common_qm_containers_from_legacy()
     target.project_common_qm_fields()
 

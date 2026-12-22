@@ -279,6 +279,9 @@ optional.json
 !pyrightconfig.json
 # The ORCA output corpus uses this JSON file as a tracked test manifest.
 !tests/test_files/orca/output_files/manifest.json
+!tests/test_files/wavefunction/ion.json
+!tests/test_files/xtbaux/linear/xtbout.json
+!tests/test_files/xtbaux/ptb/xtbout.json
 ts_inital_log
 GEMINI.md
 .pyscn

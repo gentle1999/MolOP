@@ -67,6 +67,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         {"status", "running_time", "cpu_time", "wall_time", "cpu_time_source"}
     )
     _assess_segment_calculation_status: ClassVar[bool] = False
+    _geometry_optional: ClassVar[bool] = False
     format_id: ClassVar[str] = ""
     parser_id: ClassVar[str | None] = None
     parser_version: ClassVar[str | None] = None
@@ -139,6 +140,8 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             },
             "molgr": molgr_config,
         }
+        if options.sidecars:
+            effective_config["parser"]["sidecars"] = options.sidecars
         molop_version = self._distribution_version("molop")
         parser_class = type(self)
         parser_id = self.parser_id or (f"{parser_class.__module__}.{parser_class.__qualname__}")
@@ -297,6 +300,8 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         metadata = dict(artifact_metadata)
         if segment_metadata:
             metadata.update(segment_metadata[0])
+        # The frame parser consumes intermediate records directly from its segment.
+        metadata.pop("_source_records", None)
         return metadata
 
     def _postprocess_parsed_frame(
@@ -392,7 +397,9 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         presence["geometry"] = (
             ParsePresence.PARSED if geometry_parsed else ParsePresence.PARSE_FAILED
         )
-        if not geometry_parsed:
+        if self._geometry_optional and not atoms and len(coords) == 0:
+            presence["geometry"] = ParsePresence.ABSENT_IN_SOURCE
+        elif not geometry_parsed:
             diagnostics.append(
                 ParseDiagnostic(
                     code="MOL.PARSE.GEOMETRY_INCOMPLETE",
@@ -432,6 +439,8 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             getattr(frame, "vibrations", None),
             frequency_requested,
         )
+        if getattr(frame, "wavefunction", None) is not None:
+            presence["wavefunction"] = ParsePresence.PARSED
         presence["thermochemistry"] = optional_presence(
             getattr(frame, "thermal_informations", None),
             frequency_requested,
@@ -691,13 +700,20 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         raise NotImplementedError
 
     def _parse_frame(
-        self, frame_content: str, *, additional_data: dict[str, Any] | None = None
+        self,
+        frame_content: str,
+        *,
+        additional_data: dict[str, Any] | None = None,
+        is_final_frame: bool = True,
     ) -> FrameT:
         """Parse a single frame."""
+        options = self.parse_options
+        if not is_final_frame and options and options.sidecars:
+            options = replace(options, sidecars=False)
         frame_parser = self._frame_parser(
             only_extract_structure=self.only_extract_structure,
             capture_source_evidence=self.capture_source_evidence,
-            parse_options=self.parse_options,
+            parse_options=options,
         )
         return cast(FrameT, frame_parser.parse(frame_content, additional_data=additional_data))
 
@@ -1026,6 +1042,12 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
                 frame = self._parse_frame(
                     normalize_parser_line_endings(frame_text),
                     additional_data=frame_metadata,
+                    # A trailing job with no geometry must not lend its files
+                    # to a preceding step, even under only_last_frame.
+                    is_final_frame=(
+                        segment_index == len(segment_layouts) - 1
+                        and segment_frame_index == all_frame_count - 1
+                    ),
                 )
                 frame.frame_content = (
                     frame_text if parser_text is file_content else frame_block.text(file_content)
@@ -1141,6 +1163,7 @@ class BaseFileParserMemory(BaseFileParser[FileT, FrameT, FrameParserT]):
 
 class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
     allowed_formats: ClassVar[tuple[str, ...]] = ()
+    allowed_filenames: ClassVar[tuple[str, ...]] = ()
     probe_bytes: ClassVar[int] = 20_000
 
     @classmethod
@@ -1161,9 +1184,11 @@ class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
             raise ValueError(f"File {file_path} does not exist.")
         if not os.path.isfile(file_path):
             raise ValueError(f"Path {file_path} is not a file.")
-        suffix = Path(file_path).suffix.lower()
+        name = Path(file_path).name.lower()
+        if name in cls.allowed_filenames:
+            return file_path
         for fmt in cls.allowed_formats:
-            if suffix == "." + fmt.lstrip(".").lower():
+            if name.endswith("." + fmt.lstrip(".").lower()):
                 return file_path
         raise ValueError(
             f"File {file_path} has an invalid format. Allowed formats: {cls.allowed_formats}."

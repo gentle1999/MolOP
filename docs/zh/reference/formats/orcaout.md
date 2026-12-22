@@ -61,7 +61,8 @@ print(frame.energies.total_energy.m_as("hartree"))
 
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
-| <!-- feature-area:Molecular orbitals -->分子轨道 | 部分支持 | 结构化提取轨道能量、分数占据数、alpha/beta 自旋通道及打印的对称性标签。 | 按源轨道编号对齐两个自旋通道；未打印的能量在带单位数组中补 `np.nan`，JSON 导出为 `null`；占据数及对称性标签补 `None`。尚不提供轨道系数。 |
+| <!-- feature-area:Molecular orbitals -->分子轨道 | 部分支持 | 结构化提取轨道能量、分数占据数、alpha/beta 自旋通道及打印的对称性标签。 | 按源轨道编号对齐两个自旋通道；未打印的能量在带单位数组中补 `np.nan`，JSON 导出为 `null`；占据数及对称性标签补 `None`。已打印的轨道系数见 `wavefunction`。 |
+| <!-- feature-area:Wavefunction and AO matrices -->波函数与 AO 矩阵 | 部分支持 | 读取 `NewGTO`、分子轨道系数、AO 标签、重叠矩阵和密度矩阵。 | 省略基组时保留已打印的 AO 标签。未解析二进制 `.gbw`。 |
 | <!-- feature-area:Thermochemistry -->热化学 | 部分支持 | 提取最后一个温度区块的 ZPVE、热修正、内能、焓、Gibbs 自由能、熵、分子质量及转动常数；温度和压力写入帧字段。 | 将熵的能量项除以温度得到熵；尚不提供热容及其他配分函数诊断。 |
 | <!-- feature-area:Software metadata, frames, and status -->程序信息、帧与状态 | 部分支持 | 读取软件名、版本、任务与几何帧、正常终止状态及耗时。 | 只支持已识别的程序标题、坐标和终止标记；截断文件可能缺少状态或属性。 |
 | <!-- feature-area:Energies -->能量 | 部分支持 | 分别保留 Hartree 单位的最终总能量、参考能量及已支持的相关能量。 | 方法专用的修正项与能量分解表可能未映射；相关修正不当作总能量。 |
@@ -76,6 +77,16 @@ print(frame.energies.total_energy.m_as("hartree"))
 `raman_depolarization_ratios`（无量纲）。`to_raman_spectrum()` 返回以拉曼活性为谱带强度的频谱对象。
 单位及拉曼活性含义遵循 [ORCA 手册](https://www.faccts.de/docs/orca/6.0/manual/contents/typical/properties.html#raman-spectra)。
 
+## ORCA 6 和附加文件
+
+ORCA 6 的 `ORBITAL ENERGIES` 有时只列出部分虚轨道。如果 `MOLECULAR ORBITALS`
+含有更多连续编号的轨道，且重叠部分的能量和占据数一致，读取器会补齐轨道表，并保留原能级表的精度。
+`CARTESIAN GRADIENT (ANALYTIC)` 中从 0 开始的梯度行也会转换为力。
+
+`AutoFileParser("job.out", sidecars=True)` 会查找同名的 [Hessian](orcahess.md)、
+[梯度](engrad.md)和[波函数 JSON](orcajson.md)。也可指定
+`sidecars="job.molden.input"`。各文件的匹配规则见[一起读取日志和附加文件](../../guides/parsing.md)。
+
 ## 属性来源与读取约定
 
 <!-- parsing-basis:start -->
@@ -89,6 +100,7 @@ print(frame.energies.total_energy.m_as("hartree"))
 | 属性与参考资料 | 文件标记或数据来源 | 读取或写出约定 |
 | ---- | ------------------ | -------------- |
 | <!-- parsing-basis:Molecular orbitals --><!-- source:ORCA-OUTPUT --><!-- source:ORCA-METHOD -->分子轨道（[输出控制][output]、[波函数类型][hftype]） | `ORBITAL ENERGIES`; `SPIN UP/DOWN ORBITALS`; `occupation/E(Eh)/E(eV)/Irrep`; `omitted-orbital notices` | 保留打印占据、能量单位、参考/自旋身份及标签；共享受限轨道需有依据，开壳层分数总占据不等于均分自旋；缺失能量用 NaN、占据用 None。 |
+| <!-- parsing-basis:Wavefunction and AO matrices -->波函数与 AO 矩阵 | `BASIS SET IN INPUT FORMAT`、`MOLECULAR ORBITALS`、`OVERLAP MATRIX`、`DENSITY` | 按几何顺序展开元素基组，按源列序保留 `pz, px, py`。分开读取各自旋通道的系数和密度。 |
 | <!-- parsing-basis:Thermochemistry --><!-- source:ORCA-THERMO -->热化学（[热化学][thermo]、[热力学教程][thermo-tutorial]） | 最后一个 `THERMOCHEMISTRY AT` 区块；电子能、零点能、热能、焓、Gibbs 能及熵能项 | 总量与校正分别保存，原文 Eh/particle 转为 kcal/mol；U₀/校正相对 E(el) 推导，熵由打印的熵能项除以 T；保留温压、质量及转动信息，不将增量校正混作总校正。 |
 | <!-- parsing-basis:Software metadata, frames, and status --><!-- source:ORCA-INPUT --><!-- source:ORCA-COORD --><!-- source:ORCA-RESOURCE --><!-- source:ORCA-UNITS -->程序信息、帧与状态（[输入结构][input]、[坐标][coordinates]、[并行与内存][parallel]、[单位][units]） | `Program Version`; `echoed INPUT FILE`; `coordinate/SCF/optimization boundaries`; `ORCA TERMINATED NORMALLY`; `TOTAL RUN TIME` | 分别读取程序版本、任务/资源与状态；优先打印 Å 坐标，AU 坐标按 Bohr 转换但 MASS 列仍为 amu；每个任务保留各自的帧，正常终止不自动证明全部收敛字段。 `wall_time` 及其别名 `running_time` 将打印的日/时/分/秒/毫秒转为秒；文件按选中任务段累计墙钟时间。缺少 `cpu_time` 时按墙钟时间 × 进程数回退估算，记录 `cpu_time_source="estimated"` 与 `cpu_time_num_processes`。优先运行时 MPI 进程数，其次 `%pal nprocs` / `PALn`；完整串行输入默认 1。墙钟或进程数未知时，CPU 时间仍为未知。这是参考 [cclib ORCA 实现][cpu-estimate] 的估算，不是实测 CPU 计时。 |
 | <!-- parsing-basis:Energies --><!-- source:ORCA-ENERGY -->能量（[能量与梯度][energy]、[MP2][mp2]） | `FINAL SINGLE POINT ENERGY`; `E(SCF)/MPn/CC reference/correlation/total labels` | 分别映射 Eh 的最终、参考、相关总能量，保留来源观测并区分相关校正和总量；由方法身份限制字段映射。 |

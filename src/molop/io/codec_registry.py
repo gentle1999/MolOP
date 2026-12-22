@@ -151,6 +151,7 @@ class Registry:
         self._registration_counter = 0
         self._readers_by_format: dict[str, list[_ReaderSpec]] = {}
         self._readers_by_extension: dict[str, list[_ReaderSpec]] = {}
+        self._readers_by_filename: dict[str, list[_ReaderSpec]] = {}
         self._fallback_readers: list[_ReaderSpec] = []
         self._writers_by_format: dict[str, list[_WriterSpec]] = {}
         self._openbabel_fallback_factory: ReaderFactory | None = None
@@ -185,6 +186,7 @@ class Registry:
             counter = self._registration_counter
             readers = {key: specs.copy() for key, specs in self._readers_by_format.items()}
             extensions = {key: specs.copy() for key, specs in self._readers_by_extension.items()}
+            filenames = {key: specs.copy() for key, specs in self._readers_by_filename.items()}
             writers = {key: specs.copy() for key, specs in self._writers_by_format.items()}
             fallback = self._fallback_readers.copy()
             openbabel = self._openbabel_fallback_factory
@@ -197,6 +199,7 @@ class Registry:
                 self._registration_counter = counter
                 self._readers_by_format = readers
                 self._readers_by_extension = extensions
+                self._readers_by_filename = filenames
                 self._writers_by_format = writers
                 self._fallback_readers = fallback
                 self._openbabel_fallback_factory = openbabel
@@ -230,10 +233,11 @@ class Registry:
         *,
         format_id: str,
         extensions: Iterable[str] = (),
+        filenames: Iterable[str] = (),
         priority: int = 0,
         fallback: bool = False,
     ) -> None:
-        """Register a reader factory keyed by format id and extension."""
+        """Register a reader by format id, extension and/or exact basename."""
 
         normalized_format_id = _normalize_format_id(format_id)
         normalized_extensions = _normalize_extensions(extensions)
@@ -249,6 +253,9 @@ class Registry:
         for extension in normalized_extensions:
             self._readers_by_extension.setdefault(extension, []).append(spec)
             self._readers_by_extension[extension].sort(key=_reader_sort_key)
+        for filename in sorted({name.lower() for name in filenames if name}):
+            self._readers_by_filename.setdefault(filename, []).append(spec)
+            self._readers_by_filename[filename].sort(key=_reader_sort_key)
         if fallback:
             self._fallback_readers.append(spec)
             self._fallback_readers.sort(key=_reader_sort_key)
@@ -294,6 +301,7 @@ class Registry:
         *,
         format_id: str,
         extensions: Iterable[str] = (),
+        filenames: Iterable[str] = (),
         priority: int = 0,
         fallback: bool = False,
     ):
@@ -304,6 +312,7 @@ class Registry:
                 factory,
                 format_id=format_id,
                 extensions=extensions,
+                filenames=filenames,
                 priority=priority,
                 fallback=fallback,
             )
@@ -409,8 +418,12 @@ class Registry:
             normalized_hint = _normalize_format_id(hint_format)
             _extend_unique(candidates, self._readers_by_format.get(normalized_hint, ()), seen)
 
-        extension = _normalize_extension(Path(path).suffix)
-        if extension:
+        filename = Path(path).name.lower()
+        _extend_unique(candidates, self._readers_by_filename.get(filename, ()), seen)
+        # Prefer compound extensions (e.g. .molden.input) over generic ones.
+        suffixes = Path(filename).suffixes
+        for start in range(len(suffixes)):
+            extension = "".join(suffixes[start:])
             _extend_unique(candidates, self._readers_by_extension.get(extension, ()), seen)
 
         if self._fallback_readers:
@@ -559,6 +572,7 @@ def register_reader_factory(
     *,
     format_id: str,
     extensions: Iterable[str] = (),
+    filenames: Iterable[str] = (),
     priority: int = 0,
     fallback: bool = False,
 ) -> None:
@@ -566,6 +580,7 @@ def register_reader_factory(
         factory,
         format_id=format_id,
         extensions=extensions,
+        filenames=filenames,
         priority=priority,
         fallback=fallback,
     )
@@ -602,12 +617,14 @@ def reader_factory(
     *,
     format_id: str,
     extensions: Iterable[str] = (),
+    filenames: Iterable[str] = (),
     priority: int = 0,
     fallback: bool = False,
 ):
     return default_registry.reader_factory(
         format_id=format_id,
         extensions=extensions,
+        filenames=filenames,
         priority=priority,
         fallback=fallback,
     )

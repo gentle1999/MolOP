@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, BinaryIO, TextIO, TypeAlias, cast, overload
 
+from typing_extensions import Unpack
+
 from molop.config import moloplogger
 from molop.io import codec_registry
 from molop.io.base_models.ChemFile import BaseChemFile
@@ -14,39 +16,19 @@ from molop.io.codec_exceptions import (
     UnsupportedFormatError,
     UnsupportedVersionError,
 )
-from molop.io.codec_types import MemoryReaderCodec, ParseOptions, ParseResult
+
+from .codec_types import (
+    MemoryReaderCodec,
+    ParseOptions,
+    ParseResult,
+    ParseSettings,
+    resolve_parse_options,
+)
 
 
 TextSource: TypeAlias = str | TextIO
 BytesSource: TypeAlias = bytes | bytearray | memoryview | BinaryIO
 MemorySource: TypeAlias = TextSource | BytesSource
-
-
-def _resolved_options(
-    *,
-    total_charge: int | None,
-    total_multiplicity: int | None,
-    only_extract_structure: bool,
-    only_last_frame: bool,
-    capture_source_evidence: bool,
-    source_encoding: str,
-    release_file_content: bool,
-    parse_options: ParseOptions | None,
-) -> ParseOptions:
-    if parse_options is not None and not isinstance(parse_options, ParseOptions):
-        raise TypeError("parse_options must be a ParseOptions instance")
-    return (
-        parse_options
-        or ParseOptions(
-            total_charge=total_charge,
-            total_multiplicity=total_multiplicity,
-            only_extract_structure=only_extract_structure,
-            only_last_frame=only_last_frame,
-            capture_source_evidence=capture_source_evidence,
-            source_encoding=source_encoding,
-            release_file_content=release_file_content,
-        )
-    ).resolved()
 
 
 def _coerce_text(source: TextSource) -> str:
@@ -242,6 +224,7 @@ def AutoMemoryParser(
     release_file_content: bool = True,
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
+    **settings: Unpack[ParseSettings],
 ) -> BaseChemFile[Any]: ...
 
 
@@ -258,6 +241,7 @@ def AutoMemoryParser(
     release_file_content: bool = True,
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
+    **settings: Unpack[ParseSettings],
 ) -> BaseChemFile[Any]: ...
 
 
@@ -273,6 +257,7 @@ def AutoMemoryParser(
     release_file_content: bool = True,
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
+    **settings: Unpack[ParseSettings],
 ) -> BaseChemFile[Any]:
     """Parse already-loaded text or bytes with automatic format detection.
 
@@ -280,7 +265,7 @@ def AutoMemoryParser(
     for path input. Binary and text streams are consumed from their current position.
     """
 
-    options = _resolved_options(
+    options = resolve_parse_options(
         total_charge=total_charge,
         total_multiplicity=total_multiplicity,
         only_extract_structure=only_extract_structure,
@@ -289,7 +274,10 @@ def AutoMemoryParser(
         source_encoding=source_encoding,
         release_file_content=release_file_content,
         parse_options=parse_options,
+        **settings,
     )
+    if options.sidecars:
+        raise ValueError("sidecars requires a disk-backed file")
     if isinstance(source, str):
         return _parse_loaded_source(
             source,
@@ -342,6 +330,7 @@ def AutoTextParser(
     release_file_content: bool = True,
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
+    **settings: Unpack[ParseSettings],
 ) -> BaseChemFile[Any]:
     """Parse text already held by the caller without creating a temporary file."""
 
@@ -356,6 +345,7 @@ def AutoTextParser(
         release_file_content=release_file_content,
         parser_detection=parser_detection,
         parse_options=parse_options,
+        **settings,
     )
 
 
@@ -371,6 +361,7 @@ def AutoBytesParser(
     release_file_content: bool = True,
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
+    **settings: Unpack[ParseSettings],
 ) -> BaseChemFile[Any]:
     """Parse bytes already held by the caller without a filesystem round trip."""
 
@@ -385,6 +376,7 @@ def AutoBytesParser(
         release_file_content=release_file_content,
         parser_detection=parser_detection,
         parse_options=parse_options,
+        **settings,
     )
 
 

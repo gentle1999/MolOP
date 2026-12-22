@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.base_models.timing import accumulate_calculation_timings
+from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import (
     XTBOutputFileFrameDisk,
     XTBOutputFileFrameMemory,
@@ -19,6 +20,11 @@ from molop.io.logic.xtb.output.locators import locate_xtb_runs
 from molop.io.logic.xtb.output.models.XTBOutputFile import (
     XTBOutputFileDisk,
     XTBOutputFileMemory,
+)
+from molop.io.logic.xtb.output.parsers._gxtb_extractors import (
+    ensure_gxtb_content,
+    extract_gxtb_metadata,
+    locate_gxtb_runs,
 )
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     ensure_xtb_output_content,
@@ -35,6 +41,22 @@ if TYPE_CHECKING:
 class XTBOutputFileParserMixin:
     format_id: ClassVar[str] = "xtbout"
     _assess_segment_calculation_status = True
+    _geometry_optional = True
+
+    def _postprocess_segment_metadata(
+        self, segment_metadata: Sequence[Mapping[str, Any]], *, artifact_metadata: Mapping[str, Any]
+    ) -> Sequence[Mapping[str, Any]]:
+        options = cast(Any, self).parse_options
+        if (
+            options
+            and options.sidecars
+            and self.format_id != "xtbaux"
+            and len(segment_metadata) > 1
+        ):
+            raise ValueError(
+                "xTB sidecars require one selected run. Use only_last_frame=True for a concatenated log."
+            )
+        return segment_metadata
 
     @classmethod
     def _quick_check_file_format(cls, file_content: str) -> None:
@@ -138,39 +160,47 @@ class XTBOutputFileParserDisk(
         XTBOutputFileFrameParserDisk,
     ],
 ):
-    allowed_formats = (".out", ".log", ".xtbout")
+    allowed_formats = (".out", ".log", ".xtbout", ".gxtbout")
     _chem_file = XTBOutputFileDisk
     _frame_parser = XTBOutputFileFrameParserDisk
 
 
+class GXTBOutputFileParserMixin(XTBOutputFileParserMixin):
+    """Standalone development versions. The xtb --gxtb interface uses xtbout."""
+
+    format_id: ClassVar[str] = "gxtbout"
+
+    @classmethod
+    def _quick_check_file_format(cls, file_content: str) -> None:
+        ensure_gxtb_content(file_content)
+
+    def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
+        return locate_gxtb_runs(file_content)
+
+    def _parse_artifact_metadata(self, file_content: str) -> dict[str, Any]:
+        return {"qm_software": "g-xTB"}
+
+    def _parse_segment_metadata(
+        self, segment_content: str, *, artifact_metadata: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        return extract_gxtb_metadata(segment_content)
+
+
+class GXTBOutputFileParserMemory(GXTBOutputFileParserMixin, XTBOutputFileParserMemory): ...
+
+
+class GXTBOutputFileParserDisk(GXTBOutputFileParserMixin, XTBOutputFileParserDisk):
+    allowed_formats = (".out", ".log", ".gxtbout", ".gxtb")
+
+
 def register(registry: Registry) -> None:
-    from molop.io.codecs._shared.reader_helpers import (
-        ParserDiskReader,
-        ReaderCodec,
-        StructureLevel,
-        extensions_for_parser,
-    )
-
-    extensions = frozenset(extensions_for_parser(XTBOutputFileParserDisk))
-    priority = 140
-
-    @registry.reader_factory(
-        format_id=XTBOutputFileParserDisk.format_id,
-        extensions=extensions,
-        priority=priority,
-    )
-    def _factory() -> ReaderCodec:
-        return cast(
-            ReaderCodec,
-            ParserDiskReader(
-                format_id=XTBOutputFileParserDisk.format_id,
-                extensions=extensions,
-                level=StructureLevel.COORDS,
-                parser_cls=XTBOutputFileParserDisk,
-                priority=priority,
-                memory_parser_cls=XTBOutputFileParserMemory,
-            ),
-        )
+    register_parser_reader(registry, XTBOutputFileParserDisk, XTBOutputFileParserMemory)
+    register_parser_reader(registry, GXTBOutputFileParserDisk, GXTBOutputFileParserMemory)
 
 
-__all__ = ["XTBOutputFileParserDisk", "XTBOutputFileParserMemory"]
+__all__ = [
+    "XTBOutputFileParserDisk",
+    "XTBOutputFileParserMemory",
+    "GXTBOutputFileParserDisk",
+    "GXTBOutputFileParserMemory",
+]

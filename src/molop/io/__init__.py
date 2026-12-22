@@ -12,9 +12,10 @@ from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload
 
+from typing_extensions import Unpack
+
 from molop.io._output_paths import absolute_path as _absolute_path
 from molop.io.codec_exceptions import FormatMismatchError, ParseError, UnsupportedFormatError
-from molop.io.codec_types import ParseOptions
 from molop.io.FileBatchModelDisk import FileBatchModelDisk
 from molop.io.FileBatchParserDisk import (
     FileBatchParserDisk,
@@ -37,6 +38,8 @@ from molop.io.parse_outcomes import (
 )
 from molop.io.protocols import PathInput, PathSpec
 
+from .codec_types import ParseOptions, ParseSettings, SidecarInput
+
 
 if TYPE_CHECKING:
     from molop.io.FileBatchModelDisk import FileDiskObj
@@ -54,6 +57,8 @@ def AutoFileParser(
     release_file_content: bool = True,
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> "FileDiskObj":
     """Parse one file with automatic format detection.
 
@@ -66,6 +71,11 @@ def AutoFileParser(
     probes to narrow the candidates, then lets the parser's format checks
     validate the complete source. Pass a format id to select a reader
     explicitly while retaining the same file-level return type.
+
+    Use ``sidecars=True`` to discover companion files for the final geometry.
+    A path or sequence of paths selects files explicitly, relative to the
+    primary file's directory. Decoding and structure recovery settings such
+    as ``source_decode_errors`` are accepted directly.
 
     Raises:
         TypeError: If ``file_path`` is not a text path-like object.
@@ -97,6 +107,8 @@ def AutoFileParser(
         source_encoding=source_encoding,
         release_file_content=release_file_content,
         parse_options=parse_options,
+        sidecars=sidecars,
+        **settings,
         return_outcome=True,
     )
     if outcome.succeeded and outcome.value is not None:
@@ -189,6 +201,8 @@ def AutoParser(
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
     return_report: Literal[False] = False,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> FileBatchModelDisk["FileDiskObj"]: ...
 
 
@@ -207,6 +221,8 @@ def AutoParser(
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
     return_report: Literal[True],
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> BatchParseResult[FileBatchModelDisk["FileDiskObj"], "FileDiskObj"]: ...
 
 
@@ -224,6 +240,8 @@ def AutoParser(
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
     return_report: bool = False,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> (
     FileBatchModelDisk["FileDiskObj"]
     | BatchParseResult[FileBatchModelDisk["FileDiskObj"], "FileDiskObj"]
@@ -253,7 +271,10 @@ def AutoParser(
         parser_detection (str):
             if "auto", use the file extension to detect the parser, else use the given format id.
         parse_options (ParseOptions | None):
-            immutable parsing options; when provided, these take precedence over individual options.
+            Reusable snapshot for charge, frame selection and source settings.
+        sidecars (bool | str | Path | Sequence[str | Path]):
+            Discover companion files for each primary input, or select paths
+            relative to each input's directory. Disabled by default.
         return_report (bool):
             if True, return the successful batch together with one outcome per distinct expanded path.
             Unmatched glob patterns contribute no paths.
@@ -286,6 +307,8 @@ def AutoParser(
             release_file_content=release_file_content,
             parser_detection=parser_detection,
             parse_options=parse_options,
+            sidecars=sidecars,
+            **settings,
         )
     return parser.parse(
         files,
@@ -298,6 +321,8 @@ def AutoParser(
         release_file_content=release_file_content,
         parser_detection=parser_detection,
         parse_options=parse_options,
+        sidecars=sidecars,
+        **settings,
     )
 
 
@@ -315,6 +340,8 @@ def iter_parse_outcomes(
     parser_detection: str = "auto",
     parse_options: ParseOptions | None = None,
     fail_fast: bool = False,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> Iterator[FileParseOutcome["FileDiskObj"]]:
     """Stream one structured parse outcome for each normalized input path.
 
@@ -341,6 +368,8 @@ def iter_parse_outcomes(
         release_file_content=release_file_content,
         parser_detection=parser_detection,
         parse_options=parse_options,
+        sidecars=sidecars,
+        **settings,
         fail_fast=fail_fast,
     )
 

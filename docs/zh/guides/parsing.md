@@ -95,6 +95,47 @@ batch = AutoParser("results/*.log", only_last_frame=True)
 MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头的字节顺序标记（BOM）。
 文件大小和整份文件的哈希值包含 BOM，解码后的文本和帧范围从 BOM 之后开始。
 
+## 一起读取日志和附加文件
+
+默认只读指定文件。把 `sidecars=True` 传给 `AutoFileParser`、`AutoParser` 或
+`iter_parse_outcomes`，就会在每份日志旁查找对应的附加文件。也可以把 `sidecars`
+设为一个文件名、`Path` 或路径列表，明确选择要读的文件。相对路径以各自主文件所在的目录为准。
+
+例如，同一目录里有 `water.out` 和 `water.hess` 时，可以把 Hessian 读到计算的最后一帧。
+
+```python
+from molop import AutoFileParser
+
+job = AutoFileParser("water.out", sidecars=True)
+frame = job[-1]
+print([source.kind for source in frame.sidecar_sources])
+print(frame.hessian.shape)
+```
+
+??? example "输出示例"
+
+    ```text
+    ['orcahess']
+    (9, 9)
+    ```
+
+| 主文件 | 自动查找规则 |
+| --- | --- |
+| [Gaussian 日志](../reference/formats/g16log.md) | 选取一份同名波函数文件，依次优先使用 [FCHK](../reference/formats/g16fchk.md)（`.fchk`、`.fch`、`.fck`）、[Molden](../reference/formats/molden.md)、[WFN](../reference/formats/wfn.md)。 |
+| [ORCA 日志](../reference/formats/orcaout.md) | 分别查找同名的 [`.hess`](../reference/formats/orcahess.md) 和 [`.engrad`](../reference/formats/engrad.md)。波函数依次优先使用 [`orca_2json` 的分子导出](../reference/formats/orcajson.md)、Molden、WFN。 |
+| [xTB 和 g-xTB 日志](../reference/formats/xtbaux.md) | 按任务和 `--namespace` 查找文件，例如 `hessian`、`vibspectrum`、`g98.out` 和 `molden.input`。一份日志拼接多次运行时，加上 `only_last_frame=True`。 |
+
+多个任务共用目录时，建议显式选择文件，例如 `sidecars="job.fchk"` 或
+`sidecars=["water.hess", "water.molden.input"]`。显式选择会关闭自动查找。
+`AutoMemoryParser` 只读取传入的内容。命令行对应的选项是 `--sidecars` 和可重复的 `--sidecar PATH`。
+
+附加文件只补充最后一帧。读取器核对双方都提供的原子顺序、坐标和计算结果，发现冲突会报告文件名和原因。
+`capture_source_evidence=True` 同时记录每份附加文件的 SHA-256，主文件的哈希值和原文位置仍只对应主文件。
+`only_extract_structure=True` 跳过性质文件。xTB 主输出缺少坐标时仍可从附加文件补齐几何。
+
+常用选项都能直接传给解析函数，例如 `source_decode_errors="surrogateescape"`。
+需要在多次调用中复用同一组设置时，可构造 `ParseOptions` 并传给 `parse_options`。
+
 ## 自动与显式格式检测
 
 默认 `parser_detection="auto"` 根据扩展名选择候选 reader，并用内容探测排除不匹配项。

@@ -2,12 +2,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import Enum, auto
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 
 from molop.io.base_models.data_classes.vibrations import compatible_mode_count
-from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
+from molop.io.base_models.FrameParser import (
+    BaseFrameParser,
+    FrameParseContext,
+    SidecarHandler,
+    _HasParseMethod,
+)
 from molop.io.base_models.ParseContainers import ModelParseResult, TextParseContext
 from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import (
     G16LogFileFrameDisk,
@@ -34,6 +39,10 @@ from molop.io.logic.gaussian.log.frame_parsers._g16_extractors import (
 )
 from molop.io.logic.gaussian.log.frame_parsers._g16_shared import (
     _temperature_and_pressure_from_block,
+)
+from molop.io.logic.gaussian.log.frame_parsers._g16_sidecars import GAUSSIAN_SIDECARS
+from molop.io.logic.gaussian.log.frame_parsers._g16_wavefunction import (
+    extract_gaussian_wavefunction,
 )
 from molop.io.logic.gaussian.log.parsers._g16_log_file_extractors import (
     extract_g16_atomic_masses,
@@ -101,6 +110,8 @@ class G16LogFileFrameParserMixin:
     - Keep phase ordering first-class so later maintenance can reason about transitions.
     - Leave component trees to render/inspection paths instead of hot extraction.
     """
+
+    sidecar_handler: ClassVar[SidecarHandler | None] = GAUSSIAN_SIDECARS
 
     def _run_header_phase(self, block: str, result: ModelParseResult) -> G16ParsePhase:
         """Parse frame-global header data that does not depend on cursor state."""
@@ -383,6 +394,8 @@ class G16LogFileFrameParserMixin:
         """Return model-ready frame fields from the canonical state-machine result."""
         typed_self = cast(_HasParseMethod, self)
         result = self._parse_block_to_result(block)
+        if not typed_self.only_extract_structure:
+            extract_gaussian_wavefunction(block, result.fields, context.source_records or {})
         if context.source_records and not (
             result.has_value("coords") and result.has_value("standard_coords")
         ):

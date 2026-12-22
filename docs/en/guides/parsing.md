@@ -99,6 +99,54 @@ For a text stream or string, MolOP counts the bytes in the selected encoding.
 MolOP detects a leading UTF-8 byte order mark (BOM) automatically. The file size and artifact
 hash include the BOM. The decoded text and frame spans start after it.
 
+## Read a log and its companion files together
+
+By default, each reader opens only the supplied file. Pass `sidecars=True` to
+`AutoFileParser`, `AutoParser` or `iter_parse_outcomes` to look for companion
+files beside each log. Supply a filename, a `Path` or a list of paths to
+choose the files yourself. Relative paths start at each primary file's directory.
+
+For example, with `water.out` and `water.hess` in the same directory, you can
+read the Hessian into the final frame.
+
+```python
+from molop import AutoFileParser
+
+job = AutoFileParser("water.out", sidecars=True)
+frame = job[-1]
+print([source.kind for source in frame.sidecar_sources])
+print(frame.hessian.shape)
+```
+
+??? example "Example output"
+
+    ```text
+    ['orcahess']
+    (9, 9)
+    ```
+
+| Primary file | Automatic discovery |
+| --- | --- |
+| [Gaussian log](../reference/formats/g16log.md) | Select one matching wavefunction by stem, preferring [FCHK](../reference/formats/g16fchk.md) (`.fchk`, `.fch`, `.fck`), then [Molden](../reference/formats/molden.md), then [WFN](../reference/formats/wfn.md). |
+| [ORCA log](../reference/formats/orcaout.md) | Look for both [`.hess`](../reference/formats/orcahess.md) and [`.engrad`](../reference/formats/engrad.md) with the same stem. Prefer a [molecular export from `orca_2json`](../reference/formats/orcajson.md) for the wavefunction, followed by Molden and WFN. |
+| [xTB and g-xTB logs](../reference/formats/xtbaux.md) | Use the task and `--namespace` to find files such as `hessian`, `vibspectrum`, `g98.out` and `molden.input`. Add `only_last_frame=True` for concatenated runs. |
+
+If several jobs share a directory, specify `sidecars="job.fchk"` or
+`sidecars=["water.hess", "water.molden.input"]`. Explicit selection disables
+discovery. `AutoMemoryParser` reads only the supplied content. The CLI accepts
+`--sidecars` or repeated `--sidecar PATH` options.
+
+Companions apply only to the final frame. Readers compare the available atom
+order, coordinates and shared results. A conflict reports the file and reason.
+`capture_source_evidence=True` records a SHA-256 for each companion separately
+from the primary file's hash and source spans. `only_extract_structure=True`
+skips property files. An xTB log without coordinates can still receive geometry
+from its companions.
+
+Pass settings such as `source_decode_errors="surrogateescape"` directly to the
+reader. To reuse a group of settings across calls, construct `ParseOptions`
+once and pass it as `parse_options`.
+
 ## Automatic and explicit format detection
 
 The default `parser_detection="auto"` chooses reader candidates from the extension and probes the

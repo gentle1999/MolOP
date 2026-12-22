@@ -404,7 +404,14 @@ def extract_populations_from_state(
     polars: dict[str, Any] = {}
     focus_content, next_cursor = _focus_from_state(POPULATION_ANALYSIS, state)
     if focus_content == "":
-        return infos
+        # An interrupted Link 601 may already contain the full eigenvalue
+        # list and only a window of MO coefficients. Keep the energy indices
+        # even if the N-N energy decomposition has not been written yet.
+        start = state.content.find("Population analysis using the ", state.cursor)
+        if start == -1 or state.content.find("eigenvalues --", start) == -1:
+            return infos
+        focus_content = state.content[start:]
+        next_cursor = state.cursor
     state.advance_to(next_cursor)
     remainder_content = state.remaining_content
     try:
@@ -744,6 +751,7 @@ def extract_vibrations_from_state(
                 xtb_g98
                 and field
                 in {
+                    "reduced_masses",
                     "force_constants",
                     "raman_activities",
                     "raman_depolarization_ratios",

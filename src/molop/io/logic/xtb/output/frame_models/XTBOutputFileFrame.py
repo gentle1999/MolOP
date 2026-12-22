@@ -20,6 +20,7 @@ from molop.io.base_models.DataClasses import (
 from molop.io.base_models.Mixins import DiskStorageMixin, MemoryStorageMixin
 from molop.io.logic.xtb.common import XTBOutputQMFieldsMixin
 from molop.unit import atom_ureg
+from molop.utils.types import ArrayN, PintArray3, PintArrayNx3
 
 
 class XTBVerticalState(BaseDataClassWithUnit):
@@ -39,7 +40,80 @@ class XTBVerticalState(BaseDataClassWithUnit):
     polarizability: Polarizability | None = None
 
 
+class XTBLocalizedOrbital(BaseDataClassWithUnit):
+    """One printed xTB LMO row. Contribution keys are zero-based atom indices."""
+
+    default_units: ClassVar[dict[str, UnitLike]] = {
+        "fock_diagonal": atom_ureg.electron_volt,
+        "center": atom_ureg.bohr,
+    }
+    index: int = Field(ge=0)
+    kind: Literal["sigma", "LP", "pi", "delpi"]
+    fock_diagonal: PlainQuantity
+    ncent: float
+    center: PintArray3
+    contributions: dict[int, float]
+
+
+class XTBLMOInfo(BaseDataClassWithUnit):
+    """xTB-IFF centers and optional frontier-level averages from xtblmoinfo."""
+
+    default_units: ClassVar[dict[str, UnitLike]] = {
+        "centers": atom_ureg.bohr,
+        "dipole_norm": atom_ureg.Unit("elementary_charge * bohr"),
+        "occupied_energy": atom_ureg.hartree,
+        "virtual_energy": atom_ureg.hartree,
+        "electronic_energy": atom_ureg.hartree,
+    }
+    centers: PintArrayNx3
+    type_codes: list[int] = Field(default_factory=list)
+    dipole_norm: PlainQuantity | None = None
+    occupied_energy: PlainQuantity | None = None
+    virtual_energy: PlainQuantity | None = None
+    electronic_energy: PlainQuantity | None = None
+    occupied_populations: ArrayN | None = None
+    virtual_populations: ArrayN | None = None
+
+    @model_validator(mode="after")
+    def _check_centers(self) -> Self:
+        if self.type_codes and len(self.type_codes) != len(self.centers):
+            raise ValueError("Expected one xTB LMO type per center")
+        return self
+
+
 class XTBOutputFileFrameMixin(XTBOutputQMFieldsMixin):
+    auxiliary_kind: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    source_orbital_count: int | None = Field(
+        default=None,
+        gt=0,
+        exclude_if=lambda value: value is None,
+        description="Full orbital count declared by the source, even for a partial table",
+    )
+    shell_charges: list[ArrayN] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Atom-indexed arrays of shell charges in source order",
+    )
+    source_atom_count: int | None = Field(
+        default=None,
+        gt=0,
+        exclude_if=lambda value: value is None,
+        description="Atom count implied by an auxiliary array, even when coordinates are absent",
+    )
+    atomic_dipole_moments: PlainQuantity | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Atom-centered dipoles in x, y, z order",
+    )
+    atomic_quadrupole_moments: PlainQuantity | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Traceless atom-centered quadrupoles in xx, xy, yy, xz, yz, zz order",
+    )
+    localized_orbitals: list[XTBLocalizedOrbital] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    lmo_info: XTBLMOInfo | None = Field(default=None, exclude_if=lambda value: value is None)
     vertical_states: dict[Literal["ip", "ea"], XTBVerticalState] = Field(
         default_factory=dict,
         description="Observed ion properties from vertical ionization and electron attachment",
@@ -47,6 +121,10 @@ class XTBOutputFileFrameMixin(XTBOutputQMFieldsMixin):
     )
     default_units: ClassVar[dict[str, UnitLike]] = {
         **XTBOutputQMFieldsMixin.default_units,
+        "forces": atom_ureg.Unit("hartree / bohr"),
+        "hessian": atom_ureg.Unit("hartree / bohr**2"),
+        "atomic_dipole_moments": atom_ureg.Unit("elementary_charge * bohr"),
+        "atomic_quadrupole_moments": atom_ureg.Unit("elementary_charge * bohr**2"),
         "coords": atom_ureg.angstrom,
         "running_time": atom_ureg.second,
         "rotation_constants": atom_ureg.gigahertz,
@@ -54,11 +132,35 @@ class XTBOutputFileFrameMixin(XTBOutputQMFieldsMixin):
         "electron_temperature": atom_ureg.kelvin,
     }
 
+    def _hessian_atom_count(self) -> int:
+        return len(cast(Any, self).atoms) or self.source_atom_count or 0
+
     @model_validator(mode="after")
     def physical_check(self) -> Self:
         """Allow property-only xTB logs whose command-line geometry is not embedded."""
         typed_self = cast(Any, self)
-        num_atoms = len(typed_self.atoms)
+        if typed_self.atoms and self.source_atom_count not in (None, len(typed_self.atoms)):
+            raise ValueError("xTB auxiliary array does not match the geometry atom count")
+        num_atoms = self._hessian_atom_count()
+        if self.shell_charges and len(self.shell_charges) != num_atoms:
+            raise ValueError("xTB shell charges must match the geometry atom count")
+        if self.lmo_info:
+            for populations in (
+                self.lmo_info.occupied_populations,
+                self.lmo_info.virtual_populations,
+            ):
+                if populations is not None and len(populations) != num_atoms:
+                    raise ValueError("xTB LMO populations must match the geometry atom count")
+        if num_atoms and any(
+            not 0 <= i < num_atoms for row in self.localized_orbitals for i in row.contributions
+        ):
+            raise ValueError("xTB LMO contribution outside the geometry atom range")
+        for moments, width in (
+            (self.atomic_dipole_moments, 3),
+            (self.atomic_quadrupole_moments, 6),
+        ):
+            if moments is not None and moments.magnitude.shape != (num_atoms, width):
+                raise ValueError(f"Expected xTB atomic multipoles of shape ({num_atoms}, {width})")
         if (
             num_atoms
             and typed_self.vibrations
@@ -89,4 +191,10 @@ XTBOutputFileFrameMemory.model_rebuild()
 XTBOutputFileFrameDisk.model_rebuild()
 
 
-__all__ = ["XTBOutputFileFrameDisk", "XTBOutputFileFrameMemory", "XTBVerticalState"]
+__all__ = [
+    "XTBLMOInfo",
+    "XTBLocalizedOrbital",
+    "XTBOutputFileFrameDisk",
+    "XTBOutputFileFrameMemory",
+    "XTBVerticalState",
+]

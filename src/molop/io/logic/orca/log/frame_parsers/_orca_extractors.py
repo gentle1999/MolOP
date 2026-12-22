@@ -406,15 +406,17 @@ def extract_orca_forces(
         for matched in orca_log_patterns.GRADIENT_HEADER.find_matches(text)
     ]
     candidates.extend(
-        (matched.start(), matched.end(), orca_log_patterns.MP2_GRADIENT_ROW)
-        for matched in orca_log_patterns.MP2_GRADIENT_HEADER.find_matches(text)
+        (matched.start(), matched.end(), orca_log_patterns.INDEXED_GRADIENT_ROW)
+        for matched in orca_log_patterns.INDEXED_GRADIENT_HEADER.find_matches(text)
     )
     if not candidates:
         return None
     _, start, row_pattern = max(candidates, key=lambda candidate: candidate[0])
     rows: list[list[float]] = []
-    mp2 = row_pattern is orca_log_patterns.MP2_GRADIENT_ROW
-    index_base = 0 if mp2 else 1
+    # ORCA 6.1 analytic AutoCI gradients and the final MP2 gradient use
+    # zero-based indices without element symbols.
+    indexed = row_pattern is orca_log_patterns.INDEXED_GRADIENT_ROW
+    index_base = 0 if indexed else 1
     for line in text[start:].splitlines():
         if not rows and not line.strip():
             continue
@@ -425,7 +427,7 @@ def extract_orca_forces(
             break
         if int(matched.group("index")) != len(rows) + index_base:
             return None
-        if not mp2 and not _matches_atom(atoms, len(rows), matched.group("symbol")):
+        if not indexed and not _matches_atom(atoms, len(rows), matched.group("symbol")):
             return None
         rows.append([_as_float(matched.group(axis)) for axis in ("x", "y", "z")])
     if not rows or not np.isfinite(rows).all():
@@ -456,6 +458,19 @@ def _vibration_table_lines(block: str) -> Iterator[str]:
         ):
             break
         yield line
+
+
+def orca_mode_offset(leading_zeros: int, row_count: int, num_atoms: int | None) -> int:
+    """Remove only the external zero prefix supported by the printed mode indices."""
+    if num_atoms == 1 and leading_zeros == row_count == 3:
+        return 3
+    if num_atoms is not None and num_atoms > 1:
+        if leading_zeros >= 5:
+            return min(leading_zeros, 5 if num_atoms == 2 else 6)
+        if leading_zeros == 3 and row_count == 3 * num_atoms:
+            # Translation-only projection requires a full 3N table.
+            return 3
+    return 0
 
 
 def extract_orca_vibrations(text: str, num_atoms: int | None) -> Vibrations | None:
@@ -499,15 +514,7 @@ def extract_orca_vibrations(text: str, num_atoms: int | None) -> Vibrations | No
         reported_imaginary.append(matched.group("imaginary") is not None)
     if not frequencies:
         return None
-    offset = 0
-    if num_atoms is not None and num_atoms > 1:
-        # Count the printed zero prefix from index 0. Inferring it from the
-        # table length promotes a spurious zero when the last row is missing.
-        if leading_zeros >= 5:
-            offset = min(leading_zeros, 5 if num_atoms == 2 else 6)
-        elif leading_zeros == 3 and len(frequencies) == 3 * num_atoms:
-            # Only infer a translation-only projection from a full 3N table.
-            offset = 3
+    offset = orca_mode_offset(leading_zeros, len(frequencies), num_atoms)
     if offset:
         if len(frequencies) == offset:
             return None

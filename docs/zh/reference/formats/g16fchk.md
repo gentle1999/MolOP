@@ -42,7 +42,8 @@ record 和 `N=` 数组长度解码，不依赖字段相邻顺序；未知 record
 | <!-- feature-area:File recognition and fixture inventory -->文本记录与文件识别 | 部分支持 | 读取固定宽度的标量和数组记录，生成当前几何的一个结果帧。 | 不接受二进制 `.chk`；未映射的记录不生成结构化属性。 |
 | <!-- feature-area:Metadata and route semantics -->元数据与 Route 设置 | 部分支持 | 解析标题、Gaussian 版本、Route、电荷、多重度、模型化学、任务、色散、溶剂和开壳层处理；第二行摘要用于补齐 Route 中未识别的 method/basis。 | Route 仍受共享 Gaussian 语法覆盖范围限制；fchk 不含完整 Link 0 输入和运行时间。 |
 | <!-- feature-area:Geometry and Cartesian derivatives -->几何与笛卡尔导数 | 部分支持 | 解析原子序数、Bohr 坐标、由 Cartesian gradient 取负得到的 forces，以及由 packed force constants 展开的对称 Hessian。 | fchk 只表示当前几何，不提供完整优化轨迹；坐标和导数保持 source order，不反演原输入方向变换。 |
-| <!-- feature-area:Energies, orbitals, and spin -->能量、轨道与自旋 | 部分支持 | 解析 SCF/reference、MP2、MP3、MP4、CCSD、CCSD(T) 和最终总能量，以及 alpha/beta 轨道能、占据数和 S-squared。 | 不暴露 MO coefficient、密度矩阵、自然轨道和未映射的方法专用能量标签。 |
+| <!-- feature-area:Energies, orbitals, and spin -->能量、轨道与自旋 | 部分支持 | 解析 SCF/reference、MP2、MP3、MP4、CCSD、CCSD(T) 和最终总能量，以及 alpha/beta 轨道能、占据数和 S-squared。 | 从电子数推导的占据数描述参考行列式。能量仅覆盖已识别的标签。 |
+| <!-- feature-area:Wavefunction and AO matrices -->波函数与 AO 矩阵 | 部分支持 | 读取高斯基组、独立轨道、正交化变换、维里比和各类密度矩阵。 | 系数按独立轨道数和基函数数目排列。未写入的矩阵保持为空。 |
 | <!-- feature-area:Populations and electric response -->布居与电响应 | 部分支持 | 解析与原子数一致的 Mulliken、NPA、ESP、APT、Hirshfeld/CM5 及可用 spin population records，并解析偶极矩、packed polarizability 和四极矩。 | 只暴露 fchk 实际包含的 record；键级、超精细张量和更高阶电响应数组尚未映射。 |
 | <!-- feature-area:Vibrations, thermochemistry, and status -->振动、热化学与状态 | 部分支持 | 解析频率、约化质量、力常数、IR 强度、简正模式、thermal energy/enthalpy/free energy、Job Status 和优化完成状态。 | 完整极化率导数记录可支持拉曼活性及 P/U 退偏振比；TCE/TCH/TCG 保留推导式，温度/压力仅在打印时保留。ROA/VCD 和收敛历史暂不映射。 |
 | <!-- feature-area:NMR shielding and spin-spin coupling -->NMR 屏蔽与自旋耦合 | 部分支持 | 解析逐原子 shielding tensor 及 isotropic、anisotropy、principal values，FC、SD、PSO、DSO 约化耦合矩阵，以及 Hz 单位的 total K 矩阵。 | 需要对应 NMR record；fchk 缺少重建 J 所需的同位素信息，也不映射参考化学位移和 EPR 数据。 |
@@ -70,7 +71,7 @@ Gaussian 的 `Quadrupole Moment` 记录给出无迹四极矩，单位换算后�
 | Cartesian force constants | 支持 | `(3N, 3N)` 对称 `hessian` | 只接受合法 packed lower-triangle 长度。 |
 | SCF、MP2-4、CCSD、CCSD(T)、总能量 | 支持 | `Energies` 和可选来源证据 | 未映射的能量 label 不自动猜测语义。 |
 | alpha/beta 轨道能与占据 | 支持 | `MolecularOrbitals` | 闭壳层缺少 beta 数组时复制 alpha 能量，并按 beta electron 数生成占据。 |
-| MO coefficients 与密度矩阵 | 不支持 | 无 | 大型原始数组会安全跳过。 |
+| MO 系数与密度矩阵 | 部分 | `Wavefunction` | SCF、MP2、MP3、MP4、CI 和 CC 的总密度与自旋密度按源标签分开保留。 |
 | 原子布居 records | 部分 | `ChargeSpinPopulations`，含可扩展 ESP/NPA spin series | 仅当数组长度与原子数一致时映射 Mulliken、NPA、ESP、APT、Hirshfeld/CM5 和已知 spin labels。 |
 | S-squared | 支持 | `TotalSpin` | spin quantum number 由 S-squared 推导。 |
 | dipole、polarizability、quadrupole | 部分 | `Polarizability` | 保留 fchk packed 顺序；不展开完整张量命名。 |
@@ -109,6 +110,7 @@ fchk 文本。
 | <!-- parsing-basis:Metadata and route semantics -->元数据与 Route 设置 | 标题及第二行的任务/方法/基组摘要；`Route`、`Gaussian Version`、`Charge`、`Multiplicity` | 提取元数据与输入请求，第二行摘要补充 route 缺失信息；不从 fchk 推断运行时间或完整 Link0。 |
 | <!-- parsing-basis:Geometry and Cartesian derivatives -->几何与笛卡尔导数 | `Atomic numbers`; `Real atomic weights`; `Current cartesian coordinates`; `Cartesian Gradient/Force Constants` | 坐标 Bohr→Å，质量 amu；力为梯度负值（Eh/Bohr）；下三角 Hessian 对称展开为 Eh/Bohr²，轴顺序保持来源原子序。 |
 | <!-- parsing-basis:Energies, orbitals, and spin -->能量、轨道与自旋 | `SCF/MPn/Cluster/Total Energy`; `Alpha/Beta Orbital Energies`; `electron counts`; `S**2` | 能量按标签分别保存为 Eh；占据由自旋电子数推导，仅有受限参考依据时共享缺失 beta 谱；S 由 sqrt(<S²>+1/4)-1/2 推导。 |
+| <!-- parsing-basis:Wavefunction and AO matrices -->波函数与 AO 矩阵 | `Shell types`、`Alpha/Beta MO coefficients`、`Orthonormal basis`、`Total/Spin ... Density` | 依据[格式化检查点记录](https://gaussian.com/formchk/)展开 SP 壳和球谐壳。逐轨道重排系数，按标签分别展开下三角密度矩阵。 |
 | <!-- parsing-basis:Populations and electric response -->布居与电响应 | `Mulliken/NPA/ESP/APT/Hirshfeld/CM5 charge/spin arrays`; `Dipole Moment`; `Polarizability`; `Quadrupole Moment` | 布居数组按原子数对齐并保留方案及自旋标签；偶极 ea₀、四极矩 ea₀² 分别转为 Debye、Debye·Å，极化率采用 a₀³ 并保持紧凑排列；不将其解释为键级矩阵。 |
 | <!-- parsing-basis:Vibrations, thermochemistry, and status -->振动、热化学与状态 | `Number of Normal Modes`; `Vib-E2/Vib-Modes`; `Polarizability Derivatives`; `Thermal Energy/Enthalpy/Free Energy`; `Temperature/Pressure`; `Job Status` | Vib-E2 第 0–3 块为频率（cm⁻¹）、质量（amu）、力常数（mdyne/Å）、IR（km/mol）；4–6 块为活性（Å⁴/amu）、P/U，要求完整极化率导数。振型按（mode,atom,xyz）重排。热量原文为 Eh/particle，默认转换为 kcal/mol，TCE/TCH/TCG 为总量减 Total Energy 并记录推导式；状态依据标签，不重建优化历史。 |
 | <!-- parsing-basis:NMR shielding and spin-spin coupling -->NMR 屏蔽与自旋耦合 | `NMR shielding`; `Isotropic Spin-Spin Couplings`; `NMR route gauge` | 屏蔽张量转置后用 α²×10⁶ 转为 ppm；各向同性、各向异性及主值由张量推导。FC/SD/PSO/DSO 四个紧凑块映射 K（Hz）并求和；缺少同位素依据时不补造 J，原子索引从 0 开始。 |

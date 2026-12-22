@@ -60,6 +60,11 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     set_default_units: ClassVar[bool] = True
 
     orbital_basis: Literal["shared_spatial", "spin_resolved", "unknown"] = "unknown"
+    spin_channel_sizes: tuple[Integer, Integer] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Known alpha and beta orbital counts before padding unequal channels",
+    )
     occupancy_origin: Literal[
         "observed", "electron_counts", "restricted_equal_split", "high_spin", "unknown"
     ] = "observed"
@@ -78,7 +83,7 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     def from_spatial_orbitals(
         cls,
         energies: PintArrayN,
-        occupancies: list[float | None],
+        occupancies: Sequence[float | None],
         *,
         closed_shell: bool = False,
         high_spin: bool = False,
@@ -109,7 +114,7 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
             beta_occupancies=beta,
             alpha_symmetries=symmetries or [],
             beta_symmetries=list(symmetries or []),
-            total_occupancies=occupancies,
+            total_occupancies=list(occupancies),
             orbital_basis="shared_spatial",
             occupancy_origin="restricted_equal_split"
             if closed_shell
@@ -163,7 +168,8 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     def HOMO_id(self) -> int | None:
         if self.reported_homo_index is not None:
             return self.reported_homo_index
-        return self._frontier_occupied_id(self.alpha_occupancies)
+        size = self.spin_channel_sizes[0] if self.spin_channel_sizes else None
+        return self._frontier_occupied_id(self.alpha_occupancies[:size])
 
     @computed_field(description="LUMO orbital idx")  # type: ignore[prop-decorator]
     @property
@@ -185,7 +191,8 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
             and self.reported_homo_index is not None
         ):
             return self.reported_homo_index
-        return self._frontier_occupied_id(self.beta_occupancies)
+        size = self.spin_channel_sizes[1] if self.spin_channel_sizes else None
+        return self._frontier_occupied_id(self.beta_occupancies[:size])
 
     @computed_field(description="beta LUMO orbital idx")  # type: ignore[prop-decorator]
     @property
@@ -507,10 +514,18 @@ class MolecularOrbitals(BaseDataClassWithUnit, Sequence[MoleculeOrbital]):
     @model_validator(mode="after")
     def validate_molecular_orbitals(self) -> Self:
         count = max(len(self.alpha_energies), len(self.beta_energies))
-        for spin in ("alpha", "beta"):
+        for channel, spin in enumerate(("alpha", "beta")):
             energies = getattr(self, f"{spin}_energies")
             occupancies = getattr(self, f"{spin}_occupancies")
             symmetries = getattr(self, f"{spin}_symmetries")
+            if self.spin_channel_sizes is not None:
+                size = self.spin_channel_sizes[channel]
+                if (
+                    not 0 <= size <= len(energies)
+                    or any(v is not None for v in occupancies[size:])
+                    or np.isfinite(energies.magnitude[size:]).any()
+                ):
+                    raise ValueError(f"Invalid {spin} channel size or nonempty padding")
             if len(energies) != len(occupancies):
                 raise ValueError(
                     f"{spin} orbital energies and occupancies must have the same length"

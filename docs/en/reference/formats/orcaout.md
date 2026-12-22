@@ -69,7 +69,8 @@ compatible energy, multiplicity, symmetry and root number. Each row is used at m
 
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
-| <!-- feature-area:Molecular orbitals -->Molecular orbitals | Partial | Orbital energies, fractional occupations, alpha/beta channels and printed symmetry labels are structured. | Spin channels are aligned by source orbital index. Unprinted energies use `np.nan` in quantity arrays and `null` on JSON export; occupations and symmetry labels use `None`. Orbital coefficients are unavailable. |
+| <!-- feature-area:Molecular orbitals -->Molecular orbitals | Partial | Orbital energies, fractional occupations, alpha/beta channels and printed symmetry labels are structured. | Spin channels are aligned by source orbital index. Unprinted energies use `np.nan` in quantity arrays and `null` on JSON export; occupations and symmetry labels use `None`. Printed coefficient matrices are stored in `wavefunction`. |
+| <!-- feature-area:Wavefunction and AO matrices -->Wavefunction and AO matrices | Partial | Reads `NewGTO`, MO coefficients, AO labels, overlap and density matrices. | Printed AO labels remain available without a basis listing. Binary `.gbw` files are unsupported. |
 | <!-- feature-area:Thermochemistry -->Thermochemistry | Partial | The last temperature block supplies ZPVE, thermal corrections, internal energy, enthalpy, Gibbs energy, entropy, molecular mass and rotational constants; temperature and pressure are exposed on the frame. | Entropy energy terms are divided by temperature. Heat capacities and additional partition-function diagnostics are unavailable. |
 | <!-- feature-area:Software metadata, frames, and status -->Software metadata, frames and status | Partial | Reads software name, version, jobs, geometry frames, normal termination and runtime. | Only recognized banners, coordinate tables and termination markers are supported; truncated files can lack status or properties. |
 | <!-- feature-area:Energies -->Energies | Partial | Preserves final total, reference and supported correlation energies in Hartree. | Method-specific corrections and decompositions may be unmapped; correlation corrections are not total energies. |
@@ -85,6 +86,19 @@ Raman values are available as `frame.vibrations.raman_activities` (`angstrom^4/a
 whose band intensities hold activities. The units and activity interpretation follow the
 [ORCA manual](https://www.faccts.de/docs/orca/6.0/manual/contents/typical/properties.html#raman-spectra).
 
+## ORCA 6 and companion files
+
+ORCA 6 can limit the virtual orbitals listed under `ORBITAL ENERGIES`. When
+`MOLECULAR ORBITALS` contains additional consecutively numbered orbitals and the
+overlapping energies and occupations agree, the reader extends the orbital
+table and preserves its original precision. It also converts the zero-based
+rows in `CARTESIAN GRADIENT (ANALYTIC)` to forces.
+
+`AutoFileParser("job.out", sidecars=True)` looks for a [Hessian](orcahess.md),
+[gradient](engrad.md) and [molecular JSON export](orcajson.md) with the same
+stem. You can also select `sidecars="job.molden.input"`.
+See [reading logs and companion files together](../../guides/parsing.md).
+
 ## Property sources and reading conventions
 
 <!-- parsing-basis:start -->
@@ -99,6 +113,7 @@ output headers and column orders can differ.
 | Property and references | File marker or data source | Reading or writing convention |
 | -------- | -------------------------- | ----------------------------- |
 | <!-- parsing-basis:Molecular orbitals --><!-- source:ORCA-OUTPUT --><!-- source:ORCA-METHOD -->Molecular orbitals ([Output controls][output], [Wavefunction types][hftype]) | `ORBITAL ENERGIES`; `SPIN UP/DOWN ORBITALS`; `occupation/E(Eh)/E(eV)/Irrep`; `omitted-orbital notices` | Keep printed occupations and energy units, reference/spin identity and source labels. Restricted sharing requires evidence; fractional open-shell totals do not imply equally split spin occupations. Missing energies use NaN; occupations use None. |
+| <!-- parsing-basis:Wavefunction and AO matrices -->Wavefunction and AO matrices | `BASIS SET IN INPUT FORMAT`, `MOLECULAR ORBITALS`, `OVERLAP MATRIX`, `DENSITY` | Expand element basis sets in geometry order and keep the printed `pz, px, py` ordering. Separate spin channels for coefficients and densities. |
 | <!-- parsing-basis:Thermochemistry --><!-- source:ORCA-THERMO -->Thermochemistry ([Thermochemistry][thermo], [Thermodynamics tutorial][thermo-tutorial]) | `Last THERMOCHEMISTRY AT block`; `Electronic/Zero point/thermal/enthalpy/Gibbs energies`; `Final entropy term` | Keep totals and corrections distinct, converting printed Eh/particle to kcal/mol. Derive U₀/corrections relative to E(el), and S from the printed entropy-energy term divided by T. Retain T/P, masses and rotation metadata; an incremental ORCA correction is not a total correction. |
 | <!-- parsing-basis:Software metadata, frames, and status --><!-- source:ORCA-INPUT --><!-- source:ORCA-COORD --><!-- source:ORCA-RESOURCE --><!-- source:ORCA-UNITS -->Software metadata, frames and status ([Input structure][input], [Coordinates][coordinates], [Parallelism and memory][parallel], [Units][units]) | `Program Version`; `echoed INPUT FILE`; `coordinate/SCF/optimization boundaries`; `ORCA TERMINATED NORMALLY`; `TOTAL RUN TIME` | Read software/version, tasks/resources and status separately. Coordinates prefer the printed Å layout; AU coordinates convert from Bohr, while its MASS column remains amu. Frame/segment source spans establish membership; normal termination alone does not establish every convergence field. `wall_time` and its `running_time` alias convert printed day/hour/minute/second/millisecond fields to seconds; file totals sum selected segment durations. Missing `cpu_time` falls back to wall time × process count with `cpu_time_source="estimated"` and `cpu_time_num_processes`. Prefer the runtime MPI count, then `%pal nprocs` / `PALn`; complete serial input defaults to one. Unknown wall time or count leaves CPU time unknown. This is an estimate, following the [cclib ORCA approach][cpu-estimate], rather than a measured CPU counter. |
 | <!-- parsing-basis:Energies --><!-- source:ORCA-ENERGY -->Energies ([Energies and gradients][energy], [MP2][mp2]) | `FINAL SINGLE POINT ENERGY`; `E(SCF)/MPn/CC reference/correlation/total labels` | Map final/reference/correlated totals separately in Eh, retaining source observations and distinguishing correlation correction from a total. Method identity limits which label can populate which field. |

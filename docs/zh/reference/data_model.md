@@ -129,6 +129,7 @@ MolOP 将不同程序的输入和输出映射到公共数据容器。读取 Gaus
 | ---------- | ---------- | ---- |
 | `SourceSpan` | 帧或步骤的 `source_span` | 回溯原文的字节、字符和行区间。 |
 | `SourceSegmentEvidence` | 文件的 `source_segments` | 计算步骤的来源、任务、状态、原始帧数及实际保留的帧。 |
+| `SidecarSource` | 帧的 `sidecar_sources` | 附加文件的类型、路径和字节数。开启来源记录时还包含 SHA-256。 |
 | `ParserProvenance` | 文件的 `parser_provenance` | 解析器版本、相关依赖版本及生效配置。 |
 | `ParseDiagnostic` | 文件或帧的诊断集合 | 诊断编号、级别、作用范围、关联字段及消息。 |
 | `ParsePresence`、`ParseCompleteness` | `parse_presence`、`parse_completeness` | 区分内容是否出现及解析是否完整；它们与计算收敛状态含义不同。 |
@@ -240,6 +241,34 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 `spin_quantum_number = sqrt(<S²> + 1/4) - 1/2` 是推导的有效自旋，
 对有自旋污染的波函数可能不同于理想自旋。输入多重度不替代 `<S²>` 观测。
 
+### 波函数、基组与矩阵
+
+读取 [Molden](formats/molden.md)、[WFN](formats/wfn.md)、[ORCA JSON](formats/orcajson.md)、[Gaussian FCHK](formats/g16fchk.md)
+或打印了相应表格的 [Gaussian](formats/g16log.md) 与 [ORCA](formats/orcaout.md)
+日志后，可从 `frame.wavefunction` 访问 `Wavefunction`。普通能级表见
+`frame.molecular_orbitals`。只有能级时，`wavefunction` 可为空。只提取结构时跳过波函数。
+
+用 `sidecars=True` 读取 Gaussian 或 ORCA 日志时，FCHK 或 ORCA 分子 JSON
+可以补充重叠矩阵和密度矩阵。合并矩阵前会核对坐标方向和基函数顺序。
+日志中已打印的自然轨道会保留在 `wavefunction` 中，正则轨道能级可从
+`molecular_orbitals` 单独读取。
+
+| 字段 | 如何解释 |
+| --- | --- |
+| `coefficients[i, j]` | 第 `i` 个轨道在第 `j` 个基函数上的实系数。形状为 `(n_orbitals, n_functions)`。只打印基组或矩阵时可以是零行。 |
+| `basis.functions[j]` | `GaussianBasisFunction` 给出从 0 开始的中心及壳层编号。角向部分用 `cartesian_powers` 或 `spherical_m` 描述。 |
+| `basis.exponents`、`basis.contraction_coefficients` | `GaussianBasis` 的径向数据。用 `primitive_slice` 同时索引两列。指数用 bohr⁻²，`scale_factor` 单独保留。 |
+| `energies`、`occupations`、`spins`、`symmetries` | 与系数行一一对应，能量用 Hartree。`electron_count` 只累加已保存轨道的占据数。自然轨道的占据数放在 `occupations`。 |
+| `source_indices`、`ao_labels`、`ao_center_indices` | 源轨道编号按原文保存，AO 标签遵循源列序。中心索引从 0 开始。 |
+| `density_matrices`、`overlap_matrix` | 密度矩阵按打印的名称分开存放，两个轴都采用相同的基函数顺序。重叠矩阵也使用这一顺序。 |
+| `orthonormal_basis` | FCHK 正交化变换，每行对应一个独立函数，列数为 `n_functions`。 |
+
+读取系数前检查 `wf.basis` 和 `wf.n_orbitals`。未打印指数时，日志中仍可能有系数和 AO 标签。
+`basis.normalization` 标识原函数采用的归一化约定。`normalized_primitives` 表示收缩权重作用于
+归一化原函数。`included_in_contraction_coefficients` 和 `included_in_mo_coefficients` 分别
+表示归一化因子已并入收缩系数或轨道系数。`source` 表示沿用文件数值，约定未确认。
+不同来源的 p 轨道列顺序、球谐函数相位和几何方向可能不同，比较前请核对这些约定。
+
 ### 布居与键级
 
 布居通过 `population_items()` / `population_names` 遍历，键级通过
@@ -265,6 +294,7 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 `IR_intensities` 是 IR 强度，`raman_activities` 是拉曼活性。Gaussian 的 P/U 退偏振比分别位于
 `raman_depolarization_ratios_polarized` / `raman_depolarization_ratios_unpolarized`；
 未明确偏振约定的来源使用无后缀字段。退偏振比无量纲，拉曼活性不包含实验激光与温度因子。
+`raman_scattering_cross_sections` 的单位为 Å²/sr，与 Å⁴/amu 的 Raman 活性分开存储。
 xTB 的 `frequency_method` 与 `raman_activity_method` 可不同；未打印的位移和退偏振比保持缺失。
 
 ### NMR 与电响应

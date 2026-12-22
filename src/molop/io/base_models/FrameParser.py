@@ -7,11 +7,11 @@ Description: 请填写简介
 """
 
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Generic, Protocol, TypeVar, cast
+from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast
 
 from pydantic import Field, PrivateAttr
 
@@ -55,7 +55,11 @@ class FrameParseContext:
         )
 
 
+SidecarHandler = Callable[[str, dict[str, Any], FrameParseContext], None]
+
+
 class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
+    sidecar_handler: ClassVar[SidecarHandler | None] = None
     only_extract_structure: bool = Field(default=False, exclude=True, repr=False)
     capture_source_evidence: bool = Field(default=False, exclude=True, repr=False)
     parse_options: ParseOptions | None = Field(default=None, exclude=True, repr=False)
@@ -68,6 +72,14 @@ class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
         )
         temp_dict: dict[str, Any] = {"frame_content": block}
         temp_dict.update(self._parse_frame(block, context=context))
+        options = context.parse_options
+        if options and options.sidecars:
+            handler = type(self).sidecar_handler
+            if handler is not None:
+                handler(block, temp_dict, context)
+            elif options.sidecars and options.sidecars is not True:
+                fmt = context.additional_data.get("source_format", type(self).__name__)
+                raise ValueError(f"{fmt} does not support explicit sidecars")
         provided_topology = temp_dict.pop("provided_topology", None)
         if provided_topology is not None:
             # A global override cannot redistribute a supplied graph's formal

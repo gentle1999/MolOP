@@ -31,6 +31,7 @@ class Vibration(BaseDataClassWithUnit):
         "IR_intensity": atom_ureg.Unit("km/mol"),
         "vibration_mode": atom_ureg.angstrom,
         "raman_activity": atom_ureg.Unit("angstrom**4/amu"),
+        "raman_scattering_cross_section": atom_ureg.Unit("angstrom**2/steradian"),
         "raman_depolarization_ratio": atom_ureg.dimensionless,
         "raman_depolarization_ratio_polarized": atom_ureg.dimensionless,
         "raman_depolarization_ratio_unpolarized": atom_ureg.dimensionless,
@@ -86,6 +87,11 @@ class Vibration(BaseDataClassWithUnit):
         description="Raman scattering activity, unit is `angstrom^4/amu`",
         exclude_if=lambda x: x is None,
     )
+    raman_scattering_cross_section: PlainQuantity | None = Field(
+        default=None,
+        description="Differential Raman scattering cross section in angstrom^2/sr",
+        exclude_if=lambda x: x is None,
+    )
     raman_depolarization_ratio: PlainQuantity | None = Field(
         default=None,
         description="Dimensionless Raman depolarization ratio; source polarization unspecified",
@@ -138,6 +144,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
         "force_constants": atom_ureg.Unit("mdyne/angstrom"),
         "IR_intensities": atom_ureg.Unit("km/mol"),
         "raman_activities": atom_ureg.Unit("angstrom**4/amu"),
+        "raman_scattering_cross_sections": atom_ureg.Unit("angstrom**2/steradian"),
         "raman_depolarization_ratios": atom_ureg.dimensionless,
         "raman_depolarization_ratios_polarized": atom_ureg.dimensionless,
         "raman_depolarization_ratios_unpolarized": atom_ureg.dimensionless,
@@ -172,6 +179,11 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
     raman_activities: PintArrayN = Field(
         default=np.array([]) * atom_ureg.angstrom**4 / atom_ureg.amu,
         description="Raman scattering activity of each mode, unit is `angstrom^4/amu`",
+        exclude_if=lambda x: len(x) == 0,
+    )
+    raman_scattering_cross_sections: PintArrayN = Field(
+        default=np.array([]) * atom_ureg.Unit("angstrom**2/steradian"),
+        description="Differential Raman scattering cross sections in angstrom^2/sr",
         exclude_if=lambda x: len(x) == 0,
     )
     raman_depolarization_ratios: PintArrayN = Field(
@@ -246,6 +258,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             "force_constants",
             "IR_intensities",
             "raman_activities",
+            "raman_scattering_cross_sections",
             "raman_depolarization_ratios",
             "raman_depolarization_ratios_polarized",
             "raman_depolarization_ratios_unpolarized",
@@ -332,6 +345,10 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             item_dict["vibration_mode"] = self.vibration_modes[index]
         if len(self.raman_activities) > index:
             item_dict["raman_activity"] = self.raman_activities[index]
+        if len(self.raman_scattering_cross_sections) > index:
+            item_dict["raman_scattering_cross_section"] = self.raman_scattering_cross_sections[
+                index
+            ]
         if len(self.raman_depolarization_ratios) > index:
             item_dict["raman_depolarization_ratio"] = self.raman_depolarization_ratios[index]
         if len(self.raman_depolarization_ratios_polarized) > index:
@@ -370,6 +387,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             "force_constants",
             "IR_intensities",
             "raman_activities",
+            "raman_scattering_cross_sections",
             "raman_depolarization_ratios",
             "raman_depolarization_ratios_polarized",
             "raman_depolarization_ratios_unpolarized",

@@ -53,18 +53,18 @@ source has no filename extension; `"auto"` tries the registered in-memory
 readers and their content probes. Binary parsing decodes with `source_encoding`
 and preserves exact source bytes when `capture_source_evidence=True`.
 Decoding is strict by default. For UTF-8 files with only localized invalid
-bytes, `ParseOptions(source_decode_errors="surrogateescape")` preserves those
+bytes, `source_decode_errors="surrogateescape"` preserves those
 bytes and their exact source offsets. Extracted text fields use U+FFFD for undecodable
 bytes so they can be encoded as UTF-8. The Gaussian log reader first rejoins wrapped
 archive records to recover characters that span two lines.
 
 ```python
-from molop import AutoParser, ParseOptions
+from molop import AutoParser
 
 batch = AutoParser(
     "calculation.log",
     parser_detection="g16log",
-    parse_options=ParseOptions(source_decode_errors="surrogateescape"),
+    source_decode_errors="surrogateescape",
 )
 ```
 

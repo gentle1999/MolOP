@@ -51,10 +51,11 @@ MolOP 解析 xTB 5 和 `>=6` 的命令行标准输出，同时覆盖 xTB 5/6.1 �
 | ---- | -------- | -------- | -------- |
 | <!-- feature-area:Version scope, setup, tasks, and status -->版本、设置、任务与状态 | 部分支持 | 识别 xTB 5，并将 `>=6` 作为 modern 打印族；解析版本、程序调用、坐标文件名、方法、电荷、多重度、OMP 线程数、任务请求、终止状态、SCC 状态和总 wall time。 | 明确拒绝 5 之前的版本。版本早于 5 的输出不支持；xTB 5 仅部分支持，后续大版本的兼容性未确认。 |
 | <!-- feature-area:Geometry availability -->可用几何 | 部分支持 | 解析 legacy Bohr `$coord`、legacy setup 坐标、现代 XYZ final structure 和内嵌 V2000 SDF final structure。 | xTB 单点 stdout 经常只引用外部坐标文件而不打印坐标。这类日志仍保留结果 frame，但 geometry 为空；parser 不会隐式读取相邻文件。 |
-| <!-- feature-area:Energies and geometry optimization -->能量与几何优化 | 部分支持 | 暴露 Hartree 单位的最终总能量、带来源标签的能量证据、优化收敛状态、能量变化判据和 xTB gradient norm 字段。 | 不结构化能量分解表和完整优化轨迹；只表示 stdout 实际打印的最终结构。 |
+| <!-- feature-area:Energies and geometry optimization -->能量与几何优化 | 部分支持 | 暴露 Hartree 单位的最终总能量、带来源标签的能量证据、优化收敛状态、能量变化判据和 xTB gradient norm 字段。 | stdout 只提供最终构型。完整优化轨迹可单独读取 `xtbopt.log`。 |
 | <!-- feature-area:Orbitals, populations, and dipole -->轨道、布居、偶极矩与键级 | 部分支持 | 解析 legacy/modern 轨道能量与占据数、GFN1 Mulliken/CM5 电荷、GFN2 Mulliken 电荷、分子偶极矩和已打印的转动常数。 | 支持阈值 Wiberg 矩阵，未打印的原子对保持未知；四极矩、色散性质表和省略轨道仍不完整。 |
-| <!-- feature-area:Vibrations and thermochemistry -->振动与热化学 | 部分支持 | 解析投影后的物理频率、约化质量、IR 强度、零点能、总焓、总自由能、热容、熵、温度和已打印的分子质量。 | 支持明确 Å⁴/amu 单位的拉曼活性并保留频率/活性方法；不映射位移、Hessian sidecar、退偏振比及旧式未定义 (amu) 列。 |
-| <!-- feature-area:xTB analysis properties -->xTB 分析性质 | 部分支持 | 在请求且打印时解析垂直 IP、垂直 EA、全局亲电指数和逐原子 Fukui 指数。 | FOD、metadynamics、MD、ONIOM、GFN-FF topology 以及 JSON/sidecar 输出不在当前 stdout 合同内。 |
+| <!-- feature-area:Vibrations and thermochemistry -->振动与热化学 | 部分支持 | 解析投影后的物理频率、约化质量、IR 强度、零点能、总焓、总自由能、热容、熵、温度和已打印的分子质量。 | 支持明确 Å⁴/amu 单位的拉曼活性并保留频率/活性方法。位移与 Hessian 需另读附加文件，旧版含义不明的 (amu) 列保持为空。 |
+| <!-- feature-area:xTB analysis properties -->xTB 分析性质 | 部分支持 | 在请求且打印时解析垂直 IP、垂直 EA、全局亲电指数和逐原子 Fukui 指数。 | FOD、metadynamics、MD、ONIOM 和 GFN-FF 拓扑暂未覆盖。 |
+| <!-- feature-area:g-xTB and companion files -->g-xTB 和附加文件 | 部分支持 | 识别 `xtb --gxtb`、tblite 自旋轨道、逐原子电荷与磁化强度。 | 附加文件默认关闭。独立程序使用 [gxtbout](gxtbout.md)。 |
 
 ## xTB 5 / xTB >=6 能力覆盖矩阵
 
@@ -95,26 +96,32 @@ modern 合同，但在获得真实输出前仍属于前向兼容，而不是独�
 | legacy setup 坐标与 `$coord` final structure | 部分 | 部分 | `atoms`、Angstrom `coords`、坐标精度和 observed provenance | 输入为 Bohr 时转换到 Angstrom；不保留原始单位、空白和逐行文本。 |
 | modern XYZ final structure | 未验证 | 支持 | `atoms`、Angstrom `coords`、坐标精度和 observed provenance | 只读取 stdout 中 `final structure:` 后的最终 XYZ，不保留优化中间结构。 |
 | 内嵌 V2000 SDF final structure | 未验证 | 支持 | 原子与坐标 | 当前只取 atom block；键、formal charge、SDF property block 不在此 reader 中重建。 |
-| 外部坐标、`xtbopt.xyz` 等 sidecar | 不支持 | 不支持 | 只保留已打印的坐标文件名 | 不隐式读取相邻文件，以维持 stdout source span 和哈希的单源合同。 |
+| 外部坐标 | 未验证 | 部分支持 | `atoms`、`coords` | 仅在 `sidecars=True` 或显式选取时读取附加文件。 |
 | 最终总能量 | 部分 | 支持 | `energies.total_energy` 使用 Hartree，启用来源记录时附带 `EnergyObservation` | 每个电荷态分别使用本段最后一条总能量记录。数值损坏或溢出时留空。 |
 | SCC/能量分解表 | 不支持 | 不支持 | 无专用分解字段 | isotropic electrostatic、dispersion、repulsion 等分量当前不结构化。 |
 | SCC 与终止状态 | 部分 | 支持 | `status.scf_converged`、`status.normal_terminated` | SCC 成功可由收敛行或最终能量推断；出现 `finished run` 或正常终止标记时判为正常结束。异常终止或错误停止标记优先，缺少终止证据时状态为未知。 |
 | CPU 与墙钟时间 | 部分 | 支持 | 秒单位独立的 `cpu_time` / `wall_time`；`running_time` 是墙钟时间别名 | 文件按时间类型分别累计选中任务段。优先打印的总计，总计块缺少的时间类型保持未知；没有总计时，各自采用最后一条匹配记录。不暴露详细模块计时和调度器时间。 |
 | 优化收敛与阈值 | 部分 | 支持 | `geometry_optimization_status`、energy change/threshold、gradient norm/threshold | 只保留最终打印值；不结构化每一步的收敛历史。 |
-| 完整优化轨迹 | 不支持 | 不支持 | 无逐步 frame 序列 | 一个命令行 run 当前对应一个结果 frame，而不是每个优化 step 一个 frame。 |
-| 梯度向量 | 不支持 | 不支持 | 仅能记录 `gradient` 任务请求和最终 gradient norm | stdout 中的逐原子梯度和 `gradient` sidecar 尚未映射到结构化数组。 |
+| 完整优化轨迹 | 未验证 | 部分支持 | 单独读取 `xtbopt.log` | 每个优化步骤对应一帧。stdout 每次运行保留一个结果帧。 |
+| 梯度向量 | 未验证 | 部分支持 | `forces` | 从 `gradient` 或 `.engrad` 读取梯度后取负。 |
 | 轨道能量与占据数 | 部分 | 支持 | 轨道能量、`total_occupancies` 及可确定的自旋占据数 | 读取 legacy `occ./eps` 与现代轨道表；省略区间不能恢复。总占据数保存在 `total_occupancies`，只有具备自旋依据时才拆分到 alpha/beta 通道。 |
-| 原子电荷 | 未验证 | 部分 | GFN1 Mulliken/CM5、GFN2 Mulliken，并带 source label 和可扩展 population metadata | 不解析自旋密度、完整 population table 或所有 Hamiltonian 的电荷方案。 |
+| 原子电荷与自旋 | 未验证 | 部分支持 | `charge_spin_populations` | 支持 GFN1 Mulliken/CM5、GFN2 Mulliken 和 tblite 打印的电荷及自旋布居。 |
 | 偶极矩与转动常数 | 未验证 | 部分 | Debye dipole 向量、GHz rotation constants | 不结构化偶极矩总模、四极矩、极化率张量和更高多极矩。 |
 | 频率、约化质量与 IR 强度 | 未验证 | 支持 | `vibrations`，含 imaginary-mode 计数 | 只覆盖已打印的 projected physical frequencies；缺失列不会合成。 |
-| 模式位移与 Hessian | 不支持 | 不支持 | 无对应结构化数组 | 不读取位移与 Hessian sidecar。 |
+| 模式位移与 Hessian | 未验证 | 部分支持 | `vibrations.vibration_modes`、`hessian` | 分别来自 `g98.out` 和 `hessian`。 |
 | 拉曼活性 | 未验证 | 部分支持 | `vibrations.raman_activities`，Å⁴/amu | 读取 xTB 6.7.1 PTB stdout 的活性表；不补造退偏振比。 |
 | Wiberg 键级 | 未验证 | 部分支持 | `bond_orders["wiberg_bond_order"]` | 保留 AO 基、阈值、双向舍入策略与未知原子对。 |
 | 热化学 | 未验证 | 支持 | ZPVE、enthalpy、free energy、`C_V`、entropy、temperature、molecular mass | 只保留汇总值；不结构化 rotor/interpolation 明细和各项热校正分解。 |
 | VIP、VEA、GEI 与 Fukui | 未验证 | 支持 | `single_point_properties` 标量和逐原子 Fukui 数组 | 仅在对应分析被请求且 stdout 实际打印结果时存在。 |
 | FOD、MD、metadynamics、ONIOM、GFN-FF topology | 不支持 | 不支持 | 无专用字段 | 当前 stdout 合同不覆盖这些分析或工作流。 |
-| JSON、molden、Hessian 等辅助输出 | 不支持 | 不支持 | 无 sidecar 合并 | parser 只消费传入的 stdout 文本，不扫描工作目录。 |
+| JSON、Molden 等附加文件 | 未验证 | 部分支持 | `wavefunction`、`sidecar_sources` 等 | 参见[附加文件选择与匹配](xtbaux.md)。 |
 | xTB 输入与输出 writer | 不适用 | 不适用 | Reader only | MolOP 不定义 xTB 输入格式，也不尝试从结果模型重建命令行或 stdout。 |
+
+## 同时读取计算产生的附加文件
+
+传入 `sidecars=True` 可补充梯度、Hessian、振动位移和波函数。
+来源记录和显式文件选择见[附加文件说明](xtbaux.md)。使用 `xtb --gxtb` 的结果保留
+`qm_software="xTB"` 和 `method="g-xTB"`。
 
 ## 坐标边界
 
@@ -152,5 +159,6 @@ PTB Raman 结果用 `frequency_method`、`raman_activity_method` 区分频率与
 | <!-- parsing-basis:Orbitals, populations, and dipole -->轨道、布居、偶极矩与键级 | `occ./eps and modern orbital tables`; `HOMO/LUMO labels/ellipsis`; `GFN1 Mulliken/CM5 or GFN2 q`; `dipole full`; `rotational constants`; `Wiberg/Mayer heading with Wiberg subheading` | 保留总占据、省略轨道及打印前线标记，自旋拆分需依据；电荷方案保留标签，full 偶极分量按原子单位转换；转动波数转 GHz。Wiberg AO 矩阵保留阈值、未知对及双向舍入首次值策略，完整 WBO 行号可在无坐标时确定矩阵轴。 |
 | <!-- parsing-basis:Vibrations and thermochemistry -->振动与热化学 | `Projected eigval`; `indexed masses/IR/Raman`; `Hessian/intensity method labels`; `ZPVE/TOTAL ENTHALPY/FREE ENERGY`; `TOT CV/S`; `thermodynamic settings` | 采用 cm⁻¹、amu、km/mol 及明确 Å⁴/amu 活性；不映射旧式未定义 (amu) 数组和 g98 零占位。按 MolOP 策略去除开头 5/6 个近零外部模式并对齐索引。保留 GFN2-xTB/PTB 方法差别、K 温度、RRHO/QRRHO 条件及 HO/转子参考，不补造位移、退偏振比或压力。 热能原文为 Eh/particle，默认转换为 kcal/mol，C_V/S 为 cal/mol/K。 |
 | <!-- parsing-basis:xTB analysis properties -->xTB 分析性质 | `Vertical IP / EA / global electrophilicity index`; `f(+)/f(-)/f(0) atom rows` | `single_point_properties` 的 VIP/VEA/GEI 转换前为 eV/particle；Fukui 无量纲数组按打印原子序；仅把实际打印的表视为观测，不据此映射 FOD、MD 或 metadynamics。 |
+| <!-- parsing-basis:g-xTB and companion files -->g-xTB 和附加文件 | `program call`、`wavefunction`、`alpha/beta`、`Atomic charges` 和 `magnetization` | 依据 [g-xTB 运行方式](https://github.com/grimme-lab/g-xtb) 区分程序与方法。只出现文献引用时不能确认计算使用了 g-xTB。 |
 
 <!-- parsing-basis:end -->

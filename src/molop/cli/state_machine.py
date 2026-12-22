@@ -64,6 +64,7 @@ class BatchInputConfig(CliModel):
     make_dative_bonds: bool | None = None
     make_stereochemistry: bool | None = None
     report: bool = False
+    sidecars: bool | tuple[str, ...] = False
 
     def parse_options(self) -> ParseOptions:
         return ParseOptions(
@@ -72,6 +73,7 @@ class BatchInputConfig(CliModel):
             only_extract_structure=self.only_extract_structure,
             only_last_frame=self.only_last_frame,
             capture_source_evidence=self.capture_source_evidence,
+            sidecars=self.sidecars,
             source_encoding=self.source_encoding,
             source_decode_errors=self.source_decode_errors,
             release_file_content=self.release_file_content,

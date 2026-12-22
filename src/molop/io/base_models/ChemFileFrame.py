@@ -50,12 +50,14 @@ from molop.io.base_models.DataClasses import (
     TotalSpin,
     Vibration,
     Vibrations,
+    Wavefunction,
 )
 from molop.io.base_models.Molecule import Molecule, reconstruct_topologies_batch
 from molop.io.base_models.source import (
     ParseCompleteness,
     ParseDiagnostic,
     ParsePresence,
+    SidecarSource,
     SourceSpan,
 )
 from molop.io.base_models.summary import SummaryDict, summary_column, summary_item
@@ -583,6 +585,16 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
         default=None,
         description="Molecular Orbitals",
     )
+    sidecar_sources: list[SidecarSource] = Field(
+        default_factory=list,
+        exclude_if=lambda sources: not sources,
+        description="Companion files read for this frame, in merge order",
+    )
+    wavefunction: Wavefunction | None = Field(
+        default=None,
+        description="Gaussian basis and orbital coefficients in source order",
+        exclude_if=lambda value: value is None,
+    )
     vibrations: Vibrations | None = Field(default=None, description="vibrations")
     charge_spin_populations: ChargeSpinPopulations | None = Field(
         default=None, description="Charge and spin populations"
@@ -647,9 +659,15 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
         # Resolve conflicting inputs before default unit conversion assigns either alias.
         self.wall_time = resolve_wall_time(self.running_time, self.wall_time)
 
+    def _hessian_atom_count(self) -> int:
+        """Number of source atoms on the Cartesian Hessian axes."""
+        return len(self.atoms)
+
     @model_validator(mode="after")
     def validate_cartesian_array_conventions(self) -> Self:
         atom_count = len(self.atoms)
+        if self.wavefunction is not None and len(self.wavefunction.nuclear_charges) != atom_count:
+            raise ValueError("Wavefunction centers must match the frame atom count")
         if self.atomic_masses is not None:
             if tuple(self.atomic_masses.shape) != (atom_count,):
                 raise ValueError("atomic_masses must have shape (N,) in source atom order")
@@ -680,7 +698,7 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
             if any(value is not None for value in hessian_metadata):
                 raise ValueError("Hessian convention metadata require hessian")
         else:
-            cartesian_size = atom_count * 3
+            cartesian_size = self._hessian_atom_count() * 3
             if tuple(self.hessian.shape) != (cartesian_size, cartesian_size):
                 raise ValueError("hessian must have shape (3N, 3N) in source atom order")
             self.hessian_axis_order = self.hessian_axis_order or (

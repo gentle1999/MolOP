@@ -87,6 +87,8 @@ def test_parse_help_exposes_public_parse_options() -> None:
         "--only-extract-structure",
         "--only-last-frame",
         "--capture-source-evidence",
+        "--sidecars",
+        "--sidecar PATH",
         "--source-encoding",
         "--source-decode-errors",
         "--keep-file-content",
@@ -343,6 +345,31 @@ def test_parse_options_are_forwarded_as_one_immutable_snapshot(
     assert options.graph_reconstruction_backend == "python"
     assert options.reconstruction_failure_policy == "return_suspicious"
     assert options.make_dative_bonds is False
+
+
+def test_cli_companion_paths_and_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    observed = []
+
+    def _capture(*args, **kwargs):
+        observed.append(kwargs["parse_options"].sidecars)
+        return FileBatchModelDisk()
+
+    monkeypatch.setattr(state_machine, "AutoParser", _capture)
+    for args in (
+        ["job.out"],
+        ["job.out", "--sidecars"],
+        ["--sidecar", "job.hess", "job.out", "--sidecar=job.json"],
+    ):
+        result = runner.invoke(app, ["-q", "parse", *args])
+        assert result.exit_code == 0, result.output
+    assert observed == [False, True, ("job.hess", "job.json")]
+    for args in (
+        ["--sidecars", "--sidecar", "job.json"],
+        ["--sidecar", " "],
+    ):
+        result = runner.invoke(app, ["-q", "parse", "job.out", *args])
+        assert result.exit_code == 2
+        assert "--sidecar" in result.output
 
 
 def test_source_decode_error_policy_is_available_from_cli(

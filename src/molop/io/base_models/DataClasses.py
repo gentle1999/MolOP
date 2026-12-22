@@ -65,3 +65,8 @@ from .data_classes.thermochemistry import (  # noqa: F401
     ThermalInformations,
 )
 from .data_classes.vibrations import Vibration, Vibrations  # noqa: F401
+from .data_classes.wavefunction import (  # noqa: F401
+    GaussianBasis,
+    GaussianBasisFunction,
+    Wavefunction,
+)

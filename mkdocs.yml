@@ -143,12 +143,19 @@ plugins:
             molop.utils.progressbar: molop.utils.progressbar
             Gaussian 格式化检查点: Gaussian Formatted Checkpoint
             xTB 输出: xTB Output
+            独立版 g-xTB 输出: Standalone g-xTB Output
+            xTB 与 g-xTB 附加文件: xTB and g-xTB Companion Files
+            Molden 波函数与振动: Molden Wavefunctions and Vibrations
+            WFN 波函数: WFN Wavefunctions
             QM 公共数据模型: Common QM Data Model
             ORCA 输入文件模型: ORCA Input File Model
             Gaussian 输入: Gaussian Input
             Gaussian 输出: Gaussian Output
             ORCA 输入: ORCA Input
             ORCA 输出: ORCA Output
+            ORCA Hessian 与振动: ORCA Hessian and Vibrations
+            ORCA 波函数 JSON: ORCA Wavefunction JSON
+            engrad 能量与梯度: engrad Energy and Gradient
             CML writer: CML Writer
             Gaussian-like renderer: Gaussian-Like Renderer
             OpenBabel fallback: OpenBabel Fallback
@@ -217,7 +224,14 @@ nav:
       - Gaussian 格式化检查点: reference/formats/g16fchk.md
       - ORCA 输入: reference/formats/orcainp.md
       - ORCA 输出: reference/formats/orcaout.md
+      - ORCA Hessian 与振动: reference/formats/orcahess.md
+      - ORCA 波函数 JSON: reference/formats/orcajson.md
+      - engrad 能量与梯度: reference/formats/engrad.md
       - xTB 输出: reference/formats/xtbout.md
+      - 独立版 g-xTB 输出: reference/formats/gxtbout.md
+      - xTB 与 g-xTB 附加文件: reference/formats/xtbaux.md
+      - Molden 波函数与振动: reference/formats/molden.md
+      - WFN 波函数: reference/formats/wfn.md
       - CML writer: reference/formats/cml.md
       - Gaussian-like renderer: reference/formats/fakeg.md
       - OpenBabel fallback: reference/formats/openbabel-fallback.md

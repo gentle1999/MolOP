@@ -32,6 +32,19 @@ def normalize_locator_line_endings(text: str) -> str:
     return re.sub(r"\r(?!\n)", "\n", text)
 
 
+class SidecarSource(BaseModel):
+    """Identity of a companion file used to supplement a calculation frame."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: str = Field(min_length=1)
+    path: str = Field(min_length=1)
+    size_bytes: int = Field(ge=0)
+    sha256: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$", exclude_if=lambda value: value is None
+    )
+
+
 class SourceSpan(BaseModel):
     """Half-open byte, character, and line offsets in one decoded source."""
 
@@ -363,6 +376,7 @@ __all__ = [
     "ParseDiagnostic",
     "ParsePresence",
     "ParserProvenance",
+    "SidecarSource",
     "SourceSegmentEvidence",
     "SourceSpan",
     "canonical_json_sha256",

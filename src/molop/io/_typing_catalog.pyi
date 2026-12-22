@@ -24,28 +24,36 @@ from molop.io.logic.orca.input.frame_models.ORCAInpFileFrame import ORCAInpFileF
 from molop.io.logic.orca.input.models.ORCAInpFile import ORCAInpFileDisk
 from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import ORCALogFileFrameDisk
 from molop.io.logic.orca.log.models.ORCALogFile import ORCALogFileDisk
+from molop.io.logic.qm.frame_models.EngradFileFrame import EngradFileFrameDisk
+from molop.io.logic.qm.models.EngradFile import EngradFileDisk
+from molop.io.logic.wavefunction.frame_models.WavefunctionFileFrame import WavefunctionFileFrameDisk
+from molop.io.logic.wavefunction.models.WavefunctionFile import WavefunctionFileDisk
 from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import XTBOutputFileFrameDisk
 from molop.io.logic.xtb.output.models.XTBOutputFile import XTBOutputFileDisk
 
 FileDiskObj: TypeAlias = (
-    G16FchkFileDisk
+    EngradFileDisk
+    | G16FchkFileDisk
     | G16LogFileDisk
     | GJFFileDisk
     | ORCAInpFileDisk
     | ORCALogFileDisk
     | SDFFileDisk
     | SMIFileDisk
+    | WavefunctionFileDisk
     | XTBOutputFileDisk
     | XYZFileDisk
 )
 FrameDiskObj: TypeAlias = (
-    G16FchkFileFrameDisk
+    EngradFileFrameDisk
+    | G16FchkFileFrameDisk
     | G16LogFileFrameDisk
     | GJFFileFrameDisk
     | ORCAInpFileFrameDisk
     | ORCALogFileFrameDisk
     | SDFFileFrameDisk
     | SMIFileFrameDisk
+    | WavefunctionFileFrameDisk
     | XTBOutputFileFrameDisk
     | XYZFileFrameDisk
 )

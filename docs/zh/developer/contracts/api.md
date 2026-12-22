@@ -47,17 +47,17 @@ parsed_bytes = AutoBytesParser(raw_bytes, parser_detection="xyz")
 file 级对象。`AutoTextParser` 和 `AutoBytesParser` 用于显式区分输入类型。源数据没有文件扩展名
 时应使用 `parser_detection`；默认的 `"auto"` 会尝试已注册的内存 reader 及其内容探测。二进制
 解析使用 `source_encoding` 解码；设置 `capture_source_evidence=True` 时仍保留精确源字节信息。
-默认严格解码。对仅有局部非法字节的 UTF-8 文件，可通过 `ParseOptions(source_decode_errors="surrogateescape")`
+默认严格解码。对仅有局部非法字节的 UTF-8 文件，可通过 `source_decode_errors="surrogateescape"`
 保留原始字节及其精确偏移。提取出的文本字段用 U+FFFD 表示无法解码的字节，便于按 UTF-8
 保存。Gaussian 日志解析器会先拼接跨行的归档记录，恢复被换行拆开的字符。
 
 ```python
-from molop import AutoParser, ParseOptions
+from molop import AutoParser
 
 batch = AutoParser(
     "calculation.log",
     parser_detection="g16log",
-    parse_options=ParseOptions(source_decode_errors="surrogateescape"),
+    source_decode_errors="surrogateescape",
 )
 ```
 

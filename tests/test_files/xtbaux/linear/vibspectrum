@@ -1,0 +1,13 @@
+$vibrational spectrum
+#  mode     symmetry     wave number   IR intensity    selection rules
+#                         cm**(-1)      (km*mol⁻¹)        IR
+     1                       0.00         0.00000          -
+     2                       0.00         0.00000          -
+     3                       0.00         0.00000          -
+     4                       0.00         0.00000          -
+     5                       0.00         0.00000          -
+     6        a            623.38        67.62414         YES
+     7        a            623.38        67.62414         YES
+     8        a           1393.27         0.00000         NO
+     9        a           2535.16      1031.06558         YES
+$end

@@ -15,11 +15,11 @@ from contextlib import suppress
 from typing import Any, Literal, Protocol, cast, overload
 
 from joblib import Parallel, delayed
+from typing_extensions import Unpack
 
 from molop.config import molopconfig, moloplogger
 from molop.io._output_paths import absolute_path
 from molop.io.codec_exceptions import FormatMismatchError, UnsupportedFormatError
-from molop.io.codec_types import ParseOptions, ParseResult
 from molop.io.FileBatchModelDisk import FileBatchModelDisk, FileDiskObj, _looks_like_disk_file
 from molop.io.parse_outcomes import (
     BatchParseError,
@@ -31,6 +31,13 @@ from molop.utils.execution import DEFAULT_JOBLIB_BACKEND, managed_parallel_resul
 from molop.utils.progressbar import AdaptiveProgress
 
 from . import codec_registry
+from .codec_types import (
+    ParseOptions,
+    ParseResult,
+    ParseSettings,
+    SidecarInput,
+    resolve_parse_options,
+)
 
 
 class _FileReaderCodec(Protocol):
@@ -54,6 +61,8 @@ def single_file_parser(
     input_index: int | None = None,
     parse_options: ParseOptions | None = None,
     return_outcome: Literal[False] = False,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> FileDiskObj | None: ...
 
 
@@ -72,6 +81,8 @@ def single_file_parser(
     input_index: int | None = None,
     parse_options: ParseOptions | None = None,
     return_outcome: Literal[True],
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> FileParseOutcome[FileDiskObj]: ...
 
 
@@ -89,6 +100,8 @@ def single_file_parser(
     input_index: int | None = None,
     parse_options: ParseOptions | None = None,
     return_outcome: bool = False,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> FileDiskObj | FileParseOutcome[FileDiskObj] | None:
     outcome = _single_file_parse_outcome(
         file_path=file_path,
@@ -102,6 +115,8 @@ def single_file_parser(
         release_file_content=release_file_content,
         input_index=input_index,
         parse_options=parse_options,
+        sidecars=sidecars,
+        **settings,
     )
     if return_outcome:
         return outcome
@@ -120,19 +135,22 @@ def _single_file_parse_outcome(
     release_file_content: bool = False,
     input_index: int | None = None,
     parse_options: ParseOptions | None = None,
+    *,
+    sidecars: SidecarInput = False,
+    **settings: Unpack[ParseSettings],
 ) -> FileParseOutcome[FileDiskObj]:
-    options = (
-        parse_options
-        or ParseOptions(
-            total_charge=total_charge,
-            total_multiplicity=total_multiplicity,
-            only_extract_structure=only_extract_structure,
-            only_last_frame=only_last_frame,
-            capture_source_evidence=capture_source_evidence,
-            source_encoding=source_encoding,
-            release_file_content=release_file_content,
-        )
-    ).resolved()
+    options = resolve_parse_options(
+        parse_options=parse_options,
+        sidecars=sidecars,
+        total_charge=total_charge,
+        total_multiplicity=total_multiplicity,
+        only_extract_structure=only_extract_structure,
+        only_last_frame=only_last_frame,
+        capture_source_evidence=capture_source_evidence,
+        source_encoding=source_encoding,
+        release_file_content=release_file_content,
+        **settings,
+    )
     for idx, reader in enumerate(possible_readers):
         reader_name = getattr(reader, "format_id", reader.__class__.__name__)
         try:
@@ -388,6 +406,9 @@ class FileBatchParserDisk:
         release_file_content: bool = True,
         parser_detection: str = "auto",
         parse_options: ParseOptions | None = None,
+        *,
+        sidecars: SidecarInput = False,
+        **settings: Unpack[ParseSettings],
     ) -> FileBatchModelDisk[FileDiskObj]:
         """Parse inputs and return the backward-compatible successful-file batch."""
 
@@ -402,6 +423,8 @@ class FileBatchParserDisk:
             release_file_content=release_file_content,
             parser_detection=parser_detection,
             parse_options=parse_options,
+            sidecars=sidecars,
+            **settings,
         ).batch
 
     def parse_with_report(
@@ -416,6 +439,9 @@ class FileBatchParserDisk:
         release_file_content: bool = True,
         parser_detection: str = "auto",
         parse_options: ParseOptions | None = None,
+        *,
+        sidecars: SidecarInput = False,
+        **settings: Unpack[ParseSettings],
     ) -> BatchParseResult[FileBatchModelDisk[FileDiskObj], FileDiskObj]:
         """
         Parse input files and retain one structured outcome for every input path.
@@ -450,6 +476,8 @@ class FileBatchParserDisk:
                 release_file_content=release_file_content,
                 parser_detection=parser_detection,
                 parse_options=parse_options,
+                sidecars=sidecars,
+                **settings,
             )
         )
         outcomes.sort(
@@ -479,6 +507,9 @@ class FileBatchParserDisk:
         parser_detection: str = "auto",
         parse_options: ParseOptions | None = None,
         fail_fast: bool = False,
+        *,
+        sidecars: SidecarInput = False,
+        **settings: Unpack[ParseSettings],
     ) -> Iterator[FileParseOutcome[FileDiskObj]]:
         """Yield exactly one outcome for each input without collecting a batch.
 
@@ -493,18 +524,18 @@ class FileBatchParserDisk:
         """
 
         path_count = _length_or_none(file_paths)
-        resolved_options = (
-            parse_options
-            or ParseOptions(
-                total_charge=total_charge,
-                total_multiplicity=total_multiplicity,
-                only_extract_structure=only_extract_structure,
-                only_last_frame=only_last_frame,
-                capture_source_evidence=capture_source_evidence,
-                source_encoding=source_encoding,
-                release_file_content=release_file_content,
-            )
-        ).resolved()
+        resolved_options = resolve_parse_options(
+            parse_options=parse_options,
+            sidecars=sidecars,
+            total_charge=total_charge,
+            total_multiplicity=total_multiplicity,
+            only_extract_structure=only_extract_structure,
+            only_last_frame=only_last_frame,
+            capture_source_evidence=capture_source_evidence,
+            source_encoding=source_encoding,
+            release_file_content=release_file_content,
+            **settings,
+        )
 
         def process_path(file_path: str | pathlib.Path, input_index: int):
             if isinstance(file_path, pathlib.Path):
