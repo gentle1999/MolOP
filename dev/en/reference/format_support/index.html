@@ -1944,6 +1944,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/qchemout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/qchemfchk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem Formatted Checkpoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/orcaout/" class="md-nav__link">
         
   
@@ -3734,7 +3790,7 @@ boundaries. The coverage statements are tested against the registered codecs.</p
   for structure files.</li>
 <li>Use <a href="../formats/gjf/"><code>gjf</code></a> or <a href="../formats/orcainp/"><code>orcainp</code></a> for calculation inputs.</li>
 <li>Use <a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>,
-  or <a href="../formats/xtbout/"><code>xtbout</code></a> for calculation results.</li>
+  <a href="../formats/qchemout/"><code>qchemout</code></a>, <a href="../formats/qchemfchk/"><code>qchemfchk</code></a> or <a href="../formats/xtbout/"><code>xtbout</code></a> for calculation results.</li>
 <li>Use <a href="../formats/orcahess/"><code>orcahess</code></a> and <a href="../formats/orcajson/"><code>orcajson</code></a> for ORCA companions.</li>
 <li>Use <a href="../formats/gxtbout/"><code>gxtbout</code></a> for standalone g-xTB and <a href="../formats/xtbaux/"><code>xtbaux</code></a> for companions.</li>
 <li>Use <a href="../formats/molden/"><code>molden</code></a> and <a href="../formats/wfn/"><code>wfn</code></a> to read and write wavefunctions.</li>
@@ -3770,7 +3826,7 @@ See the table below for the complete extension-to-codec mapping.</p>
 </tr>
 <tr>
 <td>QM output formats</td>
-<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a>, <a href="../formats/cube/"><code>cube</code></a></td>
+<td><a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/qchemout/"><code>qchemout</code></a>, <a href="../formats/qchemfchk/"><code>qchemfchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>, <a href="../formats/orcahess/"><code>orcahess</code></a>, <a href="../formats/orcajson/"><code>orcajson</code></a>, <a href="../formats/engrad/"><code>engrad</code></a>, <a href="../formats/xtbout/"><code>xtbout</code></a>, <a href="../formats/fakeg/"><code>fakeg</code></a>, <a href="../formats/gxtbout/"><code>gxtbout</code></a>, <a href="../formats/xtbaux/"><code>xtbaux</code></a>, <a href="../formats/molden/"><code>molden</code></a>, <a href="../formats/wfn/"><code>wfn</code></a>, <a href="../formats/cube/"><code>cube</code></a></td>
 <td>Read QM results and companion files. Read and write wavefunctions and grids. Render Gaussian-like text from Gaussian results.</td>
 </tr>
 <tr>
@@ -3832,6 +3888,20 @@ See the table below for the complete extension-to-codec mapping.</p>
 <td>Yes</td>
 <td>No</td>
 <td><a href="../formats/g16fchk/">Gaussian formatted checkpoint</a></td>
+</tr>
+<tr>
+<td><code>qchemout</code></td>
+<td><code>.out</code>, <code>.log</code>, <code>.qcout</code>, <code>.qchemout</code></td>
+<td>Yes</td>
+<td>No</td>
+<td><a href="../formats/qchemout/">Q-Chem output</a></td>
+</tr>
+<tr>
+<td><code>qchemfchk</code></td>
+<td><code>.fchk</code>, <code>.fch</code>, <code>.fck</code></td>
+<td>Yes</td>
+<td>No</td>
+<td><a href="../formats/qchemfchk/">Q-Chem formatted checkpoint</a></td>
 </tr>
 <tr>
 <td><code>orcainp</code></td>

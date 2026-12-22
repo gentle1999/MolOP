@@ -435,6 +435,20 @@
         <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/orcaout/"/>
     </url>
     <url>
+        <loc>https://gentle1999.github.io/MolOP/main/reference/formats/qchemfchk/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/main/reference/formats/qchemfchk/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/qchemfchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/main/reference/formats/qchemout/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/main/reference/formats/qchemout/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/mainen/reference/formats/qchemout/"/>
+    </url>
+    <url>
         <loc>https://gentle1999.github.io/MolOP/main/reference/formats/sdf/</loc>
         <lastmod>2026-12-22</lastmod>
         <changefreq>daily</changefreq>
@@ -951,6 +965,20 @@
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/orcaout/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/orcaout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/qchemfchk/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/qchemfchk/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/qchemfchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/qchemout/</loc>
+        <lastmod>2026-12-22</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/main/en/reference/formats/qchemout/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/mainreference/formats/qchemout/"/>
     </url>
     <url>
         <loc>https://gentle1999.github.io/MolOP/main/en/reference/formats/sdf/</loc>

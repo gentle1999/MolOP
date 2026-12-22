@@ -2075,6 +2075,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/formats/qchemout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/qchemfchk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 格式化检查点
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/formats/orcaout/" class="md-nav__link">
         
   
@@ -4051,6 +4107,10 @@ MolOP 按所选编码计算字节数。MolOP 会自动识别 UTF-8 文件开头�
 <tr>
 <td><a href="../../reference/formats/g16log/">Gaussian 日志</a></td>
 <td>选取一份同名波函数文件，依次优先使用 <a href="../../reference/formats/g16fchk/">FCHK</a>（<code>.fchk</code>、<code>.fch</code>、<code>.fck</code>）、<a href="../../reference/formats/molden/">Molden</a>、<a href="../../reference/formats/wfn/">WFN</a>。</td>
+</tr>
+<tr>
+<td><a href="../../reference/formats/qchemout/">Q-Chem 日志</a></td>
+<td>优先读取同名的 <a href="../../reference/formats/qchemfchk/">Q-Chem FCHK</a>（<code>.fchk</code>、<code>.fch</code>、<code>.fck</code>）。找不到检查点时，依次查找 Molden、WFN。</td>
 </tr>
 <tr>
 <td><a href="../../reference/formats/orcaout/">ORCA 日志</a></td>

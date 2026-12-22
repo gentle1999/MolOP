@@ -2233,6 +2233,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/qchemout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/qchemfchk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 格式化检查点
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/orcaout/" class="md-nav__link">
         
   
@@ -4817,11 +4873,12 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 没有编号时按文件原序取值。<code>kind</code> 和 <code>unit</code> 指明 <code>values</code> 的物理量和单位。
 <code>orientation</code> 指明网格对应的分子朝向，<code>nuclear_charges</code> 保留原文件的有效核电荷。</p>
 <h3 id="_17">波函数、基组与矩阵<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
-<p>读取 <a href="../formats/molden/">Molden</a>、<a href="../formats/wfn/">WFN</a>、<a href="../formats/orcajson/">ORCA JSON</a>、<a href="../formats/g16fchk/">Gaussian FCHK</a>
-或打印了相应表格的 <a href="../formats/g16log/">Gaussian</a> 与 <a href="../formats/orcaout/">ORCA</a>
+<p>读取 <a href="../formats/molden/">Molden</a>、<a href="../formats/wfn/">WFN</a>、<a href="../formats/orcajson/">ORCA JSON</a>、
+<a href="../formats/g16fchk/">Gaussian FCHK</a>、<a href="../formats/qchemfchk/">Q-Chem FCHK</a>
+或打印了相应表格的 <a href="../formats/g16log/">Gaussian</a>、<a href="../formats/orcaout/">ORCA</a> 与 <a href="../formats/qchemout/">Q-Chem</a>
 日志后，可从 <code>frame.wavefunction</code> 访问 <code>Wavefunction</code>。普通能级表见
 <code>frame.molecular_orbitals</code>。只有能级时，<code>wavefunction</code> 可为空。只提取结构时跳过波函数。</p>
-<p>用 <code>sidecars=True</code> 读取 Gaussian 或 ORCA 日志时，FCHK 或 ORCA 分子 JSON
+<p>用 <code>sidecars=True</code> 读取 Gaussian、Q-Chem 或 ORCA 日志时，FCHK 或 ORCA 分子 JSON
 可以补充重叠矩阵和密度矩阵。合并矩阵前会核对坐标方向和基函数顺序。
 日志中已打印的自然轨道会保留在 <code>wavefunction</code> 中，正则轨道能级可从
 <code>molecular_orbitals</code> 单独读取。</p>
