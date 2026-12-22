@@ -12,7 +12,7 @@ boundaries. The coverage statements are tested against the registered codecs.
       for structure files.
     - Use [`gjf`](formats/gjf.md) or [`orcainp`](formats/orcainp.md) for calculation inputs.
     - Use [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md),
-      or [`xtbout`](formats/xtbout.md) for calculation results.
+      [`qchemout`](formats/qchemout.md), [`qchemfchk`](formats/qchemfchk.md) or [`xtbout`](formats/xtbout.md) for calculation results.
     - Use [`orcahess`](formats/orcahess.md) and [`orcajson`](formats/orcajson.md) for ORCA companions.
     - Use [`gxtbout`](formats/gxtbout.md) for standalone g-xTB and [`xtbaux`](formats/xtbaux.md) for companions.
     - Use [`molden`](formats/molden.md) and [`wfn`](formats/wfn.md) to read and write wavefunctions.
@@ -29,7 +29,7 @@ boundaries. The coverage statements are tested against the registered codecs.
 | ----- | ------- | ------- |
 | Structure formats | [`xyz`](formats/xyz.md), [`sdf`](formats/sdf.md), [`smi`](formats/smi.md), [`cml`](formats/cml.md) | Coordinate/graph structure IO and rendering. |
 | QM input formats | [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md) | Gaussian and ORCA input parsing and rendering. |
-| QM output formats | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md), [`cube`](formats/cube.md) | Read QM results and companion files. Read and write wavefunctions and grids. Render Gaussian-like text from Gaussian results. |
+| QM output formats | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`qchemout`](formats/qchemout.md), [`qchemfchk`](formats/qchemfchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md), [`cube`](formats/cube.md) | Read QM results and companion files. Read and write wavefunctions and grids. Render Gaussian-like text from Gaussian results. |
 | Special readers | [OpenBabel fallback](formats/openbabel-fallback.md) | Unknown-extension fallback through OpenBabel-compatible readers. |
 
 | Format ID | Typical Extensions | Read | Write | Support Page |
@@ -40,6 +40,8 @@ boundaries. The coverage statements are tested against the registered codecs.
 | `gjf` | `.gjf`, `.gif`, `.com`, `.gau`, `.gjc` | Yes | Yes | [Gaussian input](formats/gjf.md) |
 | `g16log` | `.log`, `.out`, `.g16`, `.gal`, `.irc`, `.gau`, `.g98`, `.fakeg` | Yes | No | [Gaussian output](formats/g16log.md) |
 | `g16fchk` | `.fchk`, `.fch`, `.fck` | Yes | No | [Gaussian formatted checkpoint](formats/g16fchk.md) |
+| `qchemout` | `.out`, `.log`, `.qcout`, `.qchemout` | Yes | No | [Q-Chem output](formats/qchemout.md) |
+| `qchemfchk` | `.fchk`, `.fch`, `.fck` | Yes | No | [Q-Chem formatted checkpoint](formats/qchemfchk.md) |
 | `orcainp` | `.inp` | Yes | Yes | [ORCA input](formats/orcainp.md) |
 | `orcaout` | `.out`, `.log`, `.orcaout` | Yes | No | [ORCA output](formats/orcaout.md) |
 | `orcahess` | `.hess` | Yes | No | [ORCA Hessian and vibrations](formats/orcahess.md) |

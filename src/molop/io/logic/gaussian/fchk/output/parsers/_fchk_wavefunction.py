@@ -113,7 +113,7 @@ def _basis(records: Mapping[str, FCHKRecord], atoms: list[int], width: int) -> G
 
 
 def extract_fchk_wavefunction(
-    records: Mapping[str, FCHKRecord], atoms: list[int]
+    records: Mapping[str, FCHKRecord], atoms: list[int], *, source_format: str = "g16fchk"
 ) -> Wavefunction | None:
     width = _integer(records, "Number of basis functions")
     if not width or width < 1:
@@ -167,7 +167,7 @@ def extract_fchk_wavefunction(
         return None
     charges = _array(records, "Nuclear charges")
     return Wavefunction(
-        source_format="g16fchk",
+        source_format=source_format,
         orbital_kind="molecular" if blocks else "unknown",
         basis=basis,
         nuclear_charges=charges if len(charges) == len(atoms) else np.asarray(atoms, dtype=float),

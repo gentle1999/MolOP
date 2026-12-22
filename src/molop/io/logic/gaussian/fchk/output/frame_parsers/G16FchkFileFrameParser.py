@@ -12,23 +12,20 @@ from molop.io.logic.gaussian.fchk.output.frame_models.G16FchkFileFrame import (
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     extract_fchk_atomic_masses,
+    extract_fchk_derivatives,
     extract_fchk_energies,
-    extract_fchk_forces,
-    extract_fchk_hessian,
     extract_fchk_nmr,
     extract_fchk_optimization_status,
-    extract_fchk_orbitals,
+    extract_fchk_orbital_fields,
     extract_fchk_polarizability,
     extract_fchk_populations,
     extract_fchk_status,
     extract_fchk_structure,
     extract_fchk_thermal_information,
-    extract_fchk_total_spin,
     extract_fchk_vibrations,
     parse_fchk_frame_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import parse_fchk_header
-from molop.io.logic.gaussian.fchk.output.parsers._fchk_wavefunction import extract_fchk_wavefunction
 
 
 class G16FchkParsePhase(Enum):
@@ -65,7 +62,7 @@ class G16FchkFileFrameParserMixin:
             result.set("coordinate_source", "observed")
             result.set(
                 "coordinate_provenance",
-                "Gaussian fchk Current cartesian coordinates in source atom order",
+                f"{result.fields['qm_software']} fchk Current cartesian coordinates in source atom order".strip(),
             )
         return G16FchkParsePhase.STRUCTURE_ONLY_CHECK
 
@@ -95,43 +92,28 @@ class G16FchkFileFrameParserMixin:
     def _run_derivatives_phase(
         self, records: Mapping[str, Any], result: ModelParseResult
     ) -> G16FchkParsePhase:
-        num_atoms = self._num_atoms(result)
-        forces = extract_fchk_forces(records, num_atoms)
-        if forces is not None:
-            result.set("forces", forces)
-            result.set("forces_axis_order", ("atom", "cartesian"))
-            result.set("forces_atom_order", "source")
-            result.set("forces_orientation", "source")
-            if cast(_HasParseMethod, self).capture_source_evidence:
-                result.set("force_source_field", "Cartesian Gradient")
-                result.set(
-                    "force_transformation",
-                    "Elementwise negation of the Gaussian fchk Cartesian Gradient",
-                )
-        hessian = extract_fchk_hessian(records, num_atoms)
-        if hessian is not None:
-            result.set("hessian", hessian)
-            result.set("hessian_axis_order", ("atom_cartesian", "atom_cartesian"))
-            result.set("hessian_atom_order", "source")
-            result.set("hessian_orientation", "source")
+        result.update(
+            extract_fchk_derivatives(
+                records,
+                self._num_atoms(result),
+                capture_source_evidence=cast(_HasParseMethod, self).capture_source_evidence,
+                program=result.fields["qm_software"],
+            )
+        )
         return G16FchkParsePhase.ORBITALS
 
     @staticmethod
     def _run_orbitals_phase(
-        records: Mapping[str, Any], result: ModelParseResult, reference_method: str | None = None
+        records: Mapping[str, Any], result: ModelParseResult, reference_method: str
     ) -> G16FchkParsePhase:
-        if orbitals := extract_fchk_orbitals(records, reference_method=reference_method):
-            result.set("molecular_orbitals", orbitals)
-        if wavefunction := extract_fchk_wavefunction(records, result.fields["atoms"]):
-            result.set("wavefunction", wavefunction)
-            if (
-                orbitals
-                and not wavefunction.spin_resolved
-                and len(orbitals) == wavefunction.n_orbitals
-            ):
-                orbitals.coefficients = list(wavefunction.coefficients)
-        if total_spin := extract_fchk_total_spin(records):
-            result.set("total_spin", total_spin)
+        result.update(
+            extract_fchk_orbital_fields(
+                records,
+                result.fields["atoms"],
+                reference_method=reference_method,
+                source_format="g16fchk",
+            )
+        )
         return G16FchkParsePhase.POPULATIONS
 
     def _run_populations_phase(
@@ -203,7 +185,7 @@ class G16FchkFileFrameParserMixin:
             records = parse_fchk_frame_records(
                 text, only_extract_structure=cast(_HasParseMethod, self).only_extract_structure
             )
-        result = ModelParseResult({"qm_software": "Gaussian"})
+        result = ModelParseResult({"qm_software": context.additional_data.get("qm_software", "")})
         phase = G16FchkParsePhase.STRUCTURE
         while phase is not G16FchkParsePhase.DONE:
             if phase is G16FchkParsePhase.STRUCTURE:

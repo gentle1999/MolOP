@@ -285,12 +285,13 @@ molecular orientation. `nuclear_charges` retains the effective charges from the 
 ### Wavefunctions, basis functions and matrices
 
 Use `frame.wavefunction` to access a `Wavefunction` from [Molden](formats/molden.md),
-[WFN](formats/wfn.md), [ORCA JSON](formats/orcajson.md), [Gaussian FCHK](formats/g16fchk.md), or the corresponding
-tables in [Gaussian](formats/g16log.md) and [ORCA](formats/orcaout.md) logs.
+[WFN](formats/wfn.md), [ORCA JSON](formats/orcajson.md), [Gaussian FCHK](formats/g16fchk.md),
+[Q-Chem FCHK](formats/qchemfchk.md), or the corresponding tables in
+[Gaussian](formats/g16log.md), [ORCA](formats/orcaout.md) and [Q-Chem](formats/qchemout.md) logs.
 An energy listing alone can populate `frame.molecular_orbitals` and leave
 `frame.wavefunction` empty. Structure-only parsing skips wavefunction data.
 
-With `sidecars=True`, a Gaussian FCHK or ORCA molecular JSON export can supply
+With `sidecars=True`, a Gaussian or Q-Chem FCHK or an ORCA molecular JSON export can supply
 overlap and density matrices when the coordinate orientation and basis
 function order agree. Printed natural orbitals stay in `wavefunction`.
 Canonical orbital energies remain available separately in `molecular_orbitals`

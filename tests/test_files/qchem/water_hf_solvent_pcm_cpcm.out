@@ -1,0 +1,170 @@
+Running Job 1 of 1 water_hf_solvent_pcm_cpcm.in
+                  Welcome to Q-Chem
+ Q-Chem 6.0, Q-Chem, Inc., Pleasanton, CA (2022)
+ Q-Chem 6.0.0 for Intel X86 EM64T Linux
+ Q-Chem begins on Sun Jul  2 18:42:11 2023
+
+--------------------------------------------------------------
+User input:
+--------------------------------------------------------------
+$molecule
+0 1
+O
+H 1 R1
+H 1 R1 2 A1
+
+R1=0.99
+A1=106.0
+$end
+
+$rem
+method = hf
+basis = sto-3g
+gui = 2
+solvent_method = pcm
+$end
+
+$solvent
+dielectric 2.3741
+$end
+--------------------------------------------------------------
+ ----------------------------------------------------------------
+             Standard Nuclear Orientation (Angstroms)
+    I     Atom           X                Y                Z
+ ----------------------------------------------------------------
+    1      O       0.0000000000     0.0000000000     0.0000000000
+    2      H       0.0000000000     0.0000000000     0.9900000000
+    3      H       0.9516490790     0.0000000000    -0.2728809823
+ ----------------------------------------------------------------
+ Nuclear Repulsion Energy =           8.88700626 hartrees
+ There are        5 alpha and        5 beta electrons
+ Requested basis set is STO-3G
+ There are 4 shells and 7 basis functions
+
+ Total QAlloc Memory Limit   8000 MB
+ Mega-Array Size       188 MB
+ MEM_STATIC part       192 MB
+
+ Using C-PCM dielectric factor f(eps) = (eps-1)/eps = 0.578788
+ Discretize the solute cavity surface with Lebedev spheres
+	Using 110 Lebedev grid points for each H atom
+	Using 194 Lebedev grid points for other atoms
+	Atomic van der Waals radii (Bondi set) will be scaled by 1.20
+ Using smooth SwiG surface discretization
+ Remove points where switching function is < 1.0e-08
+ Keep 287 surface tesserae and discard 127 interior tesserae
+ Molecular Surface Area = 46.508 Angst**2
+
+
+                       Distance Matrix (Angstroms)
+             O (  1)   H (  2)
+   H (  2)  0.990000
+   H (  3)  0.990000  1.581298
+
+ A cutoff of  1.0D-09 yielded     10 shell pairs
+ There are        34 function pairs
+ Smallest overlap matrix eigenvalue = 3.64E-01
+
+ Scale SEOQF with 1.000000e+00/1.000000e+00/1.000000e+00
+
+ Standard Electronic Orientation quadrupole field applied
+ Nucleus-field energy     =    -0.0000000008 hartrees
+ Guess from superposition of atomic densities
+ Warning:  Energy on first SCF cycle will be non-variational
+ SAD guess density has 10.000000 electrons
+
+ -----------------------------------------------------------------------
+  General SCF calculation program by
+  Eric Jon Sundstrom, Paul Horn, Yuezhi Mao, Dmitri Zuev, Alec White,
+  David Stuck, Shaama M.S., Shane Yost, Joonho Lee, David Small,
+  Daniel Levine, Susi Lehtola, Hugh Burton, Evgeny Epifanovsky,
+  Bang C. Huynh
+ -----------------------------------------------------------------------
+ Hartree-Fock
+ C-PCM solvent model [f = (eps-1)/eps], solve by matrix inversion
+ A restricted SCF calculation will be
+ performed using DIIS
+ SCF converges when DIIS error is below 1.0e-05
+ ---------------------------------------
+  Cycle       Energy         DIIS error
+ ---------------------------------------
+    1     -74.6004034643      3.98e-01
+    2     -74.9312208115      6.24e-02
+    3     -74.9672982123      7.04e-03
+    4     -74.9676620984      1.55e-03
+    5     -74.9676848466      2.45e-05
+    6     -74.9676848576      4.40e-06  Convergence criterion met
+ ---------------------------------------
+ SCF time:   CPU 0.05s  wall 0.00s
+
+************** Final PCM Free Energy Summary **************
+ G_electrostatic  =      -0.00345572 hartree =      -2.16849981 kcal/mol
+ G_cavitation     =       0.00000000 hartree =       0.00000000 kcal/mol
+ G_dispersion     =       0.00000000 hartree =       0.00000000 kcal/mol
+ G_repulsion      =       0.00000000 hartree =       0.00000000 kcal/mol
+ --------------------------------------------------
+ Non-electrostatic Free Energy =       0.00000000 hartree =       0.00000000 kcal/mol
+ Total                         =      -0.00345572 hartree =      -2.16849981 kcal/mol
+ --------------------------------------------------
+ SCF Energy (H0 + V/2)                       =     -74.96768486
+ Solute Internal Energy (H0)                 =     -74.96422913
+ Total Free Energy (H0 + V/2 + non-elec)     =     -74.96768486 hartree
+                                             =  -47042.93226709 kcal/mol
+***********************************************************
+
+ SCF   energy in the final basis set =      -74.9676848576
+ Total energy in the final basis set =      -74.9676848576
+
+ --------------------------------------------------------------
+
+                    Orbital Energies (a.u.)
+ --------------------------------------------------------------
+
+ Alpha MOs
+ -- Occupied --
+-20.2355  -1.2463  -0.5983  -0.4441  -0.3856
+ -- Virtual --
+  0.5792   0.7152
+ --------------------------------------------------------------
+
+          Ground-State Mulliken Net Atomic Charges
+
+     Atom                 Charge (a.u.)
+  ----------------------------------------
+      1 O                    -0.356238
+      2 H                     0.178122
+      3 H                     0.178116
+  ----------------------------------------
+  Sum of atomic charges =     0.000000
+
+ -----------------------------------------------------------------
+                    Cartesian Multipole Moments
+ -----------------------------------------------------------------
+    Charge (ESU x 10^10)
+                 0.0000
+    Dipole Moment (Debye)
+         X       1.3792      Y      -0.0000      Z       1.0393
+       Tot       1.7269
+    Quadrupole Moments (Debye-Ang)
+        XX      -4.7121     XY       0.0000     YY      -6.1136
+        XZ      -0.3593     YZ      -0.0000     ZZ      -4.5060
+    Octopole Moments (Debye-Ang^2)
+       XXX      -0.7448    XXY      -0.0000    XYY      -0.5855
+       YYY      -0.0000    XXZ      -0.7066    XYZ       0.0000
+       YYZ      -0.4412    XZZ      -0.4908    YZZ      -0.0000
+       ZZZ      -0.2245
+    Hexadecapole Moments (Debye-Ang^3)
+      XXXX      -5.3055   XXXY       0.0000   XXYY      -1.6210
+      XYYY       0.0000   YYYY      -3.2522   XXXZ       0.1860
+      XXYZ      -0.0000   XYYZ       0.1690   YYYZ      -0.0000
+      XXZZ      -2.1515   XYZZ       0.0000   YYZZ      -1.7179
+      XZZZ       0.4849   YZZZ      -0.0000   ZZZZ      -5.6902
+ -----------------------------------------------------------------
+ Total job time:  1.22s(wall), 0.08s(cpu)
+ Sun Jul  2 18:42:12 2023
+
+        *************************************************************
+        *                                                           *
+        *  Thank you very much for using Q-Chem.  Have a nice day.  *
+        *                                                           *
+        *************************************************************

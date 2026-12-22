@@ -124,6 +124,7 @@ print(calc.results.hessian.shape)
 | 主文件 | 自动查找规则 |
 | --- | --- |
 | [Gaussian 日志](../reference/formats/g16log.md) | 选取一份同名波函数文件，依次优先使用 [FCHK](../reference/formats/g16fchk.md)（`.fchk`、`.fch`、`.fck`）、[Molden](../reference/formats/molden.md)、[WFN](../reference/formats/wfn.md)。 |
+| [Q-Chem 日志](../reference/formats/qchemout.md) | 优先读取同名的 [Q-Chem FCHK](../reference/formats/qchemfchk.md)（`.fchk`、`.fch`、`.fck`）。找不到检查点时，依次查找 Molden、WFN。 |
 | [ORCA 日志](../reference/formats/orcaout.md) | 分别查找同名的 [`.hess`](../reference/formats/orcahess.md) 和 [`.engrad`](../reference/formats/engrad.md)。波函数依次优先使用 [`orca_2json` 的分子导出](../reference/formats/orcajson.md)、Molden、WFN。 |
 | [xTB 和 g-xTB 日志](../reference/formats/xtbaux.md) | 按任务和 `--namespace` 查找文件，例如 `hessian`、`vibspectrum`、`g98.out` 和 `molden.input`。一份日志拼接多次运行时，加上 `only_last_frame=True`。 |
 

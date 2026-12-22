@@ -31,7 +31,10 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     parse_fchk_header,
     parse_fchk_records,
 )
-from molop.io.logic.gaussian.fchk.output.parsers._fchk_wavefunction import WAVEFUNCTION_LABELS
+from molop.io.logic.gaussian.fchk.output.parsers._fchk_wavefunction import (
+    WAVEFUNCTION_LABELS,
+    extract_fchk_wavefunction,
+)
 from molop.io.logic.gaussian.input.GaussianRoute import (
     build_gaussian_excited_state_requests,
     build_gaussian_model_chemistry,
@@ -98,6 +101,7 @@ FRAME_LABELS = (
             "NPA Beta Spin Densities",
             "S**2",
             "Dipole Moment",
+            "Dipole_Data",
             "Polarizability",
             "Quadrupole Moment",
             "NMR shielding",
@@ -195,25 +199,35 @@ def _enrich_route_model_chemistry_from_header(semantic_route: Any, method: str, 
         target.basis_set = basis
 
 
-def extract_fchk_metadata(
-    file_content: str, *, records: Mapping[str, FCHKRecord] | None = None
-) -> dict[str, Any]:
-    header = parse_fchk_header(file_content)
-    if records is None:
-        records = parse_fchk_records(file_content, wanted_labels=METADATA_LABELS)
+def extract_fchk_state(records: Mapping[str, FCHKRecord]) -> tuple[int | None, int | None]:
     charge = _int_value(records, "Charge")
     multiplicity = _int_value(records, "Multiplicity")
     if "Charge" in records and charge is None:
         raise FormatMismatchError("FCHK Charge must be an integer.")
     if "Multiplicity" in records and (multiplicity is None or multiplicity < 1):
         raise FormatMismatchError("FCHK Multiplicity must be a positive integer.")
+    return charge, multiplicity
+
+
+def extract_fchk_metadata(
+    file_content: str, *, records: Mapping[str, FCHKRecord] | None = None
+) -> dict[str, Any]:
+    header = parse_fchk_header(file_content)
+    if records is None:
+        records = parse_fchk_records(file_content, wanted_labels=METADATA_LABELS)
+    charge, multiplicity = extract_fchk_state(records)
     route = _string_value(records, "Route")
     semantic_route = parse_gaussian_route_semantic(route)
-    _enrich_route_model_chemistry_from_header(semantic_route, header.method, header.basis_set)
+    header_method = header.method
+    if not route and header_method in {"R", "U", "RO"}:
+        # A route-free checkpoint may report only the spin treatment.
+        semantic_route.model_chemistry.spin_qualifier = header_method
+        header_method = ""
+    _enrich_route_model_chemistry_from_header(semantic_route, header_method, header.basis_set)
     model_chemistry = build_gaussian_model_chemistry(
         semantic_route,
         keywords=route,
-        legacy_method=header.method,
+        legacy_method=header_method,
         legacy_basis_set=header.basis_set,
     )
     tasks = build_gaussian_task_requests(semantic_route) or _fallback_tasks(header.job_type)
@@ -376,6 +390,55 @@ def extract_fchk_orbitals(
     )
 
 
+def extract_fchk_orbital_fields(
+    records: Mapping[str, FCHKRecord],
+    atoms: list[int],
+    *,
+    reference_method: str,
+    source_format: str,
+) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    if orbitals := extract_fchk_orbitals(records, reference_method=reference_method):
+        fields["molecular_orbitals"] = orbitals
+    if wavefunction := extract_fchk_wavefunction(records, atoms, source_format=source_format):
+        fields["wavefunction"] = wavefunction
+        if orbitals and not wavefunction.spin_resolved and len(orbitals) == wavefunction.n_orbitals:
+            orbitals.coefficients = list(wavefunction.coefficients)
+    if total_spin := extract_fchk_total_spin(records):
+        fields["total_spin"] = total_spin
+    return fields
+
+
+def extract_fchk_derivatives(
+    records: Mapping[str, FCHKRecord],
+    num_atoms: int,
+    *,
+    capture_source_evidence: bool,
+    program: str,
+) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    if (forces := extract_fchk_forces(records, num_atoms)) is not None:
+        fields.update(
+            forces=forces,
+            forces_axis_order=("atom", "cartesian"),
+            forces_atom_order="source",
+            forces_orientation="source",
+        )
+        if capture_source_evidence:
+            fields["force_source_field"] = "Cartesian Gradient"
+            fields["force_transformation"] = (
+                f"Elementwise negation of the {program + ' ' if program else ''}fchk Cartesian Gradient"
+            )
+    if (hessian := extract_fchk_hessian(records, num_atoms)) is not None:
+        fields.update(
+            hessian=hessian,
+            hessian_axis_order=("atom_cartesian", "atom_cartesian"),
+            hessian_atom_order="source",
+            hessian_orientation="source",
+        )
+    return fields
+
+
 def extract_fchk_populations(
     records: Mapping[str, FCHKRecord], num_atoms: int
 ) -> ChargeSpinPopulations | None:
@@ -444,6 +507,9 @@ def extract_fchk_polarizability(records: Mapping[str, FCHKRecord]) -> Polarizabi
     dipole = _float_array(records, "Dipole Moment")
     if len(dipole) == 3:
         payload["dipole"] = np.asarray(dipole) * atomic_charge * atom_ureg.bohr
+    elif len(dipole_debye := _float_array(records, "Dipole_Data")) == 3:
+        # Q-Chem's Dipole_Data uses the unit of its printed dipole table.
+        payload["dipole"] = np.asarray(dipole_debye) * atom_ureg.debye
     tensor = _float_array(records, "Polarizability")
     if len(tensor) == 6:
         payload["polarizability_tensor"] = np.asarray(tensor) * atom_ureg.bohr**3
@@ -640,6 +706,9 @@ __all__ = [
     "extract_fchk_forces",
     "extract_fchk_hessian",
     "extract_fchk_metadata",
+    "extract_fchk_state",
+    "extract_fchk_derivatives",
+    "extract_fchk_orbital_fields",
     "extract_fchk_nmr",
     "extract_fchk_optimization_status",
     "extract_fchk_orbitals",
