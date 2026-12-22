@@ -701,11 +701,11 @@ def test_sidecar_options_are_unambiguous(option):
     ],
 )
 def test_xtb_gxtb_method_in_setup_summary_and_energy_evidence(call, tmp_path):
-    text = (OPT / "stdout.out").read_text()
+    text = (OPT / "stdout.out").read_text(encoding="utf-8")
     original = next(line for line in text.splitlines() if "program call" in line)
     text = text.replace(original, f"program call : {call}" if call else "")
     path = tmp_path / "job.out"
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     for job in (
         AutoFileParser(path, capture_source_evidence=True),
         AutoMemoryParser(text, capture_source_evidence=True, only_last_frame=True),
@@ -723,7 +723,7 @@ def test_xtb_gxtb_method_in_setup_summary_and_energy_evidence(call, tmp_path):
 
 @pytest.mark.parametrize("title", ["Hamiltonian: G-XTB", "Hamiltonian = gxtb", "| g x T B |"])
 def test_xtb_method_label_does_not_require_command_echo(title):
-    text = (OPEN / "stdout.out").read_text()
+    text = (OPEN / "stdout.out").read_text(encoding="utf-8")
     text = "\n".join(
         line
         for line in text.splitlines()
@@ -734,7 +734,7 @@ def test_xtb_method_label_does_not_require_command_echo(title):
 
 
 def test_xtb_gxtb_citation_does_not_select_method_or_leak_between_runs():
-    content = (OPEN / "stdout.out").read_text()
+    content = (OPEN / "stdout.out").read_text(encoding="utf-8")
     plain = content.replace("--gxtb", "--gfn 1 --tblite").replace(
         "core increment energy", "dispersion energy"
     )
