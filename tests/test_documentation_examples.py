@@ -969,9 +969,9 @@ def test_cli_reference_lists_all_parse_flags_and_defaults() -> None:
         documented.update(
             dict.fromkeys(re.findall(r"--[a-z][a-z-]*", flags), default.strip().strip("`"))
         )
-    options = [
-        option for option in app.commands["parse"].params if isinstance(option, click.Option)
-    ]
+    command = app.commands["parse"]
+    ctx = click.Context(command)
+    options = [option for option in command.params if isinstance(option, click.Option)]
     assert set(documented) == {
         flag
         for option in options
@@ -980,16 +980,18 @@ def test_cli_reference_lists_all_parse_flags_and_defaults() -> None:
     }
     for option in options:
         flag = next(flag for flag in option.opts if flag.startswith("--"))
+        # Click 8.5 resolves implicit flag defaults lazily.
+        default = option.get_default(ctx)
         if option.multiple:
             expected = "none"
-        elif option.default is None:
+        elif default is None:
             expected = (
                 "source value"
                 if option.name in {"total_charge", "total_multiplicity"}
                 else "configured value"
             )
         elif option.is_bool_flag:
-            expected = "release" if option.default else "off"
+            expected = "release" if default else "off"
         else:
-            expected = str(option.default)
+            expected = str(default)
         assert documented[flag] == expected, flag
