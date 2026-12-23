@@ -1,0 +1,129 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = dft.RKS(mol).set(xc='b3lyp')
+mf.kernel()
+td=tdscf.TDDFT(mf).set(nstates=3).run()
+td.analyze()
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.8.0
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.20
+
+
+******** <class 'pyscf.dft.rks.RKS'> ********
+method = RKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 100 MB)
+XC library pyscf.dft.libxc version 7.0.0
+    S. Lehtola, C. Steigemann, M. J.T. Oliveira, and M. A.L. Marques.,  SoftwareX 7, 1–5 (2018)
+XC functionals = b3lyp
+pyscf/dft/libxc.py:512: UserWarning: Since PySCF-2.3, B3LYP (and B3P86) are changed to the VWN-RPA variant, corresponding to the original definition by Stephens et al. (issue 1480) and the same as the B3LYP functional in Gaussian. To restore the VWN5 definition, you can put the setting "B3LYP_WITH_VWN5 = True" in pyscf_conf.py
+  warnings.warn('Since PySCF-2.3, B3LYP (and B3P86) are changed to the VWN-RPA variant, '
+    P. J. Stephens, F. J. Devlin, C. F. Chabalowski, and M. J. Frisch.,  J. Phys. Chem. 98, 11623 (1994)
+radial grids:
+    Treutler-Ahlrichs [JCP 102, 346 (1995); DOI:10.1063/1.469408] (M4) radial grids
+
+becke partition: Becke, JCP 88, 2547 (1988); DOI:10.1063/1.454033
+pruning grids: <function nwchem_prune>
+grids dens level: 3
+symmetrized grids: False
+atomic radii adjust function: <function treutler_atomic_radii_adjust>
+small_rho_cutoff = 1e-07
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+tot grids = 33704
+init E= -75.3260972039876
+  HOMO = -0.343386554629236  LUMO = 0.258272042897026
+cycle= 1 E= -75.2411493412545  delta_E= 0.0849  |g|= 0.451  |ddm|= 1.68
+  HOMO = 0.00630532194806838  LUMO = 0.415320801302551
+cycle= 2 E= -75.2774402564331  delta_E= -0.0363  |g|= 0.329  |ddm|=  1.1
+  HOMO = -0.144071682608599  LUMO = 0.353059781962458
+cycle= 3 E= -75.3130918189404  delta_E= -0.0357  |g|= 0.00257  |ddm|= 0.459
+  HOMO = -0.144105954000245  LUMO = 0.353295387639681
+cycle= 4 E= -75.3130940760623  delta_E= -2.26e-06  |g|= 0.000146  |ddm|= 0.00355
+  HOMO = -0.144052924631644  LUMO = 0.353308925831155
+cycle= 5 E= -75.3130940867523  delta_E= -1.07e-08  |g|= 1.22e-05  |ddm|= 0.000372
+  HOMO = -0.144047954050753  LUMO = 0.353309032752799
+cycle= 6 E= -75.3130940868072  delta_E= -5.49e-11  |g|= 4e-08  |ddm|= 2.17e-05
+  HOMO = -0.144047906180085  LUMO = 0.353309061687008
+Extra cycle  E= -75.3130940868072  delta_E= -5.68e-14  |g|= 2.43e-08  |ddm|= 7.54e-08
+converged SCF energy = -75.3130940868072
+
+
+******** <class 'pyscf.tdscf.rks.TDDFT'> for <class 'pyscf.dft.rks.RKS'> ********
+nstates = 3 singlet
+deg_eia_thresh = 1.000e-03
+wfnsym = None
+conv_tol = 1e-05
+eigh lindep = 1e-12
+eigh level_shift = 0
+eigh max_cycle = 100
+chkfile = calculation.chk
+max_memory 4000 MB (current use 121 MB)
+
+
+Excited State energies (eV)
+[11.59732648 13.90189523 14.46213201]
+
+** Singlet excitation energies and oscillator strengths **
+Excited State   1:     11.59733 eV    106.91 nm  f=0.0023
+       5 -> 6         0.70793
+Excited State   2:     13.90190 eV     89.19 nm  f=0.0000
+       5 -> 7         0.70722
+Excited State   3:     14.46213 eV     85.73 nm  f=0.0638
+       3 -> 7        -0.13680
+       4 -> 6         0.69404
+
+** Transition electric dipole moments (AU) **
+state          X           Y           Z        Dip. S.      Osc.
+  1        -0.0000      0.0904     -0.0000      0.0082      0.0023
+  2        -0.0000     -0.0000     -0.0000      0.0000      0.0000
+  3         0.3356     -0.0000      0.2599      0.1802      0.0638
+
+** Transition velocity dipole moments (imaginary part, AU) **
+state          X           Y           Z        Dip. S.      Osc.
+  1         0.0000     -0.1360      0.0000      0.0185      0.0290
+  2        -0.0000      0.0000     -0.0000      0.0000      0.0000
+  3         0.3084      0.0000      0.2388      0.1521      0.1908
+
+** Transition magnetic dipole moments (imaginary part, AU) **
+state          X           Y           Z
+  1        -0.3178      0.0000      0.4105
+  2         0.5336     -0.0000      0.4131
+  3         0.0000      0.0000     -0.0000

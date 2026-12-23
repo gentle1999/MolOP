@@ -1,0 +1,98 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 .97', basis='sto-3g', charge=0, spin=1, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.ROHF(mol)
+mf.kernel()
+mf.analyze()
+molden.from_scf(mf,'oh_rohf.molden')
+with open('oh_rohf.wfn','w') as f: wfn_format.write_mo(f,mol,mf.mo_coeff,mf.mo_energy,mf.mo_occ)
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 9
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 1
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.970000000000 AA    0.000000000000   0.000000000000   1.833034340828 Bohr   0.0
+
+nuclear repulsion = 4.36434813129897
+number of shells = 4
+number of NR pGTOs = 18
+number of NR cGTOs = 6
+basis = sto-3g
+ecp = {}
+CPU time:         0.23
+
+
+******** <class 'pyscf.scf.rohf.ROHF'> ********
+method = ROHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+num. doubly occ = 4  num. singly occ = 1
+Set gradient conv threshold to 3.16228e-05
+init E= -73.9765896919984
+  HOMO = -0.336126307462793  LUMO = 0.488509951930402  gap/eV = 22.43950
+cycle= 1 E= -74.3446195187535  delta_E= -0.368  |g|= 0.19  |ddm|= 1.19
+  HOMO = -0.0255384637707256  LUMO = 0.633762558097959  gap/eV = 17.94049
+cycle= 2 E= -74.3612200561669  delta_E= -0.0166  |g|= 0.0258  |ddm|= 0.231
+  HOMO = -0.0816250382425516  LUMO = 0.637013600019504  gap/eV = 19.55515
+cycle= 3 E= -74.3615574199421  delta_E= -0.000337  |g|= 0.00345  |ddm|= 0.04
+  HOMO = -0.0822571794648413  LUMO = 0.637037990064234  gap/eV = 19.57302
+cycle= 4 E= -74.3615619465863  delta_E= -4.53e-06  |g|= 0.000167  |ddm|= 0.00476
+  HOMO = -0.0821775713594597  LUMO = 0.637164221404917  gap/eV = 19.57429
+cycle= 5 E= -74.3615619579306  delta_E= -1.13e-08  |g|= 2.17e-06  |ddm|= 0.000256
+  HOMO = -0.0821771835147059  LUMO = 0.637159527577023  gap/eV = 19.57415
+cycle= 6 E= -74.3615619579328  delta_E= -2.23e-12  |g|= 8.62e-09  |ddm|= 3.07e-06
+  HOMO = -0.0821771809675816  LUMO = 0.637159536138122  gap/eV = 19.57415
+Extra cycle  E= -74.3615619579328  delta_E=    0  |g|= 1.33e-09  |ddm|= 1.13e-08
+converged SCF energy = -74.3615619579328
+**** SCF Summaries ****
+Total Energy =                         -74.361561957932821
+Nuclear Repulsion Energy =               4.364348131298970
+One-electron Energy =                 -112.107560803273799
+Two-electron Energy =                   33.381650714042010
+Two-electron Coulomb Energy =           42.102796084124542
+DFT Exchange-Correlation Energy =       -8.721145370082532
+HOMO-LUMO gap [eV] =                    19.574149087522834
+**** MO energy ****
+                Roothaan           | alpha              | beta
+MO #1   energy= -20.2712958275607  | -20.2842654287317  | -20.2583262263899  occ= 2
+MO #2   energy= -1.2088504384562   | -1.28493871998323  | -1.13276215692918  occ= 2
+MO #3   energy= -0.52720943296657  | -0.551703824293155 | -0.502715041639988 occ= 2
+MO #4   energy= -0.403645614859144 | -0.427367837418336 | -0.379923392299952 occ= 2
+MO #5   energy= -0.0821771809675816 | -0.522256727655104 | 0.357902365719941  occ= 1
+MO #6   energy= 0.637159536138122  | 0.621468125969695  | 0.652850946306548  occ= 0
+ ** Mulliken pop on meta-lowdin orthogonal AOs  **
+ ** Mulliken pop  **
+pop of  0 O 1s            1.99994
+pop of  0 O 2s            1.85171
+pop of  0 O 2px           1.74047
+pop of  0 O 2py           1.25953
+pop of  0 O 2pz           1.26174
+pop of  1 H 1s            0.88661
+ ** Mulliken atomic charges  **
+charge of    0O =     -0.11339
+charge of    1H =      0.11339
+Dipole moment(X, Y, Z, Debye):  0.00000, -0.00000,  1.27633

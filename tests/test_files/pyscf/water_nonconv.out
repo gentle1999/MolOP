@@ -1,0 +1,88 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol).set(max_cycle=1)
+mf.kernel()
+mf.analyze()
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.23
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 1
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -74.8310370898153
+  HOMO = -0.392463094250723  LUMO = 0.42403396571455  gap/eV = 22.21802
+cycle= 1 E= -74.9128285136286  delta_E= -0.0818  |g|= 0.371  |ddm|= 1.69
+SCF not converged.
+SCF energy = -74.9128285136286
+**** SCF Summaries ****
+Total Energy =                         -74.912828513628568
+Nuclear Repulsion Energy =               9.168191822746827
+One-electron Energy =                 -123.487571528671737
+Two-electron Energy =                   39.406551192296341
+Two-electron Coulomb Energy =           48.642830718083182
+DFT Exchange-Correlation Energy =       -9.236279525786841
+HOMO-LUMO gap [eV] =                    22.218016682910122
+**** MO energy ****
+MO #1   energy= -20.5878377821793  occ= 2
+MO #2   energy= -1.5793889313552   occ= 2
+MO #3   energy= -0.705356061607115 occ= 2
+MO #4   energy= -0.528549404866674 occ= 2
+MO #5   energy= -0.392463094250723 occ= 2
+MO #6   energy= 0.42403396571455   occ= 0
+MO #7   energy= 0.532618547792954  occ= 0
+ ** Mulliken pop on meta-lowdin orthogonal AOs  **
+ ** Mulliken pop  **
+pop of  0 O 1s            1.99992
+pop of  0 O 2s            1.65841
+pop of  0 O 2px           1.50110
+pop of  0 O 2py           2.00000
+pop of  0 O 2pz           1.43162
+pop of  1 H 1s            0.70447
+pop of  2 H 1s            0.70447
+ ** Mulliken atomic charges  **
+charge of    0O =     -0.59106
+charge of    1H =      0.29553
+charge of    2H =      0.29553
+Dipole moment(X, Y, Z, Debye):  2.23174,  0.00000,  1.72800

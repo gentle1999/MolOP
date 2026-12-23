@@ -168,6 +168,7 @@ class ThermalInformations(BaseDataClassWithUnit):
         "G_T": atom_ureg.kcal / atom_ureg.mol,
         "S": atom_ureg.calorie / atom_ureg.mol / atom_ureg.kelvin,
         "C_V": atom_ureg.calorie / atom_ureg.mol / atom_ureg.kelvin,
+        "C_P": atom_ureg.calorie / atom_ureg.mol / atom_ureg.kelvin,
         "molecular_mass": atom_ureg.amu,
         "moments_of_inertia": atom_ureg.amu * atom_ureg.bohr**2,
         "rotational_temperatures": atom_ureg.K,
@@ -270,6 +271,11 @@ class ThermalInformations(BaseDataClassWithUnit):
         description="heat capacity at constant volume, unit is `cal/mol/K`",
         exclude_if=lambda x: x is None,
     )
+    C_P: PlainQuantity | None = Field(
+        default=None,
+        description="heat capacity at constant pressure, unit is `cal/mol/K`",
+        exclude_if=lambda x: x is None,
+    )
     molecular_mass: PlainQuantity | None = Field(
         default=None,
         description="molecular mass from the thermochemistry section, unit is `amu`",
@@ -343,6 +349,7 @@ class ThermalInformations(BaseDataClassWithUnit):
                 "G_T": self.G_T,
                 "S": self.S,
                 "C_V": self.C_V,
+                "C_P": self.C_P,
                 "molecular_mass": self.molecular_mass,
                 "rotational_symmetry_number": self.rotational_symmetry_number,
                 "temperature": self.temperature,

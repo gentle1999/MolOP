@@ -252,7 +252,9 @@ class GeometryOptimizationStatus(BaseDataClassWithUnit):
             self.rms_displacement_converged,
             self.max_displacement_converged,
         )
-        if self.geometry_optimized is not None:
+        # An explicit None preserves an unfinished optimizer's unknown decision,
+        # including when a containing frame or file revalidates this model.
+        if "geometry_optimized" in self.model_fields_set:
             return self
         known_statuses = [metric_status for metric_status in status if metric_status is not None]
         if known_statuses:

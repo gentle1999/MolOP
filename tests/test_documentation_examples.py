@@ -123,6 +123,29 @@ def _executable_markdown_blocks(text: str) -> list[tuple[int, int, str]]:
     return blocks
 
 
+def test_pyscf_reference_downloads_reproduce_examples() -> None:
+    examples = EXAMPLE_DIR / "pyscf"
+    for name in ("water.out", "water.molden", "water.wfn", "water_opt_freq.out"):
+        assert (examples / name).read_bytes() == (
+            Path("tests/test_files/pyscf") / name
+        ).read_bytes()
+
+    job = AutoFileParser(examples / "water.out", sidecars=True, capture_source_evidence=True)
+    frame = job.calculation.results
+    assert round(frame.energies.total_energy.m_as("hartree"), 8) == -74.96331907
+    assert frame.wavefunction.coefficients.shape == (7, 7)
+    assert [s.kind for s in job.calculation.sources_for("wavefunction.coefficients")] == ["molden"]
+    primitive = AutoFileParser(examples / "water.out", sidecars="water.wfn")
+    assert primitive[0].wavefunction.coefficients.shape == (7, 21)
+
+    calc = AutoFileParser(examples / "water_opt_freq.out", capture_source_evidence=True).calculation
+    assert [stage.frame_count for stage in calc.stages] == [1, 5, 1]
+    assert calc.results.vibrations.frequencies.m_as("1/cm") == pytest.approx(
+        [2170.0022, 4139.2196, 4390.1661]
+    )
+    assert round(calc.results.thermal_informations.G_T.m_as("hartree/particle"), 5) == -74.95926
+
+
 def test_psi4_reference_downloads_reproduce_examples() -> None:
     examples = EXAMPLE_DIR / "psi4"
     fixtures = Path("tests/test_files/psi4")

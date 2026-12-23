@@ -1,0 +1,91 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='H 0 0 0; H 0 0 1.4', basis='sto-3g', charge=0, spin=0, symmetry=True, verbose=4, unit='Bohr')
+mf = scf.RHF(mol)
+mf.kernel()
+mf.analyze()
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 2
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry True subgroup None
+[INPUT] Mole.unit = Bohr
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 H      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.740848095288 AA    0.000000000000   0.000000000000   1.400000000000 Bohr   0.0
+
+nuclear repulsion = 0.714285714285714
+point group symmetry = Dooh
+symmetry origin: [0.  0.  0.7]
+symmetry axis x: [1. 0. 0.]
+symmetry axis y: [0. 1. 0.]
+symmetry axis z: [0. 0. 1.]
+num. orbitals of irrep A1g = 1
+num. orbitals of irrep A1u = 1
+number of shells = 2
+number of NR pGTOs = 6
+number of NR cGTOs = 2
+basis = sto-3g
+ecp = {}
+CPU time:         0.21
+
+
+******** <class 'pyscf.scf.hf_symm.SymAdaptedRHF'> ********
+method = SymAdaptedRHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 106 MB)
+Freeze 0 electrons in irreps []
+    2 free electrons in irreps A1g A1u
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -0.769872479594464
+HOMO (A1g) = -0.519937101137375  LUMO (A1u) = 0.592916871165542  gap/eV = 30.28230
+cycle= 1 E= -1.11671432506255  delta_E= -0.347  |g|=    0  |ddm|= 0.849
+HOMO (A1g) = -0.578202977512448  LUMO (A1u) = 0.670267768273737  gap/eV = 33.97262
+cycle= 2 E= -1.11671432506255  delta_E=    0  |g|=    0  |ddm|=    0
+HOMO (A1g) = -0.578202977512448  LUMO (A1u) = 0.670267768273737  gap/eV = 33.97262
+Extra cycle  E= -1.11671432506255  delta_E=    0  |g|=    0  |ddm|=    0
+converged SCF energy = -1.11671432506255
+**** SCF Summaries ****
+Total Energy =                          -1.116714325062552
+Nuclear Repulsion Energy =               0.714285714285714
+One-electron Energy =                   -2.505594123671635
+Two-electron Energy =                    0.674594084323369
+Two-electron Coulomb Energy =            1.349188168646739
+DFT Exchange-Correlation Energy =       -0.674594084323369
+HOMO-LUMO gap [eV] =                    33.972619398265174
+Wave-function symmetry id = 0
+occupancy for each irrep:    A1g  A1u
+                               1    0
+**** MO energy ****
+MO #1 (A1g #1), energy= -0.578202977512448 occ= 2
+MO #2 (A1u #1), energy= 0.670267768273737 occ= 0
+ ** Mulliken pop on meta-lowdin orthogonal AOs  **
+ ** Mulliken pop  **
+pop of  0 H 1s            1.00000
+pop of  1 H 1s            1.00000
+ ** Mulliken atomic charges  **
+charge of    0H =      0.00000
+charge of    1H =      0.00000
+Dipole moment(X, Y, Z, Debye):  0.00000,  0.00000,  0.00000

@@ -1,0 +1,14 @@
+converged SCF energy = -74.9633190700913
+**** MO energy ****
+MO #1   energy= -20.2420978213269  occ= 2
+MO #2   energy= -1.2669975740109   occ= 2
+MO #3   energy= -0.616422281730023 occ= 2
+MO #4   energy= -0.452703369888927 occ= 2
+MO #5   energy= -0.391073509828171 occ= 2
+MO #6   energy= 0.602918244400439  occ= 0
+MO #7   energy= 0.739017308371726  occ= 0
+ ** Mulliken atomic charges  **
+charge of    0O =     -0.25862
+charge of    1H =      0.12931
+charge of    2H =      0.12931
+Dipole moment(X, Y, Z, Debye):  1.36177,  0.00000,  1.05440

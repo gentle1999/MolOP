@@ -1,0 +1,104 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='H 0 0 0; H 0 0 2.2', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol)
+mf.kernel()
+from pyscf.hessian import thermo
+hess = mf.Hessian().kernel()
+freq_info=thermo.harmonic_analysis(mol,hess)
+thermo.dump_normal_mode(mol,freq_info)
+for temp in [298.15,350.00]:
+    thermo.dump_thermo(mol,thermo.thermo(mf,freq_info['freq_au'],temp))
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 2
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 H      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   2.200000000000 AA    0.000000000000   0.000000000000   4.157397474043 Bohr   0.0
+
+nuclear repulsion = 0.240535095872727
+number of shells = 2
+number of NR pGTOs = 6
+number of NR cGTOs = 2
+basis = sto-3g
+ecp = {}
+CPU time:         0.20
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -0.55202425010854
+  HOMO = -0.145769184106462  LUMO = -0.0246405049176179  gap/eV = 3.29608
+cycle= 1 E= -0.746401349991159  delta_E= -0.194  |g|= 5e-16  |ddm|= 1.23
+  HOMO = -0.244326992532734  LUMO = 0.0807327090944515  gap/eV = 8.84533
+cycle= 2 E= -0.746401349991159  delta_E= 1.11e-16  |g|= 7.22e-16  |ddm|= 2.51e-15
+  HOMO = -0.244326992532734  LUMO = 0.0807327090944517  gap/eV = 8.84533
+Extra cycle  E= -0.746401349991159  delta_E=    0  |g|= 7.22e-16  |ddm|= 2.98e-15
+converged SCF energy = -0.746401349991159
+Mode                                 0
+Irrep
+Freq [cm^-1]                    -1593.4190
+Reduced mass [au]                   1.0080
+Force const [Dyne/A]               -1.5079
+Char temp [K]                       0.0000
+Normal mode                   x     y     z
+       0   H                 0.00  0.00 -0.70
+       1   H                 0.00  0.00  0.70
+temperature 298.1500 [K]
+pressure 101325.00 [Pa]
+Rotational constants [GHz] inf 207.17689 207.17689
+Symmetry number 2
+Zero-point energy (ZPE) 0.00000 [Eh]   0.000 [J/mol]
+                           tot       elec      trans        rot        vib
+Entropy [J/mol/K]       148.317      0.000    117.490     30.827      0.000
+Cv [J/mol/K]             20.786      0.000     12.472      8.314      0.000
+Cp [J/mol/K]             29.101      0.000     20.786      8.314      0.000
+Internal energy [J/mol]                      3718.434   2478.956      0.000
+Internal energy [Eh]   -0.74404  -0.74640
+Enthalpy [J/mol]                             6197.391   2478.956      0.000
+Enthalpy [Eh]          -0.74310
+Gibbs free energy [J/mol]                  -28832.228  -6711.993      0.000
+Gibbs free energy [Eh] -0.75994
+temperature 350.0000 [K]
+pressure 101325.00 [Pa]
+Rotational constants [GHz] inf 207.17689 207.17689
+Symmetry number 2
+Zero-point energy (ZPE) 0.00000 [Eh]   0.000 [J/mol]
+                           tot       elec      trans        rot        vib
+Entropy [J/mol/K]       152.982      0.000    120.823     32.160      0.000
+Cv [J/mol/K]             20.786      0.000     12.472      8.314      0.000
+Cp [J/mol/K]             29.101      0.000     20.786      8.314      0.000
+Internal energy [J/mol]                      4365.091   2910.061      0.000
+Internal energy [Eh]   -0.74363  -0.74640
+Enthalpy [J/mol]                             7275.152   2910.061      0.000
+Enthalpy [Eh]          -0.74252
+Gibbs free energy [J/mol]                  -35012.790  -8345.836      0.000
+Gibbs free energy [Eh] -0.76292

@@ -1,0 +1,236 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=5, unit='Angstrom')
+mf = dft.RKS(mol).set(xc='pbe0').smearing(sigma=.05)
+mf.kernel()
+mf.analyze()
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 5
+[INPUT] max_memory = 4000
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+[INPUT] ---------------- BASIS SET ----------------
+[INPUT] l, kappa, [nprim/nctr], expnt,             c_1 c_2 ...
+[INPUT] O
+[INPUT] 0    0    [3    /1   ]  130.70932         0.15432897
+                                23.808861         0.53532814
+                                6.4436083         0.44463454
+[INPUT] 0    0    [3    /1   ]  5.0331513         -0.09996723
+                                1.1695961         0.39951283
+                                0.380389          0.70011547
+[INPUT] 1    0    [3    /1   ]  5.0331513         0.15591627
+                                1.1695961         0.60768372
+                                0.380389          0.39195739
+[INPUT] H
+[INPUT] 0    0    [3    /1   ]  3.42525091        0.15432897
+                                0.62391373        0.53532814
+                                0.1688554         0.44463454
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.24
+
+
+******** <class 'pyscf.scf.smearing.SmearingRKS'> ********
+method = SmearingRKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+XC library pyscf.dft.libxc version 7.1.2
+    S. Lehtola, C. Steigemann, M. J. T. Oliveira, and M. A. L. Marques,  SoftwareX 7, 1–5 (2018)
+XC functionals = pbe0
+    C. Adamo and V. Barone,  J. Chem. Phys. 110, 6158 (1999)
+    M. Ernzerhof and G. E. Scuseria,  J. Chem. Phys. 110, 5029 (1999)
+radial grids:
+    Treutler-Ahlrichs [JCP 102, 346 (1995); DOI:10.1063/1.469408] (M4) radial grids
+
+becke partition: Becke, JCP 88, 2547 (1988); DOI:10.1063/1.454033
+pruning grids: <function nwchem_prune>
+grids dens level: 3
+symmetrized grids: False
+atomic radii adjust function: <function treutler_atomic_radii_adjust>
+small_rho_cutoff = 0
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+atom O rad-grids = 75, ang-grids = [ 50  50  50  50  50  50  50  50  50  50  50  50  50  50  50  50  50  50
+  50  50  50  50  50  86  86  86  86  86  86  86  86  86 266 266 266 266
+ 266 266 266 302 302 302 302 302 302 302 302 302 302 302 302 302 302 302
+ 302 302 302 302 302 266 266 266 266 266 266 266 266 266 266 266 266 266
+ 266 266 266]
+atom H rad-grids = 50, ang-grids = [ 50  50  50  50  50  50  50  50  50  50  50  50  50  50  50  86  86  86
+  86 266 266 266 266 266 302 302 302 302 302 302 302 302 302 302 302 302
+ 302 266 266 266 266 266 266 266 266 266 266 266 266 266]
+tot_boxes 990, boxes in each direction [8 7 9]
+Padding 6 grids
+tot grids = 33704
+    CPU time for setting up grids      0.02 sec, wall time      0.02 sec
+nelec by numeric integration = 9.86094943416531
+    CPU time for vxc      0.02 sec, wall time      0.02 sec
+E1 = -120.40985767138149  E2 = 35.993677325329514  Ecoul = 45.10606337422489  Exc = -9.112386048895377
+init E= -75.2479885233051
+cond(S) = 5.6017948792392
+    CPU time for initialize scf      0.06 sec, wall time      0.06 sec
+    Fermi level -0.347439  Sum mo_occ = 10.0  should equal nelec = 5.0
+    sigma = 0.05  Optimized mu = -0.0382284531196  entropy = 0.0707062584757
+  mo_energy/mo_occ
+  [-19.240943  -1.15799   -0.573346  -0.446842  -0.347439   0.273278
+   0.353337]
+  [2.       2.       1.999955 1.999435 1.995885 0.003931 0.000794]
+nelec by numeric integration = 9.99999843290889
+    CPU time for vxc      0.02 sec, wall time      0.02 sec
+E1 = -123.68410866797623  E2 = 39.34097152162564  Ecoul = 48.88273755809447  Exc = -9.541766036468829
+    Total E(T) = -75.1749453236038  Free energy = -75.1784806365276  E0 = -75.1767129800657
+cycle= 1 E= -75.1749453236038  delta_E= 0.073  |g|= 0.25  |ddm|= 1.67
+    CPU time for cycle= 1      0.02 sec, wall time      0.02 sec
+    Fermi level -0.0118467  Sum mo_occ = 10.000000000000002  should equal nelec = 5.0
+    sigma = 0.05  Optimized mu = 0.210930103317  entropy = 0.291585238658
+  mo_energy/mo_occ
+  [-18.606309  -0.859581  -0.390184  -0.116541  -0.011847   0.431312
+   0.562757]
+  [2.       2.       1.999988 1.997142 1.977038 0.024075 0.001757]
+nelec by numeric integration = 9.999998680163642
+    CPU time for vxc      0.01 sec, wall time      0.01 sec
+E1 = -121.35002083889127  E2 = 36.97926067786106  Ecoul = 46.26474927670381  Exc = -9.285488598842749
+    Total E(T) = -75.2025683382834  Free energy = -75.2171476002163  E0 = -75.2098579692498
+cycle= 2 E= -75.2025683382834  delta_E= -0.0276  |g|= 0.168  |ddm|= 1.03
+    CPU time for cycle= 2      0.02 sec, wall time      0.02 sec
+    Fermi level -0.157533  Sum mo_occ = 10.0  should equal nelec = 5.0
+    sigma = 0.05  Optimized mu = 0.108952658593  entropy = 0.148602718622
+  mo_energy/mo_occ
+  [-18.897572  -0.959038  -0.455127  -0.24466   -0.157533   0.371937
+   0.487757]
+  [2.       2.       1.999975 1.998305 1.990356 0.01034  0.001025]
+nelec by numeric integration = 9.99999858608151
+    CPU time for vxc      0.01 sec, wall time      0.01 sec
+E1 = -122.33478007082996  E2 = 37.92667620779932  Ecoul = 47.311272381329175  Exc = -9.384596173529859
+    Total E(T) = -75.2399120402838  Free energy = -75.2473421762149  E0 = -75.2436271082494
+cycle= 3 E= -75.2399120402838  delta_E= -0.0373  |g|= 0.00207  |ddm|= 0.411
+    CPU time for cycle= 3      0.02 sec, wall time      0.02 sec
+    Fermi level -0.157263  Sum mo_occ = 10.0  should equal nelec = 5.0
+    sigma = 0.05  Optimized mu = 0.109421712595  entropy = 0.147470797414
+  mo_energy/mo_occ
+  [-18.898857  -0.958692  -0.455948  -0.24593   -0.157263   0.372875
+   0.488263]
+  [2.       2.       1.999975 1.998363 1.990394 0.010244 0.001024]
+nelec by numeric integration = 9.999998587951842
+    CPU time for vxc      0.01 sec, wall time      0.01 sec
+E1 = -122.32307488366884  E2 = 37.9149088202999  Ecoul = 47.298303449128035  Exc = -9.383394628828135
+    Total E(T) = -75.2399742406221  Free energy = -75.2473477804928  E0 = -75.2436610105575
+cycle= 4 E= -75.2399742406221  delta_E= -6.22e-05  |g|= 6.08e-05  |ddm|= 0.00527
+    CPU time for cycle= 4      0.02 sec, wall time      0.02 sec
+    Fermi level -0.157218  Sum mo_occ = 10.0  should equal nelec = 5.0
+    sigma = 0.05  Optimized mu = 0.10945862318  entropy = 0.147494275027
+  mo_energy/mo_occ
+  [-18.898739  -0.958646  -0.455901  -0.245874  -0.157218   0.372902
+   0.488295]
+  [2.       2.       1.999975 1.998362 1.990392 0.010246 0.001024]
+nelec by numeric integration = 9.999998588029968
+    CPU time for vxc      0.01 sec, wall time      0.01 sec
+E1 = -122.32290862651999  E2 = 37.91474373002993  Ecoul = 47.298118324603415  Exc = -9.383374594573482
+    Total E(T) = -75.2399730737432  Free energy = -75.2473477874946  E0 = -75.2436604306189
+cycle= 5 E= -75.2399730737432  delta_E= 1.17e-06  |g|= 6.81e-06  |ddm|= 0.00029
+    CPU time for cycle= 5      0.02 sec, wall time      0.02 sec
+    Fermi level -0.157214  Sum mo_occ = 10.0  should equal nelec = 5.0
+    sigma = 0.05  Optimized mu = 0.109460700504  entropy = 0.147500701194
+  mo_energy/mo_occ
+  [-18.898732  -0.958643  -0.455899  -0.245868  -0.157214   0.372901
+   0.488298]
+  [2.       2.       1.999975 1.998362 1.990392 0.010247 0.001024]
+nelec by numeric integration = 9.99999858803759
+    CPU time for vxc      0.01 sec, wall time      0.01 sec
+E1 = -122.32289174107156  E2 = 37.91472716581973  Ecoul = 47.2980995319206  Exc = -9.383372366100872
+    Total E(T) = -75.239972752505  Free energy = -75.2473477875647  E0 = -75.2436602700348
+cycle= 6 E= -75.239972752505  delta_E= 3.21e-07  |g|= 1.1e-07  |ddm|= 3.33e-05
+    CPU time for cycle= 6      0.02 sec, wall time      0.02 sec
+    Fermi level -0.157214  Sum mo_occ = 10.0  should equal nelec = 5.0
+    sigma = 0.05  Optimized mu = 0.10946074765  entropy = 0.147500746555
+  mo_energy/mo_occ
+  [-18.898732  -0.958643  -0.455899  -0.245868  -0.157214   0.372901
+   0.488298]
+  [2.       2.       1.999975 1.998362 1.990392 0.010247 0.001024]
+nelec by numeric integration = 9.999998588037677
+    CPU time for vxc      0.01 sec, wall time      0.01 sec
+E1 = -122.32289078567361  E2 = 37.914726212689764  Ecoul = 47.298098479484416  Exc = -9.38337226679465
+    Total E(T) = -75.239972750237  Free energy = -75.2473477875648  E0 = -75.2436602689009
+Extra cycle  E= -75.239972750237  delta_E= 2.27e-09  |g|= 6.87e-08  |ddm|= 4.82e-07
+    CPU time for scf_cycle      0.18 sec, wall time      0.18 sec
+    CPU time for SCF      0.18 sec, wall time      0.18 sec
+converged SCF energy = -75.239972750237
+**** SCF Summaries ****
+Total Energy =                         -75.239972750237030
+One-electron Energy =                 -122.322890785673607
+Two-electron Energy =                   37.914726212689764
+Two-electron Coulomb Energy =           47.298098479484416
+DFT Exchange-Correlation Energy =       -9.383372266794650
+(Electronic) Entropy                     0.147500746554760
+(Electronic) Zero Point Energy         -75.243660268900896
+Free Energy =                          -75.247347787564763
+**** MO energy ****
+MO #1   energy= -18.8987322476621  occ= 2
+MO #2   energy= -0.958643105377937 occ= 2
+MO #3   energy= -0.455898796412326 occ= 1.99998
+MO #4   energy= -0.245867940083302 occ= 1.99836
+MO #5   energy= -0.157213708922186 occ= 1.99039
+MO #6   energy= 0.372901217903038  occ= 0.0102467
+MO #7   energy= 0.488297789782034  occ= 0.00102393
+ ** MO coefficients (expansion on meta-Lowdin AOs) **
+               #1        #2        #3        #4        #5
+0 O 1s           0.99995  -0.00369   0.00000  -0.00312   0.00000
+0 O 2s           0.00770   0.81065   0.00000   0.43814  -0.00000
+0 O 2px          0.00207   0.15845  -0.45558  -0.65699  -0.00000
+0 O 2py         -0.00000   0.00000  -0.00000  -0.00000   1.00000
+0 O 2pz          0.00160   0.12269   0.58838  -0.50869  -0.00000
+1 H 1s          -0.00395   0.38902   0.47236  -0.24251   0.00000
+2 H 1s          -0.00395   0.38902  -0.47236  -0.24251  -0.00000
+               #6        #7
+0 O 1s          -0.00860   0.00000
+0 O 2s           0.38835  -0.00000
+0 O 2px          0.41042   0.40897
+0 O 2py         -0.00000  -0.00000
+0 O 2pz          0.31778  -0.52820
+1 H 1s          -0.53837   0.52619
+2 H 1s          -0.53837  -0.52619
+ ** Mulliken pop on meta-lowdin orthogonal AOs  **
+ ** Mulliken pop  **
+pop of  0 O 1s            1.99985
+pop of  0 O 2s            1.69959
+pop of  0 O 2px           1.32977
+pop of  0 O 2py           1.99039
+pop of  0 O 2pz           1.24093
+pop of  1 H 1s            0.86973
+pop of  2 H 1s            0.86973
+ ** Mulliken atomic charges  **
+charge of    0O =     -0.26054
+charge of    1H =      0.13027
+charge of    2H =      0.13027
+Dipole moment(X, Y, Z, Debye):  1.32499,  0.00000,  1.02592

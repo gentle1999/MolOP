@@ -36,7 +36,7 @@ molop [全局选项] parse PATTERN [解析选项] 操作 [操作参数] ...
 | `--only-extract-structure` | 关闭 | 跳过能量、频率等非结构结果 |
 | `--only-last-frame` | 关闭 | 每个文件只保留最后一帧 |
 | `--capture-source-evidence` | 关闭 | 捕获格式支持的原文位置、摘要与 parser provenance |
-| `--sidecars` | 关闭 | 在 Gaussian、ORCA、Psi4、Q-Chem、xTB 和 g-xTB 日志旁查找匹配的[附加文件](../guides/parsing.md) |
+| `--sidecars` | 关闭 | 在 Gaussian、ORCA、Psi4、PySCF、Q-Chem、xTB 和 g-xTB 日志旁查找匹配的[附加文件](../guides/parsing.md) |
 | `--sidecar PATH` | 无 | 指定一个附加文件，可重复使用。相对路径以日志目录为准。与自动查找互斥 |
 | `--source-encoding` | `utf-8` | 文本解码和原文偏移所用编码 |
 | `--source-decode-errors` | `strict` | `strict` 遇到非法字节时报错；`surrogateescape` 保留非法字节并继续解析 |

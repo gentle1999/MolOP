@@ -1,0 +1,126 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol)
+mf.kernel()
+mf.nuc_grad_method().kernel()
+from pyscf.hessian import thermo
+hess = mf.Hessian().kernel()
+freq_info=thermo.harmonic_analysis(mol,hess)
+thermo.dump_normal_mode(mol,freq_info)
+for temp in [298.15,350.00]:
+    thermo.dump_thermo(mol,thermo.thermo(mf,freq_info['freq_au'],temp))
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.8.0
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.19
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 100 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -74.8310370898154
+  HOMO = -0.392463094250721  LUMO = 0.424033965714545
+cycle= 1 E= -74.9128285136286  delta_E= -0.0818  |g|= 0.371  |ddm|= 1.69
+  HOMO = -0.266890653407723  LUMO = 0.642014967504675
+cycle= 2 E= -74.9627802317933  delta_E= -0.05  |g|= 0.0429  |ddm|= 0.562
+  HOMO = -0.390642646398718  LUMO = 0.602683121749041
+cycle= 3 E= -74.9632926691122  delta_E= -0.000512  |g|= 0.00834  |ddm|= 0.0436
+  HOMO = -0.391077818784373  LUMO = 0.602997118215347
+cycle= 4 E= -74.9633190682433  delta_E= -2.64e-05  |g|= 6.42e-05  |ddm|= 0.015
+  HOMO = -0.391070542348869  LUMO = 0.602908532954398
+cycle= 5 E= -74.9633190699244  delta_E= -1.68e-09  |g|= 1.46e-05  |ddm|= 0.000101
+  HOMO = -0.391072628374443  LUMO = 0.602915963271323
+cycle= 6 E= -74.9633190700843  delta_E= -1.6e-10  |g|= 3.35e-06  |ddm|= 4.3e-05
+  HOMO = -0.391073509828172  LUMO = 0.602918244400438
+Extra cycle  E= -74.9633190700913  delta_E= -7.05e-12  |g|= 1.42e-06  |ddm|= 7.22e-06
+converged SCF energy = -74.9633190700913
+
+
+******** <class 'pyscf.grad.rhf.Gradients'> for <class 'pyscf.scf.hf.RHF'> ********
+unit = Eh/Bohr
+max_memory 4000 MB (current use 106 MB)
+--------------- RHF gradients ---------------
+         x                y                z
+0 O     0.0458471271    -0.0000000000     0.0354990953
+1 H    -0.0100247567     0.0000000000    -0.0344088238
+2 H    -0.0358223704     0.0000000000    -0.0010902715
+----------------------------------------------
+Mode                                 0                   1                   2
+Irrep
+Freq [cm^-1]                     2048.8883           4459.8908           4761.7785
+Reduced mass [au]                   1.0816              1.0465              1.0820
+Force const [Dyne/A]                2.6753             12.2641             14.4554
+Char temp [K]                    2947.8941           6416.7898           6851.1390
+Normal mode                   x     y     z       x     y     z       x     y     z
+       0   O                -0.05 -0.00 -0.04    0.04  0.00  0.03    0.04  0.00 -0.05
+       1   H                 0.68 -0.00 -0.00    0.04  0.00 -0.69   -0.00 -0.00  0.68
+       2   H                 0.17 -0.00  0.66   -0.66  0.00  0.21   -0.66 -0.00  0.17
+temperature 298.1500 [K]
+pressure 101325.00 [Pa]
+Rotational constants [GHz] 817.17374 435.08288 283.91809
+Symmetry number 2
+Zero-point energy (ZPE) 0.02568 [Eh]   67412.904 [J/mol]
+                           tot       elec      trans        rot        vib
+Entropy [J/mol/K]       188.590      0.000    144.804     43.781      0.005
+Cv [J/mol/K]             24.985      0.000     12.472     12.472      0.041
+Cp [J/mol/K]             33.299      0.000     20.786     12.472      0.041
+Internal energy [J/mol]                      3718.434   3718.434  67414.150
+Internal energy [Eh]   -74.93481  -74.96332
+Enthalpy [J/mol]                             6197.391   3718.434  67414.150
+Enthalpy [Eh]          -74.93387
+Gibbs free energy [J/mol]                  -36975.931  -9334.865  67412.778
+Gibbs free energy [Eh] -74.95528
+temperature 350.0000 [K]
+pressure 101325.00 [Pa]
+Rotational constants [GHz] 817.17374 435.08288 283.91809
+Symmetry number 2
+Zero-point energy (ZPE) 0.02568 [Eh]   67412.904 [J/mol]
+                           tot       elec      trans        rot        vib
+Entropy [J/mol/K]       193.935      0.000    148.137     45.781      0.017
+Cv [J/mol/K]             25.073      0.000     12.472     12.472      0.130
+Cp [J/mol/K]             33.388      0.000     20.786     12.472      0.130
+Internal energy [J/mol]                      4365.091   4365.091  67418.295
+Internal energy [Eh]   -74.93432  -74.96332
+Enthalpy [J/mol]                             7275.152   4365.091  67418.295
+Enthalpy [Eh]          -74.93321
+Gibbs free energy [J/mol]                  -44572.730 -11658.135  67412.265
+Gibbs free energy [Eh] -74.95906

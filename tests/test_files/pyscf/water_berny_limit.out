@@ -1,0 +1,200 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol)
+from pyscf.geomopt.berny_solver import optimize
+new = optimize(mf,maxsteps=2)
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.22
+Create scanner for <class 'pyscf.grad.rhf.Gradients'>
+Create scanner for <class 'pyscf.scf.hf.RHF'>
+0 start geometry has C2v symmetry, which a gradient optimizer cannot break -- it may converge to a symmetric saddle rather than a minimum. Pass symmetry='break' to perturb the start, or symmetry='nowarn' to silence this warning (issue #148).
+0 Internal coordinates:
+0 * Number of fragments: 1
+0 * Number of internal coordinates: 3
+0 * Number of strong bonds: 2
+0 * Number of strong angles: 1
+
+Geometry optimization cycle 1
+Cartesian coordinates (Angstrom)
+ Atom        New coordinates             dX        dY        dZ
+   O   0.000000   0.000000   0.000000    0.000000  0.000000  0.000000
+   H   0.000000   0.000000   0.960000    0.000000  0.000000  0.000000
+   H   0.929422   0.000000  -0.240365    0.000000  0.000000  0.000000
+
+WARN: Mole.unit (Angstrom) is changed to Bohr
+
+New geometry
+   1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr
+   2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr
+   3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr
+
+
+******** <class 'pyscf.scf.hf.RHF_Scanner'> ********
+method = RHF_Scanner
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 108 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -74.8310370898153
+  HOMO = -0.392463094250723  LUMO = 0.42403396571455  gap/eV = 22.21802
+cycle= 1 E= -74.9128285136286  delta_E= -0.0818  |g|= 0.371  |ddm|= 1.69
+  HOMO = -0.266890653407725  LUMO = 0.642014967504678  gap/eV = 24.73258
+cycle= 2 E= -74.9627802317933  delta_E= -0.05  |g|= 0.0429  |ddm|= 0.562
+  HOMO = -0.390642646398718  LUMO = 0.602683121749044  gap/eV = 27.02977
+cycle= 3 E= -74.9632926691122  delta_E= -0.000512  |g|= 0.00834  |ddm|= 0.0436
+  HOMO = -0.391077818784373  LUMO = 0.602997118215343  gap/eV = 27.05016
+cycle= 4 E= -74.9633190682433  delta_E= -2.64e-05  |g|= 6.42e-05  |ddm|= 0.015
+  HOMO = -0.391070542348874  LUMO = 0.602908532954392  gap/eV = 27.04755
+cycle= 5 E= -74.9633190699244  delta_E= -1.68e-09  |g|= 1.46e-05  |ddm|= 0.000101
+  HOMO = -0.391072628374441  LUMO = 0.602915963271303  gap/eV = 27.04781
+cycle= 6 E= -74.9633190700843  delta_E= -1.6e-10  |g|= 3.35e-06  |ddm|= 4.3e-05
+  HOMO = -0.391073509828171  LUMO = 0.602918244400439  gap/eV = 27.04789
+Extra cycle  E= -74.9633190700913  delta_E= -7.08e-12  |g|= 1.42e-06  |ddm|= 7.22e-06
+converged SCF energy = -74.9633190700913
+
+
+******** <class 'pyscf.grad.rhf.Gradients_Scanner'> for <class 'pyscf.scf.hf.RHF_Scanner'> ********
+unit = Eh/Bohr
+max_memory 4000 MB (current use 115 MB)
+--------------- RHF_Scanner gradients ---------------
+         x                y                z
+0 O     0.0458471271     0.0000000000     0.0354990953
+1 H    -0.0100247567     0.0000000000    -0.0344088238
+2 H    -0.0358223704    -0.0000000000    -0.0010902715
+----------------------------------------------
+cycle 1: E = -74.9633190701  dE = -74.9633  norm(grad) = 0.0770132
+1 Energy: -74.9633190701
+1 Pure RFO step was performed:
+1 * Trust radius: 0.3
+1 * Number of negative eigenvalues: 0
+1 * Lowest eigenvalue: 0.197
+1 * lambda: -0.00617
+1 Quadratic step: RMS: 0.0747, max: 0.0897
+1 * Predicted energy change: -0.00314
+1 Total step: RMS: 0.0747, max: 0.0897
+1 Perfect transformation to cartesians in 4 iterations
+1 * RMS(dcart): 7.49e-07, RMS(dq): 3.05e-06
+1 Convergence criteria:
+1 * Gradient RMS: 0.03 > 0.00015 => no
+1 * Gradient maximum: 0.0344 > 0.00045 => no
+1 * Step RMS: 0.0747 > 0.0012 => no
+1 * Step maximum: 0.0897 > 0.0018 => no
+
+Geometry optimization cycle 2
+Cartesian coordinates (Angstrom)
+ Atom        New coordinates             dX        dY        dZ
+   O  -0.029544   0.000000  -0.022875   -0.029544  0.000000 -0.022875
+   H   0.015069   0.000000   0.971054    0.015069  0.000000  0.011054
+   H   0.943896   0.000000  -0.228543    0.014474  0.000000  0.011822
+New geometry
+   1 O     -0.029543641582   0.000000000000  -0.022875335705 AA   -0.055829391313   0.000000000000  -0.043228119489 Bohr
+   2 H      0.015069288456   0.000000000000   0.971053591622 AA    0.028476828074   0.000000000000   1.835025340441 Bohr
+   3 H      0.943896353126   0.000000000000  -0.228543255918 AA    1.783705597385   0.000000000000  -0.431884161301 Bohr
+
+
+******** <class 'pyscf.scf.hf.RHF_Scanner'> ********
+method = RHF_Scanner
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 115 MB)
+Set gradient conv threshold to 3.16228e-05
+init E= -74.9333998150951
+  HOMO = -0.397407651029  LUMO = 0.56110853186223  gap/eV = 26.08255
+cycle= 1 E= -74.9656654677969  delta_E= -0.0323  |g|= 0.0145  |ddm|= 0.0852
+  HOMO = -0.393057601883201  LUMO = 0.576493683342044  gap/eV = 26.38283
+cycle= 2 E= -74.9657923622145  delta_E= -0.000127  |g|= 0.00611  |ddm|= 0.0275
+  HOMO = -0.391918491522227  LUMO = 0.577773177419739  gap/eV = 26.38665
+cycle= 3 E= -74.9658226204199  delta_E= -3.03e-05  |g|= 0.000705  |ddm|= 0.0202
+  HOMO = -0.392812397501426  LUMO = 0.57756997512123  gap/eV = 26.40545
+cycle= 4 E= -74.9658229642057  delta_E= -3.44e-07  |g|= 1.53e-05  |ddm|= 0.00228
+  HOMO = -0.392795613713214  LUMO = 0.577574704379283  gap/eV = 26.40512
+cycle= 5 E= -74.9658229642979  delta_E= -9.22e-11  |g|= 3.12e-06  |ddm|= 2.7e-05
+  HOMO = -0.392797103993394  LUMO = 0.577574402725603  gap/eV = 26.40515
+Extra cycle  E= -74.9658229643013  delta_E= -3.34e-12  |g|= 7.35e-07  |ddm|= 4.16e-06
+converged SCF energy = -74.9658229643013
+
+
+******** <class 'pyscf.grad.rhf.Gradients_Scanner'> for <class 'pyscf.scf.hf.RHF_Scanner'> ********
+unit = Eh/Bohr
+max_memory 4000 MB (current use 116 MB)
+--------------- RHF_Scanner gradients ---------------
+         x                y                z
+0 O    -0.0078342859     0.0000000000    -0.0060661412
+1 H     0.0016948011    -0.0000000000     0.0059033678
+2 H     0.0061394849     0.0000000000     0.0001627734
+----------------------------------------------
+cycle 2: E = -74.9658229643  dE = -0.00250389  norm(grad) = 0.0131763
+2 Energy: -74.9658229643
+2 Hessian update information:
+2 * Change: RMS: 0.027, max: 0.0359
+2 Trust update: Fletcher's parameter: 0.798
+2 Linear interpolation:
+2 * Energies: -74.965823, -74.963319
+2 * Derivatives: -0.00103, 0.00617
+2 * Quartic interpolation was performed: t = 0.15
+2 * Interpolated energy: -74.9659
+2 Pure RFO step was performed:
+2 * Trust radius: 0.3
+2 * Number of negative eigenvalues: 0
+2 * Lowest eigenvalue: 0.204
+2 * lambda: -9.83e-07
+2 Quadratic step: RMS: 0.00125, max: 0.00216
+2 * Predicted energy change: -4.92e-07
+2 Total step: RMS: 0.0103, max: 0.0113
+2 Perfect transformation to cartesians in 3 iterations
+2 * RMS(dcart): 8.09e-08, RMS(dq): 2.68e-07
+2 Convergence criteria:
+2 * Gradient RMS: 0.00512 > 0.00015 => no
+2 * Gradient maximum: 0.00597 > 0.00045 => no
+2 * Step RMS: 0.0103 > 0.0012 => no
+2 * Step maximum: 0.0113 > 0.0018 => no
+2 Maximum number of steps reached

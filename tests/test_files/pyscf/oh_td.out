@@ -1,0 +1,148 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 .97', basis='sto-3g', charge=0, spin=1, symmetry=False, verbose=4, unit='Angstrom')
+mf = dft.UKS(mol).set(xc='b3lyp')
+mf.kernel()
+td=tdscf.TDDFT(mf).set(nstates=3).run()
+td.analyze()
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 9
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 1
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.970000000000 AA    0.000000000000   0.000000000000   1.833034340828 Bohr   0.0
+
+nuclear repulsion = 4.36434813129897
+number of shells = 4
+number of NR pGTOs = 18
+number of NR cGTOs = 6
+basis = sto-3g
+ecp = {}
+CPU time:         0.20
+
+
+******** <class 'pyscf.dft.uks.UKS'> ********
+method = UKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+number electrons alpha = 5  beta = 4
+XC library pyscf.dft.libxc version 7.1.2
+    S. Lehtola, C. Steigemann, M. J. T. Oliveira, and M. A. L. Marques,  SoftwareX 7, 1–5 (2018)
+XC functionals = b3lyp
+    P. J. Stephens, F. J. Devlin, C. F. Chabalowski, and M. J. Frisch,  J. Phys. Chem. 98, 11623 (1994)
+radial grids:
+    Treutler-Ahlrichs [JCP 102, 346 (1995); DOI:10.1063/1.469408] (M4) radial grids
+
+becke partition: Becke, JCP 88, 2547 (1988); DOI:10.1063/1.454033
+pruning grids: <function nwchem_prune>
+grids dens level: 3
+symmetrized grids: False
+atomic radii adjust function: <function treutler_atomic_radii_adjust>
+small_rho_cutoff = 0
+Set gradient conv threshold to 3.16228e-05
+tot grids = 23896
+init E= -74.5595313583906
+  alpha nocc = 5  HOMO = -0.29246800357717  LUMO = 0.308793596816327
+
+WARN: beta  nocc = 4  HOMO -0.292468003577171 >= LUMO -0.29246800357717
+
+
+WARN: HOMO -0.29246800357717 >= LUMO -0.29246800357717
+
+cycle= 1 E= -74.634315215231  delta_E= -0.0748  |g|= 0.161  |ddm|= 1.18
+  alpha nocc = 5  HOMO = -0.10501050503578  LUMO = 0.381128670355017
+  beta  nocc = 4  HOMO = -0.0748842566399761  LUMO = 0.0882487200379154
+  HOMO = -0.07488425664  LUMO = 0.0882487200379  gap/eV = 4.43907
+cycle= 2 E= -74.6529782440787  delta_E= -0.0187  |g|= 0.0792  |ddm|= 0.458
+  alpha nocc = 5  HOMO = -0.170892152840965  LUMO = 0.371373820535073
+  beta  nocc = 4  HOMO = -0.14023065583935  LUMO = 0.0237130680318121
+  HOMO = -0.140230655839  LUMO = 0.0237130680318  gap/eV = 4.46114
+cycle= 3 E= -74.6582728268681  delta_E= -0.00529  |g|= 0.00285  |ddm|= 0.144
+  alpha nocc = 5  HOMO = -0.171232836306674  LUMO = 0.371633442664839
+  beta  nocc = 4  HOMO = -0.139959511634122  LUMO = 0.0240355590904332
+  HOMO = -0.139959511634  LUMO = 0.0240355590904  gap/eV = 4.46253
+cycle= 4 E= -74.6582854259136  delta_E= -1.26e-05  |g|= 0.000639  |ddm|= 0.00722
+  alpha nocc = 5  HOMO = -0.171234082371753  LUMO = 0.371782402457227
+  beta  nocc = 4  HOMO = -0.13985859512981  LUMO = 0.0241544494600981
+  HOMO = -0.13985859513  LUMO = 0.0241544494601  gap/eV = 4.46302
+cycle= 5 E= -74.6582862858976  delta_E= -8.6e-07  |g|= 7.55e-05  |ddm|= 0.00254
+  alpha nocc = 5  HOMO = -0.171235776675857  LUMO = 0.371810138442926
+  beta  nocc = 4  HOMO = -0.139858803734077  LUMO = 0.0241521025604103
+  HOMO = -0.139858803734  LUMO = 0.0241521025604  gap/eV = 4.46296
+cycle= 6 E= -74.6582862986742  delta_E= -1.28e-08  |g|= 1.34e-06  |ddm|= 0.000382
+  alpha nocc = 5  HOMO = -0.171237044643311  LUMO = 0.371809526510143
+  beta  nocc = 4  HOMO = -0.139860067876148  LUMO = 0.0241507938768801
+  HOMO = -0.139860067876  LUMO = 0.0241507938769  gap/eV = 4.46296
+cycle= 7 E= -74.6582862986781  delta_E= -3.89e-12  |g|= 4.28e-07  |ddm|= 4.88e-06
+  alpha nocc = 5  HOMO = -0.171237038510989  LUMO = 0.371809560054263
+  beta  nocc = 4  HOMO = -0.139860063063852  LUMO = 0.0241507973742285
+  HOMO = -0.139860063064  LUMO = 0.0241507973742  gap/eV = 4.46296
+Extra cycle  E= -74.6582862986803  delta_E= -2.19e-12  |g|= 4.26e-07  |ddm|= 3.67e-06
+converged SCF energy = -74.6582862986803  <S^2> = 0.75099549  2S+1 = 2.0009952
+
+
+******** <class 'pyscf.tdscf.uks.TDDFT'> for <class 'pyscf.dft.uks.UKS'> ********
+nstates = 3
+deg_eia_thresh = 1.000e-03
+wfnsym = None
+conv_tol = 1e-05
+eigh lindep = 1e-12
+eigh level_shift = 0
+eigh max_cycle = 100
+chkfile = calculation.chk
+max_memory 4000 MB (current use 112 MB)
+
+
+Excitation energies (eV)
+[ 0.02246071  5.81410473 10.64600593]
+
+** Excitation energies and oscillator strengths **
+Excited State   1:      0.02246 eV  55200.48 nm  f=0.0000
+       4b ->    5b      2.34384
+Excited State   2:      5.81410 eV    213.25 nm  f=0.0049
+       3b ->    5b      0.99961
+Excited State   3:     10.64601 eV    116.46 nm  f=0.0001
+       5a ->    6a      0.61784
+       4b ->    6b     -0.78717
+
+** Transition electric dipole moments (AU) **
+state          X           Y           Z        Dip. S.      Osc.
+  1        -0.0000     -0.0000      0.0000      0.0000      0.0000
+  2        -0.1523     -0.1056     -0.0000      0.0344      0.0049
+  3        -0.0087      0.0126      0.0000      0.0002      0.0001
+
+** Transition velocity dipole moments (imaginary part, AU) **
+state          X           Y           Z        Dip. S.      Osc.
+  1        -0.0000      0.0000      0.0000      0.0000      0.0000
+  2        -0.1264     -0.0876      0.0000      0.0236      0.0737
+  3         0.0088     -0.0127      0.0000      0.0002      0.0004
+
+** Transition magnetic dipole moments (imaginary part, AU) **
+state          X           Y           Z
+  1         0.0000      0.0000      0.2240
+  2         0.5103     -0.7365      0.0000
+  3        -0.0726     -0.0503     -0.0000

@@ -174,7 +174,7 @@ B、KiB、MiB、GiB 等二进制单位，使数值落在 `[0, 1024)` 内，并�
 | 坐标 | Å | Bohr 坐标转换为 Å；保持来源原子顺序。 |
 | 电子能、轨道能 | Hartree（Eh） | 不合并总能量、参考能和相关修正。 |
 | 热校正、热力学总量 | kcal/mol | 原文 Hartree 按每个粒子的能量解释后转为摩尔量。 |
-| 熵、定容热容 | cal/(mol·K) | 温度 K，压力 atm；缺少条件时不推测。 |
+| 熵、定容热容（`C_V`）和定压热容（`C_P`） | cal/(mol·K) | 温度 K，压力 atm；缺少条件时不推测。 |
 | 力、笛卡尔 Hessian | Eh/Bohr、Eh/Bohr² | 梯度按 `F = -dE/dR` 转为力；已打印力不再次取负。 |
 | 频率、约化质量、力常数 | cm⁻¹、amu、mdyne/Å | 模式身份和归一化另行保留。 |
 | IR 强度、拉曼活性 | km/mol、Å⁴/amu | 保留各自物理量名称。 |
@@ -222,7 +222,7 @@ CCSD(T)、CCSD、MP5 至 MP2、`reference_energy`。各方法字段继续保留�
 
 Gaussian log 区分校正与“电子能 + 热量”总和；FCHK 由总量相减得到的热校正保留
 `derivations` 公式；ORCA 的增量焓修正不能直接当作 `TCH`，打印的熵能项需除以温度得到熵。
-xTB 保留实际提供的热化学汇总及 RRHO/QRRHO 条件。
+xTB 保留实际提供的热化学汇总及 RRHO/QRRHO 条件。PySCF 同时打印两种热容。若有多组温度或压力条件，后续记录按输出顺序保存在 `thermal_variants`。
 
 比较自由能时，同时核对温度、压力、`entropy_model`、频率缩放、低频模式排除阈值、
 `rotor_reference_frequency` 和虚频处理。谐振子/转子插值参考频率与模式排除阈值是不同条件；
@@ -255,7 +255,7 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 
 读取 [Molden](formats/molden.md)、[WFN](formats/wfn.md)、[ORCA JSON](formats/orcajson.md)、
 [Gaussian FCHK](formats/g16fchk.md)、[Psi4 FCHK](formats/psi4fchk.md)、[Q-Chem FCHK](formats/qchemfchk.md)
-或打印了相应表格的 [Gaussian](formats/g16log.md)、[ORCA](formats/orcaout.md)、[Psi4](formats/psi4out.md) 与 [Q-Chem](formats/qchemout.md)
+或打印了相应表格的 [Gaussian](formats/g16log.md)、[ORCA](formats/orcaout.md)、[Psi4](formats/psi4out.md)、[PySCF](formats/pyscfout.md) 与 [Q-Chem](formats/qchemout.md)
 日志后，可从 `frame.wavefunction` 访问 `Wavefunction`。普通能级表见
 `frame.molecular_orbitals`。只有能级时，`wavefunction` 可为空。只提取结构时跳过波函数。
 

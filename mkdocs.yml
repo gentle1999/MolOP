@@ -157,6 +157,7 @@ plugins:
             Q-Chem 格式化检查点: Q-Chem Formatted Checkpoint
             Psi4 输出: Psi4 Output
             Psi4 格式化检查点: Psi4 Formatted Checkpoint
+            PySCF 输出: PySCF Output
             ORCA 输出: ORCA Output
             ORCA Hessian 与振动: ORCA Hessian and Vibrations
             ORCA 波函数 JSON: ORCA Wavefunction JSON
@@ -232,6 +233,7 @@ nav:
       - Q-Chem 格式化检查点: reference/formats/qchemfchk.md
       - Psi4 输出: reference/formats/psi4out.md
       - Psi4 格式化检查点: reference/formats/psi4fchk.md
+      - PySCF 输出: reference/formats/pyscfout.md
       - ORCA 输出: reference/formats/orcaout.md
       - ORCA Hessian 与振动: reference/formats/orcahess.md
       - ORCA 波函数 JSON: reference/formats/orcajson.md
