@@ -1,0 +1,120 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol).PCM()
+mf.kernel()
+mf.analyze()
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.22
+
+
+******** <class 'pyscf.solvent._attach_solvent.PCMRHF'> ********
+method = PCMRHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+******** <class 'pyscf.solvent.pcm.PCM'> (In testing) ********
+
+WARN: PCM is an experimental feature. It is still in testing.
+Features and APIs may be changed in the future.
+
+lebedev_order = 29 (302 grids per sphere)
+eps = 78.3553
+eps_optical = None
+frozen = False
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+PCM E_diel = -0.00305217663059756
+Solvent Energy = -0.00305217663059756
+init E= -74.8340892664459
+  HOMO = -0.351339709395057  LUMO = 0.462388668833711  gap/eV = 22.14268
+PCM E_diel = -0.0148977414374982
+Solvent Energy = -0.0148977414374982
+cycle= 1 E= -74.9288700316434  delta_E= -0.0948  |g|= 0.328  |ddm|= 1.69
+  HOMO = -0.277012469383089  LUMO = 0.659359210896157  gap/eV = 25.47997
+PCM E_diel = -0.00651622289130252
+Solvent Energy = -0.00651622289130252
+cycle= 2 E= -74.9690513679231  delta_E= -0.0402  |g|= 0.0335  |ddm|= 0.486
+  HOMO = -0.385959983107083  LUMO = 0.618539632039227  gap/eV = 27.33383
+PCM E_diel = -0.00648566590139985
+Solvent Energy = -0.00648566590139985
+cycle= 3 E= -74.969402310858  delta_E= -0.000351  |g|= 0.00795  |ddm|= 0.039
+  HOMO = -0.386574537451644  LUMO = 0.618268287350101  gap/eV = 27.34317
+PCM E_diel = -0.00640780271802831
+Solvent Energy = -0.00640780271802831
+cycle= 4 E= -74.9694266774729  delta_E= -2.44e-05  |g|= 3.31e-05  |ddm|= 0.0144
+  HOMO = -0.386553539377136  LUMO = 0.618237292656205  gap/eV = 27.34175
+PCM E_diel = -0.00640798649503672
+Solvent Energy = -0.00640798649503672
+cycle= 5 E= -74.9694266777931  delta_E= -3.2e-10  |g|= 5.53e-06  |ddm|= 4.75e-05
+  HOMO = -0.386554139009017  LUMO = 0.61824004091415  gap/eV = 27.34184
+PCM E_diel = -0.00640793731608274
+Solvent Energy = -0.00640793731608274
+Extra cycle  E= -74.9694266778128  delta_E= -1.96e-11  |g|= 2.37e-06  |ddm|= 1.19e-05
+converged SCF energy = -74.9694266778128
+**** SCF Summaries ****
+Total Energy =                         -74.969426677812777
+Nuclear Repulsion Energy =               9.168191822746827
+One-electron Energy =                 -122.413798344079808
+Two-electron Energy =                   38.282587780836295
+Two-electron Coulomb Energy =           47.393943465491304
+DFT Exchange-Correlation Energy =       -9.111355684655010
+HOMO-LUMO gap [eV] =                    27.341842300538655
+**** MO energy ****
+MO #1   energy= -20.2277227217003  occ= 2
+MO #2   energy= -1.25894382215814  occ= 2
+MO #3   energy= -0.607895283116897 occ= 2
+MO #4   energy= -0.450565369824675 occ= 2
+MO #5   energy= -0.386554139009017 occ= 2
+MO #6   energy= 0.61824004091415   occ= 0
+MO #7   energy= 0.750957472351104  occ= 0
+ ** Mulliken pop on meta-lowdin orthogonal AOs  **
+ ** Mulliken pop  **
+pop of  0 O 1s            1.99989
+pop of  0 O 2s            1.67677
+pop of  0 O 2px           1.35071
+pop of  0 O 2py           2.00000
+pop of  0 O 2pz           1.25611
+pop of  1 H 1s            0.85826
+pop of  2 H 1s            0.85825
+ ** Mulliken atomic charges  **
+charge of    0O =     -0.28348
+charge of    1H =      0.14174
+charge of    2H =      0.14175
+Dipole moment(X, Y, Z, Debye):  1.43342, -0.00000,  1.10983

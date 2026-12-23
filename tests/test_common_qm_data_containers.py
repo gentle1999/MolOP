@@ -1204,6 +1204,14 @@ def test_orca_model_preserves_raw_input_without_model_side_semantic_parsing() ->
     assert tuple(frame.coords.shape) == (1, 3)
 
 
+def test_geometry_optimization_explicit_unknown_survives_revalidation():
+    metrics = {"max_force": 0.0001, "max_force_threshold": 0.0003}
+    inferred = GeometryOptimizationStatus(**metrics)
+    partial = GeometryOptimizationStatus(**metrics, geometry_optimized=None)
+    assert inferred.geometry_optimized is True and partial.max_force_converged is True
+    assert GeometryOptimizationStatus.model_validate(partial).geometry_optimized is None
+
+
 def test_geometry_optimization_explicit_result_precedes_mixed_metrics():
     converged = GeometryOptimizationStatus(geometry_optimized=True, max_force=1, rms_force=0.5)
     failed = GeometryOptimizationStatus(

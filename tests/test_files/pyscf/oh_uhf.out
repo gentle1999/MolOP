@@ -1,0 +1,149 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 .97', basis='sto-3g', charge=0, spin=1, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.UHF(mol)
+mf.kernel()
+mf.analyze()
+mf.mulliken_spin_pop()
+molden.from_scf(mf,'oh_uhf.molden')
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 9
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 1
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.970000000000 AA    0.000000000000   0.000000000000   1.833034340828 Bohr   0.0
+
+nuclear repulsion = 4.36434813129897
+number of shells = 4
+number of NR pGTOs = 18
+number of NR cGTOs = 6
+basis = sto-3g
+ecp = {}
+CPU time:         0.31
+
+
+******** <class 'pyscf.scf.uhf.UHF'> ********
+method = UHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+number electrons alpha = 5  beta = 4
+Set gradient conv threshold to 3.16228e-05
+init E= -73.9765896919984
+  alpha nocc = 5  HOMO = -0.336126307462793  LUMO = 0.488509951930402
+
+WARN: beta  nocc = 4  HOMO -0.336126307462794 >= LUMO -0.336126307462793
+
+
+WARN: HOMO -0.336126307462793 >= LUMO -0.336126307462793
+
+cycle= 1 E= -74.3446195187535  delta_E= -0.368  |g|= 0.138  |ddm|= 1.19
+  alpha nocc = 5  HOMO = -0.370729120221477  LUMO = 0.618346744842835
+  beta  nocc = 4  HOMO = -0.323284675103092  LUMO = 0.414541082916801
+  HOMO = -0.323284675103  LUMO = 0.414541082917  gap/eV = 20.07726
+cycle= 2 E= -74.3620253394519  delta_E= -0.0174  |g|= 0.0231  |ddm|= 0.233
+  alpha nocc = 5  HOMO = -0.428822043804397  LUMO = 0.620328756184351
+  beta  nocc = 4  HOMO = -0.378799616278806  LUMO = 0.359026141741087
+  HOMO = -0.378799616279  LUMO = 0.359026141741  gap/eV = 20.07726
+cycle= 3 E= -74.362559638563  delta_E= -0.000534  |g|= 0.00731  |ddm|= 0.0436
+  alpha nocc = 5  HOMO = -0.429603463963683  LUMO = 0.619964850698108
+  beta  nocc = 4  HOMO = -0.378464982587514  LUMO = 0.359360775432378
+  HOMO = -0.378464982588  LUMO = 0.359360775432  gap/eV = 20.07726
+cycle= 4 E= -74.3626381696644  delta_E= -7.85e-05  |g|= 0.00344  |ddm|= 0.0147
+  alpha nocc = 5  HOMO = -0.429471205203461  LUMO = 0.620132965773648
+  beta  nocc = 4  HOMO = -0.377669305915117  LUMO = 0.360156452104777
+  HOMO = -0.377669305915  LUMO = 0.360156452105  gap/eV = 20.07726
+cycle= 5 E= -74.3626673085784  delta_E= -2.91e-05  |g|= 0.00085  |ddm|= 0.0139
+  alpha nocc = 5  HOMO = -0.42966827051448  LUMO = 0.620004331339308
+  beta  nocc = 4  HOMO = -0.37778165452762  LUMO = 0.360044103492272
+  HOMO = -0.377781654528  LUMO = 0.360044103492  gap/eV = 20.07726
+cycle= 6 E= -74.3626691734106  delta_E= -1.86e-06  |g|= 0.000119  |ddm|= 0.00441
+  alpha nocc = 5  HOMO = -0.429668780972975  LUMO = 0.620059739573801
+  beta  nocc = 4  HOMO = -0.377794289858753  LUMO = 0.360031468161139
+  HOMO = -0.377794289859  LUMO = 0.360031468161  gap/eV = 20.07726
+cycle= 7 E= -74.3626691947639  delta_E= -2.14e-08  |g|= 1.87e-06  |ddm|= 0.000495
+  alpha nocc = 5  HOMO = -0.429667995148164  LUMO = 0.620054974510463
+  beta  nocc = 4  HOMO = -0.377793677609345  LUMO = 0.360032080410547
+  HOMO = -0.377793677609  LUMO = 0.360032080411  gap/eV = 20.07726
+cycle= 8 E= -74.3626691947673  delta_E= -3.42e-12  |g|= 9.65e-09  |ddm|= 4.04e-06
+  alpha nocc = 5  HOMO = -0.429667995799742  LUMO = 0.620054964554638
+  beta  nocc = 4  HOMO = -0.377793676740971  LUMO = 0.360032081278922
+  HOMO = -0.377793676741  LUMO = 0.360032081279  gap/eV = 20.07726
+Extra cycle  E= -74.3626691947673  delta_E= -1.42e-14  |g|= 3.67e-09  |ddm|= 1.74e-08
+converged SCF energy = -74.3626691947673  <S^2> = 0.75326194  2S+1 = 2.0032593
+**** SCF Summaries ****
+Total Energy =                         -74.362669194767292
+Nuclear Repulsion Energy =               4.364348131298970
+One-electron Energy =                 -112.104828483062235
+Two-electron Energy =                   33.377811156995982
+Two-electron Coulomb Energy =           42.101537757465877
+DFT Exchange-Correlation Energy =       -8.723726600469895
+HOMO-LUMO gap [eV] =                    20.077261516978400
+**** MO energy ****
+                             alpha | beta                alpha | beta
+MO #1   energy= -20.2857109315116  | -20.2572357748976  occ= 1 | 1
+MO #2   energy= -1.29218677429441  | -1.12820018702579  occ= 1 | 1
+MO #3   energy= -0.550984034040808 | -0.502869893958311 occ= 1 | 1
+MO #4   energy= -0.52455688603651  | -0.377793676740971 occ= 1 | 1
+MO #5   energy= -0.429667995799742 | 0.360032081278922  occ= 1 | 0
+MO #6   energy= 0.620054964554638  | 0.655760698011272  occ= 0 | 0
+
+To work with the spin densities directly, `use mulliken_meta_spin()` only printing them here.
+
+ ** Mulliken spin pop alpha/beta on meta-lowdin orthogonal AOs **
+ ** Mulliken Spin Density (per AO)  **
+spin_pop of  0 O 1s       -0.00001
+spin_pop of  0 O 2s        0.01429
+spin_pop of  0 O 2px       0.17090
+spin_pop of  0 O 2py       0.82910
+spin_pop of  0 O 2pz       0.04162
+spin_pop of  1 H 1s       -0.05590
+ ** Mulliken Spin Density (per atom)  **
+spin density of  0 O =      1.05590
+spin density of  1 H =     -0.05590
+ ** Mulliken pop alpha/beta on meta-lowdin orthogonal AOs **
+ ** Mulliken pop       alpha | beta **
+pop of  0 O 1s        0.99997 | 0.99997
+pop of  0 O 2s        0.93247 | 0.91818
+pop of  0 O 2px       1.00000 | 0.82910
+pop of  0 O 2py       1.00000 | 0.17090
+pop of  0 O 2pz       0.65199 | 0.61038
+pop of  1 H 1s        0.41557 | 0.47147
+In total             5.00000 | 4.00000
+ ** Mulliken atomic charges   ( Nelec_alpha | Nelec_beta ) **
+charge of  0O =     -0.11296  (     4.58443      3.52853 )
+charge of  1H =      0.11296  (     0.41557      0.47147 )
+Dipole moment(X, Y, Z, Debye): -0.00000, -0.00000,  1.27847
+ ** Mulliken Spin Density (per AO)  **
+spin_pop of  0 O 1s        0.00004
+spin_pop of  0 O 2s        0.02135
+spin_pop of  0 O 2px       0.17090
+spin_pop of  0 O 2py       0.82910
+spin_pop of  0 O 2pz       0.04837
+spin_pop of  1 H 1s       -0.06976
+ ** Mulliken Spin Density (per atom)  **
+spin density of  0 O =      1.06976
+spin density of  1 H =     -0.06976

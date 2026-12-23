@@ -559,7 +559,7 @@ def completion_install(shell: Literal["auto", "bash", "zsh", "fish"] = "auto") -
 @click.option(
     "--sidecars",
     is_flag=True,
-    help="Find matching companion files beside each Gaussian, ORCA, Psi4, Q-Chem, xTB or g-xTB log.",
+    help="Find matching companion files beside each Gaussian, ORCA, Psi4, PySCF, Q-Chem, xTB or g-xTB log.",
 )
 @click.option(
     "--sidecar",

@@ -1,0 +1,143 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365;H 2.5 0 0; H 2.5 0 0.8', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol)
+mf.kernel()
+from pyscf.hessian import thermo
+hess = mf.Hessian().kernel()
+freq_info=thermo.harmonic_analysis(mol,hess)
+thermo.dump_normal_mode(mol,freq_info)
+for temp in [298.15,350.00]:
+    thermo.dump_thermo(mol,thermo.thermo(mf,freq_info['freq_au'],temp))
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 5
+[INPUT] num. electrons = 12
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+[INPUT]  4 H      2.500000000000   0.000000000000   0.000000000000 AA    4.724315311413   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  5 H      2.500000000000   0.000000000000   0.800000000000 AA    4.724315311413   0.000000000000   1.511780899652 Bohr   0.0
+
+nuclear repulsion = 14.1586240276932
+number of shells = 7
+number of NR pGTOs = 27
+number of NR cGTOs = 9
+basis = sto-3g
+ecp = {}
+CPU time:         0.27
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -75.6479259473522
+  HOMO = -0.394019637260123  LUMO = 0.416243438907662  gap/eV = 22.04838
+cycle= 1 E= -76.0057301062195  delta_E= -0.358  |g|= 0.391  |ddm|= 1.91
+  HOMO = -0.248225388225542  LUMO = 0.530571912573265  gap/eV = 21.19215
+cycle= 2 E= -76.061260964328  delta_E= -0.0555  |g|= 0.0452  |ddm|= 0.603
+  HOMO = -0.380274554367007  LUMO = 0.541164759348829  gap/eV = 25.07364
+cycle= 3 E= -76.0618421983105  delta_E= -0.000581  |g|= 0.00863  |ddm|= 0.0461
+  HOMO = -0.380933047045875  LUMO = 0.542605646371744  gap/eV = 25.13077
+cycle= 4 E= -76.0618709732513  delta_E= -2.88e-05  |g|= 0.000224  |ddm|= 0.0153
+  HOMO = -0.38088966263252  LUMO = 0.542594606682501  gap/eV = 25.12929
+cycle= 5 E= -76.0618709968917  delta_E= -2.36e-08  |g|= 2.62e-05  |ddm|= 0.0004
+  HOMO = -0.380900648777703  LUMO = 0.542604088017374  gap/eV = 25.12984
+cycle= 6 E= -76.0618709972789  delta_E= -3.87e-10  |g|= 4.3e-06  |ddm|= 5.62e-05
+  HOMO = -0.38090063899347  LUMO = 0.54260387815064  gap/eV = 25.12984
+Extra cycle  E= -76.0618709972891  delta_E= -1.02e-11  |g|= 1.49e-06  |ddm|= 7.49e-06
+converged SCF energy = -76.0618709972891
+harmonic_analysis: Hessian symmetrized, max |H - H^T| = 3.33e-16 Eh/bohr^2
+Mode                                 0                   1                   2
+Irrep
+Freq [cm^-1]                     -852.0565           -634.0480            777.5235
+Reduced mass [au]                   1.0598              1.0116              1.1191
+Force const [Dyne/A]               -0.4533             -0.2396              0.3986
+Char temp [K]                       0.0000              0.0000           1118.6832
+Normal mode                   x     y     z       x     y     z       x     y     z
+       0   O                -0.00 -0.06  0.00    0.01 -0.00 -0.01   -0.08  0.00 -0.01
+       1   H                 0.00  0.36 -0.00   -0.66  0.00 -0.01    0.07 -0.00 -0.01
+       2   H                -0.00  0.87 -0.00    0.16  0.00  0.62   -0.07 -0.00 -0.11
+       3   H                -0.00 -0.15  0.00    0.16 -0.00 -0.23    0.60 -0.00  0.15
+       4   H                -0.00 -0.17  0.00    0.16 -0.00 -0.22    0.68  0.00  0.15
+Mode                                 3                   4                   5
+Irrep
+Freq [cm^-1]                     1339.6021           1655.0178           2079.4077
+Reduced mass [au]                   1.0138              1.0112              1.0742
+Force const [Dyne/A]                1.0719              1.6319              2.7365
+Char temp [K]                    1927.3891           2381.2021           2991.8048
+Normal mode                   x     y     z       x     y     z       x     y     z
+       0   O                -0.00 -0.02 -0.00   -0.01  0.00  0.01    0.05  0.00  0.04
+       1   H                 0.00  0.43 -0.00    0.04  0.00  0.01   -0.67  0.00  0.00
+       2   H                -0.00 -0.20 -0.00   -0.01 -0.00 -0.03   -0.16 -0.00 -0.68
+       3   H                -0.00  0.65  0.00    0.74  0.00 -0.09    0.03  0.00  0.01
+       4   H                 0.00 -0.58  0.00   -0.65 -0.00 -0.09    0.02 -0.00  0.00
+Mode                                 6                   7                   8
+Irrep
+Freq [cm^-1]                     4173.4254           4485.8396           4791.9797
+Reduced mass [au]                   1.0080              1.0461              1.0785
+Force const [Dyne/A]               10.3442             12.4023             14.5919
+Char temp [K]                    6004.6300           6454.1244           6894.5918
+Normal mode                   x     y     z       x     y     z       x     y     z
+       0   O                -0.00 -0.00  0.00    0.03  0.00  0.04    0.04 -0.00 -0.05
+       1   H                -0.00  0.00 -0.00    0.03 -0.00 -0.76    0.01 -0.00  0.59
+       2   H                 0.01  0.00 -0.01   -0.58 -0.00  0.17   -0.74 -0.00  0.17
+       3   H                -0.00 -0.00 -0.70    0.01 -0.00  0.00    0.02  0.00  0.00
+       4   H                 0.00 -0.00  0.71    0.01  0.00  0.01    0.01 -0.00  0.01
+temperature 298.1500 [K]
+pressure 101325.00 [Pa]
+Rotational constants [GHz] 376.24430 42.61446 38.27889
+Symmetry number 1
+Zero-point energy (ZPE) 0.04398 [Eh]   115456.358 [J/mol]
+                           tot       elec      trans        rot        vib
+Entropy [J/mol/K]       217.958      0.000    146.127     70.757      1.073
+Cv [J/mol/K]             28.584      0.000     12.472     12.472      3.641
+Cp [J/mol/K]             36.899      0.000     20.786     12.472      3.641
+Internal energy [J/mol]                      3718.434   3718.434 115712.721
+Internal energy [Eh]   -76.01497  -76.06187
+Enthalpy [J/mol]                             6197.391   3718.434 115712.721
+Enthalpy [Eh]          -76.01402
+Gibbs free energy [J/mol]                  -37370.369 -17377.885 115392.670
+Gibbs free energy [Eh] -76.03877
+temperature 350.0000 [K]
+pressure 101325.00 [Pa]
+Rotational constants [GHz] 376.24430 42.61446 38.27889
+Symmetry number 1
+Zero-point energy (ZPE) 0.04398 [Eh]   115456.358 [J/mol]
+                           tot       elec      trans        rot        vib
+Entropy [J/mol/K]       224.006      0.000    149.460     72.757      1.789
+Cv [J/mol/K]             30.300      0.000     12.472     12.472      5.356
+Cp [J/mol/K]             38.614      0.000     20.786     12.472      5.356
+Internal energy [J/mol]                      4365.091   4365.091 115945.300
+Internal energy [Eh]   -76.01438  -76.06187
+Enthalpy [J/mol]                             7275.152   4365.091 115945.300
+Enthalpy [Eh]          -76.01328
+Gibbs free energy [J/mol]                  -45035.763 -21099.882 115319.154
+Gibbs free energy [Eh] -76.04314

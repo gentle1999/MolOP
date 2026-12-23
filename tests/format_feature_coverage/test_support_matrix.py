@@ -104,6 +104,7 @@ def test_qm_output_feature_rows_describe_user_visible_properties() -> None:
         "qchemout",
         "qchemfchk",
         "psi4out",
+        "pyscfout",
         "psi4fchk",
         "xtbout",
         "fakeg",

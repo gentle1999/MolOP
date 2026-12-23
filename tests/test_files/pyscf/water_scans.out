@@ -1,0 +1,185 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol)
+mf.kernel()
+scan = mf.as_scanner()
+for r in (.9,.91,.93):
+    scan(f'O 0 0 0; H 0 0 {r}; H .93 0 -.24')
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.23
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -74.8310370898153
+  HOMO = -0.392463094250723  LUMO = 0.42403396571455  gap/eV = 22.21802
+cycle= 1 E= -74.9128285136286  delta_E= -0.0818  |g|= 0.371  |ddm|= 1.69
+  HOMO = -0.266890653407725  LUMO = 0.642014967504678  gap/eV = 24.73258
+cycle= 2 E= -74.9627802317933  delta_E= -0.05  |g|= 0.0429  |ddm|= 0.562
+  HOMO = -0.390642646398718  LUMO = 0.602683121749044  gap/eV = 27.02977
+cycle= 3 E= -74.9632926691122  delta_E= -0.000512  |g|= 0.00834  |ddm|= 0.0436
+  HOMO = -0.391077818784373  LUMO = 0.602997118215343  gap/eV = 27.05016
+cycle= 4 E= -74.9633190682433  delta_E= -2.64e-05  |g|= 6.42e-05  |ddm|= 0.015
+  HOMO = -0.391070542348874  LUMO = 0.602908532954392  gap/eV = 27.04755
+cycle= 5 E= -74.9633190699244  delta_E= -1.68e-09  |g|= 1.46e-05  |ddm|= 0.000101
+  HOMO = -0.391072628374441  LUMO = 0.602915963271303  gap/eV = 27.04781
+cycle= 6 E= -74.9633190700843  delta_E= -1.6e-10  |g|= 3.35e-06  |ddm|= 4.3e-05
+  HOMO = -0.391073509828171  LUMO = 0.602918244400439  gap/eV = 27.04789
+Extra cycle  E= -74.9633190700913  delta_E= -7.08e-12  |g|= 1.42e-06  |ddm|= 7.22e-06
+converged SCF energy = -74.9633190700913
+Create scanner for <class 'pyscf.scf.hf.RHF'>
+New geometry
+   1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr
+   2 H      0.000000000000   0.000000000000   0.900000000000 AA    0.000000000000   0.000000000000   1.700753512109 Bohr
+   3 H      0.930000000000   0.000000000000  -0.240000000000 AA    1.757445295846   0.000000000000  -0.453534269896 Bohr
+
+
+******** <class 'pyscf.scf.hf.RHF_Scanner'> ********
+method = RHF_Scanner
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 112 MB)
+Set gradient conv threshold to 3.16228e-05
+init E= -74.9801434651545
+  HOMO = -0.390054332925234  LUMO = 0.632824960046505  gap/eV = 27.83396
+cycle= 1 E= -74.9539165163955  delta_E= 0.0262  |g|= 0.00605  |ddm|= 0.0578
+  HOMO = -0.393854723899595  LUMO = 0.626187155998188  gap/eV = 27.75675
+cycle= 2 E= -74.9539358240593  delta_E= -1.93e-05  |g|= 0.00222  |ddm|= 0.0115
+  HOMO = -0.39363150851829  LUMO = 0.625840261375054  gap/eV = 27.74124
+cycle= 3 E= -74.9539393145593  delta_E= -3.49e-06  |g|= 0.000354  |ddm|= 0.00664
+  HOMO = -0.393578008223418  LUMO = 0.62582069760963  gap/eV = 27.73925
+cycle= 4 E= -74.9539394054046  delta_E= -9.08e-08  |g|= 4.54e-05  |ddm|= 0.00118
+  HOMO = -0.39357604611035  LUMO = 0.62582704348721  gap/eV = 27.73937
+cycle= 5 E= -74.9539394066525  delta_E= -1.25e-09  |g|= 3.08e-06  |ddm|= 0.000132
+  HOMO = -0.39357552138909  LUMO = 0.625827589026952  gap/eV = 27.73937
+cycle= 6 E= -74.9539394066563  delta_E= -3.85e-12  |g|= 1.53e-07  |ddm|= 5.14e-06
+  HOMO = -0.393575662033632  LUMO = 0.625827544430992  gap/eV = 27.73937
+Extra cycle  E= -74.9539394066563  delta_E= 4.26e-14  |g|= 5.35e-08  |ddm|= 2.68e-07
+converged SCF energy = -74.9539394066563
+New geometry
+   1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr
+   2 H      0.000000000000   0.000000000000   0.910000000000 AA    0.000000000000   0.000000000000   1.719650773354 Bohr
+   3 H      0.930000000000   0.000000000000  -0.240000000000 AA    1.757445295846   0.000000000000  -0.453534269896 Bohr
+
+
+******** <class 'pyscf.scf.hf.RHF_Scanner'> ********
+method = RHF_Scanner
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 113 MB)
+Set gradient conv threshold to 3.16228e-05
+init E= -74.9526102732231
+  HOMO = -0.393323855690179  LUMO = 0.621798238110504  gap/eV = 27.62288
+cycle= 1 E= -74.9563481872222  delta_E= -0.00374  |g|= 0.00102  |ddm|= 0.00995
+  HOMO = -0.393069331607519  LUMO = 0.62280149030937  gap/eV = 27.64325
+cycle= 2 E= -74.9563487390826  delta_E= -5.52e-07  |g|= 0.000379  |ddm|= 0.00195
+  HOMO = -0.393051213004227  LUMO = 0.622873049880599  gap/eV = 27.64471
+cycle= 3 E= -74.9563488429935  delta_E= -1.04e-07  |g|= 6.16e-05  |ddm|= 0.00116
+  HOMO = -0.393084632080793  LUMO = 0.622868740635004  gap/eV = 27.64550
+cycle= 4 E= -74.9563488457255  delta_E= -2.73e-09  |g|= 7.28e-06  |ddm|= 0.000207
+  HOMO = -0.393080637356018  LUMO = 0.622869259565843  gap/eV = 27.64540
+cycle= 5 E= -74.9563488457567  delta_E= -3.12e-11  |g|= 7.35e-07  |ddm|= 1.92e-05
+  HOMO = -0.393081462650529  LUMO = 0.622868917156201  gap/eV = 27.64542
+Extra cycle  E= -74.9563488457569  delta_E= -2.56e-13  |g|= 2.29e-07  |ddm|= 1.14e-06
+converged SCF energy = -74.9563488457569
+New geometry
+   1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr
+   2 H      0.000000000000   0.000000000000   0.930000000000 AA    0.000000000000   0.000000000000   1.757445295846 Bohr
+   3 H      0.930000000000   0.000000000000  -0.240000000000 AA    1.757445295846   0.000000000000  -0.453534269896 Bohr
+
+
+******** <class 'pyscf.scf.hf.RHF_Scanner'> ********
+method = RHF_Scanner
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 113 MB)
+Set gradient conv threshold to 3.16228e-05
+init E= -74.9526399225336
+  HOMO = -0.392933254541072  LUMO = 0.613256473724142  gap/eV = 27.37982
+cycle= 1 E= -74.9601019941815  delta_E= -0.00746  |g|= 0.00204  |ddm|= 0.0195
+  HOMO = -0.392163657643272  LUMO = 0.615798647183826  gap/eV = 27.42805
+cycle= 2 E= -74.9601041970931  delta_E= -2.2e-06  |g|= 0.000752  |ddm|= 0.00385
+  HOMO = -0.392132510391758  LUMO = 0.615928062485996  gap/eV = 27.43073
+cycle= 3 E= -74.960104608869  delta_E= -4.12e-07  |g|= 0.000124  |ddm|= 0.00228
+  HOMO = -0.392196999358234  LUMO = 0.615921331476622  gap/eV = 27.43230
+cycle= 4 E= -74.9601046200821  delta_E= -1.12e-08  |g|= 1.59e-05  |ddm|= 0.000413
+  HOMO = -0.392188866663001  LUMO = 0.615923480069401  gap/eV = 27.43213
+cycle= 5 E= -74.9601046202358  delta_E= -1.54e-10  |g|= 1.65e-06  |ddm|= 4.32e-05
+  HOMO = -0.392190714240109  LUMO = 0.615922797356204  gap/eV = 27.43217
+Extra cycle  E= -74.960104620237  delta_E= -1.25e-12  |g|= 5.25e-07  |ddm|= 2.56e-06
+converged SCF energy = -74.960104620237

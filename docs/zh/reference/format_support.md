@@ -10,7 +10,7 @@
     - 结构文件从 [`xyz`](formats/xyz.md)、[`sdf`](formats/sdf.md) 或 [`smi`](formats/smi.md) 开始。
     - 计算输入使用 [`gjf`](formats/gjf.md) 或 [`orcainp`](formats/orcainp.md)。
     - 计算结果使用 [`g16log`](formats/g16log.md)、[`g16fchk`](formats/g16fchk.md)、
-      [`orcaout`](formats/orcaout.md)、[`psi4out`](formats/psi4out.md)、[`psi4fchk`](formats/psi4fchk.md)、[`qchemout`](formats/qchemout.md)、
+      [`orcaout`](formats/orcaout.md)、[`psi4out`](formats/psi4out.md)、[`psi4fchk`](formats/psi4fchk.md)、[`pyscfout`](formats/pyscfout.md)、[`qchemout`](formats/qchemout.md)、
       [`qchemfchk`](formats/qchemfchk.md) 或 [`xtbout`](formats/xtbout.md)。
     - ORCA 附加文件使用 [`orcahess`](formats/orcahess.md) 或 [`orcajson`](formats/orcajson.md)。
     - [`gxtbout`](formats/gxtbout.md) 读取独立版 g-xTB，[`xtbaux`](formats/xtbaux.md) 读取 xTB 和 g-xTB 附加文件。
@@ -27,7 +27,7 @@
 | ---- | ---- | ---- |
 | 结构格式 | [`xyz`](formats/xyz.md), [`sdf`](formats/sdf.md), [`smi`](formats/smi.md), [`cml`](formats/cml.md) | 坐标/分子图结构读取与渲染。 |
 | QM 输入格式 | [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md) | Gaussian 和 ORCA 输入解析与渲染。 |
-| QM 输出格式 | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`psi4out`](formats/psi4out.md), [`psi4fchk`](formats/psi4fchk.md), [`qchemout`](formats/qchemout.md), [`qchemfchk`](formats/qchemfchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md), [`cube`](formats/cube.md) | 读取量化结果和附加文件，读写波函数和实空间网格，支持从 Gaussian 输出生成 Gaussian-like 文本。 |
+| QM 输出格式 | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`psi4out`](formats/psi4out.md), [`psi4fchk`](formats/psi4fchk.md), [`pyscfout`](formats/pyscfout.md), [`qchemout`](formats/qchemout.md), [`qchemfchk`](formats/qchemfchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md), [`cube`](formats/cube.md) | 读取量化结果和附加文件，读写波函数和实空间网格，支持从 Gaussian 输出生成 Gaussian-like 文本。 |
 | 特殊 reader | [OpenBabel fallback](formats/openbabel-fallback.md) | 通过 OpenBabel 兼容格式 fallback 读取未知扩展名文件。 |
 
 | 格式 ID | 常用扩展名 | 读取 | 写入 | 支持详情 |
@@ -42,6 +42,7 @@
 | `qchemfchk` | `.fchk`, `.fch`, `.fck` | 是 | 否 | [Q-Chem 格式化检查点](formats/qchemfchk.md) |
 | `psi4out` | `.out`, `.log`, `.dat`, `.psi4out` | 是 | 否 | [Psi4 输出](formats/psi4out.md) |
 | `psi4fchk` | `.fchk`, `.fch`, `.fck` | 是 | 否 | [Psi4 格式化检查点](formats/psi4fchk.md) |
+| `pyscfout` | `.out`, `.log`, `.pyscfout`, `.stdout` | 是 | 否 | [PySCF 输出](formats/pyscfout.md) |
 | `orcainp` | `.inp` | 是 | 是 | [ORCA 输入](formats/orcainp.md) |
 | `orcaout` | `.out`, `.log`, `.orcaout` | 是 | 否 | [ORCA 输出](formats/orcaout.md) |
 | `orcahess` | `.hess` | 是 | 否 | [ORCA Hessian 与振动](formats/orcahess.md) |

@@ -1,0 +1,179 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='Na 0 0 0; H 0 0 1.9', basis='lanl2dz', charge=0, spin=0, symmetry=False, verbose=5, unit='Angstrom',ecp={'Na':'lanl2dz'})
+mf = scf.RHF(mol)
+mf.kernel()
+mf.analyze(with_meta_lowdin=False)
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 5
+[INPUT] max_memory = 4000
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 2
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 Na     0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   1.900000000000 AA    0.000000000000   0.000000000000   3.590479636674 Bohr   0.0
+[INPUT] ---------------- BASIS SET ----------------
+[INPUT] l, kappa, [nprim/nctr], expnt,             c_1 c_2 ...
+[INPUT] H
+[INPUT] 0    0    [3    /1   ]  19.2384           0.032828
+                                2.8987            0.231204
+                                0.6535            0.817226
+[INPUT] 0    0    [1    /1   ]  0.1776               1
+[INPUT] Na
+[INPUT] 0    0    [2    /1   ]  0.4972            -0.2753574
+                                0.056             1.0989969
+[INPUT] 0    0    [1    /1   ]  0.0221               1
+[INPUT] 1    0    [2    /1   ]  0.6697            -0.0683845
+                                0.0636            1.014055
+[INPUT] 1    0    [1    /1   ]  0.0204               1
+
+nuclear repulsion = 0.278514321536842
+number of shells = 6
+number of NR pGTOs = 16
+number of NR cGTOs = 10
+basis = lanl2dz
+ecp = {'Na': 'lanl2dz'}
+CPU time:         0.23
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+E1 = -1.1619204625810369  E2 = 0.43812867351240403  Ecoul = 0.7024154145868646  Exc = -0.2642867410744606
+init E= -0.445277467531791
+cond(S) = 24.335476707447853
+    CPU time for initialize scf      0.03 sec, wall time      0.03 sec
+  HOMO = -0.258785865281654  LUMO = -0.0145766221698825  gap/eV = 6.64527
+  mo_energy =
+[-0.25878587 -0.01457662  0.03924674  0.03924674  0.06795584  0.16717228
+  0.16717228  0.21713673  0.61145452  1.29472929]
+E1 = -1.4647219648165448  E2 = 0.4840167851377092  Ecoul = 0.9680335702754183  Exc = -0.48401678513770907
+cycle= 1 E= -0.702190858141994  delta_E= -0.257  |g|= 0.0969  |ddm|= 0.993
+    CPU time for cycle= 1      0.00 sec, wall time      0.00 sec
+  HOMO = -0.250966517232025  LUMO = 0.0055414038256113  gap/eV = 6.97994
+  mo_energy =
+[-0.25096652  0.0055414   0.03769839  0.03769839  0.09677409  0.16538261
+  0.16538261  0.22384216  0.64756571  1.46718638]
+E1 = -1.4355147508344224  E2 = 0.44895324851696505  Ecoul = 0.8979064970339301  Exc = -0.44895324851696505
+cycle= 2 E= -0.708047180780615  delta_E= -0.00586  |g|= 0.0114  |ddm|= 0.151
+    CPU time for cycle= 2      0.00 sec, wall time      0.00 sec
+  HOMO = -0.270201266218993  LUMO = 0.00569530388041778  gap/eV = 7.50753
+  mo_energy =
+[-0.27020127  0.0056953   0.03743925  0.03743925  0.09489414  0.16451999
+  0.16451999  0.22167254  0.6425544   1.42735364]
+E1 = -1.4335641729343513  E2 = 0.44679189412194203  Ecoul = 0.8935837882438842  Exc = -0.44679189412194215
+cycle= 3 E= -0.708257957275567  delta_E= -0.000211  |g|= 0.00369  |ddm|= 0.0366
+    CPU time for cycle= 3      0.00 sec, wall time      0.00 sec
+  HOMO = -0.270087784304547  LUMO = 0.00536751696136178  gap/eV = 7.49552
+  mo_energy =
+[-0.27008778  0.00536752  0.03733392  0.03733392  0.09491263  0.16426898
+  0.16426898  0.22141246  0.64237602  1.42733181]
+E1 = -1.4338561228501643  E2 = 0.4470492911417676  Ecoul = 0.8940985822835352  Exc = -0.4470492911417676
+cycle= 4 E= -0.708292510171554  delta_E= -3.46e-05  |g|= 0.000508  |ddm|= 0.0176
+    CPU time for cycle= 4      0.00 sec, wall time      0.00 sec
+  HOMO = -0.269804037776419  LUMO = 0.0052754494289739  gap/eV = 7.48529
+  mo_energy =
+[-0.26980404  0.00527545  0.03731945  0.03731945  0.0949684   0.16422656
+  0.16422656  0.22142262  0.64244004  1.42808374]
+E1 = -1.434070560071691  E2 = 0.4472630512612725  Ecoul = 0.8945261025225453  Exc = -0.44726305126127275
+cycle= 5 E= -0.708293187273576  delta_E= -6.77e-07  |g|= 2.33e-05  |ddm|= 0.00212
+    CPU time for cycle= 5      0.00 sec, wall time      0.00 sec
+  HOMO = -0.269773662335592  LUMO = 0.00527755760293164  gap/eV = 7.48452
+  mo_energy =
+[-0.26977366  0.00527756  0.03731998  0.03731998  0.09496892  0.16422725
+  0.16422725  0.22142195  0.6424427   1.42811726]
+E1 = -1.4340631309013507  E2 = 0.44725562172235134  Ecoul = 0.8945112434447026  Exc = -0.4472556217223512
+cycle= 6 E= -0.708293187642157  delta_E= -3.69e-10  |g|= 2.54e-06  |ddm|= 6.7e-05
+    CPU time for cycle= 6      0.00 sec, wall time      0.00 sec
+  HOMO = -0.26977594373214  LUMO = 0.00527742700288497  gap/eV = 7.48458
+  mo_energy =
+[-0.26977594  0.00527743  0.03731991  0.03731991  0.09496881  0.16422701
+  0.16422701  0.22142169  0.64244209  1.42811397]
+E1 = -1.434063606788167  E2 = 0.4472560975990701  Ecoul = 0.8945121951981402  Exc = -0.4472560975990701
+Extra cycle  E= -0.708293187652255  delta_E= -1.01e-11  |g|= 7.5e-07  |ddm|= 8.49e-06
+    CPU time for scf_cycle      0.04 sec, wall time      0.04 sec
+    CPU time for SCF      0.04 sec, wall time      0.04 sec
+converged SCF energy = -0.708293187652255
+**** SCF Summaries ****
+Total Energy =                          -0.708293187652255
+Nuclear Repulsion Energy =               0.278514321536842
+One-electron Energy =                   -1.434063606788167
+Two-electron Energy =                    0.447256097599070
+Two-electron Coulomb Energy =            0.894512195198140
+DFT Exchange-Correlation Energy =       -0.447256097599070
+HOMO-LUMO gap [eV] =                     7.484583447172944
+**** MO energy ****
+MO #1   energy= -0.26977594373214  occ= 2
+MO #2   energy= 0.00527742700288497 occ= 0
+MO #3   energy= 0.0373199132347858 occ= 0
+MO #4   energy= 0.0373199132347861 occ= 0
+MO #5   energy= 0.0949688090429465 occ= 0
+MO #6   energy= 0.164227006534087  occ= 0
+MO #7   energy= 0.164227006534087  occ= 0
+MO #8   energy= 0.221421694743479  occ= 0
+MO #9   energy= 0.642442086531598  occ= 0
+MO #10  energy= 1.42811397114306   occ= 0
+ ** MO coefficients (expansion on AOs) **
+               #1        #2        #3        #4        #5
+0 Na 3s          0.34842  -0.30560   0.00000   0.00000   0.21247
+0 Na 4s          0.05680  -0.43221   0.00000  -0.00000   0.30230
+0 Na 3px        -0.00000  -0.00000  -0.03379  -0.00154   0.00000
+0 Na 3py        -0.00000  -0.00000   0.00154  -0.03379  -0.00000
+0 Na 3pz         0.16046   0.19080  -0.00000  -0.00000  -0.70798
+0 Na 4px         0.00000   0.00000   1.02184   0.04654  -0.00000
+0 Na 4py         0.00000   0.00000  -0.04654   1.02184   0.00000
+0 Na 4pz         0.05195   0.53614   0.00000   0.00000   1.17501
+1 H 1s           0.26852   0.05366  -0.00000  -0.00000  -0.08898
+1 H 2s           0.46267   0.12184  -0.00000   0.00000  -0.29608
+               #6        #7        #8        #9        #10
+0 Na 3s          0.00000  -0.00000  -0.21453   2.00659  -0.66633
+0 Na 4s         -0.00000   0.00000   0.88041  -1.72974   0.22463
+0 Na 3px         1.36406  -0.16673   0.00000  -0.00000   0.00000
+0 Na 3py         0.16673   1.36406  -0.00000  -0.00000   0.00000
+0 Na 3pz        -0.00000   0.00000   1.44514   0.54108  -0.47639
+0 Na 4px        -0.91151   0.11142  -0.00000   0.00000  -0.00000
+0 Na 4py        -0.11142  -0.91151   0.00000   0.00000  -0.00000
+0 Na 4pz         0.00000   0.00000  -0.47581  -0.17983  -0.00543
+1 H 1s          -0.00000  -0.00000  -0.04983  -0.28988  -1.39051
+1 H 2s           0.00000  -0.00000  -1.02261  -0.38215   1.67260
+ ** Mulliken pop  **
+pop of  0 Na 3s           0.46163
+pop of  0 Na 4s           0.06554
+pop of  0 Na 3px          0.00000
+pop of  0 Na 3py          0.00000
+pop of  0 Na 3pz          0.17858
+pop of  0 Na 4px          0.00000
+pop of  0 Na 4py          0.00000
+pop of  0 Na 4pz          0.03727
+pop of  1 H 1s            0.38510
+pop of  1 H 2s            0.87187
+ ** Mulliken atomic charges  **
+charge of    0Na =      0.25697
+charge of    1H =     -0.25697
+Dipole moment(X, Y, Z, Debye):  0.00000, -0.00000, -6.77326

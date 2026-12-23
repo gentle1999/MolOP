@@ -1,0 +1,365 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 .97', basis='sto-3g', charge=0, spin=1, symmetry=True, verbose=5, unit='Angstrom')
+mf = scf.UHF(mol)
+mf.kernel()
+mf.analyze(with_meta_lowdin=False)
+molden.from_scf(mf,'oh_usym_raw.molden')
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 5
+[INPUT] max_memory = 4000
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 9
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 1
+[INPUT] symmetry True subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.970000000000 AA    0.000000000000   0.000000000000   1.833034340828 Bohr   0.0
+[INPUT] ---------------- BASIS SET ----------------
+[INPUT] l, kappa, [nprim/nctr], expnt,             c_1 c_2 ...
+[INPUT] H
+[INPUT] 0    0    [3    /1   ]  3.42525091        0.15432897
+                                0.62391373        0.53532814
+                                0.1688554         0.44463454
+[INPUT] O
+[INPUT] 0    0    [3    /1   ]  130.70932         0.15432897
+                                23.808861         0.53532814
+                                6.4436083         0.44463454
+[INPUT] 0    0    [3    /1   ]  5.0331513         -0.09996723
+                                1.1695961         0.39951283
+                                0.380389          0.70011547
+[INPUT] 1    0    [3    /1   ]  5.0331513         0.15591627
+                                1.1695961         0.60768372
+                                0.380389          0.39195739
+
+nuclear repulsion = 4.36434813129897
+point group symmetry = Coov
+symmetry origin: [0.         0.         0.20367048]
+symmetry axis x: [1. 0. 0.]
+symmetry axis y: [0. 1. 0.]
+symmetry axis z: [0. 0. 1.]
+num. orbitals of irrep A1 = 4
+num. orbitals of irrep E1x = 1
+num. orbitals of irrep E1y = 1
+number of shells = 4
+number of NR pGTOs = 18
+number of NR cGTOs = 6
+basis = sto-3g
+ecp = {}
+CPU time:         0.25
+
+
+******** <class 'pyscf.scf.uhf_symm.SymAdaptedUHF'> ********
+method = SymAdaptedUHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 106 MB)
+number electrons alpha = 5  beta = 4
+Freeze 0 electrons in irreps []
+    9 free electrons in irreps A1 E1x E1y
+Set gradient conv threshold to 3.16228e-05
+E1 = -110.77977543951862  E2 = 32.43883761622123  Ecoul = 40.59886471103536  Exc = -8.160027094814133
+init E= -73.9765896919984
+irrep 0, cond(S) = 4.37359216435007
+irrep 1, cond(S) = 1.0
+irrep 2, cond(S) = 1.0
+    CPU time for initialize scf      0.04 sec, wall time      0.04 sec
+alpha HOMO (E1x) = -0.336126307462794  LUMO (A1) = 0.488509951930401
+beta  HOMO (E1x) = -0.336126307462794  LUMO (E1x) = -0.336126307462794
+
+WARN: HOMO -0.336126307462794 >= LUMO -0.336126307462794
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.552874185913628  LUMO = 0.488509951930401
+   mo_energy = [-20.50891123  -1.40877355  -0.55287419   0.48850995]
+alpha-E1x nocc = 1  HOMO = -0.336126307462794
+   mo_energy = [-0.33612631]
+alpha-E1y nocc = 1  HOMO = -0.336126307462794
+   mo_energy = [-0.33612631]
+beta-A1 nocc = 3  HOMO = -0.552874185913628  LUMO = 0.488509951930401
+   mo_energy = [-20.50891123  -1.40877355  -0.55287419   0.48850995]
+beta-E1x nocc = 1  HOMO = -0.336126307462794
+   mo_energy = [-0.33612631]
+beta-E1y nocc = 0
+   mo_energy = [-0.33612631]
+multiplicity <S^2> = 0.75  2S+1 = 2
+E1 = -112.60513680685162  E2 = 33.89616915679911  Ecoul = 42.6771197204312  Exc = -8.78095056363209
+cycle= 1 E= -74.3446195187535  delta_E= -0.368  |g|= 0.138  |ddm|= 1.19
+    CPU time for cycle= 1      0.01 sec, wall time      0.01 sec
+alpha HOMO (E1x) = -0.370729120221481  LUMO (A1) = 0.618346744842832
+beta  HOMO (E1x) = -0.323284675103096  LUMO (E1x) = -0.323284675103096
+
+WARN: HOMO -0.323284675103096 >= LUMO -0.323284675103096
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.526555844929013  LUMO = 0.618346744842832
+   mo_energy = [-20.17296192  -1.24819307  -0.52655584   0.61834674]
+alpha-E1x nocc = 1  HOMO = -0.370729120221481
+   mo_energy = [-0.37072912]
+alpha-E1y nocc = 1  HOMO = -0.370729120221481
+   mo_energy = [-0.37072912]
+beta-A1 nocc = 3  HOMO = -0.473245036208912  LUMO = 0.649746379848146
+   mo_energy = [-20.14699903  -1.10037903  -0.47324504   0.64974638]
+beta-E1x nocc = 1  HOMO = -0.323284675103096
+   mo_energy = [-0.32328468]
+beta-E1y nocc = 0
+   mo_energy = [-0.32328468]
+multiplicity <S^2> = 0.75063664  2S+1 = 2.0006365
+E1 = -112.16297815505135  E2 = 33.43660468430045  Ecoul = 42.16498559320902  Exc = -8.72838090890857
+cycle= 2 E= -74.3620253394519  delta_E= -0.0174  |g|= 0.0231  |ddm|= 0.233
+    CPU time for cycle= 2      0.00 sec, wall time      0.00 sec
+alpha HOMO (E1x) = -0.428822043804399  LUMO (A1) = 0.620328756184354
+beta  HOMO (E1x) = -0.378799616278809  LUMO (E1x) = -0.378799616278809
+
+WARN: HOMO -0.378799616278809 >= LUMO -0.378799616278809
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.55053965133596  LUMO = 0.620328756184354
+   mo_energy = [-20.28605276  -1.28942038  -0.55053965   0.62032876]
+alpha-E1x nocc = 1  HOMO = -0.428822043804399
+   mo_energy = [-0.42882204]
+alpha-E1y nocc = 1  HOMO = -0.428822043804399
+   mo_energy = [-0.42882204]
+beta-A1 nocc = 3  HOMO = -0.505215282957148  LUMO = 0.654764958379435
+   mo_energy = [-20.25874256  -1.13067321  -0.50521528   0.65476496]
+beta-E1x nocc = 1  HOMO = -0.378799616278809
+   mo_energy = [-0.37879962]
+beta-E1y nocc = 0
+   mo_energy = [-0.37879962]
+multiplicity <S^2> = 0.75147194  2S+1 = 2.0014714
+E1 = -112.10526654048036  E2 = 33.378358770618405  Ecoul = 42.10113492223152  Exc = -8.722776151613118
+cycle= 3 E= -74.362559638563  delta_E= -0.000534  |g|= 0.00731  |ddm|= 0.0436
+    CPU time for cycle= 3      0.00 sec, wall time      0.00 sec
+alpha HOMO (E1x) = -0.429603463963679  LUMO (A1) = 0.61996485069811
+beta  HOMO (E1x) = -0.378464982587509  LUMO (E1x) = -0.378464982587509
+
+WARN: HOMO -0.378464982587509 >= LUMO -0.378464982587509
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.549429176057242  LUMO = 0.61996485069811
+   mo_energy = [-20.28601735  -1.29135467  -0.54942918   0.61996485]
+alpha-E1x nocc = 1  HOMO = -0.429603463963679
+   mo_energy = [-0.42960346]
+alpha-E1y nocc = 1  HOMO = -0.429603463963679
+   mo_energy = [-0.42960346]
+beta-A1 nocc = 3  HOMO = -0.50404079532524  LUMO = 0.655326699149149
+   mo_energy = [-20.25799122  -1.12920032  -0.5040408    0.6553267 ]
+beta-E1x nocc = 1  HOMO = -0.378464982587509
+   mo_energy = [-0.37846498]
+beta-E1y nocc = 0
+   mo_energy = [-0.37846498]
+multiplicity <S^2> = 0.75222485  2S+1 = 2.0022236
+E1 = -112.10524095293717  E2 = 33.37825465197376  Ecoul = 42.10152017216758  Exc = -8.72326552019382
+cycle= 4 E= -74.3626381696644  delta_E= -7.85e-05  |g|= 0.00344  |ddm|= 0.0147
+    CPU time for cycle= 4      0.00 sec, wall time      0.00 sec
+alpha HOMO (E1x) = -0.429471205203465  LUMO (A1) = 0.620132965773646
+beta  HOMO (E1x) = -0.377669305915116  LUMO (E1x) = -0.377669305915116
+
+WARN: HOMO -0.377669305915116 >= LUMO -0.377669305915116
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.550498334966464  LUMO = 0.620132965773646
+   mo_energy = [-20.28540543  -1.29197629  -0.55049833   0.62013297]
+alpha-E1x nocc = 1  HOMO = -0.429471205203465
+   mo_energy = [-0.42947121]
+alpha-E1y nocc = 1  HOMO = -0.429471205203465
+   mo_energy = [-0.42947121]
+beta-A1 nocc = 3  HOMO = -0.503367290145635  LUMO = 0.655960123211005
+   mo_energy = [-20.2569777   -1.12822205  -0.50336729   0.65596012]
+beta-E1x nocc = 1  HOMO = -0.377669305915116
+   mo_energy = [-0.37766931]
+beta-E1y nocc = 0
+   mo_energy = [-0.37766931]
+multiplicity <S^2> = 0.75301166  2S+1 = 2.0030094
+E1 = -112.10493161588948  E2 = 33.377916176012164  Ecoul = 42.101547691685404  Exc = -8.72363151567324
+cycle= 5 E= -74.3626673085784  delta_E= -2.91e-05  |g|= 0.00085  |ddm|= 0.0139
+    CPU time for cycle= 5      0.00 sec, wall time      0.00 sec
+alpha HOMO (E1x) = -0.429668270514479  LUMO (A1) = 0.620004331339309
+beta  HOMO (E1x) = -0.377781654527622  LUMO (E1x) = -0.377781654527622
+
+WARN: HOMO -0.377781654527622 >= LUMO -0.377781654527622
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.550911023317111  LUMO = 0.620004331339309
+   mo_energy = [-20.28570943  -1.29219412  -0.55091102   0.62000433]
+alpha-E1x nocc = 1  HOMO = -0.429668270514479
+   mo_energy = [-0.42966827]
+alpha-E1y nocc = 1  HOMO = -0.429668270514479
+   mo_energy = [-0.42966827]
+beta-A1 nocc = 3  HOMO = -0.502927303307971  LUMO = 0.655731326526043
+   mo_energy = [-20.25722681  -1.12816651  -0.5029273    0.65573133]
+beta-E1x nocc = 1  HOMO = -0.377781654527622
+   mo_energy = [-0.37778165]
+beta-E1y nocc = 0
+   mo_energy = [-0.37778165]
+multiplicity <S^2> = 0.75324731  2S+1 = 2.0032447
+E1 = -112.10486452751661  E2 = 33.377847222807006  Ecoul = 42.10157340094299  Exc = -8.723726178135983
+cycle= 6 E= -74.3626691734106  delta_E= -1.86e-06  |g|= 0.000119  |ddm|= 0.00441
+    CPU time for cycle= 6      0.00 sec, wall time      0.00 sec
+alpha HOMO (E1x) = -0.429668780972975  LUMO (A1) = 0.620059739573789
+beta  HOMO (E1x) = -0.377794289858753  LUMO (E1x) = -0.377794289858753
+
+WARN: HOMO -0.377794289858753 >= LUMO -0.377794289858753
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.550988661622577  LUMO = 0.620059739573789
+   mo_energy = [-20.28571391  -1.29218777  -0.55098866   0.62005974]
+alpha-E1x nocc = 1  HOMO = -0.429668780972975
+   mo_energy = [-0.42966878]
+alpha-E1y nocc = 1  HOMO = -0.429668780972975
+   mo_energy = [-0.42966878]
+beta-A1 nocc = 3  HOMO = -0.502876317238964  LUMO = 0.65576831673197
+   mo_energy = [-20.25723867  -1.12820263  -0.50287632   0.65576832]
+beta-E1x nocc = 1  HOMO = -0.377794289858753
+   mo_energy = [-0.37779429]
+beta-E1y nocc = 0
+   mo_energy = [-0.37779429]
+multiplicity <S^2> = 0.75326188  2S+1 = 2.0032592
+E1 = -112.10482143903933  E2 = 33.3778041129765  Ecoul = 42.1015299277498  Exc = -8.723725814773303
+cycle= 7 E= -74.3626691947639  delta_E= -2.14e-08  |g|= 1.87e-06  |ddm|= 0.000495
+    CPU time for cycle= 7      0.00 sec, wall time      0.00 sec
+alpha HOMO (E1x) = -0.429667995148157  LUMO (A1) = 0.62005497451043
+beta  HOMO (E1x) = -0.377793677609342  LUMO (E1x) = -0.377793677609342
+
+WARN: HOMO -0.377793677609342 >= LUMO -0.377793677609342
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.550984050860515  LUMO = 0.62005497451043
+   mo_energy = [-20.28571093  -1.29218677  -0.55098405   0.62005497]
+alpha-E1x nocc = 1  HOMO = -0.429667995148157
+   mo_energy = [-0.429668]
+alpha-E1y nocc = 1  HOMO = -0.429667995148157
+   mo_energy = [-0.429668]
+beta-A1 nocc = 3  HOMO = -0.502869865989777  LUMO = 0.655760666793525
+   mo_energy = [-20.25723577  -1.12820018  -0.50286987   0.65576067]
+beta-E1x nocc = 1  HOMO = -0.377793677609342
+   mo_energy = [-0.37779368]
+beta-E1y nocc = 0
+   mo_energy = [-0.37779368]
+multiplicity <S^2> = 0.75326194  2S+1 = 2.0032593
+E1 = -112.10482849782679  E2 = 33.37781117176054  Ecoul = 42.10153777377545  Exc = -8.723726602014906
+cycle= 8 E= -74.3626691947673  delta_E= -3.42e-12  |g|= 9.65e-09  |ddm|= 4.04e-06
+    CPU time for cycle= 8      0.00 sec, wall time      0.00 sec
+alpha HOMO (E1x) = -0.429667995799734  LUMO (A1) = 0.620054964554639
+beta  HOMO (E1x) = -0.377793676740962  LUMO (E1x) = -0.377793676740962
+
+WARN: HOMO -0.377793676740962 >= LUMO -0.377793676740962
+
+alpha irrep_nelec = [3, 1, 1]
+beta  irrep_nelec = [3, 1, 0]
+alpha-A1 nocc = 3  HOMO = -0.550984034040805  LUMO = 0.620054964554639
+   mo_energy = [-20.28571093  -1.29218677  -0.55098403   0.62005496]
+alpha-E1x nocc = 1  HOMO = -0.429667995799734
+   mo_energy = [-0.429668]
+alpha-E1y nocc = 1  HOMO = -0.429667995799734
+   mo_energy = [-0.429668]
+beta-A1 nocc = 3  HOMO = -0.502869893958306  LUMO = 0.655760698011274
+   mo_energy = [-20.25723577  -1.12820019  -0.50286989   0.6557607 ]
+beta-E1x nocc = 1  HOMO = -0.377793676740962
+   mo_energy = [-0.37779368]
+beta-E1y nocc = 0
+   mo_energy = [-0.37779368]
+multiplicity <S^2> = 0.75326194  2S+1 = 2.0032593
+E1 = -112.10482848306226  E2 = 33.377811156996  Ecoul = 42.101537757465906  Exc = -8.723726600469902
+Extra cycle  E= -74.3626691947673  delta_E= -1.42e-14  |g|= 3.67e-09  |ddm|= 1.74e-08
+    CPU time for scf_cycle      0.07 sec, wall time      0.07 sec
+    CPU time for SCF      0.07 sec, wall time      0.07 sec
+converged SCF energy = -74.3626691947673  <S^2> = 0.75326194  2S+1 = 2.0032593
+**** SCF Summaries ****
+Total Energy =                         -74.362669194767292
+Nuclear Repulsion Energy =               4.364348131298970
+One-electron Energy =                 -112.104828483062263
+Two-electron Energy =                   33.377811156996003
+Two-electron Coulomb Energy =           42.101537757465906
+DFT Exchange-Correlation Energy =       -8.723726600469902
+HOMO-LUMO gap [eV] =                     0.000000000000000
+TODO: total wave-function symmetry for Coov
+alpha occupancy for each irrep:     A1  E1x  E1y
+                                     3    1    1
+beta  occupancy for each irrep:     A1  E1x  E1y
+                                     3    1    0
+**** MO energy ****
+alpha MO #1 (A1 #1), energy= -20.2857109315116 occ= 1
+alpha MO #2 (A1 #2), energy= -1.2921867742944 occ= 1
+alpha MO #3 (A1 #3), energy= -0.550984034040805 occ= 1
+alpha MO #4 (E1x #1), energy= -0.429667995799734 occ= 1
+alpha MO #5 (E1y #1), energy= -0.429667995799734 occ= 1
+alpha MO #6 (A1 #4), energy= 0.620054964554639 occ= 0
+beta  MO #1 (A1 #1), energy= -20.2572357748976 occ= 1
+beta  MO #2 (A1 #2), energy= -1.12820018702578 occ= 1
+beta  MO #3 (A1 #3), energy= -0.502869893958306 occ= 1
+beta  MO #4 (E1x #1), energy= -0.377793676740962 occ= 1
+beta  MO #5 (E1y #1), energy= -0.377793676740962 occ= 0
+beta  MO #6 (A1 #4), energy= 0.655760698011274 occ= 0
+ ** alpha MO coefficients (expansion on AOs) **
+               #1        #2        #3        #4        #5
+0 O 1s           0.99428  -0.24723   0.08838   0.00000   0.00000
+0 O 2s           0.02467   0.92405  -0.46023   0.00000   0.00000
+0 O 2px         -0.00000  -0.00000  -0.00000   1.00000   0.00000
+0 O 2py         -0.00000  -0.00000  -0.00000   0.00000   1.00000
+0 O 2pz          0.00379   0.11145   0.69968   0.00000   0.00000
+1 H 1s          -0.00675   0.16599   0.49820   0.00000   0.00000
+               #6
+0 O 1s           0.08860
+0 O 2s          -0.60143
+0 O 2px          0.00000
+0 O 2py          0.00000
+0 O 2pz         -0.85971
+1 H 1s           1.14789
+ ** beta MO coefficients (expansion on AOs) **
+               #1(A1 #1) #2(A1 #2) #3(A1 #3) #4(E1x #1) #5(E1y #1)
+0 O 1s           0.99484  -0.23518   0.10638   0.00000   0.00000
+0 O 2s           0.02237   0.86541  -0.53921   0.00000   0.00000
+0 O 2px         -0.00000  -0.00000  -0.00000   1.00000   0.00000
+0 O 2py         -0.00000  -0.00000  -0.00000   0.00000   1.00000
+0 O 2pz          0.00351   0.11596   0.66066   0.00000   0.00000
+1 H 1s          -0.00616   0.24849   0.52631   0.00000   0.00000
+               #6(A1 #4)
+0 O 1s           0.09513
+0 O 2s          -0.62276
+0 O 2px          0.00000
+0 O 2py          0.00000
+0 O 2pz         -0.88946
+1 H 1s           1.12012
+ ** Mulliken pop       alpha | beta **
+pop of  0 O 1s        0.99944 | 0.99939
+pop of  0 O 2s        0.97291 | 0.95157
+pop of  0 O 2px       1.00000 | 1.00000
+pop of  0 O 2py       1.00000 | 0.00000
+pop of  0 O 2pz       0.64475 | 0.59638
+pop of  1 H 1s        0.38289 | 0.45265
+In total             5.00000 | 4.00000
+ ** Mulliken atomic charges   ( Nelec_alpha | Nelec_beta ) **
+charge of  0O =     -0.16445  (     4.61711      3.54735 )
+charge of  1H =      0.16445  (     0.38289      0.45265 )
+Dipole moment(X, Y, Z, Debye):  0.00000,  0.00000,  1.27847
+irreps of each MO ['A1' 'A1' 'A1' 'E1x' 'E1y' 'A1']
+irreps of each MO ['A1' 'A1' 'A1' 'E1x' 'E1y' 'A1']

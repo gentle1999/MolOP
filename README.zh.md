@@ -153,9 +153,9 @@ frame 筛选、振动动图、批量导出以及“候选结构不是优化结�
 
 ## 支持范围
 
-- 读取 Gaussian log/fchk、ORCA、Psi4、Q-Chem 输出与格式化检查点、xTB 和 g-xTB 结果，以及 xTB 的梯度、Hessian 和振动光谱。
+- 读取 Gaussian log/fchk、ORCA、Psi4、Q-Chem 输出与格式化检查点、PySCF 输出、xTB 和 g-xTB 结果，以及 xTB 的梯度、Hessian 和振动光谱。
 - 用 `job.path_frames` 提取 Psi4 和 Q-Chem 的 IRC 路径点或 Q-Chem 势能面扫描点，用 `frame.electronic_states` 查看激发态。
-- 用 `AutoFileParser("job.out", sidecars=True)` 自动读取 Gaussian、ORCA、Psi4、Q-Chem、xTB 和 g-xTB 日志旁的附加文件，也可传入 `sidecars=["job.hess", "job.json"]`。
+- 用 `AutoFileParser("job.out", sidecars=True)` 自动读取 Gaussian、ORCA、Psi4、PySCF、Q-Chem、xTB 和 g-xTB 日志旁的附加文件，也可传入 `sidecars=["job.hess", "job.json"]`。
 - 用 `file.calculation` 查看计算阶段，调用 `file.calculation.sources_for("hessian")` 追溯数据来源。`batch.calculations` 按计算归集日志和附加文件。
 - 用 `batch.check_export("wfn")` 检查缺项，或用 `batch.format_transform("wfn", return_report=True)` 一次获取转换文本和逐文件诊断。
 - 通过 `frame.wavefunction` 统一访问 Molden、WFN 及支持的量化输出中的基函数和轨道系数。

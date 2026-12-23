@@ -132,6 +132,7 @@ print(calc.results.hessian.shape)
 | [Gaussian log](../reference/formats/g16log.md) | Select one matching wavefunction by stem, preferring [FCHK](../reference/formats/g16fchk.md) (`.fchk`, `.fch`, `.fck`), then [Molden](../reference/formats/molden.md), then [WFN](../reference/formats/wfn.md). |
 | [Q-Chem log](../reference/formats/qchemout.md) | Select a same-stem [Q-Chem FCHK](../reference/formats/qchemfchk.md) (`.fchk`, `.fch`, `.fck`), then Molden or WFN if no checkpoint is present. |
 | [Psi4 log](../reference/formats/psi4out.md) | Select a same-stem [Psi4 FCHK](../reference/formats/psi4fchk.md) (`.fchk`, `.fch`, `.fck`), then Molden or WFN if no checkpoint is present. |
+| [PySCF log](../reference/formats/pyscfout.md) | Select a same-stem Molden file, falling back to WFN. A matching Cube file can also supply a grid. |
 | [ORCA log](../reference/formats/orcaout.md) | Look for both [`.hess`](../reference/formats/orcahess.md) and [`.engrad`](../reference/formats/engrad.md) with the same stem. Prefer a [molecular export from `orca_2json`](../reference/formats/orcajson.md) for the wavefunction, followed by Molden and WFN. |
 | [xTB and g-xTB logs](../reference/formats/xtbaux.md) | Use the task and `--namespace` to find files such as `hessian`, `vibspectrum`, `g98.out` and `molden.input`. Add `only_last_frame=True` for concatenated runs. |
 

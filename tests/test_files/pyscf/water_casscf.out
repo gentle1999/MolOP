@@ -1,0 +1,164 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol)
+mf.kernel()
+from pyscf import mcscf
+mc=mcscf.CASSCF(mf,4,4).run()
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.21
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -74.8310370898153
+  HOMO = -0.392463094250723  LUMO = 0.42403396571455  gap/eV = 22.21802
+cycle= 1 E= -74.9128285136286  delta_E= -0.0818  |g|= 0.371  |ddm|= 1.69
+  HOMO = -0.266890653407725  LUMO = 0.642014967504678  gap/eV = 24.73258
+cycle= 2 E= -74.9627802317933  delta_E= -0.05  |g|= 0.0429  |ddm|= 0.562
+  HOMO = -0.390642646398718  LUMO = 0.602683121749044  gap/eV = 27.02977
+cycle= 3 E= -74.9632926691122  delta_E= -0.000512  |g|= 0.00834  |ddm|= 0.0436
+  HOMO = -0.391077818784373  LUMO = 0.602997118215343  gap/eV = 27.05016
+cycle= 4 E= -74.9633190682433  delta_E= -2.64e-05  |g|= 6.42e-05  |ddm|= 0.015
+  HOMO = -0.391070542348874  LUMO = 0.602908532954392  gap/eV = 27.04755
+cycle= 5 E= -74.9633190699244  delta_E= -1.68e-09  |g|= 1.46e-05  |ddm|= 0.000101
+  HOMO = -0.391072628374441  LUMO = 0.602915963271303  gap/eV = 27.04781
+cycle= 6 E= -74.9633190700843  delta_E= -1.6e-10  |g|= 3.35e-06  |ddm|= 4.3e-05
+  HOMO = -0.391073509828171  LUMO = 0.602918244400439  gap/eV = 27.04789
+Extra cycle  E= -74.9633190700913  delta_E= -7.08e-12  |g|= 1.42e-06  |ddm|= 7.22e-06
+converged SCF energy = -74.9633190700913
+
+******** <class 'pyscf.mcscf.mc1step.CASSCF'> ********
+CAS (2e+2e, 4o), ncore = 3, nvir = 0
+max_cycle_macro = 50
+max_cycle_micro = 4
+conv_tol = 1e-07
+conv_tol_grad = None
+orbital rotation max_stepsize = 0.02
+orbital rotation threshold for CI restart = 0.01
+augmented hessian ah_max_cycle = 30
+augmented hessian ah_conv_tol = 1e-12
+augmented hessian ah_linear dependence = 1e-14
+augmented hessian ah_level shift = 1e-08
+augmented hessian ah_start_tol = 2.5
+augmented hessian ah_start_cycle = 3
+augmented hessian ah_grad_trust_region = 3
+kf_trust_region = 3
+kf_interval = 4
+ci_response_space = 4
+ci_grad_trust_region = 3
+with_dep4 0
+natorb = False
+canonicalization = True
+sorting_mo_energy = False
+ao2mo_level = 2
+chkfile = calculation.chk
+max_memory 4000 MB (current use 112 MB)
+internal_rotation = False
+******** <class 'pyscf.fci.direct_spin1.FCISolver'> ********
+max. cycles = 50
+conv_tol = 1e-08
+davidson only = False
+linear dependence = 1e-12
+level shift = 0.001
+max iter space = 12
+max_memory 4000 MB
+nroots = 1
+pspace_size = 400
+spin = None
+CASCI E = -74.9708096848979  S^2 = 0.0000000
+Set conv_tol_grad to 0.000316228
+macro iter   1 ( 15 JK    4 micro), CASSCF E = -74.9700305506191  dE =  7.79134279e-04  S^2 = 0.0000000
+               |grad[o]|=0.00688  |grad[c]|=0.0994  |ddm|=0.0103  |maxRot[o]|=0.0847
+macro iter   2 ( 14 JK    3 micro), CASSCF E = -74.9763213926012  dE = -6.29084198e-03  S^2 = 0.0000000
+               |grad[o]|=0.00441  |grad[c]|=0.189  |ddm|=0.146  |maxRot[o]|=0.724
+macro iter   3 ( 15 JK    4 micro), CASSCF E = -74.9760220131685  dE =  2.99379433e-04  S^2 = 0.0000000
+               |grad[o]|=0.00753  |grad[c]|=0.0485  |ddm|=0.00805  |maxRot[o]|=0.248
+macro iter   4 ( 13 JK    2 micro), CASSCF E = -74.9764810959911  dE = -4.59082823e-04  S^2 = 0.0000000
+               |grad[o]|=0.00355  |grad[c]|=0.014  |ddm|=0.0039  |maxRot[o]|=0.132
+macro iter   5 (  9 JK    3 micro), CASSCF E = -74.9764998863467  dE = -1.87903556e-05  S^2 = 0.0000000
+               |grad[o]|=0.000969  |grad[c]|=0.00374  |ddm|=0.00144  |maxRot[o]|=0.0164
+macro iter   6 (  7 JK    2 micro), CASSCF E = -74.9766039829181  dE = -1.04096571e-04  S^2 = 0.0000000
+               |grad[o]|=0.000552  |grad[c]|=0.00216  |ddm|=0.0027  |maxRot[o]|=0.0446
+macro iter   7 ( 15 JK    4 micro), CASSCF E = -74.9776365732283  dE = -1.03259031e-03  S^2 = 0.0000000
+               |grad[o]|=0.00193  |grad[c]|=0.0492  |ddm|=0.0266  |maxRot[o]|=0.162
+macro iter   8 ( 15 JK    4 micro), CASSCF E = -74.9761046111593  dE =  1.53196207e-03  S^2 = 0.0000000
+               |grad[o]|=0.00596  |grad[c]|=  0.1  |ddm|=0.0254  |maxRot[o]|=0.211
+macro iter   9 ( 15 JK    4 micro), CASSCF E = -74.9766334764563  dE = -5.28865297e-04  S^2 = 0.0000000
+               |grad[o]|=0.00459  |grad[c]|=0.0338  |ddm|=0.00498  |maxRot[o]|=0.181
+macro iter  10 ( 15 JK    4 micro), CASSCF E = -74.9794628163490  dE = -2.82933989e-03  S^2 = 0.0000000
+               |grad[o]|=0.00273  |grad[c]|=0.141  |ddm|=0.0863  |maxRot[o]|= 0.27
+macro iter  11 ( 14 JK    3 micro), CASSCF E = -74.9819492295857  dE = -2.48641324e-03  S^2 = 0.0000000
+               |grad[o]|=0.00807  |grad[c]|=0.0244  |ddm|=0.0118  |maxRot[o]|=0.167
+macro iter  12 ( 15 JK    4 micro), CASSCF E = -74.9815356085896  dE =  4.13620996e-04  S^2 = 0.0000000
+               |grad[o]|=0.00798  |grad[c]|=0.0264  |ddm|=0.00088  |maxRot[o]|=0.0551
+macro iter  13 ( 15 JK    4 micro), CASSCF E = -74.9839559664988  dE = -2.42035791e-03  S^2 = 0.0000000
+               |grad[o]|=0.00792  |grad[c]|=0.0831  |ddm|=0.0227  |maxRot[o]|=0.176
+macro iter  14 ( 14 JK    3 micro), CASSCF E = -74.9850104003332  dE = -1.05443383e-03  S^2 = 0.0000000
+               |grad[o]|=0.00571  |grad[c]|=0.017  |ddm|=0.00447  |maxRot[o]|=0.127
+macro iter  15 ( 15 JK    4 micro), CASSCF E = -74.9851817517341  dE = -1.71351401e-04  S^2 = 0.0000000
+               |grad[o]|=0.00244  |grad[c]|=0.0593  |ddm|=0.0184  |maxRot[o]|=0.163
+macro iter  16 ( 12 JK    3 micro), CASSCF E = -74.9852134773063  dE = -3.17255722e-05  S^2 = 0.0000000
+               |grad[o]|=0.000925  |grad[c]|=0.0103  |ddm|=0.00306  |maxRot[o]|=0.126
+macro iter  17 (  5 JK    1 micro), CASSCF E = -74.9852184830452  dE = -5.00573881e-06  S^2 = 0.0000000
+               |grad[o]|=0.000463  |grad[c]|=0.00737  |ddm|=0.00167  |maxRot[o]|=0.0549
+macro iter  18 (  5 JK    1 micro), CASSCF E = -74.9852202645991  dE = -1.78155395e-06  S^2 = 0.0000000
+               |grad[o]|=0.000337  |grad[c]|=0.00729  |ddm|=0.00175  |maxRot[o]|=0.0569
+macro iter  19 ( 14 JK    3 micro), CASSCF E = -74.9852005409652  dE =  1.97236339e-05  S^2 = 0.0000000
+               |grad[o]|=0.000377  |grad[c]|=0.0245  |ddm|=0.00126  |maxRot[o]|=0.176
+macro iter  20 ( 15 JK    4 micro), CASSCF E = -74.9852100530006  dE = -9.51203536e-06  S^2 = 0.0000000
+               |grad[o]|=0.000637  |grad[c]|=0.0751  |ddm|=0.00973  |maxRot[o]|= 0.22
+macro iter  21 (  5 JK    1 micro), CASSCF E = -74.9852185662591  dE = -8.51325845e-06  S^2 = 0.0000000
+               |grad[o]|=0.000621  |grad[c]|=0.0049  |ddm|=0.00181  |maxRot[o]|=0.0325
+macro iter  22 ( 14 JK    3 micro), CASSCF E = -74.9852174010446  dE =  1.16521447e-06  S^2 = 0.0000000
+               |grad[o]|=0.000361  |grad[c]|=0.00559  |ddm|=0.000275  |maxRot[o]|=0.0519
+macro iter  23 ( 12 JK    3 micro), CASSCF E = -74.9852120635568  dE =  5.33748776e-06  S^2 = 0.0000000
+               |grad[o]|=0.000364  |grad[c]|=0.000639  |ddm|=0.00107  |maxRot[o]|=0.0199
+macro iter  24 (  5 JK    1 micro), CASSCF E = -74.9852121484774  dE = -8.49205435e-08  S^2 = 0.0000000
+               |grad[o]|=6.87e-05  |grad[c]|=0.00037  |ddm|=9.82e-05  |maxRot[o]|=0.00398
+1-step CASSCF converged in  24 macro (293 JK  72 micro) steps
+CASSCF canonicalization
+Density matrix diagonal elements [1.97593084 1.99782738 0.0139639  0.01227788]
+CASSCF energy = -74.9852121484774
+CASCI E = -74.9852121484774  E(CI) = -6.21127661481137  S^2 = 0.0000000

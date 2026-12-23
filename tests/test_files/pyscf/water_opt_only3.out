@@ -1,0 +1,93 @@
+converged SCF energy = -74.9633190700913
+geometric-optimize called with the following command line:
+run.py
+
+Custom engine selected.
+Bonds will be generated from interatomic distances less than 1.20 times sum of covalent radii
+9 internal coordinates being used (instead of 9 Cartesians)
+Internal coordinate system (atoms numbered from 1):
+Distance 1-2
+Distance 1-3
+Angle 2-1-3
+Translation-X 1-3
+Translation-Y 1-3
+Translation-Z 1-3
+Rotation-A 1-3
+Rotation-B 1-3
+Rotation-C 1-3
+<class 'geometric.internal.Distance'> : 2
+<class 'geometric.internal.Angle'> : 1
+<class 'geometric.internal.TranslationX'> : 1
+<class 'geometric.internal.TranslationY'> : 1
+<class 'geometric.internal.TranslationZ'> : 1
+<class 'geometric.internal.RotationA'> : 1
+<class 'geometric.internal.RotationB'> : 1
+<class 'geometric.internal.RotationC'> : 1
+> ===== Optimization Info: ====
+> Job type: Energy minimization
+> Maximum number of optimization cycles: 2
+> Initial / maximum trust radius (Angstrom): 0.100 / 0.300
+> Convergence Criteria:
+> Will converge when all 5 criteria are reached:
+>  |Delta-E| < 1.00e-06
+>  RMS-Grad  < 3.00e-04
+>  Max-Grad  < 4.50e-04
+>  RMS-Disp  < 1.20e-03
+>  Max-Disp  < 1.80e-03
+> === End Optimization Info ===
+
+Geometry optimization cycle 1
+Cartesian coordinates (Angstrom)
+ Atom        New coordinates             dX        dY        dZ
+   O   0.000000   0.000000   0.000000    0.000000  0.000000  0.000000
+   H   0.000000   0.000000   0.960000    0.000000  0.000000  0.000000
+   H   0.929422   0.000000  -0.240365    0.000000  0.000000  0.000000
+
+WARN: Mole.unit (Angstrom) is changed to Bohr
+
+converged SCF energy = -74.9633190700928
+--------------- RHF_Scanner gradients ---------------
+         x                y                z
+0 O     0.0458475476     0.0000000000     0.0354994209
+1 H    -0.0100249622     0.0000000000    -0.0344089926
+2 H    -0.0358225854    -0.0000000000    -0.0010904282
+----------------------------------------------
+cycle 1: E = -74.9633190701  dE = -74.9633  norm(grad) = 0.0770138
+Step    0 : Gradient = 4.446e-02/5.798e-02 (rms/max) Energy = -74.9633190701
+Hessian Eigenvalues: 5.00000e-02 5.00000e-02 5.00000e-02 ... 1.60000e-01 5.54733e-01 5.54734e-01
+
+Geometry optimization cycle 2
+Cartesian coordinates (Angstrom)
+ Atom        New coordinates             dX        dY        dZ
+   O  -0.033580  -0.000000  -0.026001   -0.033580 -0.000000 -0.026001
+   H   0.022815  -0.000000   0.965220    0.022815 -0.000000  0.005220
+   H   0.940188   0.000000  -0.219584    0.010766  0.000000  0.020781
+converged SCF energy = -74.9657029176119
+--------------- RHF_Scanner gradients ---------------
+         x                y                z
+0 O    -0.0092376883    -0.0000000000    -0.0071527016
+1 H     0.0055927031     0.0000000000     0.0023186608
+2 H     0.0036449853    -0.0000000000     0.0048340408
+----------------------------------------------
+cycle 2: E = -74.9657029176  dE = -0.00238385  norm(grad) = 0.0144846
+Step    1 : Displace = 3.109e-02/4.247e-02 (rms/max) Trust = 1.000e-01 (=) Grad = 8.363e-03/1.168e-02 (rms/max) E (change) = -74.9657029176 (-2.384e-03) Quality = 0.753
+Hessian Eigenvalues: 5.00000e-02 5.00000e-02 5.00000e-02 ... 2.03204e-01 5.39457e-01 5.54734e-01
+
+Geometry optimization cycle 3
+Cartesian coordinates (Angstrom)
+ Atom        New coordinates             dX        dY        dZ
+   O  -0.023717  -0.000000  -0.018364    0.009863  0.000000  0.007637
+   H   0.008897  -0.000000   0.973007   -0.013918 -0.000000  0.007787
+   H   0.944242   0.000000  -0.235008    0.004055  0.000000 -0.015424
+converged SCF energy = -74.9658606709003
+--------------- RHF_Scanner gradients ---------------
+         x                y                z
+0 O    -0.0008208159    -0.0000000000    -0.0006355661
+1 H    -0.0020112380     0.0000000000     0.0034453941
+2 H     0.0028320539     0.0000000000    -0.0028098280
+----------------------------------------------
+cycle 3: E = -74.9658606709  dE = -0.000157753  norm(grad) = 0.00573665
+Step    2 : Displace = 1.488e-02/1.595e-02 (rms/max) Trust = 1.414e-01 (+) Grad = 3.312e-03/3.989e-03 (rms/max) E (change) = -74.9658606709 (-1.578e-04) Quality = 0.632
+Hessian Eigenvalues: 5.00000e-02 5.00000e-02 5.00000e-02 ... 2.03204e-01 5.39457e-01 5.54734e-01
+Maximum iterations reached (2); increase --maxiter for more
+Geometry optimization failed to converge in 2 iterations
