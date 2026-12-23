@@ -13,7 +13,7 @@ from click.testing import CliRunner
 from rdkit import Chem
 from rdkit.Chem import rdDetermineBonds
 
-from molop import AutoFileParser, AutoParser, molopconfig
+from molop import AutoFileParser, AutoMemoryParser, AutoParser, molopconfig
 from molop.cli.app import app
 
 
@@ -144,6 +144,32 @@ def test_pyscf_reference_downloads_reproduce_examples() -> None:
         [2170.0022, 4139.2196, 4390.1661]
     )
     assert round(calc.results.thermal_informations.G_T.m_as("hartree/particle"), 5) == -74.95926
+
+
+@pytest.mark.parametrize(
+    "program,name,expected", [("qchem", "water.in", 2), ("psi4", "water.dat", 1)]
+)
+def test_qm_input_reference_downloads(program: str, name: str, expected: int) -> None:
+    source = EXAMPLE_DIR / program / name
+    format_id = program + "inp"
+    assert source.read_bytes() == (Path("tests/test_files") / format_id / name).read_bytes()
+    job = AutoFileParser(source)
+    assert job.source_format == format_id and len(job) == expected
+    assert [task.task_type for frame in job for task in frame.task_requests] == ["opt", "freq"]
+    native = (
+        {"rem": {"scf_convergence": 9}} if program == "qchem" else {"options": {"scf_type": "pk"}}
+    )
+    replay = AutoMemoryParser(job.format_transform(format_id, frame="all", **native))
+    if program == "qchem":
+        assert replay[1].input_geometry.read == "" and all(
+            f.rem["scf_convergence"] == "9" for f in replay
+        )
+    else:
+        assert replay[0].psi4_options["scf_type"] == "pk"
+    new = job[0].format_transform(
+        format_id, method="HF", basis_set="cc-pVDZ", task="gradient", **native
+    )
+    assert AutoMemoryParser(new)[0].task_requests[0].task_type == "gradient"
 
 
 def test_psi4_reference_downloads_reproduce_examples() -> None:

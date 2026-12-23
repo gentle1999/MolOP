@@ -23,6 +23,7 @@ H 0 0 0
 H 0 0 0.74
 *
 """
+TARGETS = ("gjf", "orcainp", "qcheminp", "psi4inp")
 REQUEST = {"method": "B3LYP", "basis_set": "def2-TZVP", "task": "freq"}
 
 
@@ -34,7 +35,7 @@ def test_new_input_from_a_completed_calculation(name):
     path = Path(__file__).parent / "test_files" / name
     source = AutoFileParser(path, sidecars=name.startswith("xtbaux"))
     original = source[-1]
-    for target in ("gjf", "orcainp"):
+    for target in TARGETS:
         text = source.format_transform(target, **REQUEST)
         result = AutoMemoryParser(text)[0]
         assert result.atoms == original.atoms
@@ -45,7 +46,7 @@ def test_new_input_from_a_completed_calculation(name):
         assert [t.task_type for t in result.task_requests] == ["freq"]
 
 
-@pytest.mark.parametrize("target", ["gjf", "orcainp"])
+@pytest.mark.parametrize("target", TARGETS)
 @pytest.mark.parametrize("source", [XYZ, GJF, ORCA])
 def test_common_input_is_a_fresh_non_mutating_request(target, source):
     file = AutoMemoryParser(source)
@@ -55,13 +56,19 @@ def test_common_input_is_a_fresh_non_mutating_request(target, source):
     report = file.format_transform(target, **REQUEST, return_report=True)
     assert report.ok and file.check_export(target, **REQUEST).warnings == report.warnings
     messages = {w.code: w for w in report.warnings}
-    assert "B3LYP/G" in messages["method_variant"].message
+    assert "B3LYP" in messages["method_variant"].message
+    assert ("B3LYP/G" in messages["method_variant"].message) == (target in {"gjf", "orcainp"})
     if native != "xyz":
         assert "keywords" in messages["information_loss"].fields
     text = report.value
     assert text == frame.format_transform(target, **REQUEST)
-    expected = "#p B3LYP/Def2TZVP Freq" if target == "gjf" else "! B3LYP def2-TZVP Freq"
-    assert expected in text.splitlines()
+    expected = {
+        "gjf": "#p B3LYP/Def2TZVP Freq",
+        "orcainp": "! B3LYP def2-TZVP Freq",
+        "qcheminp": "JOBTYPE   FREQ",
+        "psi4inp": "frequency('b3lyp')",
+    }
+    assert expected[target] in text
     for marker in ("%chk", "%pal", "%cpcm", "Opt", "sto-3g"):
         assert marker.lower() not in text.lower()
     restored = AutoMemoryParser(text)
@@ -74,17 +81,21 @@ def test_common_input_is_a_fresh_non_mutating_request(target, source):
     assert frame.topology_reconstruction_status is None
 
 
-@pytest.mark.parametrize("target", ["gjf", "orcainp"])
+@pytest.mark.parametrize("target", TARGETS)
 @pytest.mark.parametrize("task", ["sp", "gradient", "opt", "freq", "opt+freq"])
 def test_task_round_trip_and_charge_override(target, task):
     frame = AutoMemoryParser(XYZ)[0]
     text = frame.format_transform(
         target, method="hf", basis_set="sto-3g", task=task, charge=1, multiplicity=2
     )
-    result = AutoMemoryParser(text)[0]
-    assert [t.task_type for t in result.task_requests] == task.split("+")
+    parsed = AutoMemoryParser(text)
+    result = parsed[0]
+    assert [t.task_type for f in parsed for t in f.task_requests] == task.split("+")
+    assert all((f.charge, f.multiplicity) == (1, 2) for f in parsed)
     if task == "gradient":
-        keyword = "Force" if target == "gjf" else "EnGrad"
+        keyword = {"gjf": "Force", "orcainp": "EnGrad", "qcheminp": "FORCE", "psi4inp": "gradient"}[
+            target
+        ]
         assert keyword in text and keyword in result.task_requests[0].source_keywords
     assert (result.charge, result.multiplicity) == (1, 2)
     assert (frame.charge, frame.multiplicity) == (0, 1)
@@ -123,7 +134,7 @@ def test_explicit_native_resources_remain_available():
     assert "! HF STO-3G" in frame.format_transform("orcainp", keywords="HF STO-3G")
 
 
-@pytest.mark.parametrize("target", ["gjf", "orcainp"])
+@pytest.mark.parametrize("target", TARGETS)
 def test_conflicting_or_partial_input_request_is_not_guessed(target, tmp_path):
     file = AutoMemoryParser(GJF)
     for partial, missing in [
@@ -182,7 +193,10 @@ def test_per_atom_basis_requires_explicit_orca_keywords():
     assert "newgto" in frame.format_transform("orcainp").lower()
 
 
-@pytest.mark.parametrize(("target", "extension"), [("gjf", "gjf"), ("orcainp", "inp")])
+@pytest.mark.parametrize(
+    ("target", "extension"),
+    [("gjf", "gjf"), ("orcainp", "inp"), ("qcheminp", "in"), ("psi4inp", "dat")],
+)
 def test_input_settings_batch_and_cli(tmp_path, target, extension):
     source = tmp_path / "mol.xyz"
     source.write_text(XYZ + XYZ, encoding="utf-8")
@@ -219,3 +233,67 @@ def test_input_settings_batch_and_cli(tmp_path, target, extension):
     path = out / f"mol.{extension}"
     assert path.read_text(encoding="utf-8") == text
     assert AutoFileParser(path)[-1].task_requests[0].task_type == "freq"
+
+
+def test_qm_input_shared_extensions_dispatch_by_content(tmp_path):
+    inputs = {
+        "orcainp": ORCA,
+        **{
+            target: AutoMemoryParser(XYZ).format_transform(target, **REQUEST)
+            for target in ("qcheminp", "psi4inp")
+        },
+    }
+    for target, text in inputs.items():
+        (tmp_path / f"{target}.inp").write_text(text, encoding="utf-8")
+    batch = AutoParser(str(tmp_path / "*.inp"), n_jobs=1)
+    assert len(batch) == 3
+    assert {record.source_format for record in batch} == set(inputs)
+    for item in batch:
+        for target in ("qcheminp", "psi4inp"):
+            text = item.format_transform(target, method="hf", basis_set="cc-pVDZ")
+            copy = AutoMemoryParser(text)
+            assert copy.source_format == target
+            assert copy[0].atoms == [1, 1] and copy[0].basis_set == "cc-pVDZ"
+
+
+@pytest.mark.parametrize(
+    "target,extension,extra",
+    [
+        (
+            "qcheminp",
+            "in",
+            ["--rem", '{"scf_convergence": 9}', "--sections", '{"comment": "example"}'],
+        ),
+        ("psi4inp", "dat", ["--options", '{"scf_type":"pk"}', "--memory", "1 GB", "--nprocs", "2"]),
+    ],
+)
+def test_native_input_cli_options_are_json_objects(tmp_path, target, extension, extra):
+    source = tmp_path / "mol.xyz"
+    source.write_text(XYZ, encoding="utf-8")
+    out = tmp_path / "next"
+    cmd = [
+        "-q",
+        "parse",
+        str(source),
+        "format-transform",
+        "--format",
+        target,
+        "--method",
+        "hf",
+        "--basis-set",
+        "sto-3g",
+        "--output-dir",
+        str(out),
+    ]
+    cli = CliRunner()
+    invalid = cli.invoke(app, [*cmd, extra[0], "[]"])
+    assert invalid.exit_code != 0 and "JSON object" in invalid.output
+    result = cli.invoke(app, [*cmd, *extra])
+    assert result.exit_code == 0, result.output
+    frame = AutoFileParser(out / f"mol.{extension}")[0]
+    if target == "qcheminp":
+        assert frame.rem["scf_convergence"] == "9" and frame.sections["comment"] == "example"
+    else:
+        assert frame.psi4_options["scf_type"] == "pk"
+        assert frame.resource_request.num_cpu == 2
+        assert frame.resource_request.memory.m_as("GB") == pytest.approx(1)

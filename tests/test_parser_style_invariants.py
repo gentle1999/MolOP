@@ -22,6 +22,8 @@ GAUSSIAN_INPUT_ROOT = GAUSSIAN_LOGIC_ROOT / "input"
 GAUSSIAN_LOG_ROOT = GAUSSIAN_LOGIC_ROOT / "log"
 ORCA_INPUT_ROOT = ORCA_LOGIC_ROOT / "input"
 ORCA_LOG_ROOT = ORCA_LOGIC_ROOT / "log"
+PSI4_INPUT_ROOT = LOGIC_ROOT / "psi4" / "input"
+QCHEM_INPUT_ROOT = LOGIC_ROOT / "qchem" / "input"
 PSI4_OUTPUT_ROOT = LOGIC_ROOT / "psi4" / "output"
 PYSCF_OUTPUT_ROOT = LOGIC_ROOT / "pyscf" / "output"
 QCHEM_OUTPUT_ROOT = LOGIC_ROOT / "qchem" / "output"
@@ -200,6 +202,8 @@ def _state_machine_frame_parser_files() -> list[Path]:
         GAUSSIAN_LOG_ROOT / "frame_parsers",
         ORCA_INPUT_ROOT / "frame_parsers",
         ORCA_LOG_ROOT / "frame_parsers",
+        PSI4_INPUT_ROOT / "frame_parsers",
+        QCHEM_INPUT_ROOT / "frame_parsers",
         PSI4_OUTPUT_ROOT / "frame_parsers",
         PYSCF_OUTPUT_ROOT / "frame_parsers",
         QCHEM_OUTPUT_ROOT / "frame_parsers",
@@ -239,7 +243,12 @@ def _state_machine_file_parser_files() -> list[Path]:
 def _state_machine_file_split_parser_files() -> list[Path]:
     return sorted(
         path
-        for root in (GAUSSIAN_INPUT_ROOT / "parsers", ORCA_INPUT_ROOT / "parsers")
+        for root in (
+            GAUSSIAN_INPUT_ROOT / "parsers",
+            ORCA_INPUT_ROOT / "parsers",
+            PSI4_INPUT_ROOT / "parsers",
+            QCHEM_INPUT_ROOT / "parsers",
+        )
         for path in root.rglob("*FileParser.py")
         if "__pycache__" not in path.parts
     )

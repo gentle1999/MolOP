@@ -31,6 +31,8 @@ MolOP 将不同程序的输入和输出映射到公共数据容器。读取 Gaus
 
 ### 输入请求与计算设置
 
+[Q-Chem 输入](formats/qcheminp.md)和 [Psi4 输入](formats/psi4inp.md)共用 `frame.input_geometry` 保存片段、坐标变量和特殊原子中心。`frame.coords` 只含真实原子的笛卡尔坐标。Q-Chem 的 `READ` 引用保存在 `frame.input_geometry.read`，没有内嵌坐标时该帧的坐标数组为空。
+
 | 容器 | 入口或关系 | 用途 |
 | ---- | ---------- | ---- |
 | `QMModelChemistry` | `model_chemistry` | 方法类别、具体方法、参考方法、泛函、基组、色散、自旋处理及输入溶剂设置。 |

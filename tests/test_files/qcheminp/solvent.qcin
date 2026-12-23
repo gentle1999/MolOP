@@ -1,0 +1,29 @@
+! A TDA job in a dielectric medium
+$REM
+JOB_TYPE = SP
+method = B3LYP
+basis = 6-31G*
+AUX_BASIS = rimp2-cc-pVDZ
+cis_n_roots 3
+CIS_STATE_DERIV 2
+CIS_TRIPLETS FALSE
+SOLVENT_METHOD PCM
+$END
+
+$molecule
+0, 1
+O
+H, 1, r
+H, 1, r, 2, a
+
+r = 0.96
+a = 104.5
+$end
+
+$pcm
+Theory CPCM
+$end
+
+$solvent
+Dielectric 78.4
+$end

@@ -1,0 +1,23 @@
+memory 512 MiB
+set_num_threads(1)
+molecule hydrogen {
+  H 0.0 0.0 -R
+  H 0.0 0.0  R
+  R = 0.70
+  units bohr
+  symmetry c1
+}
+molecule atom {
+  0 2
+  H 0.0 0.0 0.0
+}
+
+set basis sto-3g
+set reference uhf
+energy('hf')
+set reference rhf
+set scf e_convergence 1e-9
+e, w = energy('hf', molecule=hydrogen, return_wfn=True)
+oeprop(w, 'DIPOLE')
+activate(hydrogen)
+gradient('mp2/cc-pvdz')

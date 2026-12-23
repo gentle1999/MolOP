@@ -117,6 +117,8 @@ at the position of each failed graph.
 | `smi` | SMILES datasets | Molecular graph, no 3D coordinates |
 | `gjf` | Next Gaussian input | Coordinates, charge/multiplicity, route/link0 |
 | `orcainp` | Next ORCA input | Coordinates, keywords, resources, `%block` data |
+| `qcheminp` | Next Q-Chem input | Coordinates, `rem` keywords and additional `sections` |
+| `psi4inp` | Next Psi4 input | Coordinates, `options` and Psithon calls |
 | [`molden`](../reference/formats/molden.md) | Orbital visualization | Coordinates, Gaussian basis, MO coefficients, spin and occupations |
 | [`wfn`](../reference/formats/wfn.md) | Wavefunction analysis | Cartesian Gaussian primitives and expanded MO coefficients |
 | [`cube`](../reference/formats/cube.md) | Real-space fields | Geometry, grid vectors and samples in one or more channels |
@@ -145,35 +147,38 @@ molop parse ion.fchk format-transform --format wfn --occupied-only --output-dir 
 
 ## Generate next-step inputs
 
-Use the same coordinates to prepare Gaussian and ORCA inputs. Specify `method`
+Prepare Gaussian, ORCA, [Q-Chem](../reference/formats/qcheminp.md) or
+[Psi4](../reference/formats/psi4inp.md) input from one geometry. Specify `method`
 and `basis_set` together to start a new job. The default `task` is `sp`.
 
 ```python
 from molop import AutoMemoryParser
 
 frame = AutoMemoryParser("2\nhydrogen\nH 0 0 0\nH 0 0 0.74\n")[0]
-settings = dict(method="B3LYP/G", basis_set="def2-TZVP", task="freq")
-for target in ("gjf", "orcainp"):
-    text = frame.format_transform(target, **settings)
-    print(next(line for line in text.splitlines() if line.startswith(("#p", "!"))))
+for target in ("gjf", "orcainp", "qcheminp", "psi4inp"):
+    text = frame.format_transform(target, method="HF", basis_set="def2-SVP", task="opt+freq")
+    jobs = AutoMemoryParser(text)
+    print(target, [t.task_type for f in jobs for t in f.task_requests])
 ```
 
-??? example "Generated keywords"
+??? example "Tasks after reading the generated input"
 
     ```text
-    #p B3LYP/Def2TZVP Freq
-    ! B3LYP/G def2-TZVP Freq
+    gjf ['opt', 'freq']
+    orcainp ['opt', 'freq']
+    qcheminp ['opt', 'freq']
+    psi4inp ['opt', 'freq']
     ```
 
-| `task` | Gaussian | ORCA |
-| --- | --- | --- |
-| `sp` | `SP` | `SP` |
-| `gradient` | `Force` | `EnGrad` |
-| `opt` | `Opt` | `Opt` |
-| `freq` | `Freq` | `Freq` |
-| `opt+freq` | `Opt Freq` | `Opt Freq` |
+| `task` | Gaussian | ORCA | Q-Chem | Psi4 |
+| --- | --- | --- | --- | --- |
+| `sp` | `SP` | `SP` | `SP` | `energy` |
+| `gradient` | `Force` | `EnGrad` | `FORCE` | `gradient` |
+| `opt` | `Opt` | `Opt` | `OPT` | `optimize` |
+| `freq` | `Freq` | `Freq` | `FREQ` | `frequency` |
+| `opt+freq` | `Opt Freq` | `Opt Freq` | `OPT` → `@@@` → `FREQ` | `optimize` → `frequency` |
 
-Gaussian and ORCA use different defaults for `B3LYP`. Select
+Gaussian and ORCA have different defaults for `B3LYP`. Select
 [`B3LYP/G`](https://www.faccts.de/docs/orca/6.1/manual/contents/modelchemistries/DensityFunctionalTheory.html)
 to use the Gaussian definition in ORCA. Choosing `B3LYP` uses the target's default
 and produces a `method_variant` notice in `check_export`.
@@ -186,9 +191,11 @@ methods, derivatives and elements are available.
 
 A new job uses the frame geometry, charge and multiplicity. Set `charge` or
 `multiplicity` to override them. Specify any keywords, checkpoints, resources,
-solvation or constraints again. For program-specific settings, use Gaussian
-`route_section` or ORCA `keywords`. Mixing native keywords and common options
-in one request raises an error. If dummy or ghost centers, point charges or
+solvation or constraints again. For native requests, use Gaussian
+`route_section` or ORCA `keywords` in place of the common settings. Add Q-Chem
+keywords and blocks with `rem` and `sections` or Psi4 settings with `options`.
+After reading a multi-job input, use `frame="all"` to write the full sequence.
+If dummy or ghost centers, point charges or
 per-atom settings cannot be preserved across programs, `check_export()` asks
 you to specify the geometry in the target program's syntax.
 

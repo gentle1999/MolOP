@@ -12,7 +12,7 @@ flowchart TB
     subgraph inputs["不同来源与文件格式"]
         direction TB
         qm["量化软件输出<br/>Gaussian / ORCA / Psi4 / PySCF / Q-Chem / xTB / ..."]
-        qminput["量化计算输入<br/>GJF / ORCA input / ..."]
+        qminput["量化计算输入<br/>Gaussian / ORCA / Q-Chem / Psi4"]
         structure["结构文件<br/>XYZ / SDF / SMILES / ..."]
         future["后续新增格式<br/>注册新的 reader"]
     end
@@ -97,14 +97,14 @@ print(frame.energies.total_energy.m_as("hartree"))
 | 读取能量、热化学、振动、轨道或 NMR | [读取计算结果](guides/results.md) |
 | 生成 CSV/JSON 汇总表 | [批量汇总](guides/batch.md) |
 | 筛选正常结束、优化结果或过渡态 | [过滤与选择](guides/filtering.md) |
-| 导出 XYZ、SDF、Gaussian 或 ORCA 输入 | [格式转换与导出](guides/conversion.md) |
+| 导出 XYZ、SDF 或量化计算输入 | [格式转换与导出](guides/conversion.md) |
 | 从坐标恢复金属配合物分子图 | [结构恢复](guides/structure-recovery.md) |
 | 排查格式、路径或原生库问题 | [常见问题](guides/troubleshooting.md) |
 | 调整日志、并行度和结构恢复策略 | [配置](reference/config.md) |
 
 ## 支持范围
 
-当前提供 Gaussian log/fchk/input、ORCA output/input、Psi4 和 Q-Chem output/fchk、PySCF output、xTB output、XYZ、SDF/MOL、SMILES 和 CML
+当前提供 Gaussian log/fchk/input、ORCA output/input、Psi4 和 Q-Chem input/output/fchk、PySCF output、xTB output、XYZ、SDF/MOL、SMILES 和 CML
 相关 reader 或 writer。具体字段、目标格式和信息边界以[格式支持概览](reference/format_support.md)为准。
 
 ## 核心数据模型

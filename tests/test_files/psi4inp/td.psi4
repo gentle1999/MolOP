@@ -1,0 +1,16 @@
+molecule {
+O
+H 1 r
+H 1 r 2 a
+
+r = 0.96
+a = 104.5
+symmetry c1
+}
+set {
+  basis sto-3g
+  reference rks
+  tdscf_states 3
+  tdscf_tda true
+}
+energy('td-b3lyp')

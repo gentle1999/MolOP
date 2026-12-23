@@ -37,6 +37,8 @@ describe purpose and access; see the [Python API](api/io.md) for full signatures
 
 ### Input requests and calculation setup
 
+[Q-Chem input](formats/qcheminp.md) and [Psi4 input](formats/psi4inp.md) share `frame.input_geometry` for fragments, variables and special centers. `frame.coords` holds Cartesian coordinates of real atoms only. Q-Chem `READ` stores a reference in `frame.input_geometry.read` and leaves the coordinate array empty.
+
 | Container | Access or relationship | Purpose |
 | --------- | ---------------------- | ------- |
 | `QMModelChemistry` | `model_chemistry` | Method family, method, reference, functional, basis, dispersion, spin treatment and requested solvation. |

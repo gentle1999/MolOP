@@ -14,7 +14,7 @@ flowchart TB
     subgraph inputs["Different sources and file formats"]
         direction TB
         qm["Quantum-chemistry outputs<br/>Gaussian / ORCA / Psi4 / PySCF / Q-Chem / xTB / ..."]
-        qminput["Quantum-chemistry inputs<br/>GJF / ORCA input / ..."]
+        qminput["Quantum-chemistry inputs<br/>Gaussian / ORCA / Q-Chem / Psi4"]
         structure["Structure files<br/>XYZ / SDF / SMILES / ..."]
         future["Future formats<br/>register another reader"]
     end
@@ -99,14 +99,14 @@ common fields; missing values remain `None` instead of being synthesized from ab
 | Read energies, thermochemistry, vibrations, orbitals, or NMR | [Read calculation results](guides/results.md) |
 | Build CSV/JSON summary tables | [Batch summaries](guides/batch.md) |
 | Select normal, optimized, or transition-state results | [Filter and select](guides/filtering.md) |
-| Export XYZ, SDF, Gaussian, or ORCA input | [Convert and export](guides/conversion.md) |
+| Export XYZ, SDF or a new calculation input | [Convert and export](guides/conversion.md) |
 | Recover a molecular graph from coordinates | [Structure recovery](guides/structure-recovery.md) |
 | Diagnose paths, formats, or native-library issues | [Troubleshooting](guides/troubleshooting.md) |
 | Tune logging, parallelism, or structure recovery | [Configuration](reference/config.md) |
 
 ## Supported scope
 
-MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, Psi4 and Q-Chem output/fchk, PySCF output, xTB output, XYZ,
+MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, Psi4 and Q-Chem input/output/fchk, PySCF output, xTB output, XYZ,
 SDF/MOL, SMILES, and CML-related workflows. See the [format overview](reference/format_support.md)
 for exact fields, targets, and information boundaries.
 

@@ -161,8 +161,7 @@ frame 筛选、振动动图、批量导出以及“候选结构不是优化结�
 - 通过 `frame.wavefunction` 统一访问 Molden、WFN 及支持的量化输出中的基函数和轨道系数。
 - 用 `frame.format_transform("molden")` 或 `frame.format_transform("wfn")` 写出高斯基组和轨道。传入 `occupied_only=True` 可只保留占据数为正的轨道。
 - 通过 `frame.grid` 读取 Cube 轨道、密度和静电势网格，用 `frame.format_transform("cube")` 写出。
-- 新建计算输入时，`frame.format_transform("orcainp", method="B3LYP", basis_set="def2-TZVP", task="freq")` 和 `"gjf"` 使用同一组参数。
-- QM 输入：Gaussian input、ORCA input 的读取和规范化写出。
+- 读写 Gaussian、ORCA、Q-Chem 和 Psi4 输入文件。用 `frame.format_transform("qcheminp", method="HF", basis_set="def2-SVP", task="opt+freq")` 生成优化和频率计算输入。`"gjf"`、`"orcainp"` 和 `"psi4inp"` 接受同一组参数。
 - 结构格式：XYZ、SDF/MOL、SMILES，以及 CML writer。
 - 公共结果：结构、能量、热化学、振动、轨道、原子布居、偶极/极化率、
   NMR 和计算状态，具体取决于格式和源文件打印内容。

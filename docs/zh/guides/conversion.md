@@ -111,6 +111,8 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 | `smi` | SMILES 数据集 | 分子图，不保留 3D 坐标 |
 | `gjf` | Gaussian 下一步输入 | 坐标、charge/multiplicity、route/link0 |
 | `orcainp` | ORCA 下一步输入 | 坐标、关键词、资源和 `%block` |
+| `qcheminp` | Q-Chem 下一步输入 | 坐标、`rem` 关键词和 `sections` 附加段 |
+| `psi4inp` | Psi4 下一步输入 | 坐标、`options` 设置和 Psithon 调用 |
 | [`molden`](../reference/formats/molden.md) | 轨道可视化 | 坐标、高斯基组、轨道系数、自旋和占据数 |
 | [`wfn`](../reference/formats/wfn.md) | 波函数分析 | 笛卡尔高斯原函数和展开后的轨道系数 |
 | [`cube`](../reference/formats/cube.md) | 实空间网格 | 几何、网格向量、单通道或多通道采样值 |
@@ -138,35 +140,37 @@ molop parse ion.fchk format-transform --format wfn --occupied-only --output-dir 
 
 ## 生成下一步输入
 
-只需一套参数就能给同一组坐标生成 Gaussian 和 ORCA 输入。用 `method` 和
-`basis_set` 明确指定新的计算方法和基组，`task` 默认为 `sp`。
+同一组坐标可以写成 Gaussian、ORCA、[Q-Chem](../reference/formats/qcheminp.md) 或
+[Psi4](../reference/formats/psi4inp.md) 输入。同时指定 `method` 和 `basis_set` 新建计算，`task` 默认为 `sp`。
 
 ```python
 from molop import AutoMemoryParser
 
 frame = AutoMemoryParser("2\nhydrogen\nH 0 0 0\nH 0 0 0.74\n")[0]
-settings = dict(method="B3LYP/G", basis_set="def2-TZVP", task="freq")
-for target in ("gjf", "orcainp"):
-    text = frame.format_transform(target, **settings)
-    print(next(line for line in text.splitlines() if line.startswith(("#p", "!"))))
+for target in ("gjf", "orcainp", "qcheminp", "psi4inp"):
+    text = frame.format_transform(target, method="HF", basis_set="def2-SVP", task="opt+freq")
+    jobs = AutoMemoryParser(text)
+    print(target, [t.task_type for f in jobs for t in f.task_requests])
 ```
 
-??? example "生成的关键词"
+??? example "写出后读回的任务"
 
     ```text
-    #p B3LYP/Def2TZVP Freq
-    ! B3LYP/G def2-TZVP Freq
+    gjf ['opt', 'freq']
+    orcainp ['opt', 'freq']
+    qcheminp ['opt', 'freq']
+    psi4inp ['opt', 'freq']
     ```
 
-| `task` | Gaussian | ORCA |
-| --- | --- | --- |
-| `sp` | `SP` | `SP` |
-| `gradient` | `Force` | `EnGrad` |
-| `opt` | `Opt` | `Opt` |
-| `freq` | `Freq` | `Freq` |
-| `opt+freq` | `Opt Freq` | `Opt Freq` |
+| `task` | Gaussian | ORCA | Q-Chem | Psi4 |
+| --- | --- | --- | --- | --- |
+| `sp` | `SP` | `SP` | `SP` | `energy` |
+| `gradient` | `Force` | `EnGrad` | `FORCE` | `gradient` |
+| `opt` | `Opt` | `Opt` | `OPT` | `optimize` |
+| `freq` | `Freq` | `Freq` | `FREQ` | `frequency` |
+| `opt+freq` | `Opt Freq` | `Opt Freq` | `OPT` → `@@@` → `FREQ` | `optimize` → `frequency` |
 
-两种程序的 `B3LYP` 默认定义有差别。若希望 ORCA 使用 Gaussian 的定义，请指定
+Gaussian 和 ORCA 的 `B3LYP` 默认定义有差别。若希望 ORCA 使用 Gaussian 的定义，请指定
 [`B3LYP/G`](https://www.faccts.de/docs/orca/6.1/manual/contents/modelchemistries/DensityFunctionalTheory.html)。
 直接指定 `B3LYP` 会采用目标程序的默认值，`check_export` 会给出 `method_variant` 提示。
 
@@ -176,8 +180,9 @@ for target in ("gjf", "orcainp"):
 
 新任务沿用几何、电荷和自旋多重度，后两项可用 `charge` 和 `multiplicity` 覆盖。
 原任务的关键词、检查点、资源、溶剂模型和约束等设置需要重新指定。
-若需要程序专有选项，Gaussian 使用 `route_section`，ORCA 使用 `keywords`。
-把原生关键词和通用参数用于同一请求会报错。跨程序转换遇到无法保留的虚原子、幽灵原子、
+使用原生语法时，Gaussian 的 `route_section` 和 ORCA 的 `keywords` 会替代通用设置。
+Q-Chem 可以通过 `rem` 和 `sections` 添加额外设置，Psi4 可以通过 `options` 设置选项。
+读取多任务输入后，用 `frame="all"` 写出完整任务链。跨程序转换遇到无法保留的虚原子、幽灵原子、
 点电荷或原子级设置时，`check_export()` 会提示你在目标程序的输入中显式指定几何。
 
 ```python
