@@ -2151,6 +2151,34 @@
   
   
     <li class="md-nav__item">
+      <a href="reference/formats/pyscfout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PySCF Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="reference/formats/orcaout/" class="md-nav__link">
         
   
@@ -3997,7 +4025,7 @@
 
 <h1 id="molop">MolOP<a class="headerlink" href="#molop" title="Permanent link">&para;</a></h1>
 <p>MolOP is a Python library and command-line tool for computational chemistry files. It reads existing
-Gaussian, ORCA, Psi4, Q-Chem, xTB, and structure files, detects their formats, and maps them into a common
+Gaussian, ORCA, Psi4, PySCF, Q-Chem, xTB, and structure files, detects their formats, and maps them into a common
 <code>batch -&gt; file -&gt; frame</code> object model.</p>
 <p>MolOP does not run quantum-chemistry calculations. It reads calculation results, supports batch
 filtering and summaries, converts structures, and provides an automation-friendly API.</p>
@@ -4005,7 +4033,7 @@ filtering and summaries, converts structures, and provides an automation-friendl
 <pre class="mermaid"><code>flowchart TB
     subgraph inputs["Different sources and file formats"]
         direction TB
-        qm["Quantum-chemistry outputs&lt;br/&gt;Gaussian / ORCA / Psi4 / Q-Chem / xTB / ..."]
+        qm["Quantum-chemistry outputs&lt;br/&gt;Gaussian / ORCA / Psi4 / PySCF / Q-Chem / xTB / ..."]
         qminput["Quantum-chemistry inputs&lt;br/&gt;GJF / ORCA input / ..."]
         structure["Structure files&lt;br/&gt;XYZ / SDF / SMILES / ..."]
         future["Future formats&lt;br/&gt;register another reader"]
@@ -4116,7 +4144,7 @@ common fields; missing values remain <code>None</code> instead of being synthesi
 </tbody>
 </table>
 <h2 id="supported_scope">Supported scope<a class="headerlink" href="#supported_scope" title="Permanent link">&para;</a></h2>
-<p>MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, Psi4 and Q-Chem output/fchk, xTB output, XYZ,
+<p>MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, Psi4 and Q-Chem output/fchk, PySCF output, xTB output, XYZ,
 SDF/MOL, SMILES, and CML-related workflows. See the <a href="reference/format_support/">format overview</a>
 for exact fields, targets, and information boundaries.</p>
 <h2 id="core_data_model">Core data model<a class="headerlink" href="#core_data_model" title="Permanent link">&para;</a></h2>

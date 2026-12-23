@@ -2347,6 +2347,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/pyscfout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PySCF Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/orcaout/" class="md-nav__link">
         
   
@@ -4865,7 +4893,7 @@ sizes and <code>to_unitless_dump_with_unit_keys()</code> to keep units in export
 <td>Interpret printed Hartree per particle before conversion to molar quantities.</td>
 </tr>
 <tr>
-<td>Entropy/constant-volume heat capacity</td>
+<td>Entropy and heat capacities at constant volume (<code>C_V</code>) and pressure (<code>C_P</code>)</td>
 <td>cal/(mol·K)</td>
 <td>Temperature K and pressure atm; missing conditions remain unknown.</td>
 </tr>
@@ -4946,7 +4974,7 @@ comparing protocols; this convenience field alone does not establish equal metho
 FCHK corrections derived by subtraction retain equations in <code>derivations</code>.
 An incremental ORCA enthalpy correction alone is not <code>TCH</code>; its printed entropy
 energy term is divided by temperature to obtain entropy. xTB retains available
-thermal summaries and RRHO/QRRHO conditions.</p>
+thermal summaries and RRHO/QRRHO conditions. PySCF prints both heat capacities. Each additional temperature or pressure record appears in <code>thermal_variants</code> in source order.</p>
 <p>Compare free energies alongside temperature, pressure, <code>entropy_model</code>, frequency
 scaling, mode-exclusion cutoff, <code>rotor_reference_frequency</code> and imaginary-frequency
 treatment. The HO/rotor interpolation reference differs from a mode-exclusion
@@ -4977,7 +5005,7 @@ molecular orientation. <code>nuclear_charges</code> retains the effective charge
 <p>Use <code>frame.wavefunction</code> to access a <code>Wavefunction</code> from <a href="../formats/molden/">Molden</a>,
 <a href="../formats/wfn/">WFN</a>, <a href="../formats/orcajson/">ORCA JSON</a>, <a href="../formats/g16fchk/">Gaussian FCHK</a>,
 <a href="../formats/psi4fchk/">Psi4 FCHK</a>, <a href="../formats/qchemfchk/">Q-Chem FCHK</a>, or the corresponding tables in
-<a href="../formats/g16log/">Gaussian</a>, <a href="../formats/orcaout/">ORCA</a>, <a href="../formats/psi4out/">Psi4</a> and <a href="../formats/qchemout/">Q-Chem</a> logs.
+<a href="../formats/g16log/">Gaussian</a>, <a href="../formats/orcaout/">ORCA</a>, <a href="../formats/psi4out/">Psi4</a>, <a href="../formats/pyscfout/">PySCF</a> and <a href="../formats/qchemout/">Q-Chem</a> logs.
 An energy listing alone can populate <code>frame.molecular_orbitals</code> and leave
 <code>frame.wavefunction</code> empty. Structure-only parsing skips wavefunction data.</p>
 <p>With <code>sidecars=True</code>, a Gaussian, Psi4 or Q-Chem FCHK or an ORCA molecular JSON export can supply

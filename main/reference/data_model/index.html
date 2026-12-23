@@ -2345,6 +2345,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/pyscfout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PySCF 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/orcaout/" class="md-nav__link">
         
   
@@ -4848,7 +4876,7 @@ B、KiB、MiB、GiB 等二进制单位，使数值落在 <code>[0, 1024)</code> 
 <td>原文 Hartree 按每个粒子的能量解释后转为摩尔量。</td>
 </tr>
 <tr>
-<td>熵、定容热容</td>
+<td>熵、定容热容（<code>C_V</code>）和定压热容（<code>C_P</code>）</td>
 <td>cal/(mol·K)</td>
 <td>温度 K，压力 atm；缺少条件时不推测。</td>
 </tr>
@@ -4917,7 +4945,7 @@ CCSD(T)、CCSD、MP5 至 MP2、<code>reference_energy</code>。各方法字段�
 </ul>
 <p>Gaussian log 区分校正与“电子能 + 热量”总和；FCHK 由总量相减得到的热校正保留
 <code>derivations</code> 公式；ORCA 的增量焓修正不能直接当作 <code>TCH</code>，打印的熵能项需除以温度得到熵。
-xTB 保留实际提供的热化学汇总及 RRHO/QRRHO 条件。</p>
+xTB 保留实际提供的热化学汇总及 RRHO/QRRHO 条件。PySCF 同时打印两种热容。若有多组温度或压力条件，后续记录按输出顺序保存在 <code>thermal_variants</code>。</p>
 <p>比较自由能时，同时核对温度、压力、<code>entropy_model</code>、频率缩放、低频模式排除阈值、
 <code>rotor_reference_frequency</code> 和虚频处理。谐振子/转子插值参考频率与模式排除阈值是不同条件；
 仅有 FCHK 总量时不补造熵模型。</p>
@@ -4941,7 +4969,7 @@ xTB 省略的轨道区间不能视为未占据，分数占据数本身也不能�
 <h3 id="_17">波函数、基组与矩阵<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
 <p>读取 <a href="../formats/molden/">Molden</a>、<a href="../formats/wfn/">WFN</a>、<a href="../formats/orcajson/">ORCA JSON</a>、
 <a href="../formats/g16fchk/">Gaussian FCHK</a>、<a href="../formats/psi4fchk/">Psi4 FCHK</a>、<a href="../formats/qchemfchk/">Q-Chem FCHK</a>
-或打印了相应表格的 <a href="../formats/g16log/">Gaussian</a>、<a href="../formats/orcaout/">ORCA</a>、<a href="../formats/psi4out/">Psi4</a> 与 <a href="../formats/qchemout/">Q-Chem</a>
+或打印了相应表格的 <a href="../formats/g16log/">Gaussian</a>、<a href="../formats/orcaout/">ORCA</a>、<a href="../formats/psi4out/">Psi4</a>、<a href="../formats/pyscfout/">PySCF</a> 与 <a href="../formats/qchemout/">Q-Chem</a>
 日志后，可从 <code>frame.wavefunction</code> 访问 <code>Wavefunction</code>。普通能级表见
 <code>frame.molecular_orbitals</code>。只有能级时，<code>wavefunction</code> 可为空。只提取结构时跳过波函数。</p>
 <p>用 <code>sidecars=True</code> 读取 Gaussian、Psi4、Q-Chem 或 ORCA 日志时，FCHK 或 ORCA 分子 JSON

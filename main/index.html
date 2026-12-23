@@ -2149,6 +2149,34 @@
   
   
     <li class="md-nav__item">
+      <a href="reference/formats/pyscfout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PySCF 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="reference/formats/orcaout/" class="md-nav__link">
         
   
@@ -3994,14 +4022,14 @@
 
 
 <h1 id="molop">MolOP<a class="headerlink" href="#molop" title="Permanent link">&para;</a></h1>
-<p>MolOP 是面向计算化学文件的 Python 库和命令行工具。它读取已有的 Gaussian、ORCA、Psi4、Q-Chem、xTB 和结构
+<p>MolOP 是面向计算化学文件的 Python 库和命令行工具。它读取已有的 Gaussian、ORCA、Psi4、PySCF、Q-Chem、xTB 和结构
 文件，自动识别格式，并统一整理为 <code>batch -&gt; file -&gt; frame</code> 对象模型。</p>
 <p>MolOP 不运行量子化学计算；它负责读取计算结果、批量筛选与汇总、结构转换和后续自动化处理。</p>
 <h2 id="_1">数据流概览<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>flowchart TB
     subgraph inputs["不同来源与文件格式"]
         direction TB
-        qm["量化软件输出&lt;br/&gt;Gaussian / ORCA / Psi4 / Q-Chem / xTB / ..."]
+        qm["量化软件输出&lt;br/&gt;Gaussian / ORCA / Psi4 / PySCF / Q-Chem / xTB / ..."]
         qminput["量化计算输入&lt;br/&gt;GJF / ORCA input / ..."]
         structure["结构文件&lt;br/&gt;XYZ / SDF / SMILES / ..."]
         future["后续新增格式&lt;br/&gt;注册新的 reader"]
@@ -4112,7 +4140,7 @@
 </tbody>
 </table>
 <h2 id="_4">支持范围<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
-<p>当前提供 Gaussian log/fchk/input、ORCA output/input、Psi4 和 Q-Chem output/fchk、xTB output、XYZ、SDF/MOL、SMILES 和 CML
+<p>当前提供 Gaussian log/fchk/input、ORCA output/input、Psi4 和 Q-Chem output/fchk、PySCF output、xTB output、XYZ、SDF/MOL、SMILES 和 CML
 相关 reader 或 writer。具体字段、目标格式和信息边界以<a href="reference/format_support/">格式支持概览</a>为准。</p>
 <h2 id="_5">核心数据模型<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>输入路径或 glob -&gt; AutoParser -&gt; batch -&gt; file -&gt; frame
