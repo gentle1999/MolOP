@@ -1942,6 +1942,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/qcheminp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 输入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/qchemout/" class="md-nav__link">
         
   
@@ -1978,6 +2006,34 @@
     
   
     Q-Chem 格式化检查点
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/psi4inp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 输入
   
 
     
@@ -3868,7 +3924,7 @@
 <div class="tabbed-block">
 <ul>
 <li>结构文件从 <a href="../formats/xyz/"><code>xyz</code></a>、<a href="../formats/sdf/"><code>sdf</code></a> 或 <a href="../formats/smi/"><code>smi</code></a> 开始。</li>
-<li>计算输入使用 <a href="../formats/gjf/"><code>gjf</code></a> 或 <a href="../formats/orcainp/"><code>orcainp</code></a>。</li>
+<li>计算输入使用 <a href="../formats/gjf/"><code>gjf</code></a>、<a href="../formats/orcainp/"><code>orcainp</code></a>、<a href="../formats/qcheminp/"><code>qcheminp</code></a>、<a href="../formats/psi4inp/"><code>psi4inp</code></a>。</li>
 <li>计算结果使用 <a href="../formats/g16log/"><code>g16log</code></a>、<a href="../formats/g16fchk/"><code>g16fchk</code></a>、
   <a href="../formats/orcaout/"><code>orcaout</code></a>、<a href="../formats/psi4out/"><code>psi4out</code></a>、<a href="../formats/psi4fchk/"><code>psi4fchk</code></a>、<a href="../formats/pyscfout/"><code>pyscfout</code></a>、<a href="../formats/qchemout/"><code>qchemout</code></a>、
   <a href="../formats/qchemfchk/"><code>qchemfchk</code></a> 或 <a href="../formats/xtbout/"><code>xtbout</code></a>。</li>
@@ -3901,8 +3957,8 @@
 </tr>
 <tr>
 <td>QM 输入格式</td>
-<td><a href="../formats/gjf/"><code>gjf</code></a>, <a href="../formats/orcainp/"><code>orcainp</code></a></td>
-<td>Gaussian 和 ORCA 输入解析与渲染。</td>
+<td><a href="../formats/gjf/"><code>gjf</code></a>, <a href="../formats/orcainp/"><code>orcainp</code></a>, <a href="../formats/qcheminp/"><code>qcheminp</code></a>, <a href="../formats/psi4inp/"><code>psi4inp</code></a></td>
+<td>读写 Gaussian、ORCA、Q-Chem 和 Psi4 的输入文件。</td>
 </tr>
 <tr>
 <td>QM 输出格式</td>
@@ -4010,6 +4066,20 @@
 <td>是</td>
 <td>是</td>
 <td><a href="../formats/orcainp/">ORCA 输入</a></td>
+</tr>
+<tr>
+<td><code>qcheminp</code></td>
+<td><code>.in</code>, <code>.inp</code>, <code>.qcin</code>, <code>.qin</code>, <code>.qchem</code>, <code>.qcheminp</code></td>
+<td>是</td>
+<td>是</td>
+<td><a href="../formats/qcheminp/">Q-Chem 输入</a></td>
+</tr>
+<tr>
+<td><code>psi4inp</code></td>
+<td><code>.dat</code>, <code>.in</code>, <code>.inp</code>, <code>.psi4</code>, <code>.psithon</code>, <code>.psi4inp</code></td>
+<td>是</td>
+<td>是</td>
+<td><a href="../formats/psi4inp/">Psi4 输入</a></td>
 </tr>
 <tr>
 <td><code>orcaout</code></td>

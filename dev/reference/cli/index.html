@@ -2067,6 +2067,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/qcheminp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 输入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/qchemout/" class="md-nav__link">
         
   
@@ -2103,6 +2131,34 @@
     
   
     Q-Chem 格式化检查点
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/psi4inp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 输入
   
 
     
@@ -4433,16 +4489,28 @@
 <div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos="1 "></span></a>next/input.inp
 </span></code></pre></div>
 </details>
+<p>生成 <a href="../formats/qcheminp/">Q-Chem</a> 和 <a href="../formats/psi4inp/">Psi4</a> 输入时，<code>--rem</code>、<code>--sections</code> 和 <code>--options</code> 接受 JSON 对象。</p>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;input.out&quot;</span><span class="w"> </span>format-transform<span class="w"> </span>--format<span class="w"> </span>qcheminp<span class="w"> </span>--output-dir<span class="w"> </span>next<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2"></a><a href="#__codelineno-13-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>--method<span class="w"> </span>HF<span class="w"> </span>--basis-set<span class="w"> </span>cc-pVDZ<span class="w"> </span>--task<span class="w"> </span>opt+freq<span class="w"> </span>--rem<span class="w"> </span><span class="s1">&#39;{&quot;mem_total&quot;:2000}&#39;</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;input.out&quot;</span><span class="w"> </span>format-transform<span class="w"> </span>--format<span class="w"> </span>psi4inp<span class="w"> </span>--output-dir<span class="w"> </span>next<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4"></a><a href="#__codelineno-13-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">  </span>--method<span class="w"> </span>HF<span class="w"> </span>--basis-set<span class="w"> </span>cc-pVDZ<span class="w"> </span>--task<span class="w"> </span>opt+freq<span class="w"> </span>--options<span class="w"> </span><span class="s1">&#39;{&quot;scf_type&quot;:&quot;df&quot;}&#39;</span>
+</span></code></pre></div>
+<details class="example">
+<summary>生成文件</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1"></a><a href="#__codelineno-14-1"><span class="linenos" data-linenos="1 "></span></a>next/input.in
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2"></a><a href="#__codelineno-14-2"><span class="linenos" data-linenos="2 "></span></a>next/input.dat
+</span></code></pre></div>
+</details>
 <h2 id="help">查看精确 help<a class="headerlink" href="#help" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>--help
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2"></a><a href="#__codelineno-13-2"><span class="linenos" data-linenos="2 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>--help
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>PATTERN<span class="w"> </span>filter-state<span class="w"> </span>--help
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4"></a><a href="#__codelineno-13-4"><span class="linenos" data-linenos="4 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>PATTERN<span class="w"> </span>to-summary-df<span class="w"> </span>--help
-</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5"></a><a href="#__codelineno-13-5"><span class="linenos" data-linenos="5 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>PATTERN<span class="w"> </span>format-transform<span class="w"> </span>--help
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1"></a><a href="#__codelineno-15-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>--help
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2"></a><a href="#__codelineno-15-2"><span class="linenos" data-linenos="2 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>--help
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3"></a><a href="#__codelineno-15-3"><span class="linenos" data-linenos="3 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>PATTERN<span class="w"> </span>filter-state<span class="w"> </span>--help
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4"></a><a href="#__codelineno-15-4"><span class="linenos" data-linenos="4 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>PATTERN<span class="w"> </span>to-summary-df<span class="w"> </span>--help
+</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5"></a><a href="#__codelineno-15-5"><span class="linenos" data-linenos="5 "></span></a>molop<span class="w"> </span>parse<span class="w"> </span>PATTERN<span class="w"> </span>format-transform<span class="w"> </span>--help
 </span></code></pre></div>
 <details class="example">
 <summary>帮助命令的共同形状</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1"></a><a href="#__codelineno-14-1"><span class="linenos" data-linenos="1 "></span></a>molop [OPTIONS] parse PATTERN OPERATION [OPTIONS]
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1"></a><a href="#__codelineno-16-1"><span class="linenos" data-linenos="1 "></span></a>molop [OPTIONS] parse PATTERN OPERATION [OPTIONS]
 </span></code></pre></div>
 </details>
 <p>内部 plan 校验、终止操作约束和动态补全协议见

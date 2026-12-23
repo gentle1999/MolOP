@@ -2086,6 +2086,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/formats/qcheminp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 输入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/formats/qchemout/" class="md-nav__link">
         
   
@@ -2122,6 +2150,34 @@
     
   
     Q-Chem 格式化检查点
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/psi4inp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 输入
   
 
     
@@ -4232,6 +4288,16 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 <td>坐标、关键词、资源和 <code>%block</code></td>
 </tr>
 <tr>
+<td><code>qcheminp</code></td>
+<td>Q-Chem 下一步输入</td>
+<td>坐标、<code>rem</code> 关键词和 <code>sections</code> 附加段</td>
+</tr>
+<tr>
+<td><code>psi4inp</code></td>
+<td>Psi4 下一步输入</td>
+<td>坐标、<code>options</code> 设置和 Psithon 调用</td>
+</tr>
+<tr>
 <td><a href="../../reference/formats/molden/"><code>molden</code></a></td>
 <td>轨道可视化</td>
 <td>坐标、高斯基组、轨道系数、自旋和占据数</td>
@@ -4272,20 +4338,22 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 </span></code></pre></div>
 </details>
 <h2 id="_7">生成下一步输入<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
-<p>只需一套参数就能给同一组坐标生成 Gaussian 和 ORCA 输入。用 <code>method</code> 和
-<code>basis_set</code> 明确指定新的计算方法和基组，<code>task</code> 默认为 <code>sp</code>。</p>
+<p>同一组坐标可以写成 Gaussian、ORCA、<a href="../../reference/formats/qcheminp/">Q-Chem</a> 或
+<a href="../../reference/formats/psi4inp/">Psi4</a> 输入。同时指定 <code>method</code> 和 <code>basis_set</code> 新建计算，<code>task</code> 默认为 <code>sp</code>。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1"></a><a href="#__codelineno-10-1"><span class="linenos" data-linenos="1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">molop</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoMemoryParser</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2"></a><a href="#__codelineno-10-2"><span class="linenos" data-linenos="2 "></span></a>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3"></a><a href="#__codelineno-10-3"><span class="linenos" data-linenos="3 "></span></a><span class="n">frame</span> <span class="o">=</span> <span class="n">AutoMemoryParser</span><span class="p">(</span><span class="s2">&quot;2</span><span class="se">\n</span><span class="s2">hydrogen</span><span class="se">\n</span><span class="s2">H 0 0 0</span><span class="se">\n</span><span class="s2">H 0 0 0.74</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4"></a><a href="#__codelineno-10-4"><span class="linenos" data-linenos="4 "></span></a><span class="n">settings</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s2">&quot;B3LYP/G&quot;</span><span class="p">,</span> <span class="n">basis_set</span><span class="o">=</span><span class="s2">&quot;def2-TZVP&quot;</span><span class="p">,</span> <span class="n">task</span><span class="o">=</span><span class="s2">&quot;freq&quot;</span><span class="p">)</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5"></a><a href="#__codelineno-10-5"><span class="linenos" data-linenos="5 "></span></a><span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;gjf&quot;</span><span class="p">,</span> <span class="s2">&quot;orcainp&quot;</span><span class="p">):</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6"></a><a href="#__codelineno-10-6"><span class="linenos" data-linenos="6 "></span></a>    <span class="n">text</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="o">**</span><span class="n">settings</span><span class="p">)</span>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7"></a><a href="#__codelineno-10-7"><span class="linenos" data-linenos="7 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="nb">next</span><span class="p">(</span><span class="n">line</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">text</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">&quot;#p&quot;</span><span class="p">,</span> <span class="s2">&quot;!&quot;</span><span class="p">))))</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4"></a><a href="#__codelineno-10-4"><span class="linenos" data-linenos="4 "></span></a><span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;gjf&quot;</span><span class="p">,</span> <span class="s2">&quot;orcainp&quot;</span><span class="p">,</span> <span class="s2">&quot;qcheminp&quot;</span><span class="p">,</span> <span class="s2">&quot;psi4inp&quot;</span><span class="p">):</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5"></a><a href="#__codelineno-10-5"><span class="linenos" data-linenos="5 "></span></a>    <span class="n">text</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">format_transform</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;HF&quot;</span><span class="p">,</span> <span class="n">basis_set</span><span class="o">=</span><span class="s2">&quot;def2-SVP&quot;</span><span class="p">,</span> <span class="n">task</span><span class="o">=</span><span class="s2">&quot;opt+freq&quot;</span><span class="p">)</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6"></a><a href="#__codelineno-10-6"><span class="linenos" data-linenos="6 "></span></a>    <span class="n">jobs</span> <span class="o">=</span> <span class="n">AutoMemoryParser</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7"></a><a href="#__codelineno-10-7"><span class="linenos" data-linenos="7 "></span></a>    <span class="nb">print</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="p">[</span><span class="n">t</span><span class="o">.</span><span class="n">task_type</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">jobs</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">f</span><span class="o">.</span><span class="n">task_requests</span><span class="p">])</span>
 </span></code></pre></div>
 <details class="example">
-<summary>生成的关键词</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>#p B3LYP/Def2TZVP Freq
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a>! B3LYP/G def2-TZVP Freq
+<summary>写出后读回的任务</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>gjf [&#39;opt&#39;, &#39;freq&#39;]
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a>orcainp [&#39;opt&#39;, &#39;freq&#39;]
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3"></a><a href="#__codelineno-11-3"><span class="linenos" data-linenos="3 "></span></a>qcheminp [&#39;opt&#39;, &#39;freq&#39;]
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4"></a><a href="#__codelineno-11-4"><span class="linenos" data-linenos="4 "></span></a>psi4inp [&#39;opt&#39;, &#39;freq&#39;]
 </span></code></pre></div>
 </details>
 <table>
@@ -4294,6 +4362,8 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 <th><code>task</code></th>
 <th>Gaussian</th>
 <th>ORCA</th>
+<th>Q-Chem</th>
+<th>Psi4</th>
 </tr>
 </thead>
 <tbody>
@@ -4301,30 +4371,40 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 <td><code>sp</code></td>
 <td><code>SP</code></td>
 <td><code>SP</code></td>
+<td><code>SP</code></td>
+<td><code>energy</code></td>
 </tr>
 <tr>
 <td><code>gradient</code></td>
 <td><code>Force</code></td>
 <td><code>EnGrad</code></td>
+<td><code>FORCE</code></td>
+<td><code>gradient</code></td>
 </tr>
 <tr>
 <td><code>opt</code></td>
 <td><code>Opt</code></td>
 <td><code>Opt</code></td>
+<td><code>OPT</code></td>
+<td><code>optimize</code></td>
 </tr>
 <tr>
 <td><code>freq</code></td>
 <td><code>Freq</code></td>
 <td><code>Freq</code></td>
+<td><code>FREQ</code></td>
+<td><code>frequency</code></td>
 </tr>
 <tr>
 <td><code>opt+freq</code></td>
 <td><code>Opt Freq</code></td>
 <td><code>Opt Freq</code></td>
+<td><code>OPT</code> → <code>@@@</code> → <code>FREQ</code></td>
+<td><code>optimize</code> → <code>frequency</code></td>
 </tr>
 </tbody>
 </table>
-<p>两种程序的 <code>B3LYP</code> 默认定义有差别。若希望 ORCA 使用 Gaussian 的定义，请指定
+<p>Gaussian 和 ORCA 的 <code>B3LYP</code> 默认定义有差别。若希望 ORCA 使用 Gaussian 的定义，请指定
 <a href="https://www.faccts.de/docs/orca/6.1/manual/contents/modelchemistries/DensityFunctionalTheory.html"><code>B3LYP/G</code></a>。
 直接指定 <code>B3LYP</code> 会采用目标程序的默认值，<code>check_export</code> 会给出 <code>method_variant</code> 提示。</p>
 <p>通用设置还支持 <code>HF</code>、<code>RHF</code>、<code>UHF</code>、<code>BLYP</code>、<code>BP86</code>、<code>PBE</code>、<code>PBE0</code>、<code>M06</code>、<code>M06-2X</code> 和 <code>MP2</code>。
@@ -4332,8 +4412,9 @@ writer 决定。写入第一份文件前，MolOP 会检查同一来源的全部�
 <code>cc-pV[D,T,Q]Z</code> 及对应的 <code>aug-</code> 基组。MolOP 转换输入语法。实际可用的方法、导数和元素范围由计算程序决定。</p>
 <p>新任务沿用几何、电荷和自旋多重度，后两项可用 <code>charge</code> 和 <code>multiplicity</code> 覆盖。
 原任务的关键词、检查点、资源、溶剂模型和约束等设置需要重新指定。
-若需要程序专有选项，Gaussian 使用 <code>route_section</code>，ORCA 使用 <code>keywords</code>。
-把原生关键词和通用参数用于同一请求会报错。跨程序转换遇到无法保留的虚原子、幽灵原子、
+使用原生语法时，Gaussian 的 <code>route_section</code> 和 ORCA 的 <code>keywords</code> 会替代通用设置。
+Q-Chem 可以通过 <code>rem</code> 和 <code>sections</code> 添加额外设置，Psi4 可以通过 <code>options</code> 设置选项。
+读取多任务输入后，用 <code>frame="all"</code> 写出完整任务链。跨程序转换遇到无法保留的虚原子、幽灵原子、
 点电荷或原子级设置时，<code>check_export()</code> 会提示你在目标程序的输入中显式指定几何。</p>
 <div class="language-python highlight"><span class="filename">Python</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos=" 1 "></span></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos=" 2 "></span></a>

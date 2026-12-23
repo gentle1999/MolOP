@@ -2235,6 +2235,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/qcheminp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem Input
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/qchemout/" class="md-nav__link">
         
   
@@ -2271,6 +2299,34 @@
     
   
     Q-Chem Formatted Checkpoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/psi4inp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 Input
   
 
     
@@ -4471,6 +4527,7 @@ serve as source identity after selection or reordering.</p>
 generic representation types live in <code>molop.io.base_models.Bases</code>. The tables
 describe purpose and access; see the <a href="../api/io/">Python API</a> for full signatures.</p>
 <h3 id="input_requests_and_calculation_setup">Input requests and calculation setup<a class="headerlink" href="#input_requests_and_calculation_setup" title="Permanent link">&para;</a></h3>
+<p><a href="../formats/qcheminp/">Q-Chem input</a> and <a href="../formats/psi4inp/">Psi4 input</a> share <code>frame.input_geometry</code> for fragments, variables and special centers. <code>frame.coords</code> holds Cartesian coordinates of real atoms only. Q-Chem <code>READ</code> stores a reference in <code>frame.input_geometry.read</code> and leaves the coordinate array empty.</p>
 <table>
 <thead>
 <tr>

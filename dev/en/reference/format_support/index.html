@@ -1944,6 +1944,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/qcheminp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem Input
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/qchemout/" class="md-nav__link">
         
   
@@ -1980,6 +2008,34 @@
     
   
     Q-Chem Formatted Checkpoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/psi4inp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 Input
   
 
     
@@ -3872,7 +3928,7 @@ boundaries. The coverage statements are tested against the registered codecs.</p
 <ul>
 <li>Start with <a href="../formats/xyz/"><code>xyz</code></a>, <a href="../formats/sdf/"><code>sdf</code></a>, or <a href="../formats/smi/"><code>smi</code></a>
   for structure files.</li>
-<li>Use <a href="../formats/gjf/"><code>gjf</code></a> or <a href="../formats/orcainp/"><code>orcainp</code></a> for calculation inputs.</li>
+<li>Use <a href="../formats/gjf/"><code>gjf</code></a>, <a href="../formats/orcainp/"><code>orcainp</code></a>, <a href="../formats/qcheminp/"><code>qcheminp</code></a>, <a href="../formats/psi4inp/"><code>psi4inp</code></a> for calculation inputs.</li>
 <li>Use <a href="../formats/g16log/"><code>g16log</code></a>, <a href="../formats/g16fchk/"><code>g16fchk</code></a>, <a href="../formats/orcaout/"><code>orcaout</code></a>,
   <a href="../formats/psi4out/"><code>psi4out</code></a>, <a href="../formats/psi4fchk/"><code>psi4fchk</code></a>,
   <a href="../formats/pyscfout/"><code>pyscfout</code></a>, <a href="../formats/qchemout/"><code>qchemout</code></a>,
@@ -3908,8 +3964,8 @@ See the table below for the complete extension-to-codec mapping.</p>
 </tr>
 <tr>
 <td>QM input formats</td>
-<td><a href="../formats/gjf/"><code>gjf</code></a>, <a href="../formats/orcainp/"><code>orcainp</code></a></td>
-<td>Gaussian and ORCA input parsing and rendering.</td>
+<td><a href="../formats/gjf/"><code>gjf</code></a>, <a href="../formats/orcainp/"><code>orcainp</code></a>, <a href="../formats/qcheminp/"><code>qcheminp</code></a>, <a href="../formats/psi4inp/"><code>psi4inp</code></a></td>
+<td>Read and write Gaussian, ORCA, Q-Chem and Psi4 inputs.</td>
 </tr>
 <tr>
 <td>QM output formats</td>
@@ -4017,6 +4073,20 @@ See the table below for the complete extension-to-codec mapping.</p>
 <td>Yes</td>
 <td>Yes</td>
 <td><a href="../formats/orcainp/">ORCA input</a></td>
+</tr>
+<tr>
+<td><code>qcheminp</code></td>
+<td><code>.in</code>, <code>.inp</code>, <code>.qcin</code>, <code>.qin</code>, <code>.qchem</code>, <code>.qcheminp</code></td>
+<td>Yes</td>
+<td>Yes</td>
+<td><a href="../formats/qcheminp/">Q-Chem input</a></td>
+</tr>
+<tr>
+<td><code>psi4inp</code></td>
+<td><code>.dat</code>, <code>.in</code>, <code>.inp</code>, <code>.psi4</code>, <code>.psithon</code>, <code>.psi4inp</code></td>
+<td>Yes</td>
+<td>Yes</td>
+<td><a href="../formats/psi4inp/">Psi4 input</a></td>
 </tr>
 <tr>
 <td><code>orcaout</code></td>

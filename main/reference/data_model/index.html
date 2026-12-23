@@ -2233,6 +2233,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../formats/qcheminp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem 输入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../formats/qchemout/" class="md-nav__link">
         
   
@@ -2269,6 +2297,34 @@
     
   
     Q-Chem 格式化检查点
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formats/psi4inp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 输入
   
 
     
@@ -4463,6 +4519,7 @@
 <p>以下科学数据类型可从 <code>molop.io.base_models.DataClasses</code> 导入；通用表示类型位于
 <code>molop.io.base_models.Bases</code>。表中列出用途和主要访问方式，完整签名见 <a href="../api/io/">Python API</a>。</p>
 <h3 id="_3">输入请求与计算设置<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p><a href="../formats/qcheminp/">Q-Chem 输入</a>和 <a href="../formats/psi4inp/">Psi4 输入</a>共用 <code>frame.input_geometry</code> 保存片段、坐标变量和特殊原子中心。<code>frame.coords</code> 只含真实原子的笛卡尔坐标。Q-Chem 的 <code>READ</code> 引用保存在 <code>frame.input_geometry.read</code>，没有内嵌坐标时该帧的坐标数组为空。</p>
 <table>
 <thead>
 <tr>

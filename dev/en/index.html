@@ -2039,6 +2039,34 @@
   
   
     <li class="md-nav__item">
+      <a href="reference/formats/qcheminp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Q-Chem Input
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="reference/formats/qchemout/" class="md-nav__link">
         
   
@@ -2075,6 +2103,34 @@
     
   
     Q-Chem Formatted Checkpoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="reference/formats/psi4inp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Psi4 Input
   
 
     
@@ -4034,7 +4090,7 @@ filtering and summaries, converts structures, and provides an automation-friendl
     subgraph inputs["Different sources and file formats"]
         direction TB
         qm["Quantum-chemistry outputs&lt;br/&gt;Gaussian / ORCA / Psi4 / PySCF / Q-Chem / xTB / ..."]
-        qminput["Quantum-chemistry inputs&lt;br/&gt;GJF / ORCA input / ..."]
+        qminput["Quantum-chemistry inputs&lt;br/&gt;Gaussian / ORCA / Q-Chem / Psi4"]
         structure["Structure files&lt;br/&gt;XYZ / SDF / SMILES / ..."]
         future["Future formats&lt;br/&gt;register another reader"]
     end
@@ -4126,7 +4182,7 @@ common fields; missing values remain <code>None</code> instead of being synthesi
 <td><a href="guides/filtering/">Filter and select</a></td>
 </tr>
 <tr>
-<td>Export XYZ, SDF, Gaussian, or ORCA input</td>
+<td>Export XYZ, SDF or a new calculation input</td>
 <td><a href="guides/conversion/">Convert and export</a></td>
 </tr>
 <tr>
@@ -4144,7 +4200,7 @@ common fields; missing values remain <code>None</code> instead of being synthesi
 </tbody>
 </table>
 <h2 id="supported_scope">Supported scope<a class="headerlink" href="#supported_scope" title="Permanent link">&para;</a></h2>
-<p>MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, Psi4 and Q-Chem output/fchk, PySCF output, xTB output, XYZ,
+<p>MolOP provides readers or writers for Gaussian log/fchk/input, ORCA output/input, Psi4 and Q-Chem input/output/fchk, PySCF output, xTB output, XYZ,
 SDF/MOL, SMILES, and CML-related workflows. See the <a href="reference/format_support/">format overview</a>
 for exact fields, targets, and information boundaries.</p>
 <h2 id="core_data_model">Core data model<a class="headerlink" href="#core_data_model" title="Permanent link">&para;</a></h2>
