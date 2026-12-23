@@ -228,6 +228,22 @@ molop parse "input.out" \
     next/input.inp
     ```
 
+生成 [Q-Chem](formats/qcheminp.md) 和 [Psi4](formats/psi4inp.md) 输入时，`--rem`、`--sections` 和 `--options` 接受 JSON 对象。
+
+```bash
+molop parse "input.out" format-transform --format qcheminp --output-dir next \
+  --method HF --basis-set cc-pVDZ --task opt+freq --rem '{"mem_total":2000}'
+molop parse "input.out" format-transform --format psi4inp --output-dir next \
+  --method HF --basis-set cc-pVDZ --task opt+freq --options '{"scf_type":"df"}'
+```
+
+??? example "生成文件"
+
+    ```text
+    next/input.in
+    next/input.dat
+    ```
+
 ## 查看精确 help
 
 ```bash

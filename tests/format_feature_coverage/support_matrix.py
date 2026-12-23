@@ -37,6 +37,8 @@ BUILTIN_READER_FORMATS = frozenset(
         "g16fchk",
         "gjf",
         "orcainp",
+        "qcheminp",
+        "psi4inp",
         "orcaout",
         "orcahess",
         "orcajson",
@@ -58,13 +60,26 @@ BUILTIN_READER_FORMATS = frozenset(
     }
 )
 BUILTIN_WRITER_FORMATS = frozenset(
-    {"cml", "cube", "fakeg", "gjf", "molden", "orcainp", "sdf", "smi", "wfn", "xyz"}
+    {
+        "cml",
+        "cube",
+        "fakeg",
+        "gjf",
+        "molden",
+        "orcainp",
+        "qcheminp",
+        "psi4inp",
+        "sdf",
+        "smi",
+        "wfn",
+        "xyz",
+    }
 )
 SPECIAL_CODEC_IDS = frozenset({"openbabel-fallback"})
 
 FORMAT_GROUPS: dict[FormatGroup, tuple[str, ...]] = {
     "structure": ("xyz", "sdf", "smi", "cml"),
-    "qm-input": ("gjf", "orcainp"),
+    "qm-input": ("gjf", "orcainp", "qcheminp", "psi4inp"),
     "qm-output": (
         "g16log",
         "g16fchk",
@@ -1016,6 +1031,103 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                     "tests/test_orca_companions.py::test_standalone_engrad_keeps_unknown_program_and_validates_arrays",
                     "tests/test_orca_companions.py::test_orca_six_analytic_gradient_and_engrad",
                     "tests/test_xtb_auxiliary.py::test_xtb_gradient_engrad_and_energy",
+                ),
+            ),
+        ),
+    ),
+    "qcheminp": FormatSupport(
+        format_id="qcheminp",
+        group="qm-input",
+        title="Q-Chem input",
+        extensions=(".in", ".inp", ".qcin", ".qin", ".qchem", ".qcheminp"),
+        read=True,
+        write=True,
+        registry_role="reader, file writer, frame writer",
+        data_level="coordinates and QM input semantics",
+        summary="Q-Chem sections, multi-job inputs, molecular geometry and calculation requests.",
+        features=(
+            FeatureSupport(
+                area="Molecules and batch jobs",
+                support="partial",
+                scope="Cartesian and Z-matrix coordinates, fragments, ghost and dummy centers, READ and @@@.",
+                limitations="READ keeps a reference. MolOP does not load external geometry or predict an optimization result.",
+                tests=(
+                    "tests/test_qchem_input.py::test_qchem_batch_read_is_a_reference",
+                    "tests/test_qchem_input.py::test_qchem_read_external_path_does_not_load_it",
+                    "tests/test_qchem_input.py::test_qchem_fragments_special_centers_and_structure_only",
+                ),
+            ),
+            FeatureSupport(
+                area="Calculation settings",
+                support="partial",
+                scope="Method, basis, spin, memory, solvent, excited states, reaction paths, scans and FSM endpoints.",
+                limitations="Additional sections are retained as text. Only recognized settings have dedicated request fields.",
+                tests=(
+                    "tests/test_qchem_input.py::test_qchem_zmatrix_solvent_excitation_and_coordinate_edits",
+                    "tests/test_qchem_input.py::test_qchem_fsm_endpoints_and_validation",
+                    "tests/test_qchem_input.py::test_qchem_rem_and_optional_sections",
+                    "tests/test_qchem_input.py::test_qchem_open_shell_method",
+                    "tests/test_qchem_input.py::test_qchem_mixed_basis_and_element_ecps",
+                    "tests/test_qchem_input.py::test_input_matches_requests_in_qchem_output",
+                ),
+            ),
+            FeatureSupport(
+                area="Writing Q-Chem input",
+                support="partial",
+                scope="Render a native job, edit rem or sections, or start a calculation from another structure.",
+                limitations="Preserves molecular meaning and section data but may change whitespace, spelling or comments.",
+                tests=(
+                    "tests/test_qchem_input.py::test_qchem_input_roundtrip",
+                    "tests/test_qchem_input.py::test_qchem_rejects_conflicts_and_invalid_bodies",
+                    "tests/test_qm_inputs.py::test_task_round_trip_and_charge_override",
+                ),
+            ),
+        ),
+    ),
+    "psi4inp": FormatSupport(
+        format_id="psi4inp",
+        group="qm-input",
+        title="Psi4 input",
+        extensions=(".dat", ".in", ".inp", ".psi4", ".psithon", ".psi4inp"),
+        read=True,
+        write=True,
+        registry_role="reader, file writer, frame writer",
+        data_level="coordinates and QM input semantics",
+        summary="Static Psithon molecules, scoped options, resource settings and driver calls.",
+        features=(
+            FeatureSupport(
+                area="Molecules and job selection",
+                support="partial",
+                scope="Named and active molecules, fragments, Cartesian and internal coordinates, and variable values.",
+                limitations="The input gives initial coordinates. Optimized geometries must be read from the output.",
+                tests=(
+                    "tests/test_psi4_input.py::test_psi4_named_molecules_driver_results_and_scope",
+                    "tests/test_psi4_input.py::test_psi4_fragments_spin_and_ghost_centers",
+                    "tests/test_psi4_input.py::test_psi4_mixed_geometry_and_mixed_basis",
+                ),
+            ),
+            FeatureSupport(
+                area="Options and driver calls",
+                support="partial",
+                scope="Literal global and module options, resources, basis blocks, PCM, excited states, paths and wavefunction analyses.",
+                limitations="Dynamic expressions, arbitrary Python and external data loading are unsupported.",
+                tests=(
+                    "tests/test_psi4_input.py::test_psi4_psiapi_literals_module_options_and_irc",
+                    "tests/test_psi4_input.py::test_psi4_excitation_zmatrix_and_structure_edits",
+                    "tests/test_psi4_input.py::test_psi4_literal_basis_and_memory_call",
+                    "tests/test_psi4_input.py::test_psi4_never_executes_input",
+                ),
+            ),
+            FeatureSupport(
+                area="Writing Psi4 input",
+                support="partial",
+                scope="Recreate static Psithon or request a new task, optionally setting memory, threads and options.",
+                limitations="The writer emits canonical calls. It does not reproduce comments, arbitrary scripts or calculated values.",
+                tests=(
+                    "tests/test_psi4_input.py::test_psi4_input_roundtrip",
+                    "tests/test_psi4_input.py::test_psi4_opt_freq_and_new_input",
+                    "tests/test_psi4_input.py::test_psi4_optimization_keeps_live_geometry_across_requests",
+                    "tests/test_psi4_input.py::test_psi4_writer_validation",
                 ),
             ),
         ),

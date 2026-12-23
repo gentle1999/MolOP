@@ -153,8 +153,10 @@ plugins:
             Gaussian 输入: Gaussian Input
             Gaussian 输出: Gaussian Output
             ORCA 输入: ORCA Input
+            Q-Chem 输入: Q-Chem Input
             Q-Chem 输出: Q-Chem Output
             Q-Chem 格式化检查点: Q-Chem Formatted Checkpoint
+            Psi4 输入: Psi4 Input
             Psi4 输出: Psi4 Output
             Psi4 格式化检查点: Psi4 Formatted Checkpoint
             PySCF 输出: PySCF Output
@@ -229,8 +231,10 @@ nav:
       - Gaussian 输出: reference/formats/g16log.md
       - Gaussian 格式化检查点: reference/formats/g16fchk.md
       - ORCA 输入: reference/formats/orcainp.md
+      - Q-Chem 输入: reference/formats/qcheminp.md
       - Q-Chem 输出: reference/formats/qchemout.md
       - Q-Chem 格式化检查点: reference/formats/qchemfchk.md
+      - Psi4 输入: reference/formats/psi4inp.md
       - Psi4 输出: reference/formats/psi4out.md
       - Psi4 格式化检查点: reference/formats/psi4fchk.md
       - PySCF 输出: reference/formats/pyscfout.md

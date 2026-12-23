@@ -514,11 +514,14 @@ def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
 
 
 def _coerce_dynamic_value(key: str, value: str) -> object:
-    if key == "grid" and value.lstrip().startswith("{"):
+    if key in {"rem", "sections", "options"} or (key == "grid" and value.lstrip().startswith("{")):
         try:
-            return json.loads(value)
+            mapping = json.loads(value)
         except json.JSONDecodeError as exc:
-            raise CliUsageError(f"Invalid --grid JSON. {exc.msg}") from exc
+            raise CliUsageError(f"Invalid --{key} JSON. {exc.msg}") from exc
+        if not isinstance(mapping, dict):
+            raise CliUsageError(f"--{key} expects a JSON object.")
+        return mapping
     if key in {
         "method",
         "basis_set",

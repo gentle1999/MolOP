@@ -12,6 +12,7 @@ from molop.io.codec_exceptions import (
     UnsupportedFormatError,
 )
 from molop.io.codec_types import ConversionWarning
+from molop.io.logic.qm.input import INPUT_FORMATS
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +116,7 @@ def export_failure(exc: Exception) -> ExportFailure:
     return ExportFailure(code, str(exc), exception_type=name)
 
 
-_STRUCTURE_WRITERS = frozenset({"xyz", "smi", "gjf", "orcainp", "sdf", "cml", "cube"})
+_STRUCTURE_WRITERS = frozenset({"xyz", "smi", *INPUT_FORMATS, "sdf", "cml", "cube"})
 _ORBITAL_WRITERS = frozenset({"molden", "wfn"})
 _OMITTED_RESULTS = (
     "hessian",
@@ -137,16 +138,12 @@ def export_warnings(
     notes = []
     omitted: set[str] = set()
     placeholders: set[str] = set()
-    new_request = target in {"gjf", "orcainp"} and options.get("method") is not None
+    new_request = target in INPUT_FORMATS and options.get("method") is not None
     if new_request and str(options["method"]).strip().upper() == "B3LYP":
-        notes.append(
-            ConversionWarning(
-                "method_variant",
-                "Gaussian and ORCA use different B3LYP defaults. Use B3LYP/G for "
-                "the Gaussian variant in ORCA.",
-                ("method",),
-            )
-        )
+        detail = "B3LYP defaults can vary between programs."
+        if target in {"gjf", "orcainp"}:
+            detail += " Use B3LYP/G for the Gaussian variant in ORCA."
+        notes.append(ConversionWarning("method_variant", detail, ("method",)))
     for frame in frames:
         wf = getattr(frame, "wavefunction", None)
         if new_request:
@@ -154,11 +151,16 @@ def export_warnings(
                 "keywords",
                 "resources_raw",
                 "additional_sections",
+                "sections",
+                "psi4_options",
+                "psi4_blocks",
                 "blocks",
                 "trailing_lines",
             ):
                 if getattr(frame, name, None):
                     omitted.add(name)
+            if getattr(frame, "product_coords", None) is not None:
+                omitted.add("product_coords")
             chemistry = getattr(frame, "model_chemistry", None)
             for name in (
                 "dispersion_correction",

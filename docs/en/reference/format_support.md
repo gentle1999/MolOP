@@ -10,7 +10,7 @@ boundaries. The coverage statements are tested against the registered codecs.
 
     - Start with [`xyz`](formats/xyz.md), [`sdf`](formats/sdf.md), or [`smi`](formats/smi.md)
       for structure files.
-    - Use [`gjf`](formats/gjf.md) or [`orcainp`](formats/orcainp.md) for calculation inputs.
+    - Use [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md), [`qcheminp`](formats/qcheminp.md), [`psi4inp`](formats/psi4inp.md) for calculation inputs.
     - Use [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`orcaout`](formats/orcaout.md),
       [`psi4out`](formats/psi4out.md), [`psi4fchk`](formats/psi4fchk.md),
       [`pyscfout`](formats/pyscfout.md), [`qchemout`](formats/qchemout.md),
@@ -31,7 +31,7 @@ boundaries. The coverage statements are tested against the registered codecs.
 | Group | Formats | Summary |
 | ----- | ------- | ------- |
 | Structure formats | [`xyz`](formats/xyz.md), [`sdf`](formats/sdf.md), [`smi`](formats/smi.md), [`cml`](formats/cml.md) | Coordinate/graph structure IO and rendering. |
-| QM input formats | [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md) | Gaussian and ORCA input parsing and rendering. |
+| QM input formats | [`gjf`](formats/gjf.md), [`orcainp`](formats/orcainp.md), [`qcheminp`](formats/qcheminp.md), [`psi4inp`](formats/psi4inp.md) | Read and write Gaussian, ORCA, Q-Chem and Psi4 inputs. |
 | QM output formats | [`g16log`](formats/g16log.md), [`g16fchk`](formats/g16fchk.md), [`psi4out`](formats/psi4out.md), [`psi4fchk`](formats/psi4fchk.md), [`pyscfout`](formats/pyscfout.md), [`qchemout`](formats/qchemout.md), [`qchemfchk`](formats/qchemfchk.md), [`orcaout`](formats/orcaout.md), [`orcahess`](formats/orcahess.md), [`orcajson`](formats/orcajson.md), [`engrad`](formats/engrad.md), [`xtbout`](formats/xtbout.md), [`fakeg`](formats/fakeg.md), [`gxtbout`](formats/gxtbout.md), [`xtbaux`](formats/xtbaux.md), [`molden`](formats/molden.md), [`wfn`](formats/wfn.md), [`cube`](formats/cube.md) | Read QM results and companion files. Read and write wavefunctions and grids. Render Gaussian-like text from Gaussian results. |
 | Special readers | [OpenBabel fallback](formats/openbabel-fallback.md) | Unknown-extension fallback through OpenBabel-compatible readers. |
 
@@ -49,6 +49,8 @@ boundaries. The coverage statements are tested against the registered codecs.
 | `psi4fchk` | `.fchk`, `.fch`, `.fck` | Yes | No | [Psi4 formatted checkpoint](formats/psi4fchk.md) |
 | `pyscfout` | `.out`, `.log`, `.pyscfout`, `.stdout` | Yes | No | [PySCF output](formats/pyscfout.md) |
 | `orcainp` | `.inp` | Yes | Yes | [ORCA input](formats/orcainp.md) |
+| `qcheminp` | `.in`, `.inp`, `.qcin`, `.qin`, `.qchem`, `.qcheminp` | Yes | Yes | [Q-Chem input](formats/qcheminp.md) |
+| `psi4inp` | `.dat`, `.in`, `.inp`, `.psi4`, `.psithon`, `.psi4inp` | Yes | Yes | [Psi4 input](formats/psi4inp.md) |
 | `orcaout` | `.out`, `.log`, `.orcaout` | Yes | No | [ORCA output](formats/orcaout.md) |
 | `orcahess` | `.hess` | Yes | No | [ORCA Hessian and vibrations](formats/orcahess.md) |
 | `orcajson` | `.json` | Yes | No | [ORCA wavefunction JSON](formats/orcajson.md) |

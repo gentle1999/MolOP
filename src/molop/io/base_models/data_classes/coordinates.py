@@ -261,47 +261,58 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
 
     def to_cartesian_coords(self) -> NumpyQuantity:
         """Convert internal coordinates to Cartesian coordinates."""
+        return self._cartesian_coords({})
 
+    def _cartesian_coords(self, fixed: dict[int, np.ndarray]) -> NumpyQuantity:
+        """Resolve a Z-matrix, retaining any explicit Cartesian rows in mixed inputs."""
         n = len(self.atoms)
         if n == 0:
             return np.zeros((0, 3)) * atom_ureg.angstrom
 
         for i, atom in enumerate(self.atoms):
-            atom._validate_row(i)
+            if i not in fixed:
+                atom._validate_row(i)
 
         coords = np.zeros((n, 3), dtype=float)
-        coords[0] = np.array([0.0, 0.0, 0.0])
+        for index, position in fixed.items():
+            coords[index] = position
 
         real_atoms = [not (atom.is_dummy or atom.is_ghost) for atom in self.atoms]
-        if n >= 2:
-            coords[1, 0] = self.atoms[1].distance.m_as("angstrom")
+        if n >= 2 and 1 not in fixed:
+            coords[1] = coords[0]
+            coords[1, 0] += self.atoms[1].distance.m_as("angstrom")
         if n <= 2:
             return coords[real_atoms] * atom_ureg.angstrom
 
-        atom = self.atoms[2]
-        r = atom.distance.to(atom_ureg.angstrom).magnitude
-        theta = atom.angle.to(atom_ureg.radian).magnitude
+        if 2 not in fixed:
+            atom = self.atoms[2]
+            r = atom.distance.to(atom_ureg.angstrom).magnitude
+            theta = atom.angle.to(atom_ureg.radian).magnitude
 
-        j = atom.distance_to_index
-        k = atom.angle_to_index
+            j = atom.distance_to_index
+            k = atom.angle_to_index
 
-        rj = coords[j]
-        rk = coords[k]
+            rj = coords[j]
+            rk = coords[k]
 
-        e1 = rj - rk
-        e1_norm = np.linalg.norm(e1)
-        e1 = e1 / e1_norm
+            e1 = rj - rk
+            e1_norm = np.linalg.norm(e1)
+            if e1_norm == 0:
+                raise ValueError("Coincident Z-matrix reference atoms on atom 3")
+            e1 = e1 / e1_norm
 
-        trial = np.array([0.0, 0.0, 1.0])
-        if np.linalg.norm(np.cross(e1, trial)) < 1e-8:
-            trial = np.array([0.0, 1.0, 0.0])
+            trial = np.array([0.0, 0.0, 1.0])
+            if np.linalg.norm(np.cross(e1, trial)) < 1e-8:
+                trial = np.array([0.0, 1.0, 0.0])
 
-        e2 = np.cross(trial, e1)
-        e2 = e2 / np.linalg.norm(e2)
+            e2 = np.cross(trial, e1)
+            e2 = e2 / np.linalg.norm(e2)
 
-        coords[2] = rj + r * (-np.cos(theta) * e1 + np.sin(theta) * e2)
+            coords[2] = rj + r * (-np.cos(theta) * e1 + np.sin(theta) * e2)
 
         for i in range(3, n):
+            if i in fixed:
+                continue
             atom = self.atoms[i]
             r = atom.distance.to(atom_ureg.angstrom).magnitude
             theta = atom.angle.to(atom_ureg.radian).magnitude

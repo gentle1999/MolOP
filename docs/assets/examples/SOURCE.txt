@@ -66,7 +66,11 @@ summary tutorial.
 calculation from `tests/test_files/g16log/H2O.log`. The frame-selection
 tutorial uses its converged frame with calculated frequencies.
 
-The psi4/ directory contains three examples generated for MolOP with Psi4 1.11.
+The input decks qchem/water.in and psi4/water.dat were written for MolOP.
+They request a B3LYP/def2-SVP optimization and frequencies. They match the
+fixtures in tests/test_files/qcheminp/ and tests/test_files/psi4inp/.
+
+The psi4/ directory also contains three outputs generated for MolOP with Psi4 1.11.
 `water_optfreq.out` follows an RHF/STO-3G optimization with a frequency
 calculation. `water_cp_dft.out` and `water_cp_dft.fchk` are the B3LYP/6-31G*
 log and checkpoint from a single calculation. Each log includes the input

@@ -153,6 +153,10 @@ def _parse_with_readers(
             raise ParseError(
                 f"Reader {reader_name} returned unexpected value type: {type(value).__name__}"
             )
+        # A weaker probe can mistake an input comment for a banner or a
+        # route line. An empty fallback must not hide a specific parse error.
+        if parse_failure is not None and not any(frame.atoms for frame in value):
+            continue
         if len(value) == 0:
             raise ParseError(f"Reader {reader_name} returned a file model with no frames.")
         if getattr(value, "source_format", None) is None and result.detected_format:

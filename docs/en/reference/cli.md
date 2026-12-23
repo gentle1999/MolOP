@@ -232,6 +232,22 @@ molop parse "input.out" \
     next/input.inp
     ```
 
+For [Q-Chem](formats/qcheminp.md) and [Psi4](formats/psi4inp.md) inputs, pass JSON objects to `--rem`, `--sections` and `--options`.
+
+```bash
+molop parse "input.out" format-transform --format qcheminp --output-dir next \
+  --method HF --basis-set cc-pVDZ --task opt+freq --rem '{"mem_total":2000}'
+molop parse "input.out" format-transform --format psi4inp --output-dir next \
+  --method HF --basis-set cc-pVDZ --task opt+freq --options '{"scf_type":"df"}'
+```
+
+??? example "Created files"
+
+    ```text
+    next/input.in
+    next/input.dat
+    ```
+
 ## Inspect exact help
 
 ```bash

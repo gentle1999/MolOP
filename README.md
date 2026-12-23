@@ -163,8 +163,7 @@ for frame selection, vibration animation, batch export, and the non-optimized en
 - Access basis functions and orbital coefficients through `frame.wavefunction` in Molden, WFN and supported QM outputs.
 - Export a Gaussian basis and its orbitals with `frame.format_transform("molden")` or `frame.format_transform("wfn")`. Set `occupied_only=True` to keep orbitals with positive occupation.
 - Access Cube orbital, density and potential grids with `frame.grid` and export them with `frame.format_transform("cube")`.
-- Start a new calculation with `frame.format_transform("orcainp", method="B3LYP", basis_set="def2-TZVP", task="freq")`. The same settings work with `"gjf"`.
-- QM inputs: Gaussian and ORCA input reading and canonical writing.
+- Read and write Gaussian, ORCA, Q-Chem and Psi4 inputs. Run `frame.format_transform("qcheminp", method="HF", basis_set="def2-SVP", task="opt+freq")` to prepare an optimization and frequencies. The same arguments work with `"gjf"`, `"orcainp"` and `"psi4inp"`.
 - Structure formats: XYZ, SDF/MOL, SMILES, and a CML writer.
 - Common results: structures, energies, thermochemistry, vibrations, orbitals,
   atomic populations, dipole/polarizability, NMR, and calculation status,

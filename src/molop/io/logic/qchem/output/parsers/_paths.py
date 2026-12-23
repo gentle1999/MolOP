@@ -10,7 +10,6 @@ from molop.io.base_models.DataClasses import (
     IRCPoint,
     PathPoint,
     QMTaskRequest,
-    ScanCoordinate,
     ScanPoint,
 )
 from molop.io.base_models.SearchPattern import MolOPPattern
@@ -20,19 +19,6 @@ from molop.io.logic.qchem.output.locators import SCAN_REPORT
 from molop.unit import atom_ureg
 
 
-# Keyword, internal-coordinate type, number of source atom numbers.
-_AXES = {
-    "stre": ("distance", 2),
-    "bend": ("angle", 3),
-    "tors": ("dihedral", 4),
-    "r12": ("distance", 2),
-    "rbend": ("angle", 3),
-    "rtors": ("dihedral", 4),
-    "r1to23": ("distance_to_center_of_mass", 3),
-    "r1toset": ("distance_to_group", 3),
-    "r12mr34": ("distance_difference", 4),
-    "r12pr34": ("distance_sum", 4),
-}
 _IRC_DIRECTION = MolOPPattern(
     content_pattern=r"(?i)(?<=^[ \t]*)(?:Starting direction for rxn path|In first_irc_step:[ \t]*ISign)[ \t]*=[ \t]*(?P<sign>[+-]?1)\b"
 )
@@ -63,69 +49,6 @@ _FROZEN_TOTAL = MolOPPattern(
     content_repeat=0,
 )
 _SUMMARY = MolOPPattern(content_pattern=r"(?i)(?<=^[ \t-]*)Summary of potential scan[ \t:=-]*\r?$")
-
-
-def _axis(tokens: list[str]) -> ScanCoordinate | None:
-    code = tokens[0].lower()
-    if code not in _AXES:
-        return None
-    kind, count = _AXES[code]
-    restrained = code.startswith("r")
-    if len(tokens) != 1 + count + 3 + int(restrained):
-        return None
-    try:
-        atoms = tuple(int(v) - 1 for v in tokens[1 : count + 1])
-        amounts = [number(v) for v in tokens[count + 1 :]]
-    except ValueError:
-        return None
-    if min(atoms) < 0 or not all(map(isfinite, amounts)) or amounts[2] == 0:
-        return None
-    unit = atom_ureg.degree if kind in {"angle", "dihedral"} else atom_ureg.angstrom
-    return ScanCoordinate(
-        kind=kind,
-        atom_indices=atoms,
-        source_keyword=code,
-        start=amounts[0] * unit,
-        stop=amounts[1] * unit,
-        increment=amounts[2] * unit,
-        force_constant=amounts[3] if restrained else None,
-    )
-
-
-def path_settings(task: QMTaskRequest, rem: dict[str, str], scan: str) -> None:
-    if task.task_type == "irc":
-        task.derivative_order = 1
-        for key in (
-            "rpath_coords",
-            "rpath_direction",
-            "rpath_max_cycles",
-            "rpath_max_stepsize",
-            "rpath_tol_displacement",
-            "rpath_print",
-        ):
-            if key in rem:
-                try:
-                    task.options[key] = int(rem[key])
-                except ValueError:
-                    continue
-    elif task.scan:
-        frozen = rem.get("frozen_scan", "").lower() in {"true", ".true.", "1", "yes"}
-        task.derivative_order = 0 if frozen else 1
-        task.options["frozen_scan"] = frozen
-        if scan:
-            task.source_blocks.append("$scan")
-            axes: list[ScanCoordinate] = []
-            for line in scan.splitlines():
-                tokens = line.partition("!")[0].partition("#")[0].split()
-                if not tokens:
-                    continue
-                axis = _axis(tokens)
-                if axis is None or len(axes) == 2:
-                    # Never shift axis units after an unrecognized variable.
-                    task.options["scan"] = scan
-                    return
-                axes.append(axis)
-            task.scan_coordinates = axes
 
 
 def reported_path_type(text: str, segment: LocatedTextBlock) -> str | None:

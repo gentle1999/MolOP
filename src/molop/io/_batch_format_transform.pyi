@@ -700,6 +700,193 @@ class BatchFormatTransformMixin:
     @overload
     def format_transform(
         self,
+        format: Literal["psi4inp"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        method: str | None = ...,
+        basis_set: str | None = ...,
+        task: InputTask | None = ...,
+        options: Mapping[str, Any] | None = ...,
+        memory: str | None = ...,
+        nprocs: int | None = ...,
+        charge: int | None = ...,
+        multiplicity: int | None = ...,
+        coordinate_decimal_places: int = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `psi4inp` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Render a Psi4 Psithon input with literal options and driver calls.
+
+        Format-specific parameters
+        --------------------------
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
+                Format-specific writer argument (optional).
+            options : Mapping[str, Any] | None
+                Format-specific writer argument (optional).
+            memory : str | None
+                Format-specific writer argument (optional).
+            nprocs : int | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
+            coordinate_decimal_places : int
+                Format-specific writer argument (optional).
+
+        Render a Psi4 Psithon input with literal options and driver calls.
+
+        Parameters
+        ----------
+        method : str, optional
+            Start a new request with this method and basis_set.
+        basis_set : str, optional
+            Global orbital basis for a new request.
+        task : str, optional
+            Calculation task. Defaults to a single point for a new request.
+        options : mapping, optional
+            Psithon options. Use module__key for a module-local setting.
+        memory : str, optional
+            Total memory with units, such as 2 GB.
+        nprocs : int, optional
+            Number of Psi4 threads.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/psi4/input/frame_models/Psi4InpFileFrame.py:28
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: Literal["qcheminp"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        method: str | None = ...,
+        basis_set: str | None = ...,
+        task: InputTask | None = ...,
+        rem: Mapping[str, Any] | None = ...,
+        sections: Mapping[str, str] | None = ...,
+        charge: int | None = ...,
+        multiplicity: int | None = ...,
+        coordinate_decimal_places: int = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `qcheminp` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Render a Q-Chem input deck. An optimization followed by frequencies uses two jobs.
+
+        Format-specific parameters
+        --------------------------
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
+                Format-specific writer argument (optional).
+            rem : Mapping[str, Any] | None
+                Format-specific writer argument (optional).
+            sections : Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
+            coordinate_decimal_places : int
+                Format-specific writer argument (optional).
+
+        Render a Q-Chem input deck. An optimization followed by frequencies uses two jobs.
+
+        Parameters
+        ----------
+        method : str, optional
+            Start a new request with this method and basis_set.
+        basis_set : str, optional
+            Global orbital basis for a new request.
+        task : str, optional
+            Calculation task. Defaults to a single point for a new request.
+        rem : mapping, optional
+            Q-Chem job settings, for example {"scf_convergence": 9}.
+        sections : mapping, optional
+            Additional section bodies keyed by name, without $end.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/qchem/input/frame_models/QChemInpFileFrame.py:25
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
         format: Literal["sdf"],
         output_dir: str | os.PathLike[str] | None = None,
         frame: FrameSelector = -1,
@@ -984,6 +1171,10 @@ class BatchFormatTransformMixin:
             Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
         orcainp :
             Render a canonical ORCA input frame.
+        psi4inp :
+            Render a Psi4 Psithon input with literal options and driver calls.
+        qcheminp :
+            Render a Q-Chem input deck. An optimization followed by frequencies uses two jobs.
         sdf :
             Render the SDFFileFrame as a string.
         smi :
@@ -1058,6 +1249,42 @@ class BatchFormatTransformMixin:
                 Format-specific writer argument (optional).
             task : InputTask | None
                 Format-specific writer argument (optional).
+        psi4inp :
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
+                Format-specific writer argument (optional).
+            options : Mapping[str, Any] | None
+                Format-specific writer argument (optional).
+            memory : str | None
+                Format-specific writer argument (optional).
+            nprocs : int | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
+            coordinate_decimal_places : int
+                Format-specific writer argument (optional).
+        qcheminp :
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | None
+                Format-specific writer argument (optional).
+            task : InputTask | None
+                Format-specific writer argument (optional).
+            rem : Mapping[str, Any] | None
+                Format-specific writer argument (optional).
+            sections : Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
+            coordinate_decimal_places : int
+                Format-specific writer argument (optional).
         sdf :
             engine : Literal['rdkit', 'openbabel']
                 Format-specific writer argument (optional).
@@ -1083,6 +1310,8 @@ class BatchFormatTransformMixin:
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:109
         molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:62
+        psi4inp : src/molop/io/logic/psi4/input/frame_models/Psi4InpFileFrame.py:28
+        qcheminp : src/molop/io/logic/qchem/input/frame_models/QChemInpFileFrame.py:25
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
         smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
         wfn : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38

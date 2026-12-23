@@ -24,10 +24,14 @@ from molop.io.logic.orca.input.frame_models.ORCAInpFileFrame import ORCAInpFileF
 from molop.io.logic.orca.input.models.ORCAInpFile import ORCAInpFileDisk
 from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import ORCALogFileFrameDisk
 from molop.io.logic.orca.log.models.ORCALogFile import ORCALogFileDisk
+from molop.io.logic.psi4.input.frame_models.Psi4InpFileFrame import Psi4InpFileFrameDisk
+from molop.io.logic.psi4.input.models.Psi4InpFile import Psi4InpFileDisk
 from molop.io.logic.psi4.output.frame_models.Psi4FileFrame import Psi4FileFrameDisk
 from molop.io.logic.psi4.output.models.Psi4File import Psi4FileDisk
 from molop.io.logic.pyscf.output.frame_models.PySCFFileFrame import PySCFFileFrameDisk
 from molop.io.logic.pyscf.output.models.PySCFFile import PySCFFileDisk
+from molop.io.logic.qchem.input.frame_models.QChemInpFileFrame import QChemInpFileFrameDisk
+from molop.io.logic.qchem.input.models.QChemInpFile import QChemInpFileDisk
 from molop.io.logic.qchem.output.frame_models.QChemFileFrame import QChemFileFrameDisk
 from molop.io.logic.qchem.output.models.QChemFile import QChemFileDisk
 from molop.io.logic.qm.frame_models.EngradFileFrame import EngradFileFrameDisk
@@ -45,8 +49,10 @@ FileDiskObj: TypeAlias = (
     | ORCAInpFileDisk
     | ORCALogFileDisk
     | Psi4FileDisk
+    | Psi4InpFileDisk
     | PySCFFileDisk
     | QChemFileDisk
+    | QChemInpFileDisk
     | SDFFileDisk
     | SMIFileDisk
     | WavefunctionFileDisk
@@ -61,8 +67,10 @@ FrameDiskObj: TypeAlias = (
     | ORCAInpFileFrameDisk
     | ORCALogFileFrameDisk
     | Psi4FileFrameDisk
+    | Psi4InpFileFrameDisk
     | PySCFFileFrameDisk
     | QChemFileFrameDisk
+    | QChemInpFileFrameDisk
     | SDFFileFrameDisk
     | SMIFileFrameDisk
     | WavefunctionFileFrameDisk

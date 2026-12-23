@@ -3,7 +3,7 @@
 from typing import Any
 
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import FCHKHeader
-from molop.io.logic.qchem.output.parsers._metadata import model_chemistry, tasks
+from molop.io.logic.qchem.requests import model_chemistry, tasks
 from molop.io.logic.qm.parsers.CheckpointFileParser import CheckpointReader
 
 
