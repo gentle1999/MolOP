@@ -1,0 +1,101 @@
+#INFO: **** input file is run.py ****
+from pyscf import gto, scf, dft, mp, cc, tdscf, solvent
+from pyscf.tools import molden, wfn_format
+mol = gto.M(atom='O 0 0 0; H 0 0 0.96; H 0.929422 0 -0.240365', basis='sto-3g', charge=0, spin=0, symmetry=False, verbose=4, unit='Angstrom')
+mf = scf.RHF(mol)
+mf.kernel()
+mf.analyze()
+molden.from_scf(mf,'water.molden')
+with open('water.wfn','w') as f: wfn_format.write_mo(f,mol,mf.mo_coeff,mf.mo_energy,mf.mo_occ)
+#INFO: ******************** input file end ********************
+
+
+System: Linux  Threads 1
+PySCF version 2.15.1
+
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 3
+[INPUT] num. electrons = 10
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = Angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 O      0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 H      0.000000000000   0.000000000000   0.960000000000 AA    0.000000000000   0.000000000000   1.814137079582 Bohr   0.0
+[INPUT]  3 H      0.929422000000   0.000000000000  -0.240365000000 AA    1.756353034146   0.000000000000  -0.454224019931 Bohr   0.0
+
+nuclear repulsion = 9.16819182274683
+number of shells = 5
+number of NR pGTOs = 21
+number of NR cGTOs = 7
+basis = sto-3g
+ecp = {}
+CPU time:         0.32
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-09
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = calculation.chk
+max_memory 4000 MB (current use 104 MB)
+Set gradient conv threshold to 3.16228e-05
+Initial guess from minao.
+init E= -74.8310370898153
+  HOMO = -0.392463094250723  LUMO = 0.42403396571455  gap/eV = 22.21802
+cycle= 1 E= -74.9128285136286  delta_E= -0.0818  |g|= 0.371  |ddm|= 1.69
+  HOMO = -0.266890653407725  LUMO = 0.642014967504678  gap/eV = 24.73258
+cycle= 2 E= -74.9627802317933  delta_E= -0.05  |g|= 0.0429  |ddm|= 0.562
+  HOMO = -0.390642646398718  LUMO = 0.602683121749044  gap/eV = 27.02977
+cycle= 3 E= -74.9632926691122  delta_E= -0.000512  |g|= 0.00834  |ddm|= 0.0436
+  HOMO = -0.391077818784373  LUMO = 0.602997118215343  gap/eV = 27.05016
+cycle= 4 E= -74.9633190682433  delta_E= -2.64e-05  |g|= 6.42e-05  |ddm|= 0.015
+  HOMO = -0.391070542348874  LUMO = 0.602908532954392  gap/eV = 27.04755
+cycle= 5 E= -74.9633190699244  delta_E= -1.68e-09  |g|= 1.46e-05  |ddm|= 0.000101
+  HOMO = -0.391072628374441  LUMO = 0.602915963271303  gap/eV = 27.04781
+cycle= 6 E= -74.9633190700843  delta_E= -1.6e-10  |g|= 3.35e-06  |ddm|= 4.3e-05
+  HOMO = -0.391073509828171  LUMO = 0.602918244400439  gap/eV = 27.04789
+Extra cycle  E= -74.9633190700913  delta_E= -7.08e-12  |g|= 1.42e-06  |ddm|= 7.22e-06
+converged SCF energy = -74.9633190700913
+**** SCF Summaries ****
+Total Energy =                         -74.963319070091330
+Nuclear Repulsion Energy =               9.168191822746827
+One-electron Energy =                 -122.324428115066411
+Two-electron Energy =                   38.192917222228253
+Two-electron Coulomb Energy =           47.295094054658179
+DFT Exchange-Correlation Energy =       -9.102176832429926
+HOMO-LUMO gap [eV] =                    27.047893325011675
+**** MO energy ****
+MO #1   energy= -20.2420978213269  occ= 2
+MO #2   energy= -1.2669975740109   occ= 2
+MO #3   energy= -0.616422281730023 occ= 2
+MO #4   energy= -0.452703369888927 occ= 2
+MO #5   energy= -0.391073509828171 occ= 2
+MO #6   energy= 0.602918244400439  occ= 0
+MO #7   energy= 0.739017308371726  occ= 0
+ ** Mulliken pop on meta-lowdin orthogonal AOs  **
+ ** Mulliken pop  **
+pop of  0 O 1s            1.99989
+pop of  0 O 2s            1.68176
+pop of  0 O 2px           1.33575
+pop of  0 O 2py           2.00000
+pop of  0 O 2pz           1.24122
+pop of  1 H 1s            0.87069
+pop of  2 H 1s            0.87069
+ ** Mulliken atomic charges  **
+charge of    0O =     -0.25862
+charge of    1H =      0.12931
+charge of    2H =      0.12931
+Dipole moment(X, Y, Z, Debye):  1.36177,  0.00000,  1.05440

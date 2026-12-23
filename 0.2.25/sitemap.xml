@@ -1,0 +1,1137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/architecture/orca_input_model/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/architecture/orca_input_model/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/architecture/orca_input_model/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/architecture/qm_data_model/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/architecture/qm_data_model/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/architecture/qm_data_model/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/contracts/api/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/contracts/api/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/contracts/api/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/contracts/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/contracts/cli/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/contracts/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/contracts/parser/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/contracts/parser/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/contracts/parser/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/contributing/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/contributing/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/contributing/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/contributing/documentation/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/contributing/documentation/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/contributing/documentation/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/contributing/quality/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/contributing/quality/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/contributing/quality/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/extensions/plugins/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/extensions/plugins/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/extensions/plugins/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/extensions/registry/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/extensions/registry/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/extensions/registry/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/release/changelog/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/release/changelog/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/release/changelog/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/developer/release/versioning/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/developer/release/versioning/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/developer/release/versioning/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/getting_started/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/getting_started/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/getting_started/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/getting_started/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/getting_started/cli/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/getting_started/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/getting_started/concepts/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/getting_started/concepts/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/getting_started/concepts/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/getting_started/installation/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/getting_started/installation/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/getting_started/installation/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/getting_started/python-api/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/getting_started/python-api/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/getting_started/python-api/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/getting_started/quickstart/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/getting_started/quickstart/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/getting_started/quickstart/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/batch/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/batch/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/batch/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/cli-recipes/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/cli-recipes/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/cli-recipes/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/conversion/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/conversion/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/conversion/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/filtering/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/filtering/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/filtering/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/parsing/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/parsing/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/parsing/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/results/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/results/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/results/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/structure-recovery/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/structure-recovery/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/structure-recovery/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/guides/troubleshooting/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/guides/troubleshooting/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/guides/troubleshooting/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/cli/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/comparison/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/comparison/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/comparison/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/config/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/config/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/config/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/data_model/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/data_model/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/data_model/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/format_support/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/format_support/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/format_support/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/model_fields/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/model_fields/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/model_fields/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/autoparser/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/autoparser/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/autoparser/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/cli/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/filebatchmodeldisk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/filebatchmodeldisk/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/filebatchmodeldisk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/io/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/io/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/io/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/molop/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/molop/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/molop/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/progressbar/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/progressbar/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/progressbar/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/structure/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/structure/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/structure/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/unit/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/unit/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/unit/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/api/utils/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/api/utils/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/api/utils/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/behavior/serialization/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/behavior/serialization/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/behavior/serialization/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/behavior/transforms/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/behavior/transforms/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/behavior/transforms/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/cml/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/cml/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/cml/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/cube/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/cube/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/cube/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/engrad/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/engrad/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/engrad/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/fakeg/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/fakeg/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/fakeg/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/g16fchk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/g16fchk/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/g16fchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/g16log/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/g16log/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/g16log/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/gjf/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/gjf/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/gjf/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/gxtbout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/gxtbout/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/gxtbout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/molden/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/molden/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/molden/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/openbabel-fallback/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/openbabel-fallback/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/openbabel-fallback/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcahess/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcahess/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/orcahess/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcainp/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcainp/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/orcainp/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcajson/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcajson/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/orcajson/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcaout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/orcaout/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/orcaout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/psi4fchk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/psi4fchk/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/psi4fchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/psi4inp/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/psi4inp/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/psi4inp/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/psi4out/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/psi4out/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/psi4out/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/pyscfout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/pyscfout/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/pyscfout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/qchemfchk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/qchemfchk/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/qchemfchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/qcheminp/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/qcheminp/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/qcheminp/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/qchemout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/qchemout/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/qchemout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/sdf/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/sdf/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/sdf/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/smi/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/smi/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/smi/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/wfn/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/wfn/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/wfn/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/xtbaux/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/xtbaux/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/xtbaux/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/xtbout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/xtbout/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/xtbout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/reference/formats/xyz/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/reference/formats/xyz/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/reference/formats/xyz/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/tutorials/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/tutorials/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/tutorials/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/tutorials/energy-csv/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/tutorials/energy-csv/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/tutorials/energy-csv/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/tutorials/export-inputs/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/tutorials/export-inputs/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/tutorials/export-inputs/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/tutorials/qm-summary/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/tutorials/qm-summary/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/tutorials/qm-summary/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/tutorials/select-results/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/tutorials/select-results/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/tutorials/select-results/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/tutorials/transition-states/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25/tutorials/transition-states/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25en/tutorials/transition-states/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/architecture/orca_input_model/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/architecture/orca_input_model/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/architecture/orca_input_model/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/architecture/qm_data_model/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/architecture/qm_data_model/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/architecture/qm_data_model/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/contracts/api/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/contracts/api/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/contracts/api/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/contracts/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/contracts/cli/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/contracts/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/contracts/parser/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/contracts/parser/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/contracts/parser/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/contributing/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/contributing/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/contributing/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/contributing/documentation/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/contributing/documentation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/contributing/documentation/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/contributing/quality/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/contributing/quality/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/contributing/quality/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/extensions/plugins/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/extensions/plugins/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/extensions/plugins/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/extensions/registry/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/extensions/registry/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/extensions/registry/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/release/changelog/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/release/changelog/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/release/changelog/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/developer/release/versioning/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/developer/release/versioning/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25developer/release/versioning/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25getting_started/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/cli/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25getting_started/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/concepts/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/concepts/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25getting_started/concepts/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/installation/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/installation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25getting_started/installation/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/python-api/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/python-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25getting_started/python-api/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/quickstart/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/getting_started/quickstart/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25getting_started/quickstart/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/batch/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/batch/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/batch/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/cli-recipes/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/cli-recipes/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/cli-recipes/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/conversion/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/conversion/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/conversion/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/filtering/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/filtering/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/filtering/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/parsing/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/parsing/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/parsing/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/results/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/results/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/results/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/structure-recovery/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/structure-recovery/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/structure-recovery/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/guides/troubleshooting/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/guides/troubleshooting/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25guides/troubleshooting/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/cli/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/comparison/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/comparison/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/comparison/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/config/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/config/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/config/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/data_model/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/data_model/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/data_model/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/format_support/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/format_support/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/format_support/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/model_fields/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/model_fields/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/model_fields/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/autoparser/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/autoparser/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/autoparser/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/cli/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/cli/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/cli/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/filebatchmodeldisk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/filebatchmodeldisk/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/filebatchmodeldisk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/io/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/io/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/io/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/molop/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/molop/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/molop/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/progressbar/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/progressbar/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/progressbar/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/structure/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/structure/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/structure/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/unit/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/unit/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/unit/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/utils/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/api/utils/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/api/utils/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/behavior/serialization/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/behavior/serialization/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/behavior/serialization/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/behavior/transforms/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/behavior/transforms/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/behavior/transforms/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/cml/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/cml/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/cml/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/cube/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/cube/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/cube/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/engrad/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/engrad/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/engrad/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/fakeg/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/fakeg/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/fakeg/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/g16fchk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/g16fchk/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/g16fchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/g16log/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/g16log/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/g16log/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/gjf/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/gjf/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/gjf/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/gxtbout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/gxtbout/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/gxtbout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/molden/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/molden/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/molden/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/openbabel-fallback/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/openbabel-fallback/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/openbabel-fallback/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcahess/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcahess/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/orcahess/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcainp/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcainp/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/orcainp/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcajson/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcajson/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/orcajson/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcaout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/orcaout/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/orcaout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/psi4fchk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/psi4fchk/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/psi4fchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/psi4inp/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/psi4inp/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/psi4inp/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/psi4out/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/psi4out/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/psi4out/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/pyscfout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/pyscfout/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/pyscfout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/qchemfchk/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/qchemfchk/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/qchemfchk/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/qcheminp/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/qcheminp/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/qcheminp/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/qchemout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/qchemout/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/qchemout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/sdf/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/sdf/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/sdf/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/smi/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/smi/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/smi/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/wfn/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/wfn/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/wfn/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/xtbaux/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/xtbaux/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/xtbaux/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/xtbout/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/xtbout/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/xtbout/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/xyz/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/reference/formats/xyz/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25reference/formats/xyz/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25tutorials/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/energy-csv/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/energy-csv/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25tutorials/energy-csv/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/export-inputs/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/export-inputs/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25tutorials/export-inputs/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/qm-summary/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/qm-summary/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25tutorials/qm-summary/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/select-results/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/select-results/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25tutorials/select-results/"/>
+    </url>
+    <url>
+        <loc>https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/transition-states/</loc>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://gentle1999.github.io/MolOP/0.2.25/en/tutorials/transition-states/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gentle1999.github.io/MolOP/0.2.25tutorials/transition-states/"/>
+    </url>
+</urlset>

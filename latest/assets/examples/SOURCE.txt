@@ -65,3 +65,19 @@ summary tutorial.
 `water_opt_freq.log` is the Gaussian water optimization and frequency
 calculation from `tests/test_files/g16log/H2O.log`. The frame-selection
 tutorial uses its converged frame with calculated frequencies.
+
+The input decks qchem/water.in and psi4/water.dat were written for MolOP.
+They request a B3LYP/def2-SVP optimization and frequencies. They match the
+fixtures in tests/test_files/qcheminp/ and tests/test_files/psi4inp/.
+
+The psi4/ directory also contains three outputs generated for MolOP with Psi4 1.11.
+`water_optfreq.out` follows an RHF/STO-3G optimization with a frequency
+calculation. `water_cp_dft.out` and `water_cp_dft.fchk` are the B3LYP/6-31G*
+log and checkpoint from a single calculation. Each log includes the input
+script. These files match the samples in tests/test_files/psi4/.
+
+The pyscf/ directory contains molecular RHF/STO-3G examples from PySCF 2.15.1.
+water.out, water.molden and water.wfn come from one single point. The file
+water_opt_freq.out includes the initial energy, five geomeTRIC evaluations
+and the final harmonic analysis at two temperatures. Both logs include
+the calculation script. The files also appear in tests/test_files/pyscf/.
