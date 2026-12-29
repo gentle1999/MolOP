@@ -1,101 +1,102 @@
 # CLI 初体验
 
-不编写 Python 脚本，直接汇总、筛选和转换一批文件。
+用命令行检查 8 份文件的解析状态，导出与 [Python API 初体验](python-api.md)相同的优化结果表，
+再把过渡态候选的轨迹写成 XYZ。
 
-## 查看命令
+解压[上手示例包](../../assets/examples/quickstart.zip)，或沿用[5 分钟上手](quickstart.md)的目录。
+在包含 `jobs/` 的目录中打开终端。以下命令使用 Bash 续行符 `\`，也可以把各行连成一行执行。
+要一次执行本页命令，可运行 `bash cli.sh`。
+
+## 检查文件是否都读到了
+
+从 `molop parse PATTERN` 开始。给 `"jobs/*"` 加引号，让 MolOP 展开通配符，
+这样也能匹配没有扩展名的 `OUTCAR`。`-q` 关闭进度条，`--max-jobs 1` 限制整条命令使用一个进程。
 
 ```bash
-molop --help
-molop parse --help
+molop -q --max-jobs 1 parse "jobs/*" --report
 ```
 
-??? example "帮助摘要"
+??? example "报告首行"
 
     ```text
-    Usage: molop [OPTIONS] COMMAND [ARGS]...
-    Commands: completion, parse
-    Usage: molop parse [OPTIONS] PATTERN COMMAND1 [ARGS]...
-    Commands: copy-to, draw-grid-image, filter-by-codec, filter-state,
-              filter-value, format-transform, groupby, move-to, sample,
-              to-summary-df
+    total=8	succeeded=8	failed=0
     ```
 
-所有业务操作都从 `molop parse PATTERN` 开始。`PATTERN` 可以是单个路径或 shell glob；一条命令
-需要覆盖多组输入时，可重复添加 `--input PATH_OR_GLOB`。
+接下来的每一行包含状态、格式和源文件路径。5 个 `.out` 分别识别为 `cp2kout`、
+`psi4out`、`pyscfout`、`orcaout` 和 `xtbout`。`--report` 输出报告后结束命令。
+查看选项可运行 `molop --help` 和 `molop parse --help`。
 
-## 导出摘要 CSV
-
-```bash
-molop -q parse "results/*.out" \
-  to-summary-df --full --out summary.csv
-```
-
-默认只汇总每个文件的最后一帧。加入 `--frame all` 可导出全部 frame。
-
-对随文档提供的样例：
+## 导出各文件的末帧
 
 ```bash
-molop -q parse "water_mp2.out" --n-jobs 1 \
-  to-summary-df --full --out summary.csv
+molop -q --max-jobs 1 parse "jobs/*" \
+  to-summary-df --full --out cli-final.csv
 ```
 
-??? example "输出"
+??? example "生成文件"
 
     ```text
-    Summary written to summary.csv
+    cli-final.csv
     ```
 
-## 先筛选再导出
+`cli-final.csv` 有 8 行数据。`--full` 加入能量、振动等扩展列。
+需要全部 32 帧时，在 `to-summary-df` 后面加 `--frame all`。
+
+## 串联筛选条件
 
 ```bash
-molop -q parse "results/*.log" \
+molop -q --max-jobs 1 parse "jobs/*" \
   filter-state --state normal \
   filter-state --state opt \
-  to-summary-df --full --out optimized.csv
+  to-summary-df --frame all --full --out cli-optimized.csv
 ```
-
-操作从左到右执行。`filter-state` 保留 batch 状态，可继续连接下一个筛选或一个最终输出操作。
 
 ??? example "生成文件"
 
     ```text
-    optimized.csv
+    cli-optimized.csv
     ```
 
-## 导出最终结构
+操作从左到右执行。第一次筛选保留 7 个正常结束的文件，第二次保留 3 个优化收敛的文件。
+`--frame all` 将 `OUTCAR` 的 2 帧、`psi4_water.out` 的 6 帧和 `xtb_opt.out` 的 1 帧
+写入同一张表。可以与 Python 生成的 `python-optimized.csv` 逐行核对。
+
+## 预检并导出过渡态候选轨迹
+
+按 `ts` 选出含过渡态候选帧的文件。先用 `--check` 检查能否导出所有帧，以及目标格式会丢失哪些信息。
 
 ```bash
-mkdir -p structures
-molop -q parse "results/*.out" \
-  filter-state --state normal \
-  format-transform --format xyz --output-dir structures
+molop -q --max-jobs 1 parse "jobs/*" \
+  filter-state --state ts \
+  format-transform --format xyz --frame all --check
 ```
 
-指定 `--output-dir` 时会创建目录并写盘。要在终端预览而不写文件，使用 `--no-write`。
-
-对 `water_mp2.out`，输出目录包含：
-
-??? example "生成文件"
+??? example "报告首行"
 
     ```text
-    structures/water_mp2.xyz
+    total=1	succeeded=1	failed=0
     ```
 
-## 处理扩展名歧义
+这里统计的是文件数。报告中的 `ready` 表示满足预检条件，XYZ 会省略能量和振动等结果。
+去掉 `--check`，用 `--output-dir` 指定写出目录。
 
 ```bash
-molop parse "results/*.out" --parser-detection orcaout \
-  to-summary-df --out summary.csv
+molop -q --max-jobs 1 parse "jobs/*" \
+  filter-state --state ts \
+  format-transform --format xyz --frame all --output-dir cli-trajectories
 ```
 
 ??? example "生成文件"
 
     ```text
-    summary.csv
+    cli-trajectories/cu_ts.xyz
     ```
+
+CLI 自动创建输出目录。`cu_ts.xyz` 包含日志中的 13 帧。若只想查看渲染内容，
+可将 `--output-dir cli-trajectories` 换成 `--no-write`。
 
 ## 下一步
 
 - [CLI 常用任务](../guides/cli-recipes.md)
 - [过滤与选择](../guides/filtering.md)
-- [CLI 完整参考](../reference/cli.md)
+- [CLI 命令参考](../reference/cli.md)
