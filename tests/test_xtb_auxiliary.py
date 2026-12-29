@@ -111,7 +111,7 @@ def test_xtb_wrapped_setup_groups_agree_with_an_independent_geometry():
     ],
 )
 def test_xtb_incomplete_setup_is_not_an_atom_axis(rows):
-    prefix = (LINEAR / "stdout.out").read_text().split("   ID    Z sym.", 1)[0]
+    prefix = (LINEAR / "stdout.out").read_text(encoding="utf-8").split("   ID    Z sym.", 1)[0]
     text = prefix + "   ID    Z sym.   atoms\n" + rows
     frame = AutoMemoryParser(text, only_extract_structure=True)[0]
     assert not frame.source_atomic_numbers and frame.source_atom_count is None
@@ -127,7 +127,7 @@ def test_xtb_conflicting_complete_source_orders_cannot_select_a_sidecar(
 ):
     directory = STANDALONE if standalone else LINEAR
     xyz = directory / ("water.xyz" if standalone else "struc.xyz")
-    source = (directory / "stdout.out").read_text()
+    source = (directory / "stdout.out").read_text(encoding="utf-8")
     if standalone:
         # Swap the first two EEQ rows but leave the density table unchanged.
         source = source.replace("    1 O    1.1487", "    1 H    1.1487")
@@ -139,7 +139,7 @@ def test_xtb_conflicting_complete_source_orders_cannot_select_a_sidecar(
         source = source.replace("    2    6 C      2", "    2    6 C      3")
         i, j = 3, 4
     (tmp_path / "stdout.out").write_text(source, encoding="utf-8")
-    rows = xyz.read_text().splitlines()
+    rows = xyz.read_text(encoding="utf-8").splitlines()
     for _ in range(2):
         (tmp_path / xyz.name).write_text("\n".join(rows) + "\n", encoding="utf-8")
         with pytest.raises(ParseError, match="atom order"):

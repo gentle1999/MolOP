@@ -391,7 +391,9 @@ def test_openbabel_projects_extended_xyz_fields_and_preserves_electronic_state(t
     path = tmp_path / "extended.unknown"
     path.write_text(
         "\ufeff1\r\ncharge -1 multiplicity 2 Properties=forces:R:3:pos:R:3:Z:I:1\r\n"
-        "0 1 2 3 -4D+00 5 17"
+        "0 1 2 3 -4D+00 5 17",
+        encoding="utf-8",
+        newline="",
     )
     frame = AutoFileParser(path)[0]
     assert frame.atoms == [17]

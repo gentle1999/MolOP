@@ -88,7 +88,7 @@ def test_potcar_does_not_infer_variants_or_search_implicit_paths(tmp_path, monke
     with pytest.raises(MissingExportData, match="potential_dir") as no_root:
         assemble_potcar(["Fe"], potentials={"Fe": "Fe_pv"})
     assert no_root.value.fields == ("potential_dir",)
-    with pytest.raises(MissingExportData, match="Fe/POTCAR") as no_default:
+    with pytest.raises(MissingExportData, match=r"Fe[\\/]POTCAR") as no_default:
         assemble_potcar(["Fe"], potential_dir=tmp_path)
     assert no_default.value.fields == ("potential_dir",)
     with pytest.raises(MissingExportData, match="O, N") as incomplete:

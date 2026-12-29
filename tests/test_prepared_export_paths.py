@@ -204,16 +204,19 @@ def test_destination_keeps_the_original_cwd_and_symlink_dotdot_semantics(tmp_pat
     _symlink(work / "link", physical / "leaf", directory=True)
     monkeypatch.chdir(work)
     request = Path("link") / ".." / "name.part.input"
+    # Windows collapses '..' before following the link. POSIX follows it first.
+    target = request.parent.resolve(strict=True)
+    other = work if target == physical else physical
     plan = _text(request)
     assert plan.paths == (str(request.with_suffix(".txt")),)
     monkeypatch.chdir(tmp_path)
     plan = pickle.loads(pickle.dumps(plan))
     check_prepared_paths(iter((plan,)))
     files = plan.files(("checked",))
-    assert files == [(str(physical / "name.part.txt"), "checked")]
+    assert files == [(str(target / "name.part.txt"), "checked")]
     write_rendered_files((path, text.encode()) for path, text in files)
-    assert (physical / "name.part.txt").read_text() == "checked"
-    assert not (work / "name.part.txt").exists()
+    assert (target / "name.part.txt").read_text() == "checked"
+    assert not (other / "name.part.txt").exists()
     assert not (tmp_path / "name.part.txt").exists()
 
 

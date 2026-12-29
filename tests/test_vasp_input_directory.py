@@ -250,19 +250,22 @@ def test_directory_preflight_rejects_stale_files_and_protects_original_inputs(tm
 
 
 def test_protect_potcar_through_symlink_and_parent_traversal(tmp_path):
-    run = tmp_path / "run"
-    (run / "sub").mkdir(parents=True)
+    subdir = tmp_path / "run" / "sub"
+    subdir.mkdir(parents=True)
     link = tmp_path / "alias"
     try:
-        link.symlink_to(run / "sub", target_is_directory=True)
+        link.symlink_to(subdir, target_is_directory=True)
     except OSError:
         pytest.skip("Symbolic links are unavailable")
-    potential = run / "POTCAR"
-    potential.write_bytes(_dataset("C") + _dataset("H") + _dataset("C"))
+    potential = link / ".." / "POTCAR"
+    data = _dataset("C") + _dataset("H") + _dataset("C")
+    potential.write_bytes(data)
+    run = potential.resolve(strict=True).parent
     with pytest.raises(FileExistsError, match="input"):
         _source().format_transform(
-            "vaspinp", run, True, **CONTROLS, potcar=link / ".." / "POTCAR", overwrite=True
+            "vaspinp", run, True, **CONTROLS, potcar=potential, overwrite=True
         )
+    assert (run / "POTCAR").read_bytes() == data
     assert not (run / "POSCAR").exists()
 
 
