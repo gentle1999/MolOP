@@ -143,6 +143,9 @@ def test_invalid_filters_fail_even_for_empty_batches():
     batch = FileBatchModelDisk()
     with pytest.raises(ValueError, match="state"):
         batch.filter_state("typo")
+    with pytest.raises(ValueError, match="mode"):
+        batch.filter_state("ts", mode="typo")
+    assert batch.filter_state("ts", mode="frame") == []
     with pytest.raises(ValueError, match="target"):
         batch.filter_value("typo", 0)
     with pytest.raises(ValueError, match="comparison"):
@@ -182,20 +185,44 @@ def test_filters_match_last_frame_values_and_keep_batch_order(tmp_path, n_jobs):
 
 
 def test_all_state_filters_and_complements_use_observed_evidence():
-    directory = Path(__file__).parent / "test_files" / "orca" / "output_files" / "local"
+    samples = Path(__file__).parent / "test_files"
+    directory = samples / "orca" / "output_files" / "local"
     ts, water, opt = "test_ts_reopt_optts_orca.out", "H2O_hess_orca.out", "opt_orca.out"
-    batch = AutoParser([str(directory / n) for n in (ts, water, opt)], n_jobs=1)
-    for state, names in {
-        "ts": {ts},
-        "no-img": {water},
-        "opt": {ts, opt},
-        "thermal": {ts, water},
-        "normal": {ts, water, opt},
-        "error": set(),
+    failed = samples / "pyscf" / "water_fail.out"
+    batch = AutoParser([directory / ts, directory / water, directory / opt, failed], n_jobs=1)[::-1]
+    frames = [frame for job in batch for frame in job]
+    for state, matches in {
+        "ts": {ts: [0, 2]},
+        "no-img": {water: [0]},
+        "opt": {ts: [1, 2], opt: [3, 4]},
+        "thermal": {ts: [0, 2], water: [0]},
+        "normal": {ts: [0, 1, 2], water: [0], opt: [0, 1, 2, 3, 4]},
+        "error": {failed.name: [0]},
     }.items():
         for negate in (False, True):
-            expected = [name for name in batch.file_names if (name in names) != negate]
-            assert batch.filter_state(state, negate=negate, n_jobs=1).file_names == expected
+            names = [name for name in batch.file_names if (name in matches) != negate]
+            assert batch.filter_state(state, negate, 1).file_names == names
+            expected = [
+                id(f) for f in frames if (f.frame_id in matches.get(f.filename, ())) != negate
+            ]
+            for jobs in (1, 2):
+                selected = batch.filter_state(state, negate, jobs, mode="frame")
+                assert [id(f) for f in selected] == expected
+    assert batch.filter_state("ts", mode="file", n_jobs=1)[0] is batch[directory / ts]
+    assert len(batch[directory / ts]) == 3
+
+
+def test_frame_filter_tests_each_frame_once_without_copying(xyz_batch, monkeypatch):
+    checked = []
+
+    def is_candidate(frame):
+        checked.append(id(frame))
+        return frame.frame_id == 1
+
+    monkeypatch.setattr(type(xyz_batch[0][0]), "is_TS", property(is_candidate))
+    matches = xyz_batch.filter_state("ts", mode="frame", n_jobs=2)
+    assert sorted(checked) == sorted(id(f) for file in xyz_batch for f in file)
+    assert [id(f) for f in matches] == [id(file[1]) for file in xyz_batch]
 
 
 @pytest.mark.parametrize(

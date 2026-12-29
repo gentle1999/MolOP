@@ -10,12 +10,13 @@ from typing import Literal
 from rdkit import Chem
 
 from molop.io._output_paths import check_output_paths, write_rendered_files
-from molop.structure.serialization import sdf_block
+from molop.structure.serialization import rdmol_to_xyz, sdf_block
 from molop.structure.ts_analysis import VibrationSamplingMethod, validate_vibration_sampling
 from molop.utils.types import RdMol
 
 
 EndpointFormat = Literal["xyz", "sdf"]
+DEFAULT_ENDPOINT_FORMAT: EndpointFormat = "xyz"
 XYZSerializer = Callable[[RdMol], str]
 
 
@@ -56,7 +57,7 @@ def export_ts_endpoints(
     *,
     prefix: str,
     format: EndpointFormat = "xyz",
-    xyz_serializer: XYZSerializer,
+    xyz_serializer: XYZSerializer = rdmol_to_xyz,
 ) -> tuple[Path, Path]:
     """Write inferred pre- and post-TS endpoint molecules to disk."""
 

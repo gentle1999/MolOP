@@ -14,11 +14,10 @@ from typing import (
     Any,
     Generic,
     Literal,
-    Protocol,
     TypeAlias,
-    TypeGuard,
     TypeVar,
     cast,
+    get_args,
     overload,
 )
 from weakref import WeakValueDictionary
@@ -46,7 +45,11 @@ from molop.io.frame_selection import (
     validate_frame_selector,
 )
 from molop.io.protocols import DiskFileLike, PathInput, PathSpec
-from molop.structure.ts_export import validate_endpoint_export
+from molop.structure.ts_export import (
+    DEFAULT_ENDPOINT_FORMAT,
+    EndpointFormat,
+    validate_endpoint_export,
+)
 from molop.utils.progressbar import parallel_map
 
 
@@ -111,7 +114,7 @@ def _transfer_files(
     return [failures.get(path, f"successfully {done} {path} to {output_dir}") for path in sources]
 
 
-def _looks_like_disk_file(obj: object) -> TypeGuard[DiskFileLike]:
+def _looks_like_disk_file(obj: object) -> bool:
     """Return whether an object satisfies the shared disk-file protocol."""
 
     return isinstance(obj, DiskFileLike) and bool(obj.file_path)
@@ -199,14 +202,67 @@ def normalize_filter_value(target: str, value: str | float | int) -> str | float
     raise ValueError(message)
 
 
-class HasNumImaginary(Protocol):
-    @property
-    def num_imaginary(self) -> int: ...
+FilterState: TypeAlias = Literal["ts", "error", "opt", "normal", "thermal", "no-img"]
+FilterMode: TypeAlias = Literal["file", "frame"]
 
 
-class HasVibrations(Protocol):
-    @property
-    def vibrations(self) -> HasNumImaginary: ...
+def _no_imaginary_modes(frame: object) -> bool | None:
+    """Distinguish a measured zero count from absent or empty frequency data."""
+    vibrations = getattr(frame, "vibrations", None)
+    if vibrations is None:
+        return None
+    try:
+        count = len(vibrations)
+    except TypeError:
+        # Some readers expose only frequencies or an explicit imaginary count.
+        try:
+            count = len(vibrations.frequencies)
+        except (AttributeError, TypeError):
+            count = None
+    if count == 0:
+        return None
+    return bool(vibrations.num_imaginary == 0)
+
+
+def _frame_matches_state(frame: object, state: FilterState) -> bool:
+    if state == "ts":
+        return bool(getattr(frame, "is_TS", None))
+    if state == "normal":
+        return getattr(frame, "is_normal", None) is True
+    if state == "error":
+        return getattr(frame, "is_error", None) is True
+    if state == "opt":
+        return bool(getattr(frame, "is_optimized", None))
+    if state == "thermal":
+        return getattr(frame, "thermal_informations", None) is not None
+    return _no_imaginary_modes(frame) is True
+
+
+def _file_matches_state(diskfile: FileDiskObj, state: FilterState) -> bool:
+    if state == "error":
+        return calculation_error_state(diskfile) is True
+    if state == "normal":
+        return calculation_error_state(diskfile) is False
+    if state == "opt":
+        if not any(getattr(f, "geometry_optimization_status", None) is not None for f in diskfile):
+            return False
+        best = getattr(diskfile, "closest_optimized_frame", None)
+        return (
+            best is not None
+            and calculation_error_state(diskfile) is False
+            and _frame_matches_state(best, state)
+        )
+    if state == "no-img":
+        observed = False
+        for frame in diskfile:
+            matches = _no_imaginary_modes(frame)
+            if matches is None:
+                continue
+            if not matches:
+                return False
+            observed = True
+        return observed
+    return any(_frame_matches_state(frame, state) for frame in diskfile)
 
 
 class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFileDisk]):
@@ -636,89 +692,83 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         """
         return [diskfile.filename for diskfile in self]
 
+    @overload
     def filter_state(
         self,
-        state: Literal["ts", "error", "opt", "normal", "thermal", "no-img"],
+        state: FilterState,
         negate: bool = False,
         n_jobs: int = -1,
-    ) -> FileBatchModelDisk[TFileDisk]:
-        """
-        Filter the files based on their state using the new execution engine.
+        *,
+        mode: Literal["file"] = "file",
+    ) -> FileBatchModelDisk[TFileDisk]: ...
+
+    @overload
+    def filter_state(
+        self,
+        state: FilterState,
+        negate: bool = False,
+        n_jobs: int = -1,
+        *,
+        mode: Literal["frame"],
+    ) -> list[FrameDiskObj]: ...
+
+    def filter_state(
+        self,
+        state: FilterState,
+        negate: bool = False,
+        n_jobs: int = -1,
+        *,
+        mode: FilterMode = "file",
+    ) -> FileBatchModelDisk[TFileDisk] | list[FrameDiskObj]:
+        """Select whole files or the matching frames in batch order.
 
         Parameters:
-            state (Literal["ts", "error", "opt", "normal", "thermal", "no-img"]): The state to filter.
-            negate (bool): Whether to negate the filter.
-            n_jobs (int): Number of parallel jobs to filter.
+            state: One of `ts`, `error`, `opt`, `normal`, `thermal` or `no-img`.
+            negate: Invert the match at the selected level, including unknowns.
+            n_jobs: Number of workers for the file tasks.
+            mode: `"file"` (default) keeps whole files. `"frame"` tests each
+                retained frame independently of file termination or other frames.
 
         Returns:
-            FileBatchModelDisk: The filtered batch.
+            A file batch with the original keys, or a flat list of original frame
+            objects in file and frame order. The frames keep their IDs and links.
         """
-
-        if state not in {"ts", "error", "opt", "normal", "thermal", "no-img"}:
+        if state not in get_args(FilterState):
             raise ValueError(f"Invalid state: {state}")
-
-        def has_frequency_data(vibrations: Any) -> bool:
-            try:
-                return len(vibrations) > 0
-            except TypeError:
-                frequencies = getattr(vibrations, "frequencies", None)
-                if frequencies is None:
-                    return True
-                try:
-                    return len(frequencies) > 0
-                except TypeError:
-                    return True
-
-        def judge_func(diskfile: TFileDisk) -> bool:
-            res: bool = False
-            if state == "ts":
-                res = any(getattr(frame, "is_TS", None) for frame in diskfile)
-            elif state == "error":
-                res = calculation_error_state(diskfile) is True
-            elif state == "opt":
-                if (
-                    any(
-                        getattr(frame, "geometry_optimization_status", None) is not None
-                        for frame in diskfile
-                    )
-                    and (opt_frame := getattr(diskfile, "closest_optimized_frame", None))
-                    is not None
-                ):
-                    res = calculation_error_state(diskfile) is False and opt_frame.is_optimized
-                else:
-                    res = False
-            elif state == "normal":
-                res = calculation_error_state(diskfile) is False
-            elif state == "thermal":
-                res = any(
-                    getattr(frame, "thermal_informations", None) is not None for frame in diskfile
-                )
-            elif state == "no-img":
-                vibration_frames: list[HasVibrations] = [
-                    cast(HasVibrations, frame)
-                    for frame in diskfile
-                    if (vibrations := getattr(frame, "vibrations", None)) is not None
-                    and has_frequency_data(vibrations)
-                ]
-                res = bool(vibration_frames) and all(
-                    frame.vibrations.num_imaginary == 0 for frame in vibration_frames
-                )
-            return res != negate
+        if mode not in get_args(FilterMode):
+            raise ValueError(f"Invalid filter mode: {mode}")
 
         diskfiles = self._snapshot_diskfiles()
         jobs = molopconfig.set_n_jobs(n_jobs, task_count=len(diskfiles))
-        desc = f"Filtering {state} files{' negated' if negate else ''} with {jobs} jobs"
-        return self._filter_diskfiles(
-            diskfiles,
-            self.parallel_execute(
-                judge_func,
+        desc = f"Filtering {state} {mode}s{' negated' if negate else ''} with {jobs} jobs"
+        if mode == "file":
+            keep = self.parallel_execute(
+                lambda file: _file_matches_state(file, state) != negate,
                 desc,
                 jobs,
                 return_as="generator",
                 _diskfiles_snapshot=diskfiles,
                 return_results=True,
-            ),
+            )
+            return self._filter_diskfiles(diskfiles, keep)
+
+        # Keep both inputs and matches in shared memory. Serializing a file can
+        # copy large arrays, and deserialized frames would lose object identity.
+        def matching_frames(file: TFileDisk) -> list[FrameDiskObj]:
+            return [frame for frame in file if _frame_matches_state(frame, state) != negate]
+
+        matches = parallel_map(
+            matching_frames,
+            diskfiles,
+            desc=desc,
+            n_jobs=jobs,
+            require="sharedmem",
+            total=len(diskfiles),
+            disable=not molopconfig.show_progress_bar,
+            return_as="generator",
+            return_results=True,
         )
+        return list(chain.from_iterable(matches))
 
     def filter_value(
         self,
@@ -1023,7 +1073,7 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
         self,
         output_dir: os.PathLike[str] | str,
         *,
-        format: Literal["xyz", "sdf"] = "xyz",
+        format: EndpointFormat = DEFAULT_ENDPOINT_FORMAT,
         min_ratio: float = 0.6,
         max_ratio: float = 1.4,
         steps: int = 8,
