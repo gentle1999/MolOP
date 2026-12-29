@@ -10,9 +10,8 @@ from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import (
     XTBLMOInfo,
     XTBLocalizedOrbital,
 )
-from molop.io.logic.xtb.output.parsers._xtb_derivatives import number
+from molop.io.logic.xtb.output.parsers._xtb_derivatives import number, read_coord
 from molop.io.logic.xtb.output.parsers._xtb_electronic import extract_charges
-from molop.io.logic.xtb.output.parsers._xtb_output_extractors import extract_xtb_coords
 from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
@@ -61,6 +60,8 @@ def extract_localized_orbitals(text: str) -> list[XTBLocalizedOrbital]:
 
 
 def extract_lmo_info(text: str, *, structure_only: bool) -> dict[str, Any]:
+    if not text.isascii():
+        raise ValueError("Invalid xtblmoinfo numeric field")
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if not lines or not lines[0].isdecimal() or not 0 < (n := int(lines[0])) < len(lines):
         raise ValueError("Invalid xtblmoinfo atom count")
@@ -113,9 +114,7 @@ def extract_lmo_info(text: str, *, structure_only: bool) -> dict[str, Any]:
 def extract_lmo_centers(
     text: str, *, atom_count: int | None, structure_only: bool
 ) -> dict[str, Any]:
-    atoms, coords, _, _ = extract_xtb_coords("final structure:\n" + text)
-    if not atoms or coords is None:
-        raise ValueError("Missing lmocent.coord geometry")
+    atoms, coords = read_coord(text)
     n = atom_count or len(atoms)
     # xTB writes the real geometry followed by center markers with Z=2.
     # A known atom count disambiguates any trailing real helium atoms.

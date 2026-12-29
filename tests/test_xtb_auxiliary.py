@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from molop import AutoFileParser, AutoMemoryParser, AutoParser, ParseOptions
+from molop import AutoBytesParser, AutoFileParser, AutoMemoryParser, AutoParser, ParseOptions
 from molop.io.base_models.source import ParsePresence
+from molop.io.codec_exceptions import MissingExportData, ParseError
 from molop.io.logic.xtb.output.parsers.XTBAuxiliaryFileParser import XTBAuxiliaryFileParserDisk
 from molop.unit import atom_ureg
 
@@ -20,10 +22,176 @@ OPEN = DATA / "open"
 LINEAR = DATA / "linear"
 LOCALIZED = DATA / "localized"
 STANDALONE = DATA / "standalone"
+HESS_STDOUT = DATA.parent / "xtbout" / "6-6-1-hess.out"
 
 
 def _associated(directory, sidecars=True, **kwargs):
     return AutoFileParser(directory / "stdout.out", sidecars=sidecars, **kwargs)[-1]
+
+
+@pytest.mark.parametrize("structure_only", [False, True])
+@pytest.mark.parametrize(
+    ("path", "numbers"),
+    [
+        (HESS_STDOUT, [6, 7, 6, 6, 6, 6, 7, 8, 8, 1, 1, 1, 1, 1]),
+        (STANDALONE / "stdout.out", [8, 1, 1]),
+        (LINEAR / "stdout.out", [8, 6, 8]),
+    ],
+)
+def test_xtb_external_geometry_keeps_identities_separate_from_coordinates(
+    path, numbers, structure_only
+):
+    opts = {"only_extract_structure": structure_only, "capture_source_evidence": True}
+    for job in (AutoFileParser(path, **opts), AutoMemoryParser(path.read_bytes(), **opts)):
+        frame = job[0]
+        assert frame.source_atom_count == len(numbers)
+        assert frame.source_atomic_numbers == numbers
+        assert frame.atoms == [] and frame.coords.size == 0
+        assert not frame.sidecar_sources
+        if not structure_only:
+            assert frame.parse_presence["geometry"] == ParsePresence.ABSENT_IN_SOURCE
+        assert not job.check_export("xyz").ok
+        with pytest.raises(MissingExportData):
+            frame.format_transform("xyz")
+        fields = {"source_atom_count", "source_atomic_numbers"}
+        identity = frame.model_dump_json(include=fields, round_trip=True)
+        restored = type(frame).model_validate_json(identity)
+        assert restored.source_atomic_numbers == numbers
+        assert json.loads(identity) == frame.to_unitless_dump_with_unit_keys(include=fields)
+        restored = type(frame).model_validate(frame.model_dump(round_trip=True))
+        assert restored.atoms == [] and restored.source_atomic_numbers == numbers
+
+
+@pytest.mark.parametrize("structure_only", [False, True])
+def test_xtb_setup_order_checks_sidecars_before_or_during_a_charge_table(tmp_path, structure_only):
+    text = (LINEAR / "stdout.out").read_text(encoding="utf-8")
+    path = tmp_path / "stdout.out"
+    xyz = tmp_path / "struc.xyz"
+    # A water file has the right length but is not the O,C,O declared by
+    # the two setup groups (oxygen indices 1 and 3, carbon index 2).
+    path.write_text(text.split("     #   Z", 1)[0], encoding="utf-8")
+    xyz.write_bytes((STANDALONE / "water.xyz").read_bytes())
+    for selection in (True, ("struc.xyz",)):
+        with pytest.raises(ParseError, match="atom order"):
+            _associated(tmp_path, selection, only_extract_structure=structure_only)
+    path.write_text(text.split("     3   8 O        0.856", 1)[0], encoding="utf-8")
+    xyz.write_bytes((LINEAR / "struc.xyz").read_bytes())
+    frame = _associated(tmp_path, only_extract_structure=structure_only)
+    assert frame.source_atomic_numbers == frame.atoms == [8, 6, 8]
+    assert frame.source_atom_count == 3
+    assert frame.charge_spin_populations is None
+    assert {"atoms", "source_atom_count"} <= set(frame.sidecar_sources[0].checked_fields)
+
+
+def test_xtb_wrapped_setup_groups_agree_with_an_independent_geometry():
+    log = HESS_STDOUT.with_name("6-6-1.out")
+    text = log.read_text(encoding="utf-8")
+    setup_end = text.index("\n\n", text.index("ID    Z sym.   atoms")) + 2
+    frame = AutoMemoryParser(text[:setup_end], only_extract_structure=True)[0]
+    complete = AutoFileParser(log)[0]
+    same_name = DATA.parent / "xyz" / "test.xyz"
+    assert frame.source_atom_count == 64
+    assert frame.source_atomic_numbers == complete.atoms == AutoFileParser(same_name)[0].atoms
+    assert not complete.source_atomic_numbers
+    assert "source_atomic_numbers" not in complete.model_dump()
+    # Both jobs used an input named test.xyz. Only one has 64 atoms.
+    with pytest.raises(ParseError, match="atom count"):
+        AutoFileParser(HESS_STDOUT, sidecars=(same_name.resolve(),))
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "1 8 O 1,3\n2 6 C 1\n\n",
+        "1 8 O 1,3\n\n",
+        "1 8 N 1,2\n\n",
+        "1 8 O 1,\n\n",
+        "1 8 O 1-999999999\n\n",
+        "1 8 O 1-3\n",
+    ],
+)
+def test_xtb_incomplete_setup_is_not_an_atom_axis(rows):
+    prefix = (LINEAR / "stdout.out").read_text().split("   ID    Z sym.", 1)[0]
+    text = prefix + "   ID    Z sym.   atoms\n" + rows
+    frame = AutoMemoryParser(text, only_extract_structure=True)[0]
+    assert not frame.source_atomic_numbers and frame.source_atom_count is None
+    assert frame.atoms == []
+    declared = AutoMemoryParser(prefix + "number of atoms : 3\n")[0]
+    assert declared.source_atom_count == 3 and not declared.source_atomic_numbers
+
+
+@pytest.mark.parametrize("structure_only", [False, True])
+@pytest.mark.parametrize("standalone", [False, True])
+def test_xtb_conflicting_complete_source_orders_cannot_select_a_sidecar(
+    tmp_path, structure_only, standalone
+):
+    directory = STANDALONE if standalone else LINEAR
+    xyz = directory / ("water.xyz" if standalone else "struc.xyz")
+    source = (directory / "stdout.out").read_text()
+    if standalone:
+        # Swap the first two EEQ rows but leave the density table unchanged.
+        source = source.replace("    1 O    1.1487", "    1 H    1.1487")
+        source = source.replace("    2 H    0.5744", "    2 O    0.5744")
+        i, j = 2, 3
+    else:
+        # Swap atoms in the setup groups but leave the charges O,C,O.
+        source = source.replace("    1    8 O      1, 3", "    1    8 O      1, 2")
+        source = source.replace("    2    6 C      2", "    2    6 C      3")
+        i, j = 3, 4
+    (tmp_path / "stdout.out").write_text(source, encoding="utf-8")
+    rows = xyz.read_text().splitlines()
+    for _ in range(2):
+        (tmp_path / xyz.name).write_text("\n".join(rows) + "\n", encoding="utf-8")
+        with pytest.raises(ParseError, match="atom order"):
+            _associated(tmp_path, only_extract_structure=structure_only)
+        rows[i], rows[j] = rows[j], rows[i]
+
+
+def test_gxtb_partial_eeq_is_not_a_complete_source_order():
+    text = (STANDALONE / "stdout.out").read_text()
+    row = next(line for line in text.splitlines() if "    3 H    0.5744" in line)
+    frame = AutoMemoryParser(text.split(row, 1)[0])[0]
+    assert not frame.source_atomic_numbers and frame.source_atom_count is None
+    assert frame.charge_spin_populations is None
+    frame = AutoMemoryParser(text.replace(row + "\n", ""))[0]
+    assert frame.source_atomic_numbers == [8, 1, 1]
+    assert frame.charge_spin_populations is None
+
+
+@pytest.mark.parametrize("structure_only", [False, True])
+def test_gxtb_density_table_checks_atom_order_without_valid_eeq(tmp_path, structure_only):
+    text = (STANDALONE / "stdout.out").read_text(encoding="utf-8")
+    invalid = text.replace("    3 H    0.5744", "    9 H    0.5744")
+    assert invalid != text
+    (tmp_path / "stdout.out").write_text(invalid, encoding="utf-8")
+    frame = _associated(tmp_path, False, only_extract_structure=structure_only)
+    assert frame.source_atomic_numbers == [8, 1, 1]
+    assert frame.charge_spin_populations is None
+    water = (STANDALONE / "water.xyz").read_text(encoding="utf-8")
+    (tmp_path / "water.xyz").write_text(water.replace("\nO ", "\nN "), encoding="utf-8")
+    with pytest.raises(ParseError, match="atom order"):
+        _associated(tmp_path, only_extract_structure=structure_only)
+    (tmp_path / "g98.out").write_bytes((STANDALONE / "g98.out").read_bytes())
+    (tmp_path / "water.xyz").write_text(water.replace("0.960000", "1.960000"), encoding="utf-8")
+    with pytest.raises(ParseError, match="inconsistent coordinates"):
+        _associated(tmp_path, only_extract_structure=structure_only)
+
+
+@pytest.mark.parametrize("target", ["gjf", "orcainp", "psi4inp", "qcheminp", "xyz"])
+def test_gxtb_only_exports_observed_sidecar_geometry(target):
+    opts = (
+        {} if target in {"xyz", "fakeg"} else {"method": "HF", "basis_set": "sto-3g", "task": "sp"}
+    )
+    path = STANDALONE / "stdout.out"
+    for source in (path, HESS_STDOUT):
+        with pytest.raises(MissingExportData):
+            AutoFileParser(source).format_transform(target, **opts)
+    job = AutoFileParser(path, sidecars=True, capture_source_evidence=True)
+    result = job.format_transform(target, **opts)
+    reread = AutoMemoryParser(result, parser_detection="g16log" if target == "fakeg" else target)
+    water = AutoFileParser(STANDALONE / "water.xyz")[0]
+    assert reread[0].atoms == water.atoms == [8, 1, 1]
+    np.testing.assert_allclose(reread[0].coords.m_as("angstrom"), water.coords.m, atol=1e-6)
 
 
 def test_gxtb_standalone_stdout():
@@ -89,6 +257,48 @@ wall time for total    0.01 s
     assert f.vibrations is None
     assert f.wall_time.m_as("s") == pytest.approx(0.01)
     assert not AutoMemoryParser(second + "error stop\n")[0].status.normal_terminated
+
+
+@pytest.mark.parametrize("tail", ["total", "total 1D+999", "total -1 eV"])
+def test_gxtb_last_run_cannot_reuse_a_damaged_total_energy(tail):
+    first = (STANDALONE / "stdout.out").read_text()
+    second = "coord file:step.xyz\ng-xTB version: test\ntotal -2\nwall time for total 1 s\n"
+    model = AutoMemoryParser(first + second + tail, only_last_frame=True)
+    assert len(model) == 1
+    frame = model[0]
+    assert frame.input_file_name == "step.xyz"
+    assert frame.energies is None or frame.energies.total_energy is None
+    assert frame.status.scf_converged is None and frame.status.normal_terminated is None
+
+
+@pytest.mark.parametrize("label", ["charge", "nopen"])
+@pytest.mark.parametrize("token", ["1 2", "", "０"])
+def test_gxtb_damaged_state_cannot_fall_back_to_previous_value(label, token):
+    text = f"g-xTB version: test\n{label} 1\n{label} {token}\ntotal -2\n"
+    with pytest.raises(ValueError, match="must be an integer"):
+        AutoMemoryParser(text, parser_detection="gxtbout")
+
+
+def test_gxtb_truncated_timing_and_gradient_leave_independent_energy_available():
+    source = (
+        "g-xTB version: test\ntotal -2\nnorm of gradient 0.05\nwall time for total 1 s\n"
+        "norm of gradient\nwall time for total 2"
+    )
+    frame = AutoMemoryParser(source)[0]
+    assert frame.energies.total_energy.m_as("hartree") == pytest.approx(-2)
+    assert frame.final_gradient_norm is None and frame.wall_time is None
+    assert frame.status.normal_terminated is None
+
+
+@pytest.mark.parametrize(("folder", "last_mode"), [(LINEAR, "2535.16"), (STANDALONE, "3701.47")])
+def test_xtb_missing_last_mode_does_not_change_projection_type(folder, last_mode):
+    text = (folder / "stdout.out").read_text(encoding="utf-8")
+    partial = text.rsplit(last_mode, 1)[0].rstrip()
+    assert partial != text.rstrip()
+    frame = AutoMemoryParser(partial)[0]
+    assert frame.vibrations is None
+    assert frame.energies.total_energy is not None
+    assert frame.charge_spin_populations is not None
 
 
 def test_gxtb_standalone_vibspec_and_g98():
@@ -256,6 +466,18 @@ def test_xtb_vibrations_optimization_and_provenance():
     assert AutoFileParser(OPT / "vibspectrum")[0].vibrations.source_mode_indices == [7, 8, 9]
 
 
+def test_xtb_optimization_trajectory_version_follows_selected_step():
+    text = (OPT / "xtbopt.log").read_text(encoding="utf-8").replace("6.7.1", "6.6.7", 1)
+    raw = text.replace("\n", "\r\n").encode("utf-8-sig")
+    full = AutoMemoryParser(raw, capture_source_evidence=True)
+    selected = AutoMemoryParser(raw, capture_source_evidence=True, only_last_frame=True)
+    assert full.source_format == selected.source_format == "xtbaux"
+    assert [frame.qm_software_version for frame in full] == ["6.6.7", "6.7.1", "6.7.1", "6.7.1"]
+    assert selected.qm_software_version == selected[0].qm_software_version == "6.7.1"
+    assert selected[0].source_span == full[-1].source_span
+    assert selected[0].energies.total_energy == full[-1].energies.total_energy
+
+
 def test_xtb_linear_modes_and_json_properties():
     original = AutoFileParser(LINEAR / "stdout.out")[0]
     assert original.method == "GFN2-xTB"
@@ -340,6 +562,37 @@ def test_xtb_localized_orbitals_and_center_markers():
         geometry = AutoFileParser(LOCALIZED / name, only_extract_structure=True)[0]
         assert geometry.lmo_info is None
         assert geometry.atoms == [8, 1, 1]
+
+
+def test_xtb_generic_coord_preserves_helium_without_a_center_filename(tmp_path):
+    path = LOCALIZED / "lmocent.coord"
+    raw = path.read_bytes()
+    generic = tmp_path / "coord"
+    generic.write_bytes(raw)
+    for model in (AutoFileParser(generic), AutoBytesParser(raw), AutoMemoryParser(raw.decode())):
+        assert model[0].auxiliary_kind == "coord"
+        assert model[0].atoms == [8, 1, 1, 2, 2, 2, 2]
+        assert model[0].lmo_info is None
+    assert AutoFileParser(path)[0].atoms == [8, 1, 1]
+
+
+@pytest.mark.parametrize("structure_only", [False, True])
+def test_xtb_center_sidecar_uses_known_atom_count_before_splitting_helium(tmp_path, structure_only):
+    (tmp_path / "stdout.out").write_text(
+        "x T B\n* xtb version 6.7.1\nprogram call : xtb struc.xyz --lmo\n| TOTAL ENERGY -1 Eh |\n"
+    )
+    (tmp_path / "lmocent.coord").write_text("$coord\n0 0 0 H\n3 0 0 He\n1 0 0 He\n$end\n")
+    (tmp_path / "xtblmoinfo").write_text(
+        "2\n1 0 0 0 0\n2 3 0 0 0\n1 0 1000 -999.99999999 -1.0\n1 1 0 0\n0 0\n0 0\n"
+    )
+    files = ("lmocent.coord", "xtblmoinfo")
+    for order in (files, files[::-1]):
+        frame = _associated(tmp_path, order, only_extract_structure=structure_only)
+        assert frame.atoms == [1, 2]
+        if structure_only:
+            assert frame.lmo_info is None
+        else:
+            np.testing.assert_allclose(frame.lmo_info.centers.m_as("bohr"), [[1, 0, 0]])
 
 
 def test_xtb_ceh_does_not_overwrite_mulliken(tmp_path):
@@ -635,6 +888,48 @@ def test_xtb_conflicting_sources_fail(tmp_path, path, before, after, error):
     modified.write_text(source.replace(before, after, 1), encoding="utf-8")
     with pytest.raises(ValueError, match=error):
         _associated(path.parent, (modified,))
+
+
+@pytest.mark.parametrize(("option", "field"), [("--chrg=-1", "charge"), ("-u 1", "multiplicity")])
+def test_xtb_json_program_call_must_match_selected_run(tmp_path, option, field):
+    path = tmp_path / "xtbout.json"
+    json_text = (LINEAR / "xtbout.json").read_text(encoding="utf-8")
+    path.write_text(json_text.replace("xtb struc.xyz", f"xtb struc.xyz {option}"))
+    with pytest.raises(ValueError, match=field):
+        _associated(LINEAR, (path,))
+
+
+def test_xtb_declared_atom_count_checks_partial_populations_and_companions(tmp_path):
+    source = (LINEAR / "stdout.out").read_text(encoding="utf-8")
+    partial = source.split("     3   8 O        0.856", 1)[0]
+    assert partial != source
+    target = tmp_path / "stdout.out"
+    target.write_text(partial + "\nnumber of atoms : 3\n", encoding="utf-8")
+    assert AutoFileParser(target)[0].charge_spin_populations is None
+    (tmp_path / "charges").write_text("-0.231\n0.462\n")
+    with pytest.raises(ValueError, match="atom count"):
+        _associated(tmp_path, ("charges",))
+
+
+@pytest.mark.parametrize("tail", ["H 1 2", "truncated", "2\nincomplete\nO 1 2 3"])
+def test_xtb_xyz_companion_rejects_unclaimed_trailing_data(tmp_path, tail):
+    companion = tmp_path / "xtbopt.log"
+    companion.write_text((OPT / "xtbopt.log").read_text() + "\n" + tail)
+    with pytest.raises(ValueError, match="Invalid xTB sidecar"):
+        _associated(OPT, (companion,))
+
+
+def test_xtb_xyz_companion_checks_explicit_state_and_declared_position_columns(tmp_path):
+    path = tmp_path / "water.xyz"
+    path.write_text(
+        "3\ncharge 1 multiplicity 2 Properties=species:S:1:f:R:3:pos:R:3\n"
+        "O 7 8 9 0 0 0\nH 7 8 9 0 0 1\nH 7 8 9 1 0 0\n"
+    )
+    frame = _associated(OPEN, (path,))
+    np.testing.assert_allclose(frame.coords.m_as("angstrom"), [[0, 0, 0], [0, 0, 1], [1, 0, 0]])
+    path.write_text(path.read_text().replace("charge 1", "charge 0"))
+    with pytest.raises(ValueError, match="inconsistent charge"):
+        _associated(OPEN, (path,))
 
 
 @pytest.mark.parametrize(

@@ -16,11 +16,12 @@ from molop.io.base_models.DataClasses import (
 )
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
-from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.codec_exceptions import FormatMismatchError, ParseError
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     _finite_number,
     _last_group,
     _last_number,
+    _source_atom_order,
     _state_integer,
     _xtb_atomic_table,
     extract_xtb_bond_orders,
@@ -28,7 +29,7 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     spin_orbitals,
     xtb_energy,
 )
-from molop.io.logic.xtb.output.parsers._xtb_output_patterns import XTB_FLOAT_PATTERN
+from molop.io.logic.xtb.output.parsers._xtb_output_patterns import XTB_FLOAT_PATTERN, scalar_record
 from molop.unit import atom_ureg
 
 
@@ -38,21 +39,27 @@ def _rows(pattern: str) -> MolOPPattern:
 
 # Both 1.0 and 1.1 identify themselves with a build date, not a release number.
 _VERSION = _rows(
-    r"^[ \t]*(?:preliminary[ \t]+)?g-?xtb(?:\(EEQ BC\))?[ \t]+version[ \t]*:[ \t]*(?P<value>[^\r\n]+)"
+    r"^[ \t]*(?:preliminary[ \t]+)?g-?xtb(?:\(EEQ BC\))?[ \t]+version\b"
+    r"(?:[ \t]*:[ \t]*(?P<value>[^\r\n]*))?"
 )
 _COORD = _rows(r"^[ \t]*coord file:[ \t]*(?P<value>[^\r\n]+)")
-_CHARGE = _rows(r"^[ \t]*charge[ \t]+(?P<value>\S+)[ \t]*$")
-_OPEN = _rows(r"^[ \t]*nopen[ \t]+(?P<value>\S+)[ \t]*$")
+_CHARGE = scalar_record(r"charge(?=[ \t]|$)")
+_OPEN = scalar_record(r"nopen(?=[ \t]|$)")
 _UKS = _rows(r"^[ \t]*UKS[ \t]*\?[ \t]+(?P<value>[TF])[ \t]*$")
 _TEL = _rows(r"^[ \t]*Tel\(K\)[ \t]+(?P<value>\S+)[ \t]*$")
-_TOTAL = _rows(r"^[ \t]*total[ \t]+(?P<value>\S+)[ \t]*$")
-_TIME = _rows(r"^[ \t]*wall time for total[ \t]+(?P<value>\S+)[ \t]+s[ \t]*$")
-_GRADIENT = _rows(r"^[ \t]*norm of gradient[ \t]+(?P<value>\S+)[ \t]*$")
+_TOTAL = scalar_record(r"total\b(?![ \t]+WBO\b)")
+_TIME = scalar_record(r"wall time for total\b", r"[ \t]+s")
+_GRADIENT = scalar_record(r"norm of gradient\b")
 _EIGENVALUES = _rows(r"^[ \t]*(?:(?P<spin>alpha|beta)[ \t]+)?eigenvalues[ \t]*$")
 _CHARGES = _rows(r"^[ \t]*CN[ \t]+q_CN[ \t]+CN\(basis\)[ \t]+q[ \t]*$")
 _CHARGE_ROW = _rows(
     rf"^[ \t]*(?P<index>\d+)[ \t]+(?P<symbol>[A-Za-z]+)(?:[ \t]+{XTB_FLOAT_PATTERN}){{3}}"
     rf"[ \t]+(?P<charge>{XTB_FLOAT_PATTERN})[ \t]*$"
+)
+_DENSITY_HEADER = _rows(r"^[ \t]*ord[ \t]+CN[ \t]+Z[ \t]+Nel[ \t]+s[ \t]+p[ \t]+d[ \t]+f[ \t]*$")
+_DENSITY_ROW = _rows(
+    rf"^[ \t]*##[ \t]+(?P<index>\d+)[ \t]+(?P<symbol>[A-Za-z]+)"
+    rf"(?:[ \t]+{XTB_FLOAT_PATTERN}){{7}}[ \t]+a\+b[ \t]+dens[ \t]*$"
 )
 _DIPOLE = _rows(
     r"^[ \t]*dipole moment[ \t]+X[ \t]+Y[ \t]+Z[ \t]*\n"
@@ -67,13 +74,25 @@ def ensure_gxtb_content(text: str) -> None:
 
 def locate_gxtb_runs(text: str) -> tuple[LocatedSourceSegment, ...]:
     versions = _VERSION.find_matches(text)
+    if any(not (version["value"] or "").strip() for version in versions):
+        raise ParseError("Missing g-xTB version in run banner")
     starts = [0]
-    for previous, current in zip(versions, versions[1:], strict=False):
+    for index, version in enumerate(versions):
+        following = versions[index + 1].start() if index + 1 < len(versions) else len(text)
         # The coordinate name belongs to the following run and precedes its banner.
-        coord = _COORD.search(text, previous.end())
-        starts.append(
-            coord.start() if coord and coord.start() < current.start() else current.start()
-        )
+        coord = _COORD.search(text, version.end(), following)
+        if (
+            coord
+            and _TOTAL.search(text, version.end(), coord.start())
+            and (
+                following == len(text)
+                or _TOTAL.search(text, coord.end(), following)
+                or _COORD.search(text, coord.end(), following)
+            )
+        ):
+            raise ParseError("Missing g-xTB version after a new coordinate file")
+        if following < len(text):
+            starts.append(coord.start() if coord else following)
     starts.append(len(text))
     return tuple(
         LocatedSourceSegment(segment=block, frames=(block,))
@@ -111,6 +130,8 @@ def extract_gxtb_metadata(text: str) -> dict[str, Any]:
 def extract_gxtb_status(text: str) -> dict[str, Any]:
     lower = text.lower()
     seconds = _last_number(_TIME, text)
+    if seconds is not None and seconds < 0:
+        seconds = None
     energy = _last_number(_TOTAL, text)
     failed = any(
         word in lower for word in ("scf failed", "scf not converged", "scf did not converge")
@@ -147,8 +168,22 @@ def _orbitals(text: str) -> MolecularOrbitals | None:
 
 def gxtb_charge_table(text: str) -> tuple[list[int], dict[str, list[float]]]:
     if header := _CHARGES.search(text):
-        return _xtb_atomic_table(text[header.end() :], _CHARGE_ROW)
+        return _xtb_atomic_table(text[header.end() :], _CHARGE_ROW, require_end=True)
     return [], {}
+
+
+def gxtb_source_atoms(text: str) -> list[int]:
+    charges = gxtb_charge_table(text)[0]
+    # A damaged EEQ table need not lose the independently indexed atomic
+    # density table between its own header and the Wiberg section.
+    if header := _DENSITY_HEADER.search(text):
+        end = text.find("largest Wiberg", header.end())
+        if end >= 0:
+            body = text[header.end() : end].strip()
+            numbers, _ = _xtb_atomic_table(body, _DENSITY_ROW)
+            if len(numbers) == len(body.splitlines()):
+                return _source_atom_order(numbers, charges)
+    return charges
 
 
 def extract_gxtb_energy(text: str, *, capture_source_evidence: bool) -> dict[str, Any]:
@@ -163,10 +198,10 @@ def extract_gxtb_energy(text: str, *, capture_source_evidence: bool) -> dict[str
     return fields
 
 
-def extract_gxtb_electronic(text: str) -> dict[str, Any]:
+def extract_gxtb_electronic(text: str, expected: list[int] | None = None) -> dict[str, Any]:
     fields: dict[str, Any] = {}
     atoms, values = gxtb_charge_table(text)
-    if atoms:
+    if atoms and (not expected or atoms == expected):
         fields["charge_spin_populations"] = ChargeSpinPopulations.model_validate(
             {
                 "populations": {
@@ -186,7 +221,8 @@ def extract_gxtb_electronic(text: str) -> dict[str, Any]:
             fields["polarizability"] = Polarizability(
                 dipole=np.asarray(parts, dtype=float) * atom_ureg.elementary_charge * atom_ureg.bohr
             )
-    if orders := extract_xtb_bond_orders(text, len(atoms), atoms=atoms):
+    atoms = expected or atoms
+    if orders := extract_xtb_bond_orders(text, 0, atoms=atoms):
         orders["wiberg_bond_order"].metadata["source_program"] = "g-xTB"
         fields["bond_orders"] = orders
     if orbitals := _orbitals(text):

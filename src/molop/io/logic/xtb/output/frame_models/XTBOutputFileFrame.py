@@ -18,6 +18,7 @@ from molop.io.base_models.DataClasses import (
     Polarizability,
 )
 from molop.io.base_models.Mixins import DiskStorageMixin, MemoryStorageMixin
+from molop.io.codecs._shared.export_diagnostics import StoredFields
 from molop.io.logic.xtb.common import XTBOutputQMFieldsMixin
 from molop.unit import atom_ureg
 from molop.utils.types import ArrayN, PintArray3, PintArrayNx3
@@ -98,7 +99,12 @@ class XTBOutputFileFrameMixin(XTBOutputQMFieldsMixin):
         default=None,
         gt=0,
         exclude_if=lambda value: value is None,
-        description="Atom count implied by an auxiliary array, even when coordinates are absent",
+        description="Atom count from the source or its auxiliary arrays, even without coordinates",
+    )
+    source_atomic_numbers: list[int] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Ordered elements observed in stdout when the geometry is external",
     )
     atomic_dipole_moments: PlainQuantity | None = Field(
         default=None,
@@ -135,10 +141,26 @@ class XTBOutputFileFrameMixin(XTBOutputQMFieldsMixin):
     def _hessian_atom_count(self) -> int:
         return len(cast(Any, self).atoms) or self.source_atom_count or 0
 
+    @staticmethod
+    def missing_geometry_hint(frame: StoredFields) -> str | None:
+        """Recommend a geometry companion when stdout identifies all sites in order."""
+        numbers = getattr(frame, "source_atomic_numbers", None)
+        if numbers is None or not len(numbers):
+            return None
+        return (
+            f"The log identifies {len(numbers)} atoms but lacks their coordinates. "
+            "Load the matching geometry in source order with sidecars=True."
+        )
+
     @model_validator(mode="after")
     def physical_check(self) -> Self:
         """Allow property-only xTB logs whose command-line geometry is not embedded."""
         typed_self = cast(Any, self)
+        if self.source_atomic_numbers and (
+            self.source_atom_count != len(self.source_atomic_numbers)
+            or any(not 1 <= number <= 118 for number in self.source_atomic_numbers)
+        ):
+            raise ValueError("Invalid xTB source atomic numbers or atom count")
         if typed_self.atoms and self.source_atom_count not in (None, len(typed_self.atoms)):
             raise ValueError("xTB auxiliary array does not match the geometry atom count")
         num_atoms = self._hessian_atom_count()

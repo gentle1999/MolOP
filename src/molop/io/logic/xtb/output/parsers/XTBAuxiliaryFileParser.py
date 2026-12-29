@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
+from molop.io.codec_types import ReaderDetection
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.coords.parsers._coords_file_extractors import locate_xyz_frames
 from molop.io.logic.xtb.output.parsers._xtb_auxiliary import (
@@ -31,6 +32,11 @@ class XTBAuxiliaryFileParserMixin(XTBOutputFileParserMixin):
     format_id: ClassVar[str] = "xtbaux"
     _initial_metadata_phase = XTBMetadataParsePhase.AUXILIARY
     _assess_segment_calculation_status = False
+
+    @staticmethod
+    def confirms_header(prefix: str) -> bool:
+        # Once tagged, a malformed result line must not become a plain XYZ comment.
+        return xyz_version(prefix[:1024]) is not None
 
     @classmethod
     def _quick_check_file_format(cls, file_content: str) -> None:
@@ -73,27 +79,44 @@ class XTBAuxiliaryFileParserDisk(XTBAuxiliaryFileParserMixin, XTBOutputFileParse
         if path.name.lower().rsplit(".", 1)[-1] in NAMED_TABLES:
             return True
         if path.suffix.lower() == ".json":
-            # Native JSON identifies the program in its footer, which can
-            # follow a large orbital or multipole table.
+            # Native JSON places this key in the footer. A reserialized
+            # object can put it anywhere, even across two probe windows.
+            key = b'"xtb version"'
             with path.open("rb") as stream:
                 prefix = stream.read(cls.probe_bytes)
-                if not prefix.lstrip().startswith(b"{"):
+                if not prefix.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"{"):
                     return False
-                if b'"xtb version"' in prefix:
+                if key in prefix.lower():
                     return True
                 if len(prefix) < cls.probe_bytes:
                     return False
                 stream.seek(-cls.probe_bytes, 2)
-                return b'"xtb version"' in stream.read()
-        if path.suffix.lower() in {".log", ".xyz"}:
-            with path.open(encoding="utf-8", errors="ignore") as stream:
-                return xyz_version(stream.read(1024)) is not None
+                if key in stream.read().lower():
+                    return True
+                stream.seek(cls.probe_bytes)
+                while chunk := stream.read(cls.probe_bytes):
+                    prefix = prefix[1 - len(key) :] + chunk
+                    if key in prefix.lower():
+                        return True
+                return False
+        if path.suffix.lower() in {".log", ".xyz", ".hess"}:
+            with path.open(encoding="utf-8-sig", errors="ignore") as stream:
+                text_prefix = stream.read(1024)
+            if path.suffix.lower() == ".hess":
+                # Only named tables may start with bare numbers. A matrix
+                # without a header is ambiguous with a damaged ORCA file.
+                return text_prefix.lstrip().partition("\n")[0].strip().lower() == "$hessian"
+            return cls.confirms_header(text_prefix)
         return super().probe_file_format(path)
 
 
 def register(registry: Registry) -> None:
     register_parser_reader(
-        registry, XTBAuxiliaryFileParserDisk, XTBAuxiliaryFileParserMemory, priority=120
+        registry,
+        XTBAuxiliaryFileParserDisk,
+        XTBAuxiliaryFileParserMemory,
+        priority=120,
+        detection=ReaderDetection(confirm_header=XTBAuxiliaryFileParserMixin.confirms_header),
     )
 
 

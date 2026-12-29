@@ -13,7 +13,6 @@ from molop.io.base_models.FrameParser import FrameParseContext
 from molop.io.base_models.source import normalize_parser_line_endings
 from molop.io.logic.coords.parsers._coords_file_extractors import locate_xyz_frames
 from molop.io.logic.qm._merge import check_orbital_levels
-from molop.io.logic.xtb.output.parsers._gxtb_extractors import gxtb_charge_table
 from molop.io.logic.xtb.output.parsers._xtb_auxiliary import (
     GEOMETRY_KINDS,
     auxiliary_kind,
@@ -23,8 +22,6 @@ from molop.io.logic.xtb.output.parsers._xtb_electronic import read_xtb_json, xtb
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     _command_tokens,
     _option_value,
-    _xtb_charge_table,
-    split_xtb_vertical_sections,
 )
 from molop.io.sidecars import SidecarTrace, discoverable, read_sidecar, select_sidecars
 
@@ -217,10 +214,9 @@ def _merge(
     fields: dict[str, Any],
     extra: dict[str, Any],
     kind: str,
-    expected: list[int],
     trace: SidecarTrace,
 ) -> None:
-    atoms = fields.get("atoms") or expected
+    atoms = fields.get("atoms") or fields.get("source_atomic_numbers", [])
     count = len(atoms) or fields.get("source_atom_count")
     new_count = len(extra.get("atoms", [])) or extra.get("source_atom_count")
     if count and new_count and count != new_count:
@@ -323,22 +319,16 @@ def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParse
     )
     if not paths:
         return
-    reference = split_xtb_vertical_sections(text)[0]
-    expected = (
-        fields.get("atoms")
-        or (
-            gxtb_charge_table(text)
-            if metadata.get("qm_software") == "g-xTB"
-            else _xtb_charge_table(reference)
-        )[0]
-    )
     sources = []
 
-    # Sparse WBO needs the atom count from other sources. Apply JSON before
-    # Molden so that full spin-resolved coefficient data take precedence.
+    # Resolve real atoms before splitting He center markers or sparse WBO
+    # pairs. Apply JSON before Molden to keep spin-resolved coefficients.
     def priority(path: Path) -> int:
-        suffix = path.name.lower().rsplit(".", 1)[-1]
-        return {"json": 1, "input": 2, "molden": 2, "wfn": 2, "wbo": 3}.get(suffix, 0)
+        name = path.name.lower()
+        if name == "lmocent.coord" or name.endswith(".lmocent.coord"):
+            return 3
+        suffix = name.rsplit(".", 1)[-1]
+        return {"json": 1, "input": 2, "molden": 2, "wfn": 2, "wbo": 4}.get(suffix, 0)
 
     for path in sorted(paths, key=priority):
         trace = SidecarTrace()
@@ -361,12 +351,13 @@ def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParse
             if options.only_extract_structure and kind not in GEOMETRY_KINDS:
                 continue
             if kind == "xyz":
-                frames = list(locate_xyz_frames(block))
+                frames = locate_xyz_frames(block)
                 if not frames:
                     raise ValueError("missing XYZ geometry")
+                final_frame = frames[-1]
                 if len(frames) > 1 and path.suffix.lower() != ".log":
                     raise ValueError("ambiguous multi-frame XYZ companion")
-                block = frames[-1].text(block)
+                block = final_frame.text(block)
             json_data = None
             if kind == "json":
                 json_data = read_xtb_json(block)
@@ -377,21 +368,29 @@ def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParse
                     and info["method"].lower() != metadata["method"].lower()
                 ):
                     raise ValueError("inconsistent method between xTB sources")
-                if "number of unpaired electrons" in json_data and info[
-                    "multiplicity"
-                ] != metadata.get("multiplicity"):
-                    raise ValueError("inconsistent multiplicity between xTB sources")
                 if info["method"] and metadata.get("method"):
                     trace.checked.add("method")
-                if "number of unpaired electrons" in json_data:
-                    trace.checked.add("multiplicity")
+                # Defaults (neutral, singlet) do not identify a job. Compare
+                # only states explicitly printed in the JSON or program call.
+                tokens = _command_tokens(info["keywords"])
+                for key, flags in (
+                    ("charge", ("--charge", "--chrg", "-c")),
+                    ("multiplicity", ("--uhf", "-u")),
+                ):
+                    if _option_value(tokens, *flags) is not None or (
+                        key == "multiplicity" and "number of unpaired electrons" in json_data
+                    ):
+                        if info[key] != metadata.get(key):
+                            raise ValueError(f"inconsistent {key} between xTB sources")
+                        trace.checked.add(key)
+            count = len(fields.get("atoms", [])) or fields.get("source_atom_count")
             extra = extract_auxiliary(
                 block,
                 kind,
                 structure_only=options.only_extract_structure,
                 evidence=options.capture_source_evidence,
                 method=metadata.get("method"),
-                atom_count=len(fields.get("atoms") or expected) or fields.get("source_atom_count"),
+                atom_count=count,
                 json_data=json_data,
             )
             for key in ("charge", "multiplicity"):
@@ -399,7 +398,7 @@ def supplement_xtb_result(text: str, fields: dict[str, Any], context: FrameParse
                     raise ValueError(f"inconsistent {key} between xTB sources")
                 if key in extra and key in metadata:
                     trace.checked.add(key)
-            _merge(fields, extra, kind, expected, trace)
+            _merge(fields, extra, kind, trace)
         except (ValueError, OSError) as exc:
             raise ValueError(f"Invalid xTB sidecar {path.name}: {exc}") from exc
         sources.append(trace.source(path, kind, source, options))

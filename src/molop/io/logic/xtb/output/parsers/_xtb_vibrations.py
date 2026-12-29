@@ -76,7 +76,11 @@ def extract_vibspectrum(text: str, *, standalone: bool) -> dict[str, Any]:
             continue
         tokens = line.split()
         if not standalone:
-            if not tokens[0].isdecimal() or int(tokens[0]) != len(frequencies) + 1:
+            if (
+                not tokens[0].isascii()
+                or not tokens[0].isdecimal()
+                or int(tokens[0]) != len(frequencies) + 1
+            ):
                 raise ValueError("xTB vibspectrum requires successive one-based mode numbers")
             tokens = tokens[1:]
             while tokens and tokens[-1].lower() in {"-", "yes", "no"}:
@@ -84,7 +88,7 @@ def extract_vibspectrum(text: str, *, standalone: bool) -> dict[str, Any]:
             # Only a symmetry label may precede the numerical columns.
             if tokens and tokens[0][0].isalpha() and tokens[0].lower() not in {"inf", "nan"}:
                 tokens.pop(0)
-        values = [_finite_number(token) for token in tokens]
+        values = [_finite_number(token) if token.isascii() else None for token in tokens]
         if len(values) != 2 + activity + cross_section or None in values:
             raise ValueError(f"Invalid xTB spectrum row: {line!r}")
         freq, intensity, *extra = [value for value in values if value is not None]

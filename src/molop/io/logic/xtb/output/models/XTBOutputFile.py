@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
 from pint._typing import UnitLike
 
@@ -12,10 +12,6 @@ from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import (
     XTBOutputFileFrameMemory,
 )
 from molop.unit import atom_ureg
-
-
-if TYPE_CHECKING:
-    from molop.io.codec_registry import Registry
 
 
 class XTBOutputFileMixin(XTBOutputQMFieldsMixin):
@@ -39,10 +35,6 @@ class XTBOutputFileDisk(
     XTBOutputFileMixin,
     BaseCalcFile[XTBOutputFileFrameDisk],
 ): ...
-
-
-def register(registry: Registry) -> None:
-    _ = registry
 
 
 __all__ = ["XTBOutputFileDisk", "XTBOutputFileMemory"]

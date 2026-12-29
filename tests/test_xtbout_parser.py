@@ -12,9 +12,11 @@ from molop.io.codec_exceptions import UnsupportedFormatError
 from molop.io.logic.xtb.output.models.XTBOutputFile import XTBOutputFileDisk
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     extract_xtb_coords,
+    extract_xtb_dipole,
     extract_xtb_final_energy,
     extract_xtb_orbitals,
     extract_xtb_populations,
+    extract_xtb_rotation_constants,
     extract_xtb_single_point_properties,
     extract_xtb_vibrations,
 )
@@ -38,13 +40,21 @@ FIXTURE_DIR = Path(__file__).resolve().parent / "test_files" / "xtbout"
         "$coord\n0 0 0 *\n$end",
         "$coord frac\n0 0 1 C\n$end",
         "$coord\n0 0 1 C\n$endother",
+        "$coord\n0 0 1 C\n$end 3",
+        "$coord\n0 0 1 C\n$end\n$coord\n0 0 0 H\n$end",
+        "$coord\n0 0 1 C 0 1 2 H\n$end",
+        "$coord\n0 0 ２ C\n$end",
         "$coord\n1_2 0 0 O\n$end",
         "1\n xtb: test\nO 0 0 0\nH 1 0 0",
+        "1\n xtb: test\nO 0 0 0 H 1 0 0",
+        "1\n xtb: test\nO 0 0 0\n\nH 1 0 0",
+        "1\n xtb: test\nO 0 0 0\nH nan 0 0",
         "not a recognized geometry",
         "0\nempty XYZ",
         "2\n xtb: test\nO 0 0 0\nH nan 0 1",
         "2\n xtb: test\nO 0 0 0",
         "  2  0  0  0  0  0  999 V2000\n  0.0 0.0 0.0 O",
+        "  1  0  0  0  0  0  999 V2000\n  0.0 0.0 0.0 O\n  0.0 0.0 1.0 H\nM  END",
     ],
 )
 def test_xtb_malformed_final_structure_cannot_become_a_partial_geometry(block):
@@ -114,6 +124,20 @@ def test_xtb_explicit_coord_unit_and_precision_are_respected():
     assert precision == 2
     with pytest.raises(ValueError, match="number of atoms"):
         extract_xtb_coords("number of atoms : 2\nfinal structure:\n$coord\n0 0 1 H\n$end")
+
+
+@pytest.mark.parametrize("token", ["2.1", "1_0", "1 2", "*****", "-1", "0", ""])
+def test_xtb_bad_printed_atom_count_is_not_treated_as_missing(token):
+    with pytest.raises(ValueError, match="xTB number of atoms"):
+        extract_xtb_coords(f"number of atoms : {token}\nfinal structure:\n$coord\n0 0 1 H\n$end\n")
+
+
+def test_xtb_printed_coord_permits_frozen_atoms_comments_and_later_results():
+    atoms, coords, precision, _ = extract_xtb_coords(
+        "final structure:\n$coord angs\n1.25d+00 0 0 c F # fixed\n$end\n total energy -5 Eh\n"
+    )
+    assert atoms == [6] and precision == 2
+    assert coords[0, 0].m_as("angstrom") == pytest.approx(1.25)
 
 
 def test_xtb_mass_and_raman_sections_remain_independent_without_ir():
@@ -430,6 +454,9 @@ def test_xtb_fukui_tables_must_match_source_indices_and_independent_elements(old
 @pytest.mark.parametrize("row", ["1 999 X 0.0 0.0", "1 1 H 0.0 1D+999", "1 1 H 0.0 0.1bad"])
 def test_xtb_invalid_charges_do_not_poison_the_frame(row):
     assert extract_xtb_populations("# Z covCN q C6AA\n" + row) is None
+
+
+def test_xtb_mulliken_table_rejects_unknown_elements():
     assert extract_xtb_populations("Mulliken/CM5 charges n(s) n(p) n(d)\n1Xx 0.0 0.1") is None
 
 
@@ -645,6 +672,74 @@ def test_xtb_invalid_final_energy_does_not_reuse_an_earlier_iteration(form, bad)
     assert extract_xtb_final_energy(form.format("\n-1.0"), **opts) is None
 
 
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "| TOTAL ENERGY",
+        "| TOTAL ENERGY -1.2",
+        "| TOTAL ENERGY -1.2 eV |",
+        ":: total energy  Eh ::",
+        "total energy 1.2 Ehx",
+        "* total energy :",
+        "total E :",
+    ],
+)
+def test_xtb_final_energy_requires_a_complete_record_with_a_known_unit(tail):
+    text = "total energy -12.3 Eh\n" + tail
+    assert extract_xtb_final_energy(text, method=None, capture_source_evidence=False) is None
+
+
+@pytest.mark.parametrize("tail", ["", "-0.3", "0.2 Eh/angstrom", "0.2 Eh/a0bad"])
+def test_xtb_truncated_or_mislabeled_gradient_is_not_in_atomic_units(tail):
+    from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
+        extract_xtb_final_gradient_norm,
+        extract_xtb_optimization_status,
+    )
+
+    text = (
+        "energy convergence 1e-5 eV\n"
+        f"grad. convergence {tail}\ngradient norm : 0.1 Eh/α\ngradient norm : {tail}\n"
+        f":: gradient norm 0.2 Eh/a0 ::\n| GRADIENT NORM {tail}"
+    )
+    assert extract_xtb_final_gradient_norm(text) is None
+    status, gradient, threshold = extract_xtb_optimization_status(text, requested=True)
+    assert status.energy_change_threshold is None
+    assert gradient is None and threshold is None
+
+
+@pytest.mark.parametrize("tail", ["1D999 sec", "-1 sec", "NaN sec", "1.2", "4 secX"])
+@pytest.mark.parametrize("header", ["", "total:\n"])
+def test_xtb_invalid_timing_is_independent_of_other_durations(header, tail):
+    from molop.io.logic.xtb.output.parsers._xtb_output_extractors import extract_xtb_timings
+
+    timings = extract_xtb_timings(
+        "* wall-time: 0 d, 0 h, 0 min, 1 sec\n"
+        f"{header}* wall-time: 0 d, 0 h, 1 min, {tail}\n"
+        "* cpu-time: 0 d, 0 h, 1 min, 2D+00 sec"
+    )
+    assert timings["wall_time"] is None and timings["running_time"] is None
+    assert timings["cpu_time"].m_as("second") == 62
+
+
+def test_xtb_timing_unit_cannot_come_from_another_line():
+    from molop.io.logic.xtb.output.parsers._xtb_output_extractors import extract_xtb_timings
+
+    assert extract_xtb_timings("total:\n* wall-time: 0 d, 0 h, 0 min, 3\nsec")["wall_time"] is None
+
+
+def test_xtb_truncated_thermochemistry_cannot_reuse_old_enthalpy():
+    from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
+        extract_xtb_thermal_information,
+    )
+
+    data = extract_xtb_thermal_information(
+        "| TOTAL ENTHALPY -2 Eh |\n| TOTAL FREE ENERGY -2 Eh |\n"
+        ":: zero point energy 0.01 Eh ::\n| TOTAL ENTHALPY 8 eV |\n| TOTAL FREE ENERGY"
+    )
+    assert data.H_T is None and data.G_T is None
+    assert data.ZPVE.m_as("hartree / particle") == pytest.approx(0.01)
+
+
 @pytest.mark.parametrize("filename", ["xtb_6_1_opt.out", "6-6-1.out", "6-6-1-hess.out"])
 def test_xtb_electronic_temperature_on_file_and_frame(filename):
     parsed = XTBOutputFileParserDisk().parse(str(FIXTURE_DIR / filename))
@@ -786,11 +881,6 @@ def test_xtb_invalid_final_scalars_do_not_supply_prefixes_or_stale_values(bad):
 
 @pytest.mark.parametrize("bad", ["1D999", "2.0D-", "3.4bad", "*****", ""])
 def test_xtb_vector_properties_do_not_reuse_values_from_an_earlier_table(bad):
-    from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
-        extract_xtb_dipole,
-        extract_xtb_rotation_constants,
-    )
-
     constants = "rotational constants/cm⁻¹ : "
     assert extract_xtb_rotation_constants(f"{constants}1 2 3\n{constants}4 5 {bad}\n") is None
     header = "molecular dipole:\n   x y z tot (Debye)\n"
@@ -798,7 +888,10 @@ def test_xtb_vector_properties_do_not_reuse_values_from_an_earlier_table(bad):
     density = " dipole moment from electron density (au)\n X Y Z\n"
     assert extract_xtb_dipole(valid + header + f" full: -1 {bad} 0 2.542\n") is None
     assert extract_xtb_dipole(valid + density + f" -1 0 {bad} total (Debye): 2.542\n") is None
-    # A clipped six-component quadrupole is never a three-component dipole.
+
+
+def test_xtb_clipped_quadrupole_cannot_be_treated_as_a_dipole():
+    valid = "molecular dipole:\n   x y z tot (Debye)\n full: 1.00D+00 0 0 2.542\n"
     quad = "molecular quadrupole (traceless):\n xx xy yy xz yz zz\n full: 10 20 30\n"
     assert extract_xtb_dipole(quad) is None
     np.testing.assert_allclose(
