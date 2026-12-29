@@ -195,6 +195,16 @@ def test_conversion_details_allow_backdrop_and_explicit_dismissal() -> None:
     assert '<form method="dialog">' in dialog[2]
 
 
+def _without_doc_comments(text: str) -> str:
+    return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+
+
+def test_format_metadata_does_not_count_as_visible_text() -> None:
+    markers = "<!-- feature-area:Reader --><!-- parsing-basis:\nReader -->"
+    assert not _without_doc_comments(markers).strip()
+    assert _without_doc_comments(f"{markers}读取<!-- note -->") == "读取"
+
+
 def test_every_format_capability_has_traceable_bilingual_parsing_basis() -> None:
     """Every capability needs a user-facing source and interpretation, in both locales."""
     repo_root = Path(__file__).resolve().parents[2]
@@ -224,7 +234,7 @@ def test_every_format_capability_has_traceable_bilingual_parsing_basis() -> None
                 assert area not in rows, (page, area)
                 cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
                 assert len(cells) == 3 and all(cells), (page, area)
-                assert re.sub(r"<!--.*?-->", "", cells[0]).strip(), (page, area)
+                assert _without_doc_comments(cells[0]).strip(), (page, area)
                 rows[area] = cells
             assert set(rows) == {feature.area for feature in report.features}, page
 
@@ -237,7 +247,7 @@ def test_property_references_are_user_documentation() -> None:
         pages = [reference / "data_model.md"]
         pages.extend(reference.glob("formats/*.md"))
         for page in pages:
-            text = re.sub(r"<!--.*?-->", "", page.read_text(encoding="utf-8"), flags=re.S)
+            text = _without_doc_comments(page.read_text(encoding="utf-8"))
             for token in forbidden:
                 assert token not in text.lower(), (page, token)
 
