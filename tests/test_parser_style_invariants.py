@@ -1170,7 +1170,6 @@ def test_g16_output_file_parser_uses_extractor_boundary() -> None:
         "extract_g16_charge_multiplicity",
         "extract_g16_keywords",
         "extract_g16_options",
-        "extract_g16_running_time",
         "extract_g16_solvent",
         "extract_g16_standard_orientation_transformation_matrix",
         "extract_g16_temperature_and_pressure",
@@ -1182,6 +1181,7 @@ def test_g16_output_file_parser_uses_extractor_boundary() -> None:
         files / "G16LogFileParser.py",
         required=(
             *extractors,
+            "extract_g16_timings",
             "locate_g16_sections",
             "locate_g16_section_frames",
         ),
@@ -1208,7 +1208,7 @@ def test_g16_output_file_parser_uses_extractor_boundary() -> None:
     )
     _assert_source(
         files / "_g16_log_file_extractors.py",
-        required=(f"def {name}" for name in extractors),
+        required=(f"def {name}" for name in (*extractors, "extract_g16_running_time")),
         forbidden=("def split_g16_sections", "def split_g16_section_frames"),
     )
 

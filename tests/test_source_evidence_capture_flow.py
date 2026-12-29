@@ -221,6 +221,45 @@ def test_base_parser_captures_before_release_and_propagates_to_frame_parser() ->
     assert parsed.frames[0].frame_content == ""
 
 
+@pytest.mark.parametrize(("early", "release"), [(True, True), (True, False), (False, True)])
+def test_frame_text_lifetime_respects_reader_and_caller(early: bool, release: bool) -> None:
+    earlier_text: list[str] = []
+
+    class Reader(XYZFileParserMemory):
+        def _postprocess_parsed_frame(self, frame: Any, chem_file: Any, **kwargs: Any) -> None:
+            if chem_file.frames:
+                earlier_text.append(chem_file[0].frame_content)
+                assert frame.frame_content == _SECOND_XYZ_TEXT
+
+    class EarlyReader(Reader):
+        _release_frame_text_early: ClassVar[bool] = True
+
+    reader = EarlyReader if early else Reader
+    parsed = reader(capture_source_evidence=True).parse_bytes(
+        _TWO_XYZ_TEXT.encode(), release_file_content=release
+    )
+    assert earlier_text == ["" if early and release else _XYZ_TEXT]
+    assert parsed.file_content == ("" if release else _TWO_XYZ_TEXT)
+    assert parsed.file_size == len(_TWO_XYZ_TEXT.encode())
+    for frame, text in zip(parsed, (_XYZ_TEXT, _SECOND_XYZ_TEXT), strict=True):
+        assert frame.frame_content == ("" if release else text)
+        assert frame.source_block_sha256 == sha256(text.encode()).hexdigest()
+
+
+def test_releasing_a_parsed_file_does_not_change_a_borrowed_frame() -> None:
+    source = XYZFileParserMemory().parse(_TWO_XYZ_TEXT)
+
+    class BorrowingFrameParser(XYZFileFrameParserMemory):
+        def parse(self, block: str, **kwargs: Any) -> Any:
+            return source[0]
+
+    parser = XYZFileParserMemory()
+    parser._frame_parser = BorrowingFrameParser
+    parsed = parser.parse(_SECOND_XYZ_TEXT, release_file_content=True)
+    assert parsed[0] is not source[0] and parsed[0].frame_content == ""
+    assert source[0].frame_content == _XYZ_TEXT and source[0].next is source[1]
+
+
 def test_only_last_filter_preserves_the_original_frame_index() -> None:
     parsed = XYZFileParserMemory(
         capture_source_evidence=True,

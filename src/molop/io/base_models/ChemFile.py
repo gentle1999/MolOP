@@ -430,7 +430,8 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         self._source_size_bytes = self.file_size
         self.file_content = ""
         for frame in self._frames_:
-            frame.release_frame_content()
+            if frame.frame_content:
+                frame.release_frame_content()
 
     def log_with_file_info(self, content: str, level: str = "info"):
         filename = getattr(self, "filename", None)

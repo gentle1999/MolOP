@@ -17,6 +17,7 @@ from molop.io.logic.gaussian.log.frame_parsers._g16_extractors import (
 )
 from molop.io.logic.gaussian.log.frame_parsers._g16_shared import _extract_labeled_float_tokens
 from molop.io.logic.gaussian.log.locators import (
+    LocatedTextBlock,
     locate_g16_section_frames,
     locate_g16_sections,
 )
@@ -714,6 +715,26 @@ def test_section_headers_keep_source_order_and_leading_blank_lines():
     ]
     text = "".join(sections)
     assert [block.text(text) for block in locate_g16_sections(text)] == sections
+
+
+def test_geometry_locator_scans_only_the_requested_section_without_copying_it():
+    class WholeLog(str):
+        def __getitem__(self, index):
+            assert not isinstance(index, slice)
+            return super().__getitem__(index)
+
+    header = "   Input orientation:\r\n  -----\r\n Center Atomic\r\n"
+    text = header * 4
+    size = len(header)
+    section = LocatedTextBlock(size, 3 * size)
+    frames = locate_g16_section_frames(WholeLog(text), section)
+    assert [frame.text(text) for frame in frames] == [header, header]
+    # Callers can also supply a block that begins in the middle of a line.
+    partial = "prefix" + header
+    section = LocatedTextBlock(6, len(partial))
+    assert locate_g16_section_frames(partial, section) == (section,)
+    with pytest.raises(ValueError, match="exceeds"):
+        locate_g16_section_frames(header, section)
 
 
 def test_spin_columns_keep_line_boundaries_and_skip_unrelated_mentions():

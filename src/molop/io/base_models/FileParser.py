@@ -8,7 +8,7 @@ Description: 请填写简介
 
 import os
 from abc import abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from dataclasses import field as dataclass_field
 from enum import Enum, auto
@@ -83,6 +83,7 @@ class _FileParseState(Generic[FileT]):
     artifact: dict[str, Any]
     options: ParseOptions
     provenance: ParserProvenance
+    release_frame_text: bool
     segments: list[_Segment] = dataclass_field(default_factory=list)
     selected: list[_Segment] = dataclass_field(default_factory=list)
     metadata: dict[str, Any] = dataclass_field(default_factory=dict)
@@ -121,6 +122,9 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
     _chem_file: type[FileT] = PrivateAttr()
     _file_path: str | None = PrivateAttr(default=None)
     _parse_unselected_segment_metadata: ClassVar[bool] = False
+    # Opt in when later frames and file finalization only need structured data.
+    # Other readers, including plugins, can still inspect earlier frames' text.
+    _release_frame_text_early: ClassVar[bool] = False
     _reassembles_wrapped_bytes: ClassVar[bool] = False
     _segment_scoped_frame_metadata: ClassVar[frozenset[str]] = frozenset(
         {"status", "running_time", "cpu_time", "wall_time", "cpu_time_source"}
@@ -875,6 +879,23 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             metadata["multiplicity"] = first_frame.multiplicity
             chem_file.multiplicity = first_frame.multiplicity
 
+    def _parse_with_content_policy(
+        self,
+        parse: Callable[..., FileT],
+        release_file_content: bool,
+        /,
+        *args: Any,
+        **kwargs: Any,
+    ) -> FileT:
+        # Only an explicit opt-in on the concrete parser can change the lifetime
+        # of earlier frame text. Keep the original call signature for plugins.
+        if release_file_content and vars(type(self)).get("_release_frame_text_early", False):
+            kwargs["release_frame_text"] = True
+        model = parse(*args, **kwargs)
+        if release_file_content:
+            model.release_file_content()
+        return model
+
     def _parse(
         self,
         source: str,
@@ -882,6 +903,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         *,
         total_charge: int | None = None,
         total_multiplicity: int | None = None,
+        **content_policy: Any,
     ) -> FileT:
         """Run the shared source, metadata, frame, and evidence lifecycle."""
         decoded_source = self._load_source(source, source_type)
@@ -890,6 +912,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             source_path=source if source_type == "file_path" else None,
             total_charge=total_charge,
             total_multiplicity=total_multiplicity,
+            **content_policy,
         )
 
     def _default_frame_indices(self, frame_count: int) -> range:
@@ -1006,6 +1029,10 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
                 ),
                 is_final_frame=job.index == len(state.segments) - 1 and index == count - 1,
             )
+            if frame._attached_to_file:
+                # A plugin may return a frame borrowed from another file.
+                # Detach it before changing its text, charge or source metadata.
+                frame = frame.model_copy(deep=True)
             frame.frame_content = (
                 text if state.parser_text is state.source.text else block.text(state.source.text)
             )
@@ -1040,7 +1067,11 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
                     file_frame_index=job.frame_offset + index,
                     segment_frame_count=count,
                 )
-            state.model._attach_frame(frame)
+            attached = state.model._attach_frame(frame)
+            if state.release_frame_text:
+                # Keep the original block through postprocessing and evidence
+                # capture, then avoid retaining a second copy of the trajectory.
+                attached.release_frame_content()
         if state.next_segment < len(state.selected):
             return _FileParsePhase.SEGMENT
         return _FileParsePhase.FINALIZE
@@ -1084,6 +1115,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
         source_path: str | None = None,
         total_charge: int | None = None,
         total_multiplicity: int | None = None,
+        release_frame_text: bool = False,
     ) -> FileT:
         """Parse one already-loaded source through the shared in-memory lifecycle."""
 
@@ -1134,6 +1166,7 @@ class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]
             artifact=artifact_metadata,
             options=self.parse_options,
             provenance=parser_provenance,
+            release_frame_text=release_frame_text,
         )
         del parser_file_content
         phase = _FileParsePhase.LOCATE
@@ -1173,15 +1206,14 @@ class BaseFileParserMemory(BaseFileParser[FileT, FrameT, FrameParserT]):
         total_multiplicity: int | None = None,
         release_file_content: bool = False,
     ) -> FileT:
-        _chem_file = self._parse(
+        return self._parse_with_content_policy(
+            self._parse,
+            release_file_content,
             source=file_content,
             source_type="string",
             total_charge=total_charge,
             total_multiplicity=total_multiplicity,
         )
-        if release_file_content:
-            _chem_file.release_file_content()
-        return _chem_file
 
     def parse_bytes(
         self,
@@ -1212,14 +1244,13 @@ class BaseFileParserMemory(BaseFileParser[FileT, FrameT, FrameParserT]):
     ) -> FileT:
         """Parse a decoded in-memory source while preserving exact byte offsets."""
 
-        _chem_file = self._parse_decoded_source(
+        return self._parse_with_content_policy(
+            self._parse_decoded_source,
+            release_file_content,
             source,
             total_charge=total_charge,
             total_multiplicity=total_multiplicity,
         )
-        if release_file_content:
-            _chem_file.release_file_content()
-        return _chem_file
 
 
 class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
@@ -1263,15 +1294,14 @@ class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
         release_file_content: bool = False,
     ) -> FileT:
         file_path = self._check_file_path(absolute_path(file_path))
-        _chem_file = self._parse(
+        return self._parse_with_content_policy(
+            self._parse,
+            release_file_content,
             source=file_path,
             source_type="file_path",
             total_charge=total_charge,
             total_multiplicity=total_multiplicity,
         )
-        if release_file_content:
-            _chem_file.release_file_content()
-        return _chem_file
 
     def parse_bytes(
         self,
@@ -1308,15 +1338,14 @@ class BaseFileParserDisk(BaseFileParser[FileT, FrameT, FrameParserT]):
         """Parse a decoded source without reopening its filesystem path."""
 
         normalized_path = absolute_path(file_path)
-        _chem_file = self._parse_decoded_source(
+        return self._parse_with_content_policy(
+            self._parse_decoded_source,
+            release_file_content,
             source,
             source_path=normalized_path,
             total_charge=total_charge,
             total_multiplicity=total_multiplicity,
         )
-        if release_file_content:
-            _chem_file.release_file_content()
-        return _chem_file
 
     @classmethod
     def _quick_check_file_prefix(cls, prefix: str) -> None:

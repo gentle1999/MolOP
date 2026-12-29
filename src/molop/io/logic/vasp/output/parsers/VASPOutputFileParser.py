@@ -131,6 +131,7 @@ class VASPOutputFileParserMemory(
         VASPOutputFileMemory, VASPOutputFileFrameMemory, VASPOutputFileFrameParserMemory
     ],
 ):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = VASPOutputFileMemory
     _frame_parser = VASPOutputFileFrameParserMemory
 
@@ -140,6 +141,7 @@ class VASPOutputFileParserDisk(
     QMFrameRoles,
     BaseFileParserDisk[VASPOutputFileDisk, VASPOutputFileFrameDisk, VASPOutputFileFrameParserDisk],
 ):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = VASPOutputFileDisk
     _frame_parser = VASPOutputFileFrameParserDisk
     allowed_formats = (".outcar", ".vaspout", ".out", ".log")

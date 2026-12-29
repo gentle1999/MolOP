@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 from collections.abc import Mapping
 
 import numpy as np
@@ -11,6 +12,7 @@ from molop.io.base_models.DataClasses import GaussianBasis, Wavefunction
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import FCHKRecord
 from molop.io.logic.wavefunction.parsers._basis import ANGULAR, BasisBuilder
 from molop.unit import atom_ureg
+from molop.utils.arrays import all_finite
 from molop.utils.functions import fill_symmetric_matrix
 
 
@@ -19,6 +21,15 @@ _DENSITIES = {
     for kind in ("Total", "Spin")
     for method in ("SCF", "MP2", "MP3", "MP4", "CC", "CI")
 }
+MATRIX_LABELS = frozenset(
+    {
+        "Alpha MO coefficients",
+        "Beta MO coefficients",
+        "Overlap Matrix",
+        "Orthonormal basis",
+        *_DENSITIES,
+    }
+)
 _ELECTRON_COUNTS = ("Number of electrons", "Number of alpha electrons", "Number of beta electrons")
 WAVEFUNCTION_LABELS = frozenset(
     {
@@ -35,13 +46,9 @@ WAVEFUNCTION_LABELS = frozenset(
         "Primitive exponents",
         "Contraction coefficients",
         "P(S=P) Contraction coefficients",
-        "Alpha MO coefficients",
-        "Beta MO coefficients",
-        "Overlap Matrix",
-        "Orthonormal basis",
+        *MATRIX_LABELS,
         "Virial Ratio",
         "Post-SCF wavefunction norm",
-        *_DENSITIES,
     }
 )
 
@@ -62,12 +69,12 @@ def _scalar(records: Mapping[str, FCHKRecord], label: str) -> float | None:
 
 def _array(records: Mapping[str, FCHKRecord], label: str, kind: str = "R") -> np.ndarray:
     record = records.get(label)
-    if record and record.data_type == kind and isinstance(record.value, list):
+    if record and record.data_type == kind and isinstance(record.value, (list, array)):
         try:
             values = np.asarray(record.value, dtype=np.int64 if kind == "I" else float)
         except OverflowError:
             return np.array([])
-        if np.isfinite(values).all():
+        if all_finite(values):
             return values
     return np.array([])
 
@@ -221,12 +228,19 @@ def extract_fchk_wavefunction(
         # In particular, replacing damaged effective charges with Z changes
         # the physical system when exporting ECP wavefunctions.
         return None
+    if not blocks:
+        coefficients = np.empty((0, width))
+    elif unrestricted:
+        coefficients = np.vstack((blocks["Alpha"], blocks["Beta"]))
+    else:
+        # Restricted orbitals are already a complete contiguous matrix.
+        coefficients = blocks["Alpha"]
     return Wavefunction(
         source_format=source_format,
         orbital_kind="molecular" if blocks else "unknown",
         basis=basis,
         nuclear_charges=charges if len(charges) == len(atoms) else np.asarray(atoms, dtype=float),
-        coefficients=np.vstack(tuple(blocks.values())) if blocks else np.empty((0, width)),
+        coefficients=coefficients,
         spins=spins,
         spin_resolved=unrestricted and bool(blocks),
         spin_assignment="reported" if blocks else "unknown",

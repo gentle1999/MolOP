@@ -14,7 +14,9 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     extract_fchk_forces,
     extract_fchk_hessian,
     extract_fchk_populations,
+    extract_fchk_structure,
     extract_fchk_vibrations,
+    parse_fchk_frame_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     FCHKRecord,
@@ -406,9 +408,9 @@ def test_fchk_reuses_records_for_metadata_and_the_frame(monkeypatch, structure_o
     original = _fchk_extractors.parse_fchk_records
     calls = []
 
-    def track_scan(source, *, wanted_labels):
+    def track_scan(source, *, wanted_labels, **options):
         calls.append(wanted_labels)
-        return original(source, wanted_labels=wanted_labels)
+        return original(source, wanted_labels=wanted_labels, **options)
 
     monkeypatch.setattr(_fchk_extractors, "parse_fchk_records", track_scan)
     source = (FIXTURE_DIR / "H_anion.fchk").read_text(encoding="utf-8")
@@ -488,6 +490,60 @@ def _minimal_checkpoint():
         + _fchk_array("Atomic numbers", "I", [1, 1])
         + _fchk_array("Current cartesian coordinates", "R", [0, 0, 0, 0, 0, 1])
     )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        FIXTURE_DIR / "dsgdb9nsd_000007-6.fchk",
+        FIXTURE_DIR.parent / "psi4/oh_cp_uks.fchk",
+        FIXTURE_DIR.parent / "qchem/water_hf_solvent_pcm_cpcm.fchk",
+    ],
+)
+def test_checkpoint_matrix_buffers_preserve_values_and_public_lists(monkeypatch, path):
+    from molop.io.logic.gaussian.fchk.output.parsers import _fchk_records, _fchk_wavefunction
+
+    text = path.read_text(encoding="utf-8")
+    # Exercise the same multi-chunk path even for small Psi4 and Q-Chem fixtures.
+    monkeypatch.setattr(_fchk_records, "_CHUNK_SIZE", 128)
+    labels = _fchk_wavefunction.MATRIX_LABELS
+    reference = parse_fchk_records(text, wanted_labels=labels)
+    records = parse_fchk_frame_records(text)
+    assert "Alpha MO coefficients" in reference
+    for label, record in reference.items():
+        assert isinstance(record.value, list)
+        actual = _fchk_wavefunction._array(records, label)
+        np.testing.assert_array_equal(actual, record.value)
+        assert np.shares_memory(actual, np.asarray(records[label].value))
+    atoms, _ = extract_fchk_structure(records)
+    wavefunction = _fchk_wavefunction.extract_fchk_wavefunction(records, atoms)
+    assert wavefunction is not None
+    alpha = np.asarray(records["Alpha MO coefficients"].value)
+    if "Beta MO coefficients" in records:
+        beta = np.asarray(records["Beta MO coefficients"].value)
+        np.testing.assert_array_equal(
+            wavefunction.coefficients.ravel(), np.concatenate([alpha, beta])
+        )
+    else:
+        assert np.shares_memory(wavefunction.coefficients, alpha)
+    assert not labels.intersection(parse_fchk_frame_records(text, only_extract_structure=True))
+
+
+def test_checkpoint_matrix_chunks_preserve_overflow_and_validate_declared_size(monkeypatch):
+    from molop.io.logic.gaussian.fchk.output.parsers import _fchk_records, _fchk_wavefunction
+
+    monkeypatch.setattr(_fchk_records, "_CHUNK_SIZE", 6)
+    label = "Alpha MO coefficients"
+    text = _minimal_checkpoint() + f"{label:<43}R N= 5\n 1.0D+01 -2d-1\n 0****************1\n"
+    records = parse_fchk_frame_records(text)
+    np.testing.assert_equal(np.asarray(records[label].value), [10.0, -0.2, 0.0, np.nan, 1.0])
+    assert _fchk_wavefunction._array(records, label).size == 0
+    for token in ("1_0", "１.0", "1D+", "2.0invalid"):
+        with pytest.raises(FormatMismatchError, match="Invalid FCHK numeric array"):
+            parse_fchk_frame_records(text.replace("1.0D+01", token))
+    for count, message in [(4, "Too many"), (10**40, "Truncated")]:
+        with pytest.raises(FormatMismatchError, match=message):
+            parse_fchk_frame_records(text.replace("N= 5", f"N= {count}"))
 
 
 @pytest.mark.parametrize("structure_only", [True, False])

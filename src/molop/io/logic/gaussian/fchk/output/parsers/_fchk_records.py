@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from array import array
 from dataclasses import dataclass
 from typing import Any, TypeAlias
 
@@ -10,7 +11,7 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_patterns import fchk_patt
 
 FCHK_FORMATS = (".fchk", ".fch", ".fck")
 FCHKScalar: TypeAlias = int | float | str | bool
-FCHKValue: TypeAlias = FCHKScalar | list[int] | list[float] | list[str] | list[bool]
+FCHKValue: TypeAlias = FCHKScalar | list[int] | list[float] | list[str] | list[bool] | array
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,9 +173,21 @@ def _logical_tokens(chunk: str) -> list[str]:
 
 
 def _read_numeric_array(
-    text: str, start: int, end: int, label: str, kind: str, count: int, *, keep: bool
+    text: str,
+    start: int,
+    end: int,
+    label: str,
+    kind: str,
+    count: int,
+    *,
+    keep: bool,
+    compact: bool = False,
 ) -> FCHKValue:
-    values: list[Any] = []
+    # Grow a double buffer only as tokens arrive. The declared count can be
+    # arbitrarily large even for a truncated file. NumPy can borrow this buffer.
+    values: list[Any] | array[float] = (
+        array("d") if keep and compact and kind == "R" and end - start > _CHUNK_SIZE else []
+    )
     remaining = count
     while start < end:
         # Split only on complete rows so a D exponent or packed flag cannot
@@ -216,6 +229,7 @@ def parse_fchk_records(
     file_content: str,
     *,
     wanted_labels: set[str] | frozenset[str] | None = None,
+    _matrix_labels: frozenset[str] = frozenset(),
 ) -> dict[str, FCHKRecord]:
     """Advance between record headers, consuming free text by its declared width."""
     text = normalize_parser_line_endings(file_content)
@@ -263,7 +277,9 @@ def parse_fchk_records(
         record = fchk_patterns.RECORD.search(text, start)
         end = record.start() if record is not None else len(text)
         if count is not None and kind not in {"C", "H"}:
-            data = _read_numeric_array(text, start, end, label, kind, count, keep=keep)
+            data = _read_numeric_array(
+                text, start, end, label, kind, count, keep=keep, compact=label in _matrix_labels
+            )
         elif selected and text[start:end].strip():
             if record is not None and (following := record["label"].rstrip()) in seen:
                 raise FormatMismatchError(f"Duplicate FCHK record {following!r}.")

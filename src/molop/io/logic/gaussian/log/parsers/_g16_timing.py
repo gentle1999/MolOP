@@ -15,7 +15,7 @@ def extract_g16_timings(text: str, *, prefer_job_totals: bool = True) -> dict[st
     independently when its preferred record is absent.
     """
     job_seconds: dict[str, list[float]] = {"cpu_time": [], "wall_time": []}
-    for matched in g16_log_patterns.JOB_TIME.find_matches(text):
+    for matched in g16_log_patterns.JOB_TIME.find_iter(text) or ():
         field = "cpu_time" if matched.group("label") == "Job cpu time" else "wall_time"
         job_seconds[field].append(
             int(matched.group("days")) * 86400
@@ -24,9 +24,12 @@ def extract_g16_timings(text: str, *, prefer_job_totals: bool = True) -> dict[st
             + float(matched.group("seconds"))
         )
     link_seconds: dict[str, list[float]] = {"cpu_time": [], "wall_time": []}
-    for matched in g16_log_patterns.PROCEDURE_TIME.find_matches(text):
-        link_seconds["cpu_time"].append(float(matched.group("cpu")))
-        link_seconds["wall_time"].append(float(matched.group("elapsed")))
+    # Complete job totals supersede every Link row, which can number in the
+    # thousands for long optimizations. Otherwise keep the per-field fallback.
+    if not prefer_job_totals or not all(job_seconds.values()):
+        for matched in g16_log_patterns.PROCEDURE_TIME.find_iter(text) or ():
+            link_seconds["cpu_time"].append(float(matched.group("cpu")))
+            link_seconds["wall_time"].append(float(matched.group("elapsed")))
     primary, fallback = (
         (job_seconds, link_seconds) if prefer_job_totals else (link_seconds, job_seconds)
     )

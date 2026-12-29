@@ -149,12 +149,14 @@ class POSCARFileParserDisk(_StructureDisk):
 
 
 class XDATCARFileParserMemory(_StructureMemory):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = XDATCARFileMemory
     _frame_parser = XDATCARFileFrameParserMemory
     format_id = "xdatcar"
 
 
 class XDATCARFileParserDisk(_StructureDisk):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = XDATCARFileDisk
     _frame_parser = XDATCARFileFrameParserDisk
     format_id = "xdatcar"

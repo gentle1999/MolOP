@@ -48,7 +48,6 @@ from molop.io.logic.gaussian.log.parsers._g16_log_file_extractors import (
     extract_g16_keywords,
     extract_g16_options,
     extract_g16_resource_request,
-    extract_g16_running_time,
     extract_g16_solvent,
     extract_g16_standard_orientation_transformation_matrix,
     extract_g16_temperature_and_pressure,
@@ -165,8 +164,9 @@ class G16LogFileParserMixin:
         self, segment_content: str, result: ModelParseResult
     ) -> G16MetadataParsePhase:
         context = TextParseContext(segment_content)
-        result.update(extract_g16_timings(segment_content))
-        result.set("running_time", extract_g16_running_time(context))
+        timings = extract_g16_timings(segment_content)
+        result.update(timings)
+        result.set("running_time", timings["wall_time"])
         if status := extract_g16_termination_status(context):
             result.set("status", status)
         return G16MetadataParsePhase.DONE
@@ -640,6 +640,7 @@ class G16LogFileParserMemory(
     G16LogFileParserMixin,
     BaseFileParserMemory[G16LogFileMemory, G16LogFileFrameMemory, G16LogFileFrameParserMemory],
 ):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = G16LogFileMemory
     _frame_parser = G16LogFileFrameParserMemory
 
@@ -649,6 +650,7 @@ class G16LogFileParserDisk(
     BaseFileParserDisk[G16LogFileDisk, G16LogFileFrameDisk, G16LogFileFrameParserDisk],
 ):
     allowed_formats = (".log", ".g16", ".gal", ".out", ".irc", ".gau", ".g98", ".fakeg")
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = G16LogFileDisk
     _frame_parser = G16LogFileFrameParserDisk
 

@@ -233,6 +233,7 @@ class ORCALogFileParserMemory(
         ORCALogFileFrameParserMemory,
     ],
 ):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = ORCALogFileMemory
     _frame_parser = ORCALogFileFrameParserMemory
 
@@ -246,6 +247,7 @@ class ORCALogFileParserDisk(
     ],
 ):
     allowed_formats = (".out", ".log", ".orcaout")
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = ORCALogFileDisk
     _frame_parser = ORCALogFileFrameParserDisk
 

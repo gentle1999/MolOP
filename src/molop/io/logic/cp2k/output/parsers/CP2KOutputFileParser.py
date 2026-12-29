@@ -209,6 +209,7 @@ class CP2KOutputFileParserMemory(
         CP2KOutputFileMemory, CP2KOutputFileFrameMemory, CP2KOutputFileFrameParserMemory
     ],
 ):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = CP2KOutputFileMemory
     _frame_parser = CP2KOutputFileFrameParserMemory
 
@@ -219,6 +220,7 @@ class CP2KOutputFileParserDisk(
     BaseFileParserDisk[CP2KOutputFileDisk, CP2KOutputFileFrameDisk, CP2KOutputFileFrameParserDisk],
 ):
     allowed_formats = (".out", ".log", ".cp2kout", ".stdout")
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = CP2KOutputFileDisk
     _frame_parser = CP2KOutputFileFrameParserDisk
 

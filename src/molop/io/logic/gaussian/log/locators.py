@@ -14,7 +14,7 @@ def locate_g16_sections(file_content: str) -> tuple[LocatedTextBlock, ...]:
     matches = (
         match
         for header in g16_log_patterns.SECTION_HEADERS
-        for match in header.find_matches(file_content)
+        for match in header.find_iter(file_content) or ()
     )
     starts = [0]
     for matched in sorted(matches, key=lambda match: match.start()):
@@ -42,10 +42,21 @@ def locate_g16_section_frames(
 ) -> tuple[LocatedTextBlock, ...]:
     """Locate geometry frames within one Link1 section as exact source slices."""
 
-    section_content = section.text(file_content)
+    # Normal Link1 sections start on a line boundary. Search the original
+    # buffer so locating geometries does not copy an entire job. A caller
+    # supplying a partial first line still gets the original slice semantics.
+    start, end = section.start_char, section.end_char
+    if end > len(file_content):
+        raise ValueError("located text block exceeds its source text")
+    base = 0
+    if start and file_content[start - 1] != "\n":
+        file_content = section.text(file_content)
+        base = start
     starts: list[int] = []
     input_end: int | None = None
-    for header in g16_log_patterns.ORIENTATION_HEADER.find_matches(section_content):
+    cursor = start - base
+    while header := g16_log_patterns.ORIENTATION_HEADER.search(file_content, cursor, end - base):
+        cursor = header.end()
         # The search starts at the first literal. Retain indentation in the raw frame.
         offset = header.start("leading")
         is_input = header.group("kind") == "Input"
@@ -54,11 +65,11 @@ def locate_g16_section_frames(
         paired = (
             not is_input
             and input_end is not None
-            and not g16_log_patterns.ORIENTATION_RESULT.search(section_content, input_end, offset)
+            and not g16_log_patterns.ORIENTATION_RESULT.search(file_content, input_end, offset)
         )
         if not paired:
-            starts.append(section.start_char + (offset if starts else 0))
-        input_end = header.end() if is_input else None
+            starts.append(base + offset if starts else start)
+        input_end = cursor if is_input else None
     return tuple(
         LocatedTextBlock(start, starts[index + 1] if index + 1 < len(starts) else section.end_char)
         for index, start in enumerate(starts)

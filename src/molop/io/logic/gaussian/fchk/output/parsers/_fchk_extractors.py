@@ -33,6 +33,7 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     parse_fchk_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_wavefunction import (
+    MATRIX_LABELS,
     WAVEFUNCTION_LABELS,
     electron_counts,
     extract_fchk_wavefunction,
@@ -804,7 +805,7 @@ def parse_fchk_frame_records(
     labels = STRUCTURE_LABELS if only_extract_structure else FRAME_LABELS
     if include_metadata:
         labels |= METADATA_LABELS
-    return parse_fchk_records(file_content, wanted_labels=labels)
+    return parse_fchk_records(file_content, wanted_labels=labels, _matrix_labels=MATRIX_LABELS)
 
 
 __all__ = [

@@ -43,6 +43,7 @@ class XYZFileParserMemory(
     BaseFileParserMemory[XYZFileMemory, XYZFileFrameMemory, XYZFileFrameParserMemory],
 ):
     _frame_parser = XYZFileFrameParserMemory
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = XYZFileMemory
 
 
@@ -52,6 +53,7 @@ class XYZFileParserDisk(
 ):
     allowed_formats = ("xyz",)
     _frame_parser = XYZFileFrameParserDisk
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = XYZFileDisk
 
 

@@ -178,6 +178,7 @@ class VasprunFileParserMemory(
     QMFrameRoles,
     BaseFileParserMemory[VasprunFileMemory, VasprunFileFrameMemory, VasprunFileFrameParserMemory],
 ):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = VasprunFileMemory
     _frame_parser = VasprunFileFrameParserMemory
 
@@ -189,6 +190,7 @@ class VasprunFileParserDisk(
 ):
     allowed_formats = (".xml", ".vasprun")
     allowed_filenames = ("vasprun.xml", "vasprun.xml-*")
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = VasprunFileDisk
     _frame_parser = VasprunFileFrameParserDisk
 
