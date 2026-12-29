@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import json
 import re
+import runpy
 import shlex
 import shutil
+from collections import Counter
 from pathlib import Path
+from textwrap import dedent
+from zipfile import ZipFile
 
 import click
 import pandas as pd
@@ -15,6 +19,7 @@ from rdkit.Chem import rdDetermineBonds
 
 from molop import AutoFileParser, AutoMemoryParser, AutoParser, molopconfig
 from molop.cli.app import app
+from molop.config import moloplogger
 
 
 EXAMPLE_DIR = Path("docs/assets/examples")
@@ -43,6 +48,7 @@ PAIRED_USER_PAGES = (
     "guides/filtering.md",
     "guides/conversion.md",
     "guides/structure-recovery.md",
+    "guides/substituent-replacement.md",
     "guides/cli-recipes.md",
     "guides/troubleshooting.md",
     "tutorials/index.md",
@@ -55,6 +61,7 @@ PAIRED_USER_PAGES = (
     "reference/behavior/serialization.md",
     "reference/format_support.md",
     "reference/model_fields.md",
+    "reference/periodic.md",
     "developer/contracts/api.md",
 )
 NOTEBOOK_NAMES = (
@@ -64,13 +71,6 @@ NOTEBOOK_NAMES = (
     "04-transition-state-endpoints.ipynb",
     "05-substituent-replacement.ipynb",
 )
-GENERATED_VISUALIZATION_ASSETS = (
-    "mn_complex_graph_reconstruction.svg",
-    "ts_imaginary_mode.svg",
-    "ts_endpoints_difference.svg",
-    "ts_endpoints_additional_sampling.svg",
-)
-
 OUTPUT_SECTION_RE = re.compile(
     r"^#{1,6}\s+(?:expected output|sample output|output|outputs|输出|预期输出|示例输出|运行结果)\s*:?[：:]?\s*$",
     re.IGNORECASE,
@@ -123,27 +123,18 @@ def _executable_markdown_blocks(text: str) -> list[tuple[int, int, str]]:
     return blocks
 
 
-def test_pyscf_reference_downloads_reproduce_examples() -> None:
-    examples = EXAMPLE_DIR / "pyscf"
-    for name in ("water.out", "water.molden", "water.wfn", "water_opt_freq.out"):
-        assert (examples / name).read_bytes() == (
-            Path("tests/test_files/pyscf") / name
-        ).read_bytes()
+def test_qm_downloads_match_source_files() -> None:
+    for folder, names in (
+        ("pyscf", ("water.out", "water.molden", "water.wfn", "water_opt_freq.out")),
+        ("psi4", ("water_optfreq.out", "water_cp_dft.out", "water_cp_dft.fchk")),
+    ):
+        for name in names:
+            assert (EXAMPLE_DIR / folder / name).read_bytes() == (
+                Path("tests/test_files") / folder / name
+            ).read_bytes()
 
-    job = AutoFileParser(examples / "water.out", sidecars=True, capture_source_evidence=True)
-    frame = job.calculation.results
-    assert round(frame.energies.total_energy.m_as("hartree"), 8) == -74.96331907
-    assert frame.wavefunction.coefficients.shape == (7, 7)
-    assert [s.kind for s in job.calculation.sources_for("wavefunction.coefficients")] == ["molden"]
-    primitive = AutoFileParser(examples / "water.out", sidecars="water.wfn")
+    primitive = AutoFileParser(EXAMPLE_DIR / "pyscf/water.out", sidecars="water.wfn")
     assert primitive[0].wavefunction.coefficients.shape == (7, 21)
-
-    calc = AutoFileParser(examples / "water_opt_freq.out", capture_source_evidence=True).calculation
-    assert [stage.frame_count for stage in calc.stages] == [1, 5, 1]
-    assert calc.results.vibrations.frequencies.m_as("1/cm") == pytest.approx(
-        [2170.0022, 4139.2196, 4390.1661]
-    )
-    assert round(calc.results.thermal_informations.G_T.m_as("hartree/particle"), 5) == -74.95926
 
 
 @pytest.mark.parametrize(
@@ -172,31 +163,7 @@ def test_qm_input_reference_downloads(program: str, name: str, expected: int) ->
     assert AutoMemoryParser(new)[0].task_requests[0].task_type == "gradient"
 
 
-def test_psi4_reference_downloads_reproduce_examples() -> None:
-    examples = EXAMPLE_DIR / "psi4"
-    fixtures = Path("tests/test_files/psi4")
-    for name in ("water_optfreq.out", "water_cp_dft.out", "water_cp_dft.fchk"):
-        assert (examples / name).read_bytes() == (fixtures / name).read_bytes()
-
-    job = AutoFileParser(examples / "water_optfreq.out", capture_source_evidence=True)
-    assert [stage.frame_count for stage in job.calculation.stages] == [5, 1]
-    frame = job.calculation.results
-    assert frame.vibrations.frequencies.m_as("1/cm") == pytest.approx(
-        [2170.0369, 4139.9617, 4391.0368]
-    )
-    assert frame.thermal_informations.G_T.m_as("hartree/particle") == pytest.approx(
-        -74.95926012, abs=1e-8
-    )
-
-    calc = AutoFileParser(
-        examples / "water_cp_dft.out", sidecars=True, capture_source_evidence=True
-    ).calculation
-    assert calc.results.functional == "B3LYP"
-    assert calc.results.wavefunction.coefficients.shape == (19, 19)
-    assert [s.kind for s in calc.sources_for("wavefunction.coefficients")] == ["psi4fchk"]
-
-
-def test_quickstart_orca_example_exposes_structure_energy_and_summary() -> None:
+def test_orca_reference_example_exposes_structure_energy_and_summary() -> None:
     batch = AutoParser(ORCA_EXAMPLE, n_jobs=1)
     parsed_file = batch[0]
     frame = parsed_file[-1]
@@ -214,18 +181,6 @@ def test_quickstart_orca_example_exposes_structure_energy_and_summary() -> None:
     assert summary.shape == (1, 23)
     assert summary.loc[0, "Status.IsNormal"]
     assert summary.loc[0, "Energy.total_energy.hartree"] == pytest.approx(-74.999374598107)
-
-
-def test_mixed_qm_outputs_share_one_batch_container() -> None:
-    batch = AutoParser([METAL_COMPLEX_EXAMPLE, ORCA_EXAMPLE], n_jobs=1)
-    rows = {parsed_file.detected_format_id: parsed_file[-1] for parsed_file in batch}
-
-    assert set(rows) == {"g16log", "orcaout"}
-    assert (rows["g16log"].qm_software, rows["g16log"].method) == ("Gaussian", "DFT")
-    assert (rows["orcaout"].qm_software, rows["orcaout"].method) == ("ORCA", "MP2")
-    assert rows["g16log"].energies.total_energy.m_as("hartree") == pytest.approx(-2182.472195)
-    assert rows["orcaout"].energies.total_energy.m_as("hartree") == pytest.approx(-74.999374598107)
-    assert batch.to_summary_df(brief=False, flatten_columns=True).shape == (2, 23)
 
 
 def test_homepage_leads_with_program_independent_processing() -> None:
@@ -427,7 +382,7 @@ def test_depth_grid_accepts_per_image_styles_without_changing_defaults():
         subImgSize=(240, 160),
         useSVG=False,
         render_mode="publication",
-        hydrogen_mode="polar",
+        hydrogen_mode="compact",
         n_jobs=1,
     )
     assert image.size == (240, 160)
@@ -499,25 +454,73 @@ def test_metal_complex_reconstruction_exposes_molgr_advantage(
     assert all(bond.GetBondType() == Chem.BondType.DATIVE for bond in reconstructed_mn_bonds)
 
 
-def test_documented_visualization_assets_are_generated_svg() -> None:
-    source_notes = Path("docs/assets/examples/SOURCE.txt").read_text(encoding="utf-8")
-    documentation = "\n".join(
-        path.read_text(encoding="utf-8")
-        for path in (
-            Path("docs/zh/guides/structure-recovery.md"),
-            Path("docs/en/guides/structure-recovery.md"),
-            Path("docs/zh/tutorials/transition-states.md"),
-            Path("docs/en/tutorials/transition-states.md"),
-        )
+def test_documented_figures_keep_hydrogens_and_ts_bond_changes() -> None:
+    sources = (EXAMPLE_DIR / "SOURCE.txt").read_text(encoding="utf-8")
+    assert "scripts/generate_doc_images.py" in sources
+    metal = AutoFileParser(METAL_COMPLEX_EXAMPLE, only_last_frame=True)[0]
+    ts = AutoFileParser(EXAMPLE_DIR / "ts_endpoint_additional_sampling.log", only_last_frame=True)[
+        0
+    ]
+    for filename, frame, panels in [
+        ("mn_complex_graph_reconstruction.svg", metal, 3),
+        ("ts_imaginary_mode.svg", ts, 7),
+        ("ts_endpoints_difference.svg", ts, 3),
+        ("ts_endpoints_additional_sampling.svg", ts, 4),
+    ]:
+        svg = (EXAMPLE_DIR / filename).read_text(encoding="utf-8")
+        assert filename in sources
+        # RDKit draws one H label per panel, keyed by the original atom index.
+        labels = Counter(map(int, re.findall(r"class='atom-(\d+)'", svg)))
+        for idx, element in enumerate(frame.atoms):
+            if element == 1:
+                assert labels[idx] == panels, (filename, idx)
+        for locale in ("en", "zh"):
+            page = (
+                "guides/structure-recovery.md"
+                if frame is metal
+                else "tutorials/transition-states.md"
+            )
+            assert filename in (Path("docs") / locale / page).read_text(encoding="utf-8")
+
+    difference = ts.to_diff_rdmol()
+    pairs = sorted(
+        tuple(sorted((bond.GetBeginAtomIdx() + 1, bond.GetEndAtomIdx() + 1)))
+        for bond in difference.GetBonds()
+        if bond.GetBondType() == Chem.BondType.ZERO
     )
+    svg = (EXAMPLE_DIR / "ts_endpoints_difference.svg").read_text(encoding="utf-8")
+    dotted = re.findall(r"bond-\d+ atom-(\d+) atom-(\d+)'[^>]*stroke-dasharray:", svg)
+    assert sorted(tuple(sorted((int(i) + 1, int(j) + 1))) for i, j in dotted) == pairs
+    for locale in ("en", "zh"):
+        page = Path("docs") / locale / "tutorials/transition-states.md"
+        assert str(pairs) in page.read_text(encoding="utf-8")
 
-    for filename in GENERATED_VISUALIZATION_ASSETS:
-        svg = (Path("docs/assets/examples") / filename).read_text(encoding="utf-8")
-        assert "<svg" in svg[:500]
-        assert filename in source_notes
-        assert filename in documentation
 
-    assert "scripts/generate_doc_images.py" in source_notes
+def test_periodic_figures_and_downloads_match_the_reconstructed_graphs():
+    generate = runpy.run_path("scripts/generate_periodic_examples.py")["generate"]
+    sources = (EXAMPLE_DIR / "SOURCE.txt").read_text(encoding="utf-8")
+    for name, content in generate():
+        assert (EXAMPLE_DIR / name).read_text(encoding="utf-8") == content
+        assert name in sources
+        for locale in ("zh", "en"):
+            page = Path("docs") / locale / "reference/periodic.md"
+            assert f"../../assets/examples/{name}" in page.read_text(encoding="utf-8")
+
+    model = AutoFileParser(EXAMPLE_DIR / "biphenyl-network.xyz")[0]
+    result = model.reconstruct_periodic_bonds()
+    assert result.converged
+    graph = result.require_success()
+    assert len(graph.atoms) == 82 and len(graph.periodic_bonds) == 92
+    # White circles show the cell's hydrogens and four on each neighboring ring.
+    network = (EXAMPLE_DIR / "biphenyl-network.svg").read_text(encoding="utf-8")
+    assert network.count('fill="white" stroke=') == graph.atoms.count(1) + 6 * 4
+    assert [graph.topology.coordination(i) for i in (0, 1)] == [4, 4]
+    assert sum(b.bond_order == 1.5 for b in graph.periodic_bonds) == 48
+    assert [(b.image_shift, b.bond_order) for b in graph.periodic_bonds if any(b.image_shift)] == [
+        ((-1, 0, 0), 1),
+        ((0, -1, 0), 1),
+        ((0, 0, -1), 1),
+    ]
 
 
 @pytest.mark.parametrize("locale", ("zh", "en"))
@@ -547,6 +550,15 @@ def test_notebooks_show_the_complete_summary_table(locale: str, notebook_name: s
         and "<th>Energy.total_energy.hartree</th>" in html
         for html in html_outputs
     )
+    if notebook_name.startswith("02-"):
+        with ZipFile(EXAMPLE_DIR / "quickstart.zip") as archive:
+            jobs = [Path(name).name for name in archive.namelist() if name.startswith("jobs/")]
+        assert len(jobs) == 8
+        assert any(
+            html.count("<td>") == len(jobs) * 70
+            and all(f"<td>{name}</td>" in html for name in jobs)
+            for html in html_outputs
+        )
 
 
 def test_summary_entry_points_do_not_replace_the_complete_table_with_a_column_slice() -> None:
@@ -563,28 +575,6 @@ def test_summary_entry_points_do_not_replace_the_complete_table_with_a_column_sl
         text = page.read_text(encoding="utf-8")
         assert "summary[[" not in text
         assert "02-batch-summary-filter-select" in text
-
-
-def test_documented_cli_summary_command_is_runnable(tmp_path: Path) -> None:
-    output_path = tmp_path / "summary.csv"
-    result = CliRunner().invoke(
-        app,
-        [
-            "-q",
-            "parse",
-            str(ORCA_EXAMPLE),
-            "--n-jobs",
-            "1",
-            "to-summary-df",
-            "--full",
-            "--out",
-            str(output_path),
-        ],
-    )
-
-    assert result.exit_code == 0, result.output
-    assert output_path.is_file()
-    assert "Energy.total_energy.hartree" in output_path.read_text(encoding="utf-8")
 
 
 def test_documentation_example_provenance_and_license_are_present() -> None:
@@ -667,18 +657,6 @@ def test_user_workflow_pages_include_folded_or_notebook_rendered_results() -> No
                     line.strip().startswith(("??? example", "<!-- notebook-output:"))
                     for line in lines[end + 1 : end + 21]
                 ), f"Executable output is neither folded nor notebook-rendered: {page}:{start + 1}"
-
-
-def test_writer_reference_examples_are_self_contained() -> None:
-    writer_pages = ("cml.md", "fakeg.md", "gjf.md", "orcainp.md")
-
-    for locale in ("zh", "en"):
-        for page_name in writer_pages:
-            page = Path("docs") / locale / "reference/formats" / page_name
-            text = page.read_text(encoding="utf-8")
-            assert "from molop import AutoParser" in text, page
-            assert "format_transform(" in text, page
-            assert "??? example" in text, page
 
 
 def test_user_documentation_avoids_patronizing_language() -> None:
@@ -795,12 +773,13 @@ def test_notebooks_render_saved_outputs_after_ci_execution() -> None:
 
 def test_documentation_exposes_source_and_release_versions() -> None:
     mkdocs_config = Path("mkdocs.yml").read_text(encoding="utf-8")
-    assert "custom_dir: overrides" in mkdocs_config
+    assert "custom_dir: docs/overrides" in mkdocs_config
+    assert "exclude_docs: |\n  /overrides/" in mkdocs_config
     assert "- 文档版本: developer/release/versioning.md" in mkdocs_config
     assert "provider: mike" in mkdocs_config
 
-    assert not Path("overrides/main.html").exists()
-    template = Path("overrides/docs-version.html").read_text(encoding="utf-8")
+    assert not Path("docs/overrides/main.html").exists()
+    template = Path("docs/overrides/docs-version.html").read_text(encoding="utf-8")
     assert '<p class="molop-snapshot-info">' in template
     assert "{% block announce %}" not in template
     assert "source_version" in template
@@ -889,6 +868,7 @@ def test_user_main_path_does_not_depend_on_source_checkout() -> None:
         "guides/filtering.md",
         "guides/conversion.md",
         "guides/structure-recovery.md",
+        "guides/substituent-replacement.md",
         "guides/cli-recipes.md",
         "tutorials/transition-states.md",
     ),
@@ -906,11 +886,306 @@ def _doc_blocks(page: str, language: str) -> list[str]:
     return re.findall(rf"^```{language}\n(.*?)^```$", source, re.MULTILINE | re.DOTALL)
 
 
-def _run_doc_cli(command: str) -> None:
+def _unpack_examples(root: Path, filename: str, manifest: str) -> None:
+    """Run the examples against the download and reject stale or unexpected members."""
+    files = runpy.run_path("scripts/generate_doc_examples.py")[manifest]()
+    with ZipFile(EXAMPLE_DIR / filename) as archive:
+        assert sorted(archive.namelist()) == sorted(files)
+        for name, source in files.items():
+            data = source.read_bytes() if isinstance(source, Path) else source
+            assert archive.read(name) == data.replace(b"\r\n", b"\n"), name
+        archive.extractall(root)
+
+
+@pytest.fixture(scope="module")
+def reference_inputs(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("reference-inputs")
+    _unpack_examples(root, "format-examples.zip", "reference_files")
+    return root
+
+
+@pytest.fixture(scope="module")
+def workflow_inputs(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("workflow-inputs")
+    _unpack_examples(root, "quickstart.zip", "quickstart_files")
+    return root
+
+
+def _check_quickstart_outputs(batch, restored) -> None:
+    assert len(pd.read_csv("summary.csv")) == sum(len(job) for job in batch)
+    originals = {Path(job.filename).stem: job for job in batch}
+    assert {Path(job.filename).stem for job in restored} == originals.keys()
+    for job in restored:
+        source = originals[Path(job.filename).stem]
+        selected = source if job.detected_format_id == "xyz" else [source[-1]]
+        # V2000 coordinates are printed to four decimal places in angstrom.
+        tolerance = 5e-5 if job.detected_format_id == "sdf" else 1e-8
+        for before, after in zip(selected, job, strict=True):
+            assert before.atoms == after.atoms
+            assert after.coords.m_as("angstrom") == pytest.approx(
+                before.coords.m_as("angstrom"), abs=tolerance
+            )
+            if job.detected_format_id == "poscar":
+                assert after.cell.m_as("angstrom") == pytest.approx(before.cell.m_as("angstrom"))
+    for path in Path("inputs").glob("*.inp"):
+        frame = AutoFileParser(path)[0]
+        assert frame.keywords == "B3LYP def2-SVP SP"
+        assert frame.coords.m_as("angstrom") == pytest.approx(
+            originals[path.stem][-1].coords.m_as("angstrom"), abs=1e-8
+        )
+
+
+def _examples_with_output(page: Path, language: str = "python") -> list[tuple[str, str]]:
+    source = page.read_text(encoding="utf-8")
+    examples = re.findall(
+        rf"^```{language}\n(.*?)^```$(.*?)(?=^```(?:python|bash)\n|\Z)",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    result = []
+    for code, following in examples:
+        output = re.search(r"^( *)```text\n(.*?)^\1```$", following, re.MULTILINE | re.DOTALL)
+        result.append((code, dedent(output[2]) if output else ""))
+    return result
+
+
+def test_readme_mixed_format_workflow(
+    workflow_inputs: Path, tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    readme = Path("README.md")
+    examples = _examples_with_output(readme)
+    assert examples and examples == _examples_with_output(Path("README.zh.md"))
+    commands = _examples_with_output(readme, "bash")
+    assert commands == _examples_with_output(Path("README.zh.md"), "bash")
+    command, output = next((code, text) for code, text in commands if "filter-state" in code)
+
+    shutil.copytree(workflow_inputs / "jobs", tmp_path / "jobs")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(molopconfig, "show_progress_bar", False)
+    context = {}
+    for code, expected in examples:
+        exec(code, context)
+        assert capsys.readouterr().out.splitlines() == expected.splitlines()
+    assert len(pd.read_csv("summary.csv")) == 32
+    assert len(context["ts_frames"]) == 1
+    assert Path("trajectory.gif").is_file()
+    for key in ("pre_path", "post_path"):
+        assert Path(context[key]).is_file()
+    _run_doc_cli(command)
+    assert len(AutoFileParser(output.strip())) == len(context["trajectory"]) == 13
+
+
+@pytest.mark.parametrize(
+    "topic",
+    [
+        "index",
+        "getting_started/quickstart",
+        "getting_started/python-api",
+        "getting_started/concepts",
+        "guides/parsing",
+        "guides/results",
+        "guides/filtering",
+        "guides/batch",
+        "guides/structure-recovery",
+        "guides/substituent-replacement",
+        "guides/conversion",
+        "guides/troubleshooting",
+        "tutorials/qm-summary",
+        "reference/api/autoparser",
+        "reference/api/filebatchmodeldisk",
+        "reference/api/index",
+        "reference/api/progressbar",
+        "reference/behavior/transforms",
+        "reference/conversion_matrix",
+        "reference/model_fields",
+        "reference/periodic",
+        *sorted(
+            f"reference/formats/{page.stem}"
+            for page in Path("docs/en/reference/formats").glob("*.md")
+            if page.stem != "vasp-input"  # Legacy index page.
+        ),
+    ],
+)
+def test_examples_match_their_displayed_results(
+    topic: str,
+    reference_inputs: Path,
+    workflow_inputs: Path,
+    tmp_path: Path,
+    capsys,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = (Path("docs/en") / f"{topic}.md").resolve()
+    examples = _examples_with_output(page)
+    assert examples and any(output for _, output in examples)
+    # The bilingual contract checks code and parameters. Run the shared calculation once.
+    translated = _examples_with_output(Path("docs/zh") / f"{topic}.md")
+    assert [output for _, output in examples] == [output for _, output in translated]
+    source = page.read_text(encoding="utf-8")
+    directory = re.search(r"format-examples\.zip\).*?`([\w-]+)/`|assets/examples/(\w+)/", source)
+    folder = (directory[1] or directory[2]) if directory else ""
+    if "assets/examples/quickstart.zip" in source:
+        shutil.copytree(workflow_inputs, tmp_path, dirs_exist_ok=True)
+        scripts = {
+            "getting_started/quickstart": "quickstart.py",
+            "getting_started/python-api": "python_api.py",
+            "getting_started/concepts": "concepts.py",
+            "guides/substituent-replacement": "substitution.py",
+        }
+        if topic in scripts:
+            script = (tmp_path / scripts[topic]).read_text(encoding="utf-8")
+            assert script == "\n".join(code for code, _ in examples)
+    elif folder:
+        shutil.copytree(reference_inputs / folder, tmp_path, dirs_exist_ok=True)
+    else:
+        for path in reference_inputs.iterdir():
+            if path.is_file():
+                shutil.copy(path, tmp_path)
+    if topic == "reference/periodic":
+        for path in EXAMPLE_DIR.glob("*.xyz"):
+            shutil.copy(path, tmp_path)
+    if topic == "reference/model_fields":
+        shutil.copy(EXAMPLE_DIR / "ts_endpoint_additional_sampling.log", tmp_path)
+    if topic == "tutorials/qm-summary":
+        shutil.copy(METAL_COMPLEX_EXAMPLE, tmp_path)
+        shutil.copy(EXAMPLE_DIR / "gfn1_sp.out", tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(molopconfig, "show_progress_bar", False)
+    monkeypatch.setattr(molopconfig, "max_jobs", 1)
+    if page.stem == "openbabel-fallback":
+        shutil.copy("polyacetylene.xyz", "molecule.unknown")
+    if page.stem == "vaspinp":
+        potential = Path("my-potentials/Al/POTCAR")
+        potential.parent.mkdir(parents=True)
+        potential.write_bytes(b"PAW_PBE Al synthetic\r\nEnd of Dataset\r\n")
+
+    context = {}
+    for code, expected in examples:
+        exec(compile(code, str(page), "exec"), context)
+        assert capsys.readouterr().out.splitlines() == expected.splitlines()
+    if topic == "getting_started/quickstart":
+        _check_quickstart_outputs(context["batch"], context["restored"])
+    if topic == "guides/conversion":
+        for source_path, text in context["preview"].outputs.items():
+            path = Path("converted-xyz") / Path(source_path).with_suffix(".xyz").name
+            assert path.read_bytes() == text.encode()
+        assert context["strict_plan"].status == "ready"
+        assert context["after"].value == context["frame"].format_transform("xyz")
+    if topic == "guides/substituent-replacement":
+        _check_substituent_examples(page, context)
+    if topic == "reference/periodic":
+        assert context["restored"] == context["larger"]
+    if page.stem == "vaspinp":
+        assert Path("run-al/POTCAR").read_bytes() == potential.read_bytes()
+    if topic == "tutorials/qm-summary":
+        rows = {job.detected_format_id: job[-1] for job in context["batch"]}
+        assert set(rows) == {"g16log", "orcaout", "xtbout"}
+        assert rows["g16log"].energies.total_energy.m_as("hartree") == pytest.approx(-2182.472195)
+        assert rows["orcaout"].energies.total_energy.m_as("hartree") == pytest.approx(
+            -74.999374598107
+        )
+        assert context["summary"].shape == (3, 23)
+
+
+def _check_substituent_examples(page: Path, context: dict) -> None:
+    # The SVG uses the same atom indices as the three structures in the workflow.
+    filename = "mn_substituents.svg"
+    assets = page.parents[2] / "assets/examples"
+    assert filename in page.read_text(encoding="utf-8")
+    assert filename in (assets / "SOURCE.txt").read_text(encoding="utf-8")
+    svg = (assets / filename).read_text(encoding="utf-8")
+    panels = re.split(r"(?:<path class='legend'[^>]*>\s*)+", svg)
+    ethyl_group = Chem.MolFromSmarts("[P]-[CH2]-[CH3]")
+    for name, panel, count in zip(
+        ("parent", "single", "triple"), panels[:3], (0, 1, 3), strict=True
+    ):
+        molecule = context[name]
+        assert len(molecule.rdmol.GetSubstructMatches(ethyl_group)) == count
+        labels = Counter(map(int, re.findall(r"class='atom-(\d+)'", panel)))
+        assert all(labels[i] == 1 for i, atom in enumerate(molecule.atoms) if atom == 1)
+    for file, name in (("monoethyl.sdf", "single"), ("triethyl.sdf", "triple")):
+        restored = AutoFileParser(file)[0]
+        job = AutoFileParser(Path("substitution-inputs") / Path(file).with_suffix(".inp"))[0]
+        assert job.task_requests[0].task_type == "opt"
+        assert job.atoms == restored.atoms == context[name].atoms
+        assert job.coords.m_as("angstrom") == pytest.approx(
+            restored.coords.m_as("angstrom"), abs=1e-8
+        )
+        assert restored.coords.m_as("angstrom") == pytest.approx(
+            context[name].coords.m_as("angstrom"), abs=5e-5
+        )
+
+
+def _run_doc_cli(command: str) -> str:
     executable, *args = shlex.split(command.replace("\\\n", " "))
     assert executable == "molop"
-    result = CliRunner().invoke(app, args)
+    # CliRunner shares the test process. Contain --max-jobs and -q per invocation.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(molopconfig, "max_jobs", None)
+        patch.setattr(molopconfig, "show_progress_bar", True)
+        patch.setattr(moloplogger, "handlers", moloplogger.handlers.copy())
+        result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, (result.output, result.exception)
+    return result.stdout
+
+
+@pytest.mark.parametrize(
+    "topic",
+    [
+        "getting_started/cli",
+        "guides/batch",
+        "guides/filtering",
+        "guides/conversion",
+        "guides/cli-recipes",
+        "reference/cli",
+    ],
+)
+def test_cli_examples_match_their_displayed_results(
+    topic: str, workflow_inputs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blocks = _examples_with_output(Path("docs/en") / f"{topic}.md", "bash")
+    translated = _examples_with_output(Path("docs/zh") / f"{topic}.md", "bash")
+    assert blocks and blocks == translated
+    shutil.copytree(workflow_inputs, tmp_path, dirs_exist_ok=True)
+    monkeypatch.chdir(tmp_path)
+    for commands, expected in blocks:
+        if not expected:  # JSON output is compared to the Python payload separately.
+            continue
+        for command in commands.replace("\\\n", " ").splitlines():
+            call, _, redirect = command.partition(" > ")
+            stdout = _run_doc_cli(call)
+            if redirect:
+                Path(redirect).write_text(stdout, encoding="utf-8")
+        if "--help" in commands:
+            continue
+        if not redirect and any(flag in commands for flag in ("--check", "--no-write", "--report")):
+            assert expected.strip() in stdout
+        else:
+            for path in expected.splitlines():
+                assert Path(path).is_file(), path
+
+    if topic == "getting_started/cli":
+        assert Path("cli.sh").read_text() == "set -e\n\n" + "\n".join(c for c, _ in blocks)
+        runpy.run_path("python_api.py")
+        pd.testing.assert_frame_equal(
+            pd.read_csv("cli-optimized.csv"), pd.read_csv("python-optimized.csv")
+        )
+        assert len(AutoFileParser("cli-trajectories/cu_ts.xyz")) == 13
+    if topic == "guides/filtering":
+        assert json.loads(Path("candidate_frames.json").read_text()) == [
+            {"file_path": str(Path("jobs/cu_ts.log").resolve()), "frame_id": 12}
+        ]
+        assert len(pd.read_csv("candidate_files_frames.csv")) == 13
+    if topic == "guides/cli-recipes":
+        assert [
+            len(pd.read_csv(f"{name}.csv")) for name in ("final", "trajectory", "optimized")
+        ] == [8, 32, 3]
+        assert json.loads(Path("candidates.json").read_text()) == [
+            str(Path("jobs/cu_ts.log").resolve())
+        ]
+    if topic == "reference/cli":
+        assert "Energy.total_energy.hartree" in pd.read_csv("cli-summary.csv").columns
+        report = json.loads(Path("parse-report.json").read_text(encoding="utf-8"))
+        assert report["summary"] == {"total": 9, "succeeded": 8, "failed": 1}
 
 
 @pytest.mark.parametrize("use_cli", [False, True], ids=["python", "cli"])
@@ -949,7 +1224,7 @@ def test_tutorial_exports_frequency_verified_minimum_and_nonfinal_ts(
 
 
 def test_documented_payload_energy_and_summary_json(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    workflow_inputs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     payload_blocks = _doc_blocks("reference/behavior/serialization.md", "python")
     command = next(
@@ -959,16 +1234,24 @@ def test_documented_payload_energy_and_summary_json(
     example = re.search(r"JSON output\"\s+```json\n(.*?)\n\s+```", reference, re.DOTALL)
     assert example
     expected = json.loads(example[1])
-    shutil.copy(ORCA_EXAMPLE, tmp_path)
+    shutil.copytree(workflow_inputs, tmp_path, dirs_exist_ok=True)
+    shutil.copy(workflow_inputs / "jobs/water_mp2.out", tmp_path)
     monkeypatch.chdir(tmp_path)
     context = {}
     for block in payload_blocks:
         exec(block, context)
     _run_doc_cli(command)
     records = json.loads(Path("summary.json").read_text())
-    assert len(records) == len(expected) == 1
-    assert {key: records[0][key] for key in expected[0]} == expected[0]
-    assert context["energy"] == pytest.approx(records[0]["Energy.total_energy.hartree"])
+    assert len(records) == 8
+    by_name = {Path(row["DiskStorage.FilePath"]).name: row for row in records}
+    for name, fields in zip(("OUTCAR", "xtb_opt.out"), expected, strict=True):
+        actual = {key: by_name[name][key] for key in fields}
+        energy = "Energy.total_energy.hartree"
+        actual[energy] = round(actual[energy], 10)
+        assert actual == fields
+    assert context["energy"] == pytest.approx(
+        by_name["water_mp2.out"]["Energy.total_energy.hartree"]
+    )
     assert context["summary"].loc[0, "Energy.total_energy.hartree"] == context["energy"]
 
 
