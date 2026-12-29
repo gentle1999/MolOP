@@ -32,6 +32,13 @@ from .data_classes.orbitals import (  # noqa: F401
     NaturalBondOrbitals,
 )
 from .data_classes.paths import IRCPoint, PathPoint, ScanCoordinate, ScanPoint  # noqa: F401
+from .data_classes.periodic_cell import PeriodicCell  # noqa: F401
+from .data_classes.periodic_structure import PeriodicStructure  # noqa: F401
+from .data_classes.periodic_topology import (  # noqa: F401
+    PeriodicBond,
+    PeriodicComponent,
+    PeriodicTopology,
+)
 from .data_classes.populations import (  # noqa: F401
     AtomicPopulationSeries,
     ChargeSpinPopulations,

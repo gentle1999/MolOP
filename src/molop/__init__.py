@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2024-10-19 09:57:26
-LastEditors: TMJ
-LastEditTime: 2026-02-05 16:37:11
-Description: MolOP is a toolbox for molecule operations and QM information extraction.
-"""
+"""Read chemical data, inspect calculation results and export structures and inputs."""
 
 import importlib.metadata
 
@@ -29,7 +23,14 @@ from molop.io import (  # noqa: E402
     ExportReport,
     iter_parse_outcomes,
 )
-from molop.io.base_models.DataClasses import ScalarGrid  # noqa: E402
+from molop.io.base_models.DataClasses import (  # noqa: E402
+    PeriodicBond,
+    PeriodicCell,
+    PeriodicComponent,
+    PeriodicStructure,
+    PeriodicTopology,
+    ScalarGrid,
+)
 from molop.io.codec_types import ParseOptions  # noqa: E402
 from molop.io.parse_outcomes import (  # noqa: E402
     BatchParseError,
@@ -62,6 +63,11 @@ __all__ = [
     "FileParseOutcome",
     "ParseFailure",
     "ParseOptions",
+    "PeriodicBond",
+    "PeriodicCell",
+    "PeriodicComponent",
+    "PeriodicStructure",
+    "PeriodicTopology",
     "ScalarGrid",
     "molopconfig",
     "moloplogger",
