@@ -56,6 +56,14 @@ def test_format_feature_coverage_matches_builtin_codec_registry() -> None:
     assert set(FORMAT_FEATURE_COVERAGE) == set(
         BUILTIN_READER_FORMATS | BUILTIN_WRITER_FORMATS | SPECIAL_CODEC_IDS
     )
+    for name, info in FORMAT_SUPPORT.items():
+        assert info.read == (name in BUILTIN_READER_FORMATS | SPECIAL_CODEC_IDS), name
+        assert info.write == (name in BUILTIN_WRITER_FORMATS), name
+        if name in BUILTIN_READER_FORMATS:
+            registered = {
+                ext for spec in registry._readers_by_format[name] for ext in spec.extensions
+            }
+            assert {ext for ext in info.extensions if ext.startswith(".")} == registered, name
 
 
 def test_format_support_is_grouped_by_format_type_without_duplicates() -> None:
@@ -125,8 +133,29 @@ def test_format_support_docs_have_overview_and_per_format_pages() -> None:
         assert overview.exists(), f"Missing {locale} format support overview."
         overview_text = overview.read_text(encoding="utf-8")
         assert "<!-- format-support-overview -->" in overview_text
+        labels = ("No", "Yes") if locale == "en" else ("否", "是")
+        rows = {}
+        for line in overview_text.splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) == 5 and (link := re.search(r"\(formats/([\w-]+)\.md\)", cells[4])):
+                name = link[1]
+                assert name not in rows, (overview, name)
+                rows[name] = cells
+        assert rows.keys() == FORMAT_SUPPORT.keys(), overview
 
         for format_id, report in FORMAT_SUPPORT.items():
+            label, extensions, read, write, _ = rows[format_id]
+            assert (read, write) == (labels[report.read], labels[report.write]), (
+                overview,
+                format_id,
+            )
+            if format_id not in SPECIAL_CODEC_IDS:
+                assert label == f"`{format_id}`", overview
+                suffixes = set(re.findall(r"`(\.[^`]+)`", extensions))
+                assert suffixes == {s for s in report.extensions if s.startswith(".")}, (
+                    overview,
+                    format_id,
+                )
             page = repo_root / "docs" / locale / "reference" / "formats" / f"{format_id}.md"
             assert page.exists(), f"Missing {locale} format page for {format_id}."
             text = page.read_text(encoding="utf-8")
@@ -135,6 +164,35 @@ def test_format_support_docs_have_overview_and_per_format_pages() -> None:
                 assert f"<!-- feature-area:{feature.area} -->" in text, (
                     f"{locale} {format_id} page does not document {feature.area!r}."
                 )
+
+
+def test_conversion_details_cover_every_reader_and_writer_in_both_languages() -> None:
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    for locale in ("en", "zh"):
+        page = docs / locale / "reference" / "conversion_matrix.md"
+        text = page.read_text(encoding="utf-8")
+        assert "template: conversion-matrix.html" in text
+        assert text.count("<!-- conversion-matrix -->") == 1
+        for prefix, formats, count in (
+            ("from", BUILTIN_READER_FORMATS, 2),
+            ("to", BUILTIN_WRITER_FORMATS, 3),
+        ):
+            links = re.findall(rf"{{ #{prefix}-([\w-]+) }}", text)
+            assert sorted(links) == sorted(formats)
+            for fmt in formats:
+                anchor = f"(formats/{fmt}.md){{ #{prefix}-{fmt} }}"
+                row = next(line for line in text.splitlines() if anchor in line)
+                cells = [s.strip() for s in row.strip("|").split("|")]
+                assert len(cells) == count and all(cells), (page, fmt)
+
+
+def test_conversion_details_allow_backdrop_and_explicit_dismissal() -> None:
+    template = Path(__file__).resolve().parents[2] / "docs" / "overrides" / "conversion-matrix.html"
+    text = template.read_text(encoding="utf-8")
+    dialog = re.search(r"<dialog\b([^>]*)>(.*?)</dialog>", text, re.S)
+    assert dialog is not None
+    assert 'closedby="any"' in dialog[1]
+    assert '<form method="dialog">' in dialog[2]
 
 
 def test_every_format_capability_has_traceable_bilingual_parsing_basis() -> None:

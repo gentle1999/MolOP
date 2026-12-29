@@ -6,13 +6,16 @@ repo_name: gentle1999/MolOP
 site_url: https://gentle1999.github.io/MolOP/
 edit_uri: edit/main/docs/
 
+exclude_docs: |
+  /overrides/
+
 # Keep the original VASP input URL usable for older links.
 not_in_nav: |
   /*/reference/formats/vasp-input.md
 
 theme:
   name: "material"
-  custom_dir: overrides
+  custom_dir: docs/overrides
   features:
     - navigation.tracking
     - navigation.tabs
@@ -126,6 +129,7 @@ plugins:
             工具选型: Tool Selection
             配置: Configuration
             格式支持概览: Format Overview
+            格式转换能力矩阵: Format Conversion Matrix
             格式: Formats
             科学字段索引: Scientific Field Index
             CLI 命令参考: CLI Command Reference
@@ -232,6 +236,7 @@ nav:
     - 配置: reference/config.md
     - CLI 命令参考: reference/cli.md
     - 格式支持概览: reference/format_support.md
+    - 格式转换能力矩阵: reference/conversion_matrix.md
     - 数据容器与跨 QM 语义: reference/data_model.md
     - 周期结构与跨晶胞成键: reference/periodic.md
     - 格式:
