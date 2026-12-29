@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import os
 import pathlib
+import weakref
 from collections.abc import Iterable, Iterator, Sequence, Sized
 from contextlib import suppress
 from typing import Any, Literal, Protocol, cast, overload
 
-from joblib import Parallel, delayed
+from joblib import delayed
 from typing_extensions import Unpack
 
 from molop.config import molopconfig, moloplogger
@@ -27,7 +28,9 @@ from molop.io.parse_outcomes import (
     FileParseOutcome,
     ParseFailure,
 )
+from molop.utils._worker_memory import WorkerCall, on_worker_release
 from molop.utils.execution import DEFAULT_JOBLIB_BACKEND, managed_parallel_results
+from molop.utils.execution import BatchParallel as Parallel
 from molop.utils.progressbar import AdaptiveProgress
 
 from . import codec_registry
@@ -300,6 +303,17 @@ def _run_single_file_task(**task: Any) -> FileParseOutcome[FileDiskObj]:
         ),
         input_index=input_index,
     )
+
+
+def _prepare_for_transfer(outcome: FileParseOutcome[FileDiskObj]) -> None:
+    """Only our file models rebuild navigation when deserialized in the parent."""
+    from molop.io.base_models.ChemFile import BaseChemFile
+
+    model = outcome.value
+    # A plugin can return its cached file repeatedly. Keep its links intact
+    # until disposal and skip models that are already being observed.
+    if isinstance(model, BaseChemFile) and len(model) > 1 and not weakref.getweakrefcount(model):
+        on_worker_release(model, BaseChemFile._release_frame_links, weakref.ref(model[0]))
 
 
 def _length_or_none(value: object) -> int | None:
@@ -696,9 +710,12 @@ class FileBatchParserDisk:
                 raise BatchParseError(outcome)
             return outcome
 
+        pool_size = 0
+
         def parse_task_batch(
             tasks: list[dict[str, Any]],
         ) -> Iterator[FileParseOutcome[FileDiskObj]]:
+            nonlocal pool_size
             # A streamed input or a final partial buffer can contain just one
             # file. Let the caller inspect its graph immediately, as on the
             # ordinary sequential path, without a spurious active pool.
@@ -706,14 +723,20 @@ class FileBatchParserDisk:
                 yield consume_outcome(_run_single_file_task(**tasks[0]))
                 return
             ordered_tasks = sorted(tasks, key=_task_sort_size, reverse=True)
+            # Size the pool to the first window. Shrinking it for a short
+            # final window would discard warm workers just before rendering.
+            if not pool_size:
+                pool_size = min(effective_jobs, len(ordered_tasks))
+            # Loky compares all backend arguments when reusing a pool, even
+            # unused ones. Keep these in sync with batch rendering.
             parallel = Parallel(
-                n_jobs=min(effective_jobs, len(ordered_tasks)),
+                n_jobs=pool_size,
                 backend=DEFAULT_JOBLIB_BACKEND,
-                maxtasks_per_child=50,
                 return_as="generator_unordered",
                 max_nbytes=molopconfig.parallel_max_size,
             )
-            work = (delayed(_run_single_file_task)(**task) for task in ordered_tasks)
+            run = WorkerCall(_run_single_file_task, _prepare_for_transfer)
+            work = (delayed(run)(**task) for task in ordered_tasks)
             with managed_parallel_results(parallel, work) as result_stream:
                 for outcome in cast(Iterable[FileParseOutcome[FileDiskObj]], result_stream):
                     yield consume_outcome(outcome)

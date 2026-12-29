@@ -101,6 +101,7 @@ def _transfer_files(
         total=len(groups),
         desc=f"{action} files to {output_dir} with {jobs} jobs",
         disable=not molopconfig.show_progress_bar,
+        max_nbytes=molopconfig.parallel_max_size,
         return_as="list",
         return_results=True,
     )
@@ -361,7 +362,6 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             disable=not molopconfig.show_progress_bar,
             return_as=return_as,
             return_results=return_results,
-            maxtasks_per_child=50,
             max_nbytes=molopconfig.parallel_max_size,
         )
 
@@ -1054,7 +1054,6 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             total=len(summary_tasks),
             disable=not molopconfig.show_progress_bar,
             return_results=True,
-            maxtasks_per_child=50,
             max_nbytes=molopconfig.parallel_max_size,
         )
         return build_summary_df(
@@ -1154,7 +1153,6 @@ class FileBatchModelDisk(BatchFormatTransformMixin, MutableMapping, Generic[TFil
             total=len(endpoint_tasks),
             disable=not molopconfig.show_progress_bar,
             return_results=True,
-            maxtasks_per_child=50,
             max_nbytes=molopconfig.parallel_max_size,
         )
         return dict(results)

@@ -23,6 +23,7 @@ from molgr.process_guard import ensure_current_process
 from tqdm import tqdm as st_tqdm
 
 from molop.utils import execution as _execution
+from molop.utils._worker_memory import WorkerCall
 from molop.utils.functions import integer_index
 
 
@@ -873,7 +874,8 @@ def parallel_map(
         finally:
             _close_progress_bar(progress)
 
-    parallel = Parallel(n_jobs=n_jobs, return_as=effective_return_as, **joblib_kwargs)
+    factory = _execution.BatchParallel if isinstance(func, WorkerCall) else Parallel
+    parallel = factory(n_jobs=n_jobs, return_as=effective_return_as, **joblib_kwargs)
     if effective_return_as in {"generator", "generator_unordered"}:
         # Do not leave loky's reusable executor alive while a later native
         # MolGR prewarm runs in this process.  The returned generator owns the

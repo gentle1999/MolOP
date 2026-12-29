@@ -8,6 +8,7 @@ Description: 请填写简介
 
 import importlib
 import os
+import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from copy import deepcopy
@@ -200,6 +201,15 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         copied = super().__deepcopy__(memo)
         copied._restore_frame_links()
         return copied
+
+    @staticmethod
+    def _release_frame_links(first: weakref.ReferenceType[BaseChemFileFrame]) -> None:
+        """Break cycles once the worker's copy of a trajectory has gone out of scope."""
+        frame = first()
+        while frame is not None:
+            successor = frame._next_frame
+            frame._prev_frame = frame._next_frame = None
+            frame = successor
 
     def _restore_frame_links(self) -> None:
         for index, frame in enumerate(self._frames_):

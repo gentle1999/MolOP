@@ -25,6 +25,7 @@ from molop.io.codec_exceptions import (
     MissingOptionalDependencyError,
     UnsupportedFormatError,
 )
+from molop.utils._worker_memory import WorkerCall
 from molop.utils.progressbar import (
     NativeReconstructionConcurrencyError,
     is_loky_worker,
@@ -531,7 +532,7 @@ def _execute_pending(plans: list[PreparedExport], n_jobs: int | None) -> None:
         results = map(_render, tasks)
     else:
         results = parallel_map(
-            _render,
+            WorkerCall(_render) if jobs > 1 else _render,
             tasks,
             n_jobs=jobs,
             total=len(tasks),

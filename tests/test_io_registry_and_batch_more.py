@@ -1308,6 +1308,17 @@ def test_filebatchparser_tunes_parallel_jobs_when_task_count_matches_requested_j
     assert batch.file_paths == paths
 
 
+def test_short_final_parse_window_keeps_the_pool_size(monkeypatch, parallel_xyz):
+    monkeypatch.setattr(config_module, "available_cpu_count", lambda: 4)
+    parser = FileBatchParserDisk(n_jobs=4)
+    paths = [f"/tmp/input-{i}.xyz" for i in range(66)]
+    assert len(parser.parse(iter(paths))) == 66  # A full window followed by two files.
+    assert parallel_xyz["n_jobs"] == 4
+    # A separate short stream must still be capped by its own file count.
+    assert len(parser.parse(iter(paths[:2]))) == 2
+    assert parallel_xyz["n_jobs"] == 2
+
+
 def test_filebatchparser_does_not_stat_file_sizes_during_scheduling(monkeypatch, xyz_files):
     paths = ["/tmp/good.xyz", "/tmp/no-size-scan.xyz"]
     monkeypatch.setattr(

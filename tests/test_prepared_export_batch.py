@@ -21,15 +21,66 @@ from molop.config import molopconfig
 from molop.io import codec_registry
 from molop.io.base_models.DataClasses import ScalarGrid
 from molop.io.codecs._export.prepared import PreparedExport, batch_export_context
+from molop.utils.execution import _reusable_loky_executor
 
 
-def _batch(folder, counts=(2, 2)):
+def _batch(folder, counts=(2, 2), *, n_jobs=1):
     paths = []
     for index, count in enumerate(counts):
         path = folder / f"input{index}.xyz"
         path.write_text("".join(f"2\nH2\nH 0 0 0\nH 0 0 {0.74 + i * 0.01}\n" for i in range(count)))
         paths.append(path)
-    return AutoParser(paths, n_jobs=1)
+    return AutoParser(paths, n_jobs=n_jobs)
+
+
+def test_parallel_parse_and_render_reuse_the_same_workers(tmp_path, monkeypatch):
+    from joblib._memmapping_reducer import TemporaryResourcesManager
+    from joblib.parallel import LokyBackend
+
+    from molop.utils.execution import native_reconstruction_guard
+
+    if molopconfig.effective_max_jobs < 2:
+        pytest.skip("Requires two process workers")
+    # A regular temp directory delays creation until an array actually needs
+    # mapping. No folder should accumulate a new exit callback on every call.
+    monkeypatch.setenv("JOBLIB_TEMP_FOLDER", str(tmp_path))
+    monkeypatch.setattr(molopconfig, "parallel_max_size", 524291)
+    # Keep thread limits constant when the parser and the writer use
+    # different degrees of parallelism.
+    for variable in LokyBackend.MAX_NUM_THREADS_VARS:
+        monkeypatch.setenv(variable, "1")
+    callbacks = weakref.WeakSet()
+    registrations = []
+    register = TemporaryResourcesManager.register_folder_finalizer
+
+    def observe(manager, folder, context_id):
+        register(manager, folder, context_id)
+        registrations.append(context_id)
+        callbacks.add(manager._finalizers[context_id])
+
+    monkeypatch.setattr(TemporaryResourcesManager, "register_folder_finalizer", observe)
+    # More than twice the worker count keeps small inputs on the parallel path.
+    batch = _batch(tmp_path, counts=(2,) * 5, n_jobs=2)
+    assert all(job[0].next is job[1] and job[1].prev is job[0] for job in batch)
+    pool = _reusable_loky_executor()
+    assert pool is not None
+    initial = len(callbacks)
+    assert initial == len(registrations) > 0
+    for jobs in (2, min(3, molopconfig.effective_max_jobs), 2):
+        # Simulate the empty directory joblib eagerly creates on /dev/shm.
+        Path(pool._temp_folder_manager.resolve_temp_folder_name()).mkdir(exist_ok=True)
+        assert len(batch.format_transform("xyz", n_jobs=jobs)) == 5
+        assert _reusable_loky_executor() is pool
+        assert len(callbacks) == len(registrations) == initial
+
+    # A changed worker environment requires replacement. Neither that nor the
+    # transition to native reconstruction should leak registrations.
+    monkeypatch.setenv("OMP_NUM_THREADS", "2")
+    assert len(batch.format_transform("xyz", n_jobs=2)) == 5
+    assert _reusable_loky_executor() is not pool
+    assert len(callbacks) == initial
+    with native_reconstruction_guard():
+        assert not callbacks
 
 
 def _forbid_work(*args, **kwargs):
