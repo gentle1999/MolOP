@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 import pytest
+from _helpers_export import CML_ENGINES, CML_WRITERS, requires_openbabel_cml
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
@@ -68,8 +69,7 @@ def test_identical_geometries_use_the_supplied_graph(monkeypatch, numeric, symbo
     for target, options in (
         ("smi", {}),
         ("sdf", {}),
-        ("cml", {"engine": "rdkit"}),
-        ("cml", {"engine": "openbabel"}),
+        *CML_WRITERS,
     ):
         plan = frame.check_export(target, **options)
         assert plan.ok and plan.writer_modes == ("graph",)
@@ -137,7 +137,7 @@ def test_cml_hydrogen_count_includes_explicit_hydrogen_neighbors(count):
     source = _read(_molecule(rows, edges))
     for frame in (
         source,
-        *(_read(source.format_transform("cml", engine=e)) for e in ("rdkit", "openbabel")),
+        *(_read(source.format_transform("cml", engine=e)) for e in CML_ENGINES),
     ):
         assert frame.atoms == [8] + [1] * count
         assert len(frame.bonds) == count
@@ -181,7 +181,7 @@ def test_signed_volume_parity_uses_the_reference_order(value, refs, smiles):
 def _assert_stereo_roundtrip(xml, expected):
     frame = _read(xml)
     assert _smiles(frame) == expected
-    for engine in ("rdkit", "openbabel"):
+    for engine in CML_ENGINES:
         assert _smiles(_read(frame.format_transform("cml", engine=engine))) == expected
 
 
@@ -220,7 +220,7 @@ def test_cis_trans_are_relative_to_the_declared_ligands(refs, tag, expected):
     )
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 @pytest.mark.parametrize("geometry", ["absent", "line", "3d"])
 @pytest.mark.parametrize(
     "smiles",
@@ -268,7 +268,7 @@ def test_specified_and_unspecified_stereo_are_independent_of_the_drawing(engine,
         np.testing.assert_allclose(frame.coords.m, graph.GetConformer().GetPositions(), atol=6e-5)
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 @pytest.mark.parametrize(
     "smiles",
     [
@@ -287,7 +287,7 @@ def test_coordination_graphs_survive_with_interoperability_warning(engine, smile
         assert "MolOP_COORDINATION_STEREO" in text
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_selected_molecules_keep_local_stereo_and_hydrogen_references(engine):
     source = AutoTextParser("F/C=C/F\nF[C@H](Cl)Br", parser_detection="smi")
     document = source.format_transform("cml", engine=engine, frame=[1, 0])
@@ -318,7 +318,7 @@ def test_explicit_spin_coupling_survives_with_local_radicals():
     )
     original = _read(text)
     assert original.formal_num_radicals == [1, 1] and original.multiplicity == 1
-    for engine in ("rdkit", "openbabel"):
+    for engine in CML_ENGINES:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             restored = _read(original.format_transform("cml", engine=engine))
@@ -350,7 +350,7 @@ def test_inconsistent_graph_is_never_replaced_by_a_distance_guess(text, error):
         _read(text)
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 @pytest.mark.parametrize("alternating", [True, False])
 def test_aromatic_and_kekule_orders_are_not_interchanged(alternating, engine):
     rows = [(f"x{i}", "C", "") for i in range(6)]
@@ -363,7 +363,7 @@ def test_aromatic_and_kekule_orders_are_not_interchanged(alternating, engine):
         assert all(a.GetIsAromatic() != alternating for a in frame.rdmol.GetAtoms())
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 @pytest.mark.parametrize(
     ("order", "expected"),
     [
@@ -389,7 +389,7 @@ def test_unusual_orders_survive_mixed_documents(engine, order, expected):
     assert last.bonds == frames[1].bonds
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 @pytest.mark.parametrize(
     "smiles", ["C[13CH3]", "[NH4+].[Cl-]", "[CH3]", "c1cc[nH]c1", "[nH+]1ccccc1", "F[C@@H](Cl)Br"]
 )
@@ -488,13 +488,13 @@ def test_we_do_not_add_hydrogens_to_ions_or_an_isolated_spin_site():
 
 def test_unlocated_molecular_spin_does_not_get_recomputed_from_zero_atomic_spins():
     source = _read(_molecule(_TWO_C, [("right left", "S")], 'spinMultiplicity="3"'))
-    for engine in ("openbabel", "rdkit"):
+    for engine in CML_ENGINES:
         recovered = _read(source.format_transform("cml", engine=engine))
         assert recovered.multiplicity == 3
         assert recovered.formal_num_radicals == source.formal_num_radicals
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 @pytest.mark.parametrize(
     "smiles",
     [
@@ -538,7 +538,7 @@ def test_wedge_without_positions_has_direction_but_no_assigned_chirality(tag):
     original = _read(xml)
     for frame in (
         original,
-        *(_read(original.format_transform("cml", engine=e)) for e in ("rdkit", "openbabel")),
+        *(_read(original.format_transform("cml", engine=e)) for e in CML_ENGINES),
     ):
         assert _smiles(frame) == "CC(F)Cl"
         bond = frame.rdmol.GetBondBetweenAtoms(0, 1)
@@ -552,6 +552,7 @@ def test_wedge_without_positions_has_direction_but_no_assigned_chirality(tag):
     "smiles, multiplicity",
     [("N", 1), ("[CH3]", 2), ("c1cc[nH]c1", 1), ("F[C@@H](Cl)Br", 1), ("F/C=C/Cl", 1)],
 )
+@requires_openbabel_cml
 def test_openbabel_native_graph_preserves_aromaticity_and_does_not_guess_spin(smiles, multiplicity):
     from openbabel import openbabel as ob
     from openbabel import pybel
@@ -567,6 +568,7 @@ def test_openbabel_native_graph_preserves_aromaticity_and_does_not_guess_spin(sm
     assert restored.multiplicity == multiplicity
 
 
+@requires_openbabel_cml
 def test_native_openbabel_singlet_coupling_is_explicit():
     from openbabel import openbabel as ob
     from openbabel import pybel
@@ -581,6 +583,7 @@ def test_native_openbabel_singlet_coupling_is_explicit():
 
 
 @pytest.mark.parametrize("permutation", [1, 2, 3])
+@requires_openbabel_cml
 def test_native_openbabel_coordination_stereo_remains_available(permutation):
     from molop.structure.FormatConverter import rdmol_to_omol
 

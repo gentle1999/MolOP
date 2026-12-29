@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers_export import CML_ENGINES
 
 from molop import AutoBytesParser, AutoFileParser, AutoTextParser
 from molop.io.codec_exceptions import FormatMismatchError, ParseError
@@ -100,8 +101,8 @@ def test_cml_registers_each_direction_independently():
     assert document.lstrip().startswith("<cml")
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
-def test_native_cml_frames_round_trip_through_both_backends(engine):
+@pytest.mark.parametrize("engine", CML_ENGINES)
+def test_native_cml_frames_round_trip_through_supported_backends(engine):
     parsed = AutoFileParser(WATER)
     report = parsed.check_export("cml", engine=engine)
     rendered = parsed.format_transform(report)

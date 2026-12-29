@@ -121,10 +121,13 @@ print(restored.topology_reconstruction_status, len(restored.bonds), restored.cha
 各分子的原子和键也使用独立的标识符。要逐个读回所有分子，可设置
 `embed_in_one_file=False`，再分别解析返回的每份文档。
 
-默认的 `engine="rdkit"` 写出 Marvin XML。需要标准 CML 时，使用
-`engine="openbabel"`。如果 Open Babel 缺少 CML 写出插件，且 RDKit 提供
-`MolToCMLBlock`，MolOP 会发出 `RuntimeWarning` 并改用该接口。
-已安装的 Open Babel 插件在写出时发生的错误仍会直接报出。
+默认的 `engine="rdkit"` 写出 Marvin XML。Windows 上的 CML 写出只支持 RDKit。
+如果在 Windows 上指定 `engine="openbabel"`，`check_export("cml", engine="openbabel")`
+会返回失败报告，直接转换也会在渲染前报错。
+
+Linux 和 macOS 上可以用 `engine="openbabel"` 写出标准 CML。如果 Open Babel
+缺少 CML 写出插件，且 RDKit 提供 `MolToCMLBlock`，MolOP 会发出 `RuntimeWarning`
+并改用该接口。已安装的插件在写出时发生的错误仍会直接报出。
 
 如果原图没有坐标，RDKit 可能为 Marvin XML 自动绘制二维结构。MolOP 用
 `MolOP_GENERATED_2D` 标记这张图。读回时，若坐标仍与标记相符，帧仍无坐标。
@@ -147,7 +150,7 @@ CML 写出接口。MolOP 通过额外的 `scalar` 元素记录配位构型
 | ---- | -------- | -------- | -------- |
 | <!-- feature-area:Reader -->读取 | 部分支持 | 从文件、字符串或字节读取元素、坐标、显式成键、原子电荷、氢数和立体标记。 | 每次返回一个外层分子。无法保留任意自定义 XML 元数据。 |
 | <!-- feature-area:File and frame writer -->文件与帧写出 | 已支持 | 单帧、负数索引、多帧合并或逐帧写出。 | 需要已有或可重建的分子图。 |
-| <!-- feature-area:Rendering engines and validation -->写出后端与校验 | 已支持 | 支持 RDKit 和 Open Babel，检查后端参数和帧选择。 | 两种后端使用不同的 XML 文档结构。 |
+| <!-- feature-area:Rendering engines and validation -->写出后端与校验 | 已支持 | 检查写出后端和帧选择。Windows 只支持 RDKit，Linux 和 macOS 还支持 Open Babel。 | 两种后端使用不同的 XML 文档结构。 |
 
 ## 数据来源与读写约定
 

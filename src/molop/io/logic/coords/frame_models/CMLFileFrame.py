@@ -28,7 +28,7 @@ from molop.io.logic.coords._diagnostics import (
     missing_cml_graph,
     warn_cml_losses,
 )
-from molop.io.logic.coords._requirements import CML_MODES, cml_embeds_qm, graph_engine
+from molop.io.logic.coords._requirements import CML_MODES, CMLEngine, cml_embeds_qm, cml_engine
 from molop.io.logic.coords.frame_models import _coords_renderers as renderers
 from molop.io.logic.coords.frame_models._comments import CoordinateCommentMixin
 from molop.io.logic.coords.frame_models._sdf import prepare_qm_properties
@@ -119,7 +119,7 @@ class CMLFileFrameMixin(CoordinateCommentMixin):
     def _plan_export(
         cls, source: object, *, file_path: str | None = None, **options: Any
     ) -> WriterPlan[str]:
-        engine = graph_engine(options.get("engine", "rdkit"))
+        engine = cml_engine(options.get("engine", "rdkit"))
         known, plan = cls._plan_record(source, engine)
         if known is not None:
             warn_cml_losses((known,))
@@ -137,8 +137,8 @@ class CMLFileFrameMixin(CoordinateCommentMixin):
             in_process=plan.in_process,
         )
 
-    def _render(self, engine: Literal["rdkit", "openbabel"] = "rdkit", **kwargs: Any) -> str:
-        """Render a molecule as Marvin XML with RDKit or as CML with Open Babel."""
+    def _render(self, engine: CMLEngine = "rdkit", **kwargs: Any) -> str:
+        """Render Marvin XML with RDKit or standard CML with Open Babel outside Windows."""
         return write_prepared(self._plan_export, self, "frame", engine=engine, **kwargs)
 
 

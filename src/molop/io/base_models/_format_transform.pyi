@@ -17,6 +17,7 @@ from molop.io.base_models.DataClasses import ScalarGrid
 from molop.io.codec_types import ExportValue, FileBundle, GraphPolicy
 from molop.io.export_report import ExportOutcome
 from molop.io.frame_selection import FrameSelector
+from molop.io.logic.coords._requirements import CMLEngine
 from molop.io.logic.gaussian.input.GaussianInput import (
     GJFGICSection,
     GJFLink0Commands,
@@ -45,7 +46,7 @@ class FrameFormatTransformMixin:
         *,
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
-        engine: Literal["rdkit", "openbabel"] = ...,
+        engine: CMLEngine = ...,
         **kwargs: Any,
     ) -> str:
         """Transform using the `cml` writer overload.
@@ -65,14 +66,14 @@ class FrameFormatTransformMixin:
 
         Format behavior
         ---------------
-            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+            Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
 
         Format-specific parameters
         --------------------------
-            engine : Literal['rdkit', 'openbabel']
+            engine : CMLEngine
                 Format-specific writer argument (optional).
 
-        Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+        Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
 
         Returns
         -------
@@ -1519,7 +1520,7 @@ class FrameFormatTransformMixin:
         Format behavior by format
         -------------------------
         cml :
-            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+            Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
         cp2kinp :
             Render selected CP2K force evaluations or build a new Quickstep input.
         cube :
@@ -1558,7 +1559,7 @@ class FrameFormatTransformMixin:
         Format-specific parameters by format
         ------------------------------------
         cml :
-            engine : Literal['rdkit', 'openbabel']
+            engine : CMLEngine
                 Format-specific writer argument (optional).
         cp2kinp :
             method : str | None
@@ -1864,7 +1865,7 @@ class FormatTransformMixin:
         *,
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
-        engine: Literal["rdkit", "openbabel"] = ...,
+        engine: CMLEngine = ...,
         **kwargs: Any,
     ) -> str | list[str]:
         """Transform using the `cml` writer overload.
@@ -1888,14 +1889,14 @@ class FormatTransformMixin:
 
         Format behavior
         ---------------
-            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+            Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
 
         Format-specific parameters
         --------------------------
-            engine : Literal['rdkit', 'openbabel']
+            engine : CMLEngine
                 Format-specific writer argument (optional).
 
-        Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+        Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
 
         Returns
         -------
@@ -3450,7 +3451,7 @@ class FormatTransformMixin:
         Format behavior by format
         -------------------------
         cml :
-            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+            Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
         cp2kinp :
             Render selected CP2K force evaluations or build a new Quickstep input.
         cube :
@@ -3489,7 +3490,7 @@ class FormatTransformMixin:
         Format-specific parameters by format
         ------------------------------------
         cml :
-            engine : Literal['rdkit', 'openbabel']
+            engine : CMLEngine
                 Format-specific writer argument (optional).
         cp2kinp :
             method : str | None

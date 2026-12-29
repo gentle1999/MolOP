@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias, get_args
 
 import numpy as np
 
@@ -218,6 +219,21 @@ SDF_MODES = tuple(
 )
 
 
+# The Windows wheels omit Open Babel's XML plugins. The render signature,
+# option discovery and preflight must advertise the same choices.
+if sys.platform == "win32":
+    CMLEngine: TypeAlias = Literal["rdkit"]
+else:
+    CMLEngine: TypeAlias = Literal["rdkit", "openbabel"]
+
+
+def cml_engine(value: object) -> Literal["rdkit", "openbabel"]:
+    engine = graph_engine(value)
+    if engine not in get_args(CMLEngine):
+        raise ValueError("CML output on Windows supports only engine='rdkit'")
+    return engine
+
+
 def cml_embeds_qm(source: StoredFields, engine: str) -> bool:
     return engine == "rdkit" and callable(source.static("qm_embedded_rdmol"))
 
@@ -226,7 +242,7 @@ def _cml_dependencies(
     source: StoredFields, options: Mapping[str, Any], paths: frozenset[str]
 ) -> frozenset[str]:
     try:
-        engine = graph_engine(options.get("engine", "rdkit"))
+        engine = cml_engine(options.get("engine", "rdkit"))
     except (TypeError, ValueError):
         return frozenset()
     embedded = cml_embeds_qm(source, engine)

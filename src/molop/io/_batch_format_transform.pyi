@@ -17,6 +17,7 @@ from molop.io.base_models.DataClasses import ScalarGrid
 from molop.io.codec_types import FileBundle, GraphPolicy
 from molop.io.export_report import ExportReport
 from molop.io.frame_selection import FrameSelector
+from molop.io.logic.coords._requirements import CMLEngine
 from molop.io.logic.gaussian.input.GaussianInput import (
     GJFGICSection,
     GJFLink0Commands,
@@ -48,7 +49,7 @@ class BatchFormatTransformMixin:
         *,
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
-        engine: Literal["rdkit", "openbabel"] = ...,
+        engine: CMLEngine = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `cml` writer overload.
@@ -74,14 +75,14 @@ class BatchFormatTransformMixin:
 
         Format behavior
         ---------------
-            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+            Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
 
         Format-specific parameters
         --------------------------
-            engine : Literal['rdkit', 'openbabel']
+            engine : CMLEngine
                 Format-specific writer argument (optional).
 
-        Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+        Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
 
         Returns
         -------
@@ -1690,7 +1691,7 @@ class BatchFormatTransformMixin:
         Format behavior by format
         -------------------------
         cml :
-            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+            Render Marvin XML with RDKit or standard CML with Open Babel outside Windows.
         cp2kinp :
             Render selected CP2K force evaluations or build a new Quickstep input.
         cube :
@@ -1729,7 +1730,7 @@ class BatchFormatTransformMixin:
         Format-specific parameters by format
         ------------------------------------
         cml :
-            engine : Literal['rdkit', 'openbabel']
+            engine : CMLEngine
                 Format-specific writer argument (optional).
         cp2kinp :
             method : str | None

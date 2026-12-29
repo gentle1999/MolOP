@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 import pytest
+from _helpers_export import CML_ENGINES
 from molgr import (
     ReconstructionBatchResult,
     ReconstructionDiagnostics,
@@ -53,24 +54,24 @@ def test_doublet_wavefunction_graph_exports_roundtrip(filename, backend, api):
         checked = source.check_export(fmt)
         result = source.format_transform(fmt, return_report=True)
         assert checked.ok and result.ok and checked.warnings == result.warnings
+        restored = AutoTextParser(result.value, parser_detection=fmt)[0]
+        assert (restored.charge, restored.multiplicity) == (1, 2)
+        graph = restored.rdmol
         if fmt == "cml":
-            graph = Chem.MolFromMrvBlock(result.value, removeHs=False)
-        else:
-            restored = AutoTextParser(result.value, parser_detection=fmt)[0]
-            assert (restored.charge, restored.multiplicity) == (1, 2)
-            graph = restored.rdmol
+            _check_water_ion(Chem.MolFromMrvBlock(result.value, removeHs=False))
         _check_water_ion(graph)
         if fmt != "smi":
             np.testing.assert_allclose(graph.GetConformer().GetPositions(), original, atol=5.1e-5)
 
     # Open Babel and RDKit's standard CML fallback both encode total spin.
-    xml = ET.fromstring(source.format_transform("cml", engine="openbabel"))
-    molecule = xml if xml.tag.endswith("}molecule") else xml.find(".//{*}molecule")
-    assert molecule is not None
-    assert molecule.get("formalCharge") == "1"
-    assert molecule.get("spinMultiplicity") == "2"
-    oxygen = molecule.find(".//{*}atom[@elementType='O']")
-    assert oxygen is not None and oxygen.get("formalCharge") == "1"
+    if "openbabel" in CML_ENGINES:
+        xml = ET.fromstring(source.format_transform("cml", engine="openbabel"))
+        molecule = xml if xml.tag.endswith("}molecule") else xml.find(".//{*}molecule")
+        assert molecule is not None
+        assert molecule.get("formalCharge") == "1"
+        assert molecule.get("spinMultiplicity") == "2"
+        oxygen = molecule.find(".//{*}atom[@elementType='O']")
+        assert oxygen is not None and oxygen.get("formalCharge") == "1"
     assert frame.source_to_topology_atom_permutation == [0, 1, 2]
     np.testing.assert_array_equal(frame.rdmol.GetConformer().GetPositions(), original)
 

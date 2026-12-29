@@ -6,6 +6,7 @@ from xml.etree import ElementTree
 
 import numpy as np
 import pytest
+from _helpers_export import CML_ENGINES
 
 from molop import AutoFileParser, AutoMemoryParser, FileBundle
 from molop.io.codec_registry import get_writer_output_extension
@@ -105,7 +106,7 @@ def test_bom_crlf_and_no_final_newline_keep_last_frame(tmp_path, format_id):
     assert getattr(last, "energies", None) == getattr(selected, "energies", None)
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_cml_water_preserves_positions_and_both_oh_bonds(engine):
     source = DATA / SOURCES["cml"]
     water = AutoFileParser(source)

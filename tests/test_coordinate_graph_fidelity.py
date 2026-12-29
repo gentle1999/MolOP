@@ -4,6 +4,7 @@ import warnings
 
 import numpy as np
 import pytest
+from _helpers_export import SDF_CML_ENGINES
 from rdkit import Chem
 from rdkit.Chem import rdDepictor
 
@@ -451,8 +452,7 @@ def test_openbabel_sdf_must_keep_real_hydrogen_count_when_a_bond_is_edited():
     assert (atom.GetNumExplicitHs(), atom.GetNumImplicitHs()) == (0, 2)
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
-@pytest.mark.parametrize("target", ["sdf", "cml"])
+@pytest.mark.parametrize("target,engine", SDF_CML_ENGINES)
 @pytest.mark.parametrize("geometry", ["absent", "2d", "3d"])
 @pytest.mark.parametrize("unknown", [False, True])
 def test_unknown_and_unspecified_double_bonds_are_independent_of_adjacent_stereo(
@@ -487,8 +487,7 @@ def test_unknown_and_unspecified_double_bonds_are_independent_of_adjacent_stereo
         assert Chem.MolToSmiles(result) == "CC=C/C=C/C"
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
-@pytest.mark.parametrize("target", ["cml", "sdf"])
+@pytest.mark.parametrize("target,engine", SDF_CML_ENGINES)
 def test_explicit_crossed_ring_bond_survives_even_when_not_a_stereo_center(target, engine):
     # A source like NCI's first CTAB explicitly marks two quinone ring bonds.
     raw = Chem.MolToMolBlock(Chem.MolFromSmiles("CC1=CC(=O)C=CC1=O"))

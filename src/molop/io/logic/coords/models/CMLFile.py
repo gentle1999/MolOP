@@ -15,7 +15,7 @@ from molop.io.codecs._shared.writer_helpers import (
     PlannedFileMixin,
 )
 from molop.io.logic.coords._diagnostics import CMLLosses, warn_cml_losses
-from molop.io.logic.coords._requirements import graph_engine
+from molop.io.logic.coords._requirements import cml_engine
 from molop.io.logic.coords.frame_models._coords_renderers import combine_cml_frames
 from molop.io.logic.coords.frame_models.CMLFileFrame import (
     CMLFileFrameDisk,
@@ -40,7 +40,7 @@ class CMLFileMixin(PlannedFileMixin):
         embed_in_one_file: bool,
         **options: Any,
     ) -> WriterPlan[str | list[str]]:
-        engine = graph_engine(options.get("engine", "rdkit"))
+        engine = cml_engine(options.get("engine", "rdkit"))
 
         def prepare_one(index: int) -> tuple[CMLLosses | None, WriterPlan[tuple[str, CMLLosses]]]:
             return cls._frame_type._plan_record(frames[index], engine)

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import Literal
 from xml.etree import ElementTree as ET
 
 import pytest
-from _helpers_export import Frame
+from _helpers_export import CML_ENGINES, Frame, requires_openbabel_cml
 from rdkit import Chem
 
 from molop import AutoTextParser
@@ -20,7 +21,7 @@ class DummyFrame:
     omol: object | None = None
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 @pytest.mark.parametrize(
     "smiles,counts",
     [
@@ -74,6 +75,7 @@ def test_cml_writer_frame_selection(monkeypatch, options, expected):
     assert writer.write(source, **options) == expected
 
 
+@requires_openbabel_cml
 def test_cml_writer_supports_openbabel_engine() -> None:
     writer = CMLWriter(format_id="cml", required_level=StructureLevel.GRAPH, priority=100)
     omol = SimpleNamespace(write=lambda fmt: "<cml />" if fmt == "cml" else None)
@@ -88,6 +90,7 @@ def test_cml_writer_supports_openbabel_engine() -> None:
     assert rendered == ["<cml />"]
 
 
+@requires_openbabel_cml
 def test_missing_openbabel_plugin_still_writes_standard_cml(monkeypatch) -> None:
     from openbabel import openbabel as ob
 
@@ -114,6 +117,7 @@ def test_missing_openbabel_plugin_still_writes_standard_cml(monkeypatch) -> None
     assert set(refs) <= {a.attrib["id"] for a in molecules[1].findall(f".//{namespace}atom")}
 
 
+@requires_openbabel_cml
 def test_openbabel_writer_errors_do_not_trigger_a_backend_change(monkeypatch) -> None:
     from openbabel import openbabel as ob
 
@@ -129,7 +133,7 @@ def test_openbabel_writer_errors_do_not_trigger_a_backend_change(monkeypatch) ->
 
 
 @pytest.mark.parametrize("output", [None, "", "  ", b"<molecule />"])
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_cml_writer_rejects_missing_or_non_text_output(monkeypatch, output, engine):
     writer = CMLFrameWriter(format_id="cml", required_level=StructureLevel.GRAPH, priority=100)
     if engine == "rdkit":
@@ -164,8 +168,37 @@ def test_cml_frame_writer_rejects_unknown_engine() -> None:
         writer.write(DummyFrame(0, rdmol="frame"), engine="not-a-real-engine")
 
 
+def test_windows_cml_engine_selection_matches_preflight_and_execution(monkeypatch):
+    from molop.io.codec_registry import get_writer_option_specs
+    from molop.io.logic.coords import _requirements
+    from molop.io.logic.coords.frame_models import CMLFileFrame
+
+    def choices(target):
+        specs = get_writer_option_specs(target)
+        return next(spec.value_candidates for spec in specs if spec.name == "engine")
+
+    assert choices("cml") == CML_ENGINES
+    monkeypatch.setattr(_requirements, "CMLEngine", Literal["rdkit"])
+    monkeypatch.setattr(CMLFileFrame, "CMLEngine", Literal["rdkit"])
+    assert choices("cml") == ("rdkit",)
+    assert choices("sdf") == ("rdkit", "openbabel")
+    job = AutoTextParser("[H]C#N", parser_detection="smi")
+    for source in (job, job[0]):
+        checked = source.check_export("cml", engine="openbabel")
+        assert not checked.ok and "engine='rdkit'" in checked.failure.message
+        with pytest.raises(ValueError, match="engine='rdkit'"):
+            source.format_transform("cml", engine="openbabel")
+        plan = source.check_export("cml", engine="rdkit")
+        assert plan.ok
+        text = source.format_transform(plan)
+        assert text == source.format_transform("cml")
+        restored = AutoTextParser(text, parser_detection="cml")[0]
+        assert restored.atoms == [1, 6, 7]
+        assert restored.bonds == [(0, 1, 1, 0), (1, 2, 3, 0)]
+
+
 @pytest.mark.parametrize("storage", ["disk", "memory"])
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_cml_models_render_the_same_selection_via_native_and_registered_paths(storage, engine):
     import numpy as np
 
@@ -223,11 +256,12 @@ def test_cml_registry_selects_the_graph_models_in_both_domains():
     assert CMLFrameWriter("legacy", StructureLevel.GRAPH, 9).format_id == "legacy"
 
 
-@pytest.mark.parametrize("field,engine", [("omol", "openbabel"), ("rdmol", "rdkit")])
-def test_cml_registered_writer_rejects_unverified_backend_proxies(field, engine):
+@pytest.mark.parametrize("engine", CML_ENGINES)
+def test_cml_registered_writer_rejects_unverified_backend_proxies(engine):
     from molop.io.codec_exceptions import MissingExportData
     from molop.io.codec_registry import default_registry
 
+    field = "rdmol" if engine == "rdkit" else "omol"
     source = Frame(**{field: SimpleNamespace(write=lambda fmt: "<cml/>")})
     checked = source.check_export("cml", engine=engine)
     assert checked.missing == ("graph",)

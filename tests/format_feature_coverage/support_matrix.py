@@ -2297,6 +2297,7 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
                 limitations="Only the first or last outer molecule is selected. Coordinate-only records may still need graph inference. Arbitrary XML metadata is outside the supported fields.",
                 tests=(
                     "tests/test_cml_parser.py::test_cml_disk_text_and_bytes_share_models_and_selection",
+                    "tests/test_cml_parser.py::test_cml_does_not_require_xml_plugins",
                     "tests/test_cml_topology.py::test_identical_geometries_use_the_supplied_graph",
                     "tests/test_cml_topology.py::test_native_graph_survives_disk_byte_frame_and_model_paths",
                     "tests/test_cml_topology.py::test_signed_volume_parity_uses_the_reference_order",
@@ -2323,9 +2324,10 @@ FORMAT_SUPPORT: dict[str, FormatSupport] = {
             FeatureSupport(
                 area="Rendering engines and validation",
                 support="supported",
-                scope="RDKit-backed default rendering, OpenBabel-backed rendering, frame-less file rejection, and unsupported-engine diagnostics.",
-                limitations="Requires a recoverable RDKit or OpenBabel molecule; arbitrary XML/CML source preservation is not covered.",
+                scope="RDKit rendering on all platforms, optional Open Babel rendering outside Windows, frame-less file rejection and unsupported-engine diagnostics.",
+                limitations="Windows supports only the RDKit writer. Arbitrary XML metadata is outside the supported fields.",
                 tests=(
+                    "tests/test_cml_codec.py::test_windows_cml_engine_selection_matches_preflight_and_execution",
                     "tests/test_cml_codec.py::test_cml_writer_supports_openbabel_engine",
                     "tests/test_cml_topology.py::test_specified_and_unspecified_stereo_are_independent_of_the_drawing",
                     "tests/test_cml_topology.py::test_coordination_graphs_survive_with_interoperability_warning",

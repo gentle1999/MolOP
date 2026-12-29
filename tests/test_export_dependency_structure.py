@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from _helpers_export import CML_ENGINES, SDF_CML_ENGINES, requires_openbabel_cml, watch_preparations
 from _helpers_export import File as _File
 from _helpers_export import Frame as _Frame
-from _helpers_export import watch_preparations
 from rdkit import Chem
 
 from molop import AutoFileParser, AutoMemoryParser
@@ -193,7 +193,7 @@ def test_xyz_replaced_declaration_distinguishes_removed_and_absent_boundaries(pr
         ("sdf", {}, "rdmol"),
         ("sdf", {"engine": "openbabel"}, "rdmol"),
         ("cml", {}, "rdmol"),
-        ("cml", {"engine": "openbabel"}, "omol"),
+        pytest.param("cml", {"engine": "openbabel"}, "omol", marks=requires_openbabel_cml),
     ],
 )
 def test_supplied_graph_priority_and_fallback(prepare, target, options, preferred):
@@ -284,7 +284,7 @@ def test_strict_detects_stereo_replacement_on_the_same_openbabel_graph(prepare, 
     assert edited == source.format_transform("smi")
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_strict_openbabel_metadata_updates_the_cml_diagnostic(prepare, engine):
     from openbabel import openbabel as ob
     from openbabel import pybel
@@ -307,6 +307,7 @@ def test_strict_openbabel_metadata_updates_the_cml_diagnostic(prepare, engine):
 
 
 @pytest.mark.parametrize("wrapped", [False, True])
+@requires_openbabel_cml
 def test_strict_openbabel_cml_follows_explicit_molecular_state_without_perception(prepare, wrapped):
     from openbabel import openbabel as ob
     from openbabel import pybel
@@ -478,7 +479,7 @@ def test_sdf_embeds_only_selected_annotations(prepare, embed):
         ("sdf", {}, False),
         ("sdf", {"embed_nmr": True}, True),
         ("cml", {}, True),
-        ("cml", {"engine": "openbabel"}, False),
+        pytest.param("cml", {"engine": "openbabel"}, False, marks=requires_openbabel_cml),
     ],
 )
 def test_only_selected_shieldings_are_dependencies_of_graph_exports(
@@ -508,7 +509,7 @@ def test_only_selected_shieldings_are_dependencies_of_graph_exports(
         ("sdf", {}),
         ("sdf", {"engine": "openbabel"}),
         ("cml", {}),
-        ("cml", {"engine": "openbabel"}),
+        pytest.param("cml", {"engine": "openbabel"}, marks=requires_openbabel_cml),
     ],
 )
 def test_graph_without_annotations_ignores_qm_site_permutation(prepare, target, options):
@@ -553,7 +554,7 @@ def test_annotations_cannot_reinstate_a_rejected_cached_graph(target, options):
     assert frame.format_transform(target, **options, return_report=True).missing == ("graph",)
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_scalar_engine_selection_follows_cml_graph_edits(prepare, engine):
     source = _Frame(rdmol=Chem.MolFromSmiles("CO"))
     checked = source.check_export("cml", engine=np.array(engine))
@@ -654,8 +655,7 @@ def test_higher_priority_graph_provider_can_read_the_state_with_an_eager_fallbac
     assert reads == [0, 1] and prepare.call_count == 2
 
 
-@pytest.mark.parametrize("target", ["sdf", "cml"])
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("target,engine", SDF_CML_ENGINES)
 def test_lazy_coordinates_still_require_consistent_source_atom_order(prepare, target, engine):
     reads = []
 
@@ -726,7 +726,7 @@ def test_xyz_lazy_comment_precedes_a_common_comment_container(prepare):
     assert reads == ["comment", "comment"] and prepare.call_count == 2
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_rejected_cml_graph_stops_before_lazy_providers(prepare, engine):
     from openbabel import pybel
 
@@ -787,7 +787,7 @@ def test_structure_writers_share_their_declarations_and_prepare_once(domain, tar
     assert prepared.call_count == 1
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_cml_codec_adapters_do_not_bypass_checked_graph_validation(engine):
     from molop.io.codec_exceptions import MissingExportData
     from molop.io.codecs.cml_codec import CMLFrameWriter
@@ -803,7 +803,7 @@ def test_cml_codec_adapters_do_not_bypass_checked_graph_validation(engine):
         writer.write(source, engine=engine)
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_cml_preserves_a_rejection_reported_during_lazy_graph_loading(engine):
     from openbabel import pybel
 

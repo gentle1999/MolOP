@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from _helpers_export import File
+from _helpers_export import CML_WRITERS, File, requires_openbabel_cml
 from _helpers_export import Frame as _Frame
 from rdkit import Chem
 
@@ -24,8 +24,7 @@ GRAPH_WRITERS: tuple[tuple[str, dict[str, object]], ...] = (
     ("smi", {}),
     ("sdf", {}),
     ("sdf", {"engine": "openbabel"}),
-    ("cml", {}),
-    ("cml", {"engine": "openbabel"}),
+    *CML_WRITERS,
 )
 WRITERS: tuple[tuple[str, dict[str, object]], ...] = (
     ("xyz", {}),
@@ -399,6 +398,7 @@ def test_cml_assesses_the_selected_graphs_exactly_once(monkeypatch, domain, cach
 
 
 @pytest.mark.parametrize("slots", [(), ("_native",)])
+@requires_openbabel_cml
 def test_lazy_native_openbabel_cml_borrows_the_title_until_execution(slots):
     from openbabel import pybel
 

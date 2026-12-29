@@ -4,6 +4,7 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 import pytest
+from _helpers_export import CML_ENGINES, CML_WRITERS, requires_openbabel_cml
 
 
 # Load RDKit's native Chem extension before Open Babel.
@@ -26,8 +27,7 @@ GRAPH_WRITERS = [
     ("smi", {}),
     ("sdf", {"engine": "rdkit"}),
     ("sdf", {"engine": "openbabel"}),
-    ("cml", {"engine": "rdkit"}),
-    ("cml", {"engine": "openbabel"}),
+    *CML_WRITERS,
 ]
 POSITIONS = np.array([[0.31, -0.25, 1.70], [1.56, 0.01, 1.74]])
 CELL = 'Lattice="4 0 0 0 5 0 0 0 6" pbc="T F T"'
@@ -216,7 +216,7 @@ def test_xyz_without_independent_cell_fields_preserves_the_supplied_comment():
 
 @pytest.mark.parametrize(
     ("target", "options"),
-    [("smi", {}), ("cml", {"engine": "rdkit"}), ("cml", {"engine": "openbabel"})],
+    [("smi", {}), *CML_WRITERS],
 )
 def test_loss_of_declared_spin_coupling_is_reported_once_per_selection(target, options):
     frame = _Frame(
@@ -301,7 +301,7 @@ def test_xyz_override_avoids_loading_a_stale_comment_even_with_a_cell():
     assert _render(frame, "xyz", {"comment": CELL}, "geometry").splitlines()[1] == f"comment {CELL}"
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_cml_only_requests_a_missing_backend_representation_once(engine):
     class Frame(_Frame):
         calls = 0
@@ -323,6 +323,7 @@ def test_cml_only_requests_a_missing_backend_representation_once(engine):
     _assert_carbonyl(result.value, "cml", {"engine": engine})
 
 
+@requires_openbabel_cml
 def test_openbabel_only_graph_can_fall_back_to_standard_cml_without_the_xml_plugin(monkeypatch):
     original = ob.OBConversion.SetOutFormat
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers_export import SDF_CML_ENGINES
 from rdkit import Chem
 
 from molop import AutoBytesParser, AutoFileParser, AutoTextParser
@@ -399,8 +400,7 @@ def test_fallback_keeps_the_actual_ring_orders_and_implicit_hydrogens(source, pa
             AutoTextParser(
                 initial.format_transform(target, engine=engine), parser_detection=target
             )[0]
-            for target in ("cml", "sdf")
-            for engine in ("rdkit", "openbabel")
+            for target, engine in SDF_CML_ENGINES
         ),
     ):
         assert frame.topology_reconstruction_status == "provided"

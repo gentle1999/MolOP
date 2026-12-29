@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from _helpers_export import CML_ENGINES
 from rdkit import Chem
 
 from molop import AutoFileParser, AutoParser, AutoTextParser
@@ -260,7 +261,7 @@ def test_smiles_first_record_range_check_also_applies_in_last_frame_mode(first):
         SMIFileParserMemory(only_last_frame=True).parse(first + "\nO")
 
 
-@pytest.mark.parametrize("engine", ["rdkit", "openbabel"])
+@pytest.mark.parametrize("engine", CML_ENGINES)
 def test_cml_reports_only_selected_coordination_features(engine):
 
     source = AutoTextParser(

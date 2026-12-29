@@ -133,10 +133,13 @@ the molecules in selection order. Atom and bond identifiers stay distinct even
 if you select a frame twice. To read each molecule back separately, use
 `embed_in_one_file=False` and parse each returned document.
 
-The default `engine="rdkit"` writes Marvin XML. For standard CML, use
-`engine="openbabel"`. If Open Babel lacks the CML writer, MolOP issues a
-`RuntimeWarning` and uses RDKit's `MolToCMLBlock` when available. Errors from
-an installed Open Babel writer still propagate.
+The default `engine="rdkit"` writes Marvin XML. On Windows, RDKit is the only
+CML output engine. Calling `check_export("cml", engine="openbabel")` on Windows
+returns a failed report. Direct conversion also fails before rendering.
+
+On Linux and macOS, use `engine="openbabel"` to write standard CML. If Open Babel
+lacks the CML writer, MolOP issues a `RuntimeWarning` and uses RDKit's
+`MolToCMLBlock` when available. Errors from an installed writer still propagate.
 
 RDKit may draw a 2D structure for a graph with no coordinates when writing
 Marvin XML. MolOP marks the drawing with `MolOP_GENERATED_2D`. Reading the
@@ -162,7 +165,7 @@ needed, inspect `warnings` on `format_transform(plan, return_report=True)`.
 | ------- | ------- | ----- | ------ |
 | <!-- feature-area:Reader -->Reading | Partial | Reads elements, coordinates, bonds, formal charges, hydrogen counts and stereo from files, text and bytes. | Returns one outer molecule. Arbitrary custom XML metadata is outside the supported fields. |
 | <!-- feature-area:File and frame writer -->File and frame writing | Supported | Single frames, negative indices and combined or separate documents. | Writing requires a supplied or recoverable molecular graph. |
-| <!-- feature-area:Rendering engines and validation -->Rendering and validation | Supported | RDKit and Open Babel. MolOP checks the engine and frame selection. | The two engines use different XML structures. |
+| <!-- feature-area:Rendering engines and validation -->Rendering and validation | Supported | MolOP checks the engine and frame selection. Windows supports RDKit only. Linux and macOS also support Open Babel. | The two engines use different XML structures. |
 
 ## Data sources and conventions
 
