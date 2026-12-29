@@ -139,7 +139,9 @@ class OrbitalBlocks:
         )
 
 
-def attach_wavefunction(fields: dict[str, Any], wf: Wavefunction | None) -> None:
+def attach_wavefunction(
+    fields: dict[str, Any], wf: Wavefunction | None, *, index_base: Literal[0, 1]
+) -> None:
     if wf is None:
         return
     fields["wavefunction"] = wf
@@ -157,8 +159,7 @@ def attach_wavefunction(fields: dict[str, Any], wf: Wavefunction | None) -> None
             else orbitals
         )
         size = len(data.get("alpha_energies", ()))
-        offset = 1 if wf.source_format in {"g16log", "qchemout", "psi4out"} else 0
-        positions = [index - offset for index in wf.source_indices]
+        positions = [index - index_base for index in wf.source_indices]
         if positions and min(positions) >= 0 and max(positions) < size:
             coefficients: list[np.ndarray | None] = [None] * size
             for index, row in zip(positions, wf.coefficients, strict=True):

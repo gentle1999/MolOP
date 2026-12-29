@@ -1,19 +1,18 @@
-"""Convert the source AO axis into Molden shells or WFN primitive columns."""
+"""Convert atomic orbital columns to contractions or Cartesian primitives."""
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import cache
 
 import numpy as np
 
 from molop.io.base_models.DataClasses import GaussianBasis
 from molop.io.logic.wavefunction._gaussian import (
-    WFN_TYPES,
     Powers,
     cartesian_order,
-    molden_cartesian_transform,
     primitive_norm,
     solid_harmonics,
 )
@@ -33,30 +32,90 @@ class Shell:
     scale: float = 1.0
 
 
-def _contracted(basis: GaussianBasis, coefficients: np.ndarray, *, wfn: bool) -> Iterator[Shell]:
+ComponentOrder = Callable[[int], tuple[Powers, ...]]
+
+
+@cache
+def _phase_conventions() -> dict[str, tuple[slice, dict[int, Powers]]]:
+    from molop.io.codecs.catalog import builtin_declarations
+
+    return {
+        phase: values
+        for rules in builtin_declarations("_basis_conventions", "PHASE_CONVENTIONS")
+        for phase, values in rules.items()
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class _Contraction:
+    center: int
+    degree: int
+    pure: bool
+    radial: slice
+    columns: tuple[int, ...]
+    cartesian: tuple[Powers, ...]
+    scale: float
+
+
+@dataclass(frozen=True, eq=False)
+class BasisLayout:
+    """Validated column layout and source radial arrays, before numerical expansion."""
+
+    exponents: np.ndarray
+    weights: np.ndarray
+    normalization: str
+    spherical_phase: str
+    contractions: tuple[_Contraction, ...] = ()
+    primitives: tuple[tuple[int, Powers, int], ...] = ()
+
+    @property
+    def expanded_count(self) -> int:
+        return len(self.primitives) or sum(
+            (shell.radial.stop - shell.radial.start) * len(shell.cartesian)
+            for shell in self.contractions
+        )
+
+
+def plan_basis(
+    basis: GaussianBasis,
+    *,
+    component_order: ComponentOrder = cartesian_order,
+    expand: bool = False,
+) -> BasisLayout:
+    """Check each source column once, without normalizing or expanding coefficients."""
+    alpha = basis.exponents.m_as("bohr**-2")
+    weights = basis.contraction_coefficients
+    if basis.normalization == "included_in_mo_coefficients":
+        primitives = []
+        for fn in basis.functions:
+            if fn.cartesian_powers is None or fn.primitive_count != 1 or fn.scale_factor != 1:
+                raise ValueError("Primitive columns must be uncontracted Cartesian Gaussians")
+            primitives.append((fn.center_index, fn.cartesian_powers, fn.primitive_start))
+        return BasisLayout(
+            alpha, weights, basis.normalization, basis.spherical_phase, primitives=tuple(primitives)
+        )
     # A combined SP record has two independent radial contractions.
     groups: dict[tuple[int, int, int], list[int]] = defaultdict(list)
     for i, fn in enumerate(basis.functions):
         groups[fn.center_index, fn.shell_index, fn.angular_momentum].append(i)
-    exponents = basis.exponents.m_as("bohr**-2")
+    contractions = []
     for (center, _, degree), indices in sorted(groups.items()):
+        if degree >= len(ANGULAR):
+            raise ValueError(f"Unsupported Gaussian angular momentum {degree}")
         first = basis.functions[indices[0]]
+        cartesian = component_order(degree)
         pure = first.spherical_m is not None
-        if degree > (5 if wfn else 4):
-            raise ValueError(
-                f"{'WFN' if wfn else 'Molden'} cannot represent angular momentum {degree}"
-            )
-        if wfn and first.scale_factor != 1:
-            raise ValueError("WFN conversion requires unit Gaussian shell scale factors")
+        if expand and first.scale_factor != 1:
+            raise ValueError("Primitive expansion requires unit Gaussian shell scale factors")
         order: list[tuple[Powers | None, int | None]]
         if pure and degree < 2:
             # The real p harmonics +1, -1, 0 correspond to x, y, z.
             order = [(None, m) for m in ((0,) if degree == 0 else (1, -1, 0))]
             pure = False
         elif pure:
-            order = list(components(ANGULAR[degree], True, "molden"))
+            order = list(components(ANGULAR[degree], True))
         else:
-            order = [(xyz, None) for xyz in cartesian_order(degree, wfn=wfn)]
+            order = [(xyz, None) for xyz in cartesian]
         columns = {}
         radial = first.primitive_slice
         for i in indices:
@@ -68,28 +127,51 @@ def _contracted(basis: GaussianBasis, coefficients: np.ndarray, *, wfn: bool) ->
             columns[fn.cartesian_powers, fn.spherical_m] = i
         if len(indices) != len(order) or set(columns) != set(order):
             raise ValueError("Incomplete or repeated Gaussian angular components")
-        mo = coefficients[:, [columns[key] for key in order]]
-        alpha = exponents[radial]
-        weights = basis.contraction_coefficients[radial]
-        if basis.spherical_phase == "orca" and pure:
-            # ORCA reverses the real harmonics with |m| = 3 or 4.
-            mo[:, 5:9] *= -1
+
+        if expand and basis.normalization == "shell_normalized" and not weights[radial].any():
+            raise ValueError("Invalid Gaussian contraction norm")
+        contractions.append(
+            _Contraction(
+                center,
+                degree,
+                pure,
+                radial,
+                tuple(columns[key] for key in order),
+                cartesian,
+                first.scale_factor,
+            )
+        )
+    return BasisLayout(
+        alpha, weights, basis.normalization, basis.spherical_phase, contractions=tuple(contractions)
+    )
+
+
+def contracted_shells(
+    basis: BasisLayout, coefficients: np.ndarray, *, expand: bool = False
+) -> Iterator[Shell]:
+    """Apply phase conventions and radial normalization only during rendering."""
+    for shell in basis.contractions:
+        degree, pure = shell.degree, shell.pure
+        mo = coefficients[:, shell.columns]
+        alpha = basis.exponents[shell.radial]
+        weights = basis.weights[shell.radial]
+        reference = (degree, 0, 0)
+        convention = _phase_conventions().get(basis.spherical_phase) if pure else None
+        if convention is not None:
+            reverse, powers = convention
+            mo[:, reverse] *= -1
+            reference = powers.get(degree, reference)
         if basis.normalization == "shell_normalized":
             if not pure and degree >= 2:
-                # Psi4 uses the x**l normalization throughout a shell. Convert
+                # Some bases use the x**l normalization throughout a shell. Convert
                 # mixed components (xy, xyz, ...) to unit Cartesian functions.
                 unit = np.ones(1)
                 reference_norm = primitive_norm(unit, (degree, 0, 0))
                 mo *= np.concatenate(
-                    [
-                        reference_norm / primitive_norm(unit, xyz)
-                        for xyz, _ in order
-                        if xyz is not None
-                    ]
+                    [reference_norm / primitive_norm(unit, xyz) for xyz in shell.cartesian]
                 )
-            if wfn:
-                # PRINT_MOS lists input contractions. WFN absorbs the radial
-                # normalization in each uncontracted MO coefficient.
+            if expand:
+                # Absorb radial normalization in uncontracted MO coefficients.
                 pair = alpha[:, None]
                 overlap = (2 * np.sqrt(pair * alpha) / (pair + alpha)) ** (degree + 1.5)
                 norm2 = weights @ overlap @ weights
@@ -97,97 +179,53 @@ def _contracted(basis: GaussianBasis, coefficients: np.ndarray, *, wfn: bool) ->
                     raise ValueError("Invalid Gaussian contraction norm")
                 weights = weights / np.sqrt(norm2)
         if basis.normalization == "included_in_contraction_coefficients":
-            # orca_2mkl uses the xy, xyz and xxyz primitive norms for pure d/f/g.
-            reference = (degree, 0, 0)
-            if basis.spherical_phase == "orca" and pure:
-                reference = {2: (1, 1, 0), 3: (1, 1, 1), 4: (2, 1, 1)}.get(degree, reference)
             weights = weights / primitive_norm(alpha, reference)
-        yield Shell(center, degree, pure, alpha, weights, mo, first.scale_factor)
+        yield Shell(shell.center, degree, pure, alpha, weights, mo, shell.scale)
 
 
-def _primitive_columns(
-    basis: GaussianBasis, coefficients: np.ndarray
+def primitive_columns(
+    basis: BasisLayout, coefficients: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Retain WFN column order and avoid normalizing primitive MOs a second time."""
-    centers, types, indices = [], [], []
-    for fn in basis.functions:
-        if fn.cartesian_powers not in WFN_TYPES or fn.primitive_count != 1 or fn.scale_factor != 1:
-            raise ValueError("WFN primitive columns must be uncontracted Cartesian Gaussians")
-        centers.append(fn.center_index + 1)
-        types.append(WFN_TYPES[fn.cartesian_powers])
-        indices.append(fn.primitive_start)
-    weights = basis.contraction_coefficients[indices]
+    """Retain input column order and avoid normalizing primitive MOs a second time."""
+    centers, monomials, indices = zip(*basis.primitives, strict=True)
+    selected = np.asarray(indices)
+    weights = basis.weights[selected]
     if not np.all(weights == 1):
         coefficients = coefficients * weights
     return (
         np.asarray(centers),
-        np.asarray(types),
-        basis.exponents.m_as("bohr**-2")[indices],
+        np.asarray(monomials),
+        basis.exponents[selected],
         coefficients,
     )
 
 
-def molden_shells(basis: GaussianBasis, coefficients: np.ndarray) -> list[Shell]:
-    if basis.normalization != "included_in_mo_coefficients":
-        shells = list(_contracted(basis, coefficients, wfn=False))
-        # Molden flags are global per degree. A Cartesian shell can span
-        # the pure one of the same degree, so convert just those conflicts.
-        cartesian = {s.degree for s in shells if not s.pure}
-        for shell in shells:
-            if shell.pure and shell.degree in cartesian:
-                shell.coefficients = shell.coefficients @ molden_cartesian_transform(shell.degree)
-                shell.pure = False
-        return shells
-
-    # WFN loses the original contractions. Form a complete, uncontracted
-    # Cartesian shell at each center/exponent and sum repeated monomials.
-    centers, _, alpha, matrix = _primitive_columns(basis, coefficients)
-    grouped: dict[tuple[int, int, float], Shell] = {}
-    for i, fn in enumerate(basis.functions):
-        degree = fn.angular_momentum
-        if degree > 4:
-            raise ValueError(f"Molden cannot represent angular momentum {degree}")
-        order = cartesian_order(degree, wfn=False)
-        key = (int(centers[i]) - 1, degree, float(alpha[i]))
-        if key not in grouped:
-            grouped[key] = Shell(
-                key[0],
-                degree,
-                False,
-                alpha[i : i + 1],
-                np.ones(1),
-                np.zeros((len(matrix), len(order))),
-            )
-        shell = grouped[key]
-        xyz = fn.cartesian_powers
-        assert xyz is not None
-        shell.coefficients[:, order.index(xyz)] += matrix[:, i] / primitive_norm(
-            shell.exponents, xyz
-        )
-    return sorted(grouped.values(), key=lambda shell: (shell.center, shell.degree))
-
-
-def wfn_primitives(
-    basis: GaussianBasis, coefficients: np.ndarray
+def expand_primitives(
+    basis: BasisLayout, coefficients: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    if basis.normalization == "included_in_mo_coefficients":
-        return _primitive_columns(basis, coefficients)
+    """Return zero-based centers, Cartesian powers, exponents and MO rows."""
+    if basis.primitives:
+        return primitive_columns(basis, coefficients)
 
-    centers, types, exponents, blocks = [], [], [], []
-    for shell in _contracted(basis, coefficients, wfn=True):
-        order = cartesian_order(shell.degree, wfn=True)
+    centers, exponents, blocks = [], [], []
+    monomials: list[Powers] = []
+    for layout, shell in zip(
+        basis.contractions, contracted_shells(basis, coefficients, expand=True), strict=True
+    ):
+        order = layout.cartesian
         alpha = shell.exponents
         mo = shell.coefficients
         if shell.pure:
-            mo = mo @ solid_harmonics(shell.degree)
+            mo = mo @ solid_harmonics(shell.degree, order)
             norms = primitive_norm(alpha, (shell.degree, 0, 0))[:, None]
         else:
             norms = np.column_stack([primitive_norm(alpha, xyz) for xyz in order])
         radial = shell.weights[:, None] * norms
         # Each primitive is followed by all its Cartesian components.
         block = mo[:, None, :] * radial[None, :, :]
-        blocks.append(block.reshape(len(mo), -1))
-        centers.extend([shell.center + 1] * (len(alpha) * len(order)))
-        types.extend([WFN_TYPES[xyz] for xyz in order] * len(alpha))
+        # Zero selected rows are valid when a closed shell has zero spin density.
+        blocks.append(block.reshape(len(mo), len(alpha) * len(order)))
+        centers.extend([shell.center] * (len(alpha) * len(order)))
+        monomials.extend(order * len(alpha))
         exponents.append(np.repeat(alpha, len(order)))
-    return np.asarray(centers), np.asarray(types), np.concatenate(exponents), np.hstack(blocks)
+    return np.asarray(centers), np.asarray(monomials), np.concatenate(exponents), np.hstack(blocks)

@@ -97,7 +97,7 @@ def _basis(records: Mapping[str, FCHKRecord], atoms: list[int], width: int) -> G
         or np.any(centers > len(atoms))
     ):
         return None
-    builder = BasisBuilder("gaussian")
+    builder = BasisBuilder(high_l_order="lexicographic")
     offset = 0
     for code, count, center in zip(shells, counts, centers, strict=True):
         block = slice(offset, offset + count)

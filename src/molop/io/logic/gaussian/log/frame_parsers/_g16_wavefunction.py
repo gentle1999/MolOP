@@ -44,7 +44,7 @@ _SPINS: dict[str, OrbitalSpin] = {"": "alpha_beta", "Alpha": "alpha", "Beta": "b
 
 def _printed_basis(text: str) -> GaussianBasis | None:
     """GFPrint includes explicit AO ranges, distinguishing 5D from 6D etc."""
-    builder = BasisBuilder("gaussian")
+    builder = BasisBuilder(high_l_order="lexicographic")
     lines = iter(text.partition(_GFPRINT)[2].lstrip().splitlines())
     try:
         for line in lines:
@@ -80,7 +80,7 @@ def gaussian_log_basis(text: str) -> GaussianBasis | None:
     flags = _CONVENTION.find_matches(text[:start])
     pure_d = bool(flags and flags[-1].group("d") == "5")
     pure_f = not flags or flags[-1].group("f") == "7"
-    builder = BasisBuilder("gaussian")
+    builder = BasisBuilder(high_l_order="lexicographic")
     center = None
     lines = iter(text[start:].splitlines())
     next(lines)
@@ -259,7 +259,7 @@ def extract_gaussian_wavefunction(
     )
     if wf and wf.orbital_kind == "molecular" and not wf.spin_resolved:
         _resolve_spatial_occupations(wf, fields, records.get("electron_counts"))
-    attach_wavefunction(fields, wf)
+    attach_wavefunction(fields, wf, index_base=1)
 
 
 def _resolve_spatial_occupations(

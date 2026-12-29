@@ -11,7 +11,7 @@ from molop.io.base_models.data_classes.wavefunction import OrbitalSpin
 from molop.io.base_models.DataClasses import GaussianBasis, Wavefunction
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.wavefunction.parsers._basis import ANGULAR, BasisBuilder
-from molop.io.logic.wavefunction.parsers._common import number
+from molop.io.logic.wavefunction.parsers._common import integer, number
 from molop.unit import atom_ureg
 
 
@@ -27,10 +27,13 @@ def _spherical_shells(headers: Iterable[str]) -> set[str]:
         for match in _FLAGS.find_matches(header):
             shell = match.group("shell")
             l_value = ANGULAR.index(shell)
-            count = int(match.group("count"))
+            count = integer(match.group("count"))
             if count not in (2 * l_value + 1, (l_value + 1) * (l_value + 2) // 2):
                 raise ValueError(f"Invalid Molden angular convention [{header}]")
-            flags[shell] = count == 2 * l_value + 1
+            pure = count == 2 * l_value + 1
+            if shell in flags and flags[shell] != pure:
+                raise ValueError(f"Conflicting Molden angular convention [{header}]")
+            flags[shell] = pure
     # A lone [5D] also switches f to pure functions. [5D10F] overrides it.
     flags.setdefault("f", flags.get("d", False))
     return {shell for shell, pure in flags.items() if pure}
@@ -46,18 +49,25 @@ def _lines(text: str) -> Iterator[str]:
 def extract_basis(text: str, headers: Iterable[str], n_atoms: int) -> GaussianBasis:
     pure = _spherical_shells(headers)
     center = None
+    needs_shell = False
     lines = _lines(text)
-    builder = BasisBuilder("molden")
+    builder = BasisBuilder(normalization="source")
     for line in lines:
         tokens = line.lower().split()
         if tokens[0].isdecimal():
-            center = int(tokens[0]) - 1
-            if len(tokens) > 2 or not 0 <= center < n_atoms:
+            center = integer(tokens[0]) - 1
+            if (
+                needs_shell
+                or len(tokens) > 2
+                or (len(tokens) == 2 and integer(tokens[1]) != 0)
+                or not 0 <= center < n_atoms
+            ):
                 raise ValueError(f"Invalid Molden GTO center {line!r}")
+            needs_shell = True
             continue
         if center is None or len(tokens) not in (2, 3) or tokens[0] not in (*ANGULAR, "sp"):
             raise ValueError(f"Invalid Molden shell {line!r}")
-        shells, count = tokens[0], int(tokens[1])
+        shells, count = tokens[0], integer(tokens[1])
         scale = number(tokens[2]) if len(tokens) == 3 else 1.0
         if count < 1:
             raise ValueError("Molden shells require at least one primitive")
@@ -68,6 +78,9 @@ def extract_basis(text: str, headers: Iterable[str], n_atoms: int) -> GaussianBa
                 raise ValueError(f"Incomplete Molden {shells} primitive")
             primitives.append([number(value) for value in row])
         builder.add(center, shells, primitives, pure=shells in pure, scale=scale)
+        needs_shell = False
+    if needs_shell:
+        raise ValueError("Missing shell for Molden GTO center")
     return builder.build()
 
 
@@ -86,7 +99,7 @@ def _coefficients(block: str, axis: tuple[str, ...]) -> np.ndarray | None:
         block = "\n".join(_lines(block))
         if not block:
             return None
-    if "_" in block:
+    if "_" in block or not block.isascii():
         raise ValueError("Invalid Molden MO coefficient")
     lines = block.replace("D", "E").replace("d", "e").splitlines()
     try:

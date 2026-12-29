@@ -17,7 +17,7 @@ def _basis(lines: list[str], atoms: list[int], blocks: OrbitalBlocks) -> Gaussia
     if not lines:
         return None
     iterator = iter(lines[1:])
-    builder = BasisBuilder("gaussian")
+    builder = BasisBuilder(high_l_order="lexicographic")
     try:
         if (
             next(line for line in iterator if line and not line.startswith("---")).lower()

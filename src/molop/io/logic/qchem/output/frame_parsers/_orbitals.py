@@ -221,5 +221,5 @@ def orbital_fields(sections: QChemSections, atoms: list[int], spin: str | None) 
         full.ao_center_indices = printed.ao_center_indices
         full.ao_labels = printed.ao_labels
         full.basis = printed.basis
-    attach_wavefunction(fields, full if full is not None else printed)
+    attach_wavefunction(fields, full if full is not None else printed, index_base=1)
     return fields

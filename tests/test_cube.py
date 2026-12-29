@@ -121,6 +121,20 @@ def test_negative_counts_and_structure_only():
     assert partial.check_export("cube").missing == ("grid",)
 
 
+def test_loop_order_in_first_cube_comment_is_applied_once():
+    loops = "OUTER LOOP: Z, MIDDLE LOOP: X, INNER LOOP: Y"
+    raw = CUBE.replace("MolOP", loops)
+    frame = AutoMemoryParser(raw)[0]
+    np.testing.assert_equal(frame.grid.values.ravel(), [1.75, 3.0, 2.0, -4.0])
+    text = frame.format_transform("cube")
+    assert "OUTER LOOP: X" in text.splitlines()[0]
+    assert AutoMemoryParser(text)[0].grid == frame.grid
+    with pytest.raises(ParseError, match="Conflicting"):
+        AutoMemoryParser(
+            raw.replace("Electron density", text.splitlines()[0]), parser_detection="cube"
+        )
+
+
 def test_no_atoms_and_nonstandard_order_on_a_field_label():
     text = CUBE.replace(" 1 0 0 -1", " 0 0 0 -1").replace(" 8 6.0 1 0 0\n", "")
     text = text.replace("density", "density, OUTER LOOP: Z, MIDDLE LOOP: X, INNER LOOP: Y")
@@ -199,6 +213,7 @@ def test_dataset_identifiers_cover_one_and_multiple_lines(channels):
         (" 1 0 0 -1", " -1 0 0 -1 2"),
         (" 1 0 0 -1", " -1 0 0 -1"),
         (" 1 0 0 -1", " 1 0 0 -1 0"),
+        (" 8 6.0 1", " 0_8 6.0 1"),
         (" 2 0 0 3", " -2 0 0 3"),
         (" 2 0 0 3", " 0 0 0 3"),
         (" 1 0.1 2 0", " 1 0.1 0 0"),

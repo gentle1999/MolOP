@@ -10,7 +10,7 @@ import numpy as np
 
 from molop.io.base_models.DataClasses import GaussianBasis, Vibrations
 from molop.io.base_models.SearchPattern import MolOPPattern
-from molop.io.base_models.source import LocatedTextBlock
+from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.coords.parsers._coords_file_extractors import locate_xyz_frames
 from molop.io.logic.wavefunction._gaussian import primitive_norm
@@ -18,10 +18,16 @@ from molop.io.logic.wavefunction.parsers._common import (
     EXPORT_TITLE,
     atomic_number,
     export_flags,
+    export_state,
+    integer,
     number,
     orbital_fields,
 )
 from molop.io.logic.wavefunction.parsers._molden_basis import extract_basis, extract_wavefunction
+from molop.io.logic.wavefunction.parsers._molden_constants import (
+    MOLDEN_GEOMETRY_TITLE,
+    MOLDEN_VIBRATIONS_TITLE,
+)
 from molop.unit import atom_ureg
 
 
@@ -40,28 +46,50 @@ def check_molden(text: str) -> None:
 def _sections(text: str) -> Iterator[tuple[str, str, slice]]:
     markers = iter(_SECTION.find_iter(text) or ())
     marker = next(markers, None)
+    header_seen = False
     while marker is not None:
-        name = marker["name"].strip().lower().replace(" ", "")
+        name = "".join(marker["name"].lower().split())
+        if name == "moldenformat":
+            if header_seen:
+                raise ValueError("Multiple [Molden Format] headers in one file")
+            header_seen = True
         unit = marker["unit"].strip().strip("()").lower()
         start = marker.end()
         marker = next(markers, None)
+        if name == "geometries" and unit == "xyz":
+            # The line immediately after an XYZ count is an unrestricted comment.
+            while marker is not None:
+                end = marker.start() - 1
+                previous = text[text.rfind("\n", start, end) + 1 : end].strip()
+                if not previous.removeprefix("+").isdecimal():
+                    break
+                marker = next(markers, None)
         yield name, unit, slice(start, marker.start() if marker is not None else len(text))
 
 
-def molden_blocks(text: str) -> tuple[LocatedTextBlock, ...]:
-    """Keep an orbital file intact. Locate XYZ snapshots in a geometry-only file."""
-    geometry = None
+def molden_segments(text: str) -> tuple[LocatedSourceSegment, ...]:
+    """Keep orbital files intact. Each XYZ trajectory has its own source segment."""
+    whole = LocatedTextBlock(0, len(text))
+    geometries = []
     for name, unit, block in _sections(text):
         if name in {"atoms", "fr-coord", "gto", "mo"}:
-            return (LocatedTextBlock(0, len(text)),)
-        if name == "geometries" and unit == "xyz" and geometry is None:
-            geometry = block
-    if geometry is not None:
-        return tuple(
+            return (LocatedSourceSegment(segment=whole, frames=(whole,)),)
+        if name == "geometries" and unit == "xyz":
+            geometries.append(block)
+    if not geometries:
+        return (LocatedSourceSegment(segment=whole, frames=(whole,)),)
+    segments = []
+    for geometry in geometries:
+        frames = tuple(
             LocatedTextBlock(geometry.start + frame.start_char, geometry.start + frame.end_char)
             for frame in locate_xyz_frames(text[geometry])
         )
-    return (LocatedTextBlock(0, len(text)),)
+        segments.append(
+            LocatedSourceSegment(
+                segment=LocatedTextBlock(frames[0].start_char, frames[-1].end_char), frames=frames
+            )
+        )
+    return tuple(segments)
 
 
 def _geometry(text: str, unit: str, *, indexed: bool) -> tuple[list[int], Any, list[float]]:
@@ -75,12 +103,14 @@ def _geometry(text: str, unit: str, *, indexed: bool) -> tuple[list[int], Any, l
             continue
         if len(tokens) != (6 if indexed else 4):
             raise ValueError(f"Invalid Molden coordinate row {line!r}")
-        if indexed and int(tokens[1]) != len(atoms) + 1:
+        if indexed and integer(tokens[1]) != len(atoms) + 1:
             raise ValueError("Molden atom indices must be sequential from 1")
         # tblite puts the valence charge in the Z column. Use the element
         # label for atom identity and keep the printed charge independently.
         atoms.append(atomic_number(tokens[0]))
         charges.append(number(tokens[2]) if indexed else float(atoms[-1]))
+        if not 0 <= charges[-1] <= atoms[-1]:
+            raise ValueError("Invalid Molden effective charge")
         xyz.append([number(value) for value in tokens[-3:]])
     if not atoms:
         raise ValueError("Empty Molden geometry")
@@ -102,7 +132,7 @@ def _effective_charges(sections: dict[str, str], atoms: list[int], charges: list
                 raise ValueError(f"Invalid Molden [{name}] assignment")
             label, raw = row
             if label.isdecimal():
-                indices = [int(label) - 1]
+                indices = [integer(label) - 1]
             else:
                 element = atomic_number(label)
                 indices = [i for i, atom in enumerate(atoms) if atom == element]
@@ -121,7 +151,11 @@ def _effective_charges(sections: dict[str, str], atoms: list[int], charges: list
     return bool(assigned) or charges != atoms
 
 
-def _vibrations(sections: dict[str, str], atom_count: int) -> Vibrations:
+def _vibrations(sections: dict[str, str], atom_count: int, flags: set[str]) -> Vibrations:
+    # Other programs may only report frequencies. MolOP's vibration title
+    # promises a complete table, even when the original modes had no numbers.
+    if flags and "fr-norm-coord" not in sections:
+        raise ValueError("Missing Molden [FR-NORM-COORD] in a MolOP vibration export")
     frequencies = [number(token) for token in sections.get("freq", "").split()]
     if not frequencies or len(frequencies) > 3 * atom_count:
         raise ValueError("Missing or inconsistent Molden frequencies")
@@ -148,7 +182,7 @@ def _vibrations(sections: dict[str, str], atom_count: int) -> Vibrations:
         for header in lines:
             if len(header) != 2 or header[0].lower() != "vibration":
                 raise ValueError("Expected Molden vibration number")
-            indices.append(int(header[1]))
+            indices.append(integer(header[1]))
             mode = []
             for _ in range(atom_count):
                 row = next(lines, [])
@@ -158,8 +192,13 @@ def _vibrations(sections: dict[str, str], atom_count: int) -> Vibrations:
             modes.append(np.asarray(mode) * atom_ureg.bohr)
         if len(modes) != len(frequencies):
             raise ValueError("Molden normal modes must match frequencies")
+        if "unnumbered" in flags and indices != list(range(1, len(modes) + 1)):
+            raise ValueError("Invalid generated Molden vibration numbers")
         values.update(
-            vibration_modes=modes, source_mode_indices=indices, normalization="source_program"
+            vibration_modes=modes,
+            source_mode_indices=[None] * len(indices) if "unnumbered" in flags else indices,
+            normalization="unknown" if "normalization-unknown" in flags else "source_program",
+            mass_weighting="not_mass_weighted" if "not-mass-weighted" in flags else "unknown",
         )
     return Vibrations.model_validate(values)
 
@@ -253,7 +292,7 @@ def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
     mo_blocks: list[slice] = []
     unit = ""
     for name, suffix, block in _sections(text):
-        if structure_only and name not in {"atoms", "fr-coord"}:
+        if structure_only and name not in {"atoms", "fr-coord", "title", "moldenformat"}:
             continue
         if name == "mo":
             mo_blocks.append(block)
@@ -267,6 +306,7 @@ def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
             unit = suffix
         sections[name] = text[block]
     title = (sections.get("title", "") + sections.get("moldenformat", "")).strip().lower()
+    vibration_flags = export_flags(title, MOLDEN_VIBRATIONS_TITLE)
     fields: dict[str, Any] = {}
     atoms: list[int] = []
     charges: list[float] = []
@@ -276,6 +316,12 @@ def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
         if phase is MoldenParsePhase.STRUCTURE:
             atoms, coords, charges = _run_structure_phase(sections, unit)
             fields.update(atoms=atoms, coords=coords)
+            if "gto" not in sections and not mo_blocks:
+                fields.update(
+                    export_state(vibration_flags or export_flags(title, MOLDEN_GEOMETRY_TITLE))
+                )
+            if structure_only:
+                fields.update(export_state(export_flags(title)))
             phase = MoldenParsePhase.DONE if structure_only else MoldenParsePhase.BASIS
         elif phase is MoldenParsePhase.BASIS:
             if "sto" in sections:
@@ -297,7 +343,7 @@ def extract_molden(text: str, *, structure_only: bool) -> dict[str, Any]:
             phase = MoldenParsePhase.VIBRATIONS
         elif phase is MoldenParsePhase.VIBRATIONS:
             if sections.keys() & {"freq", "fr-norm-coord", "int"}:
-                fields["vibrations"] = _vibrations(sections, len(atoms))
+                fields["vibrations"] = _vibrations(sections, len(atoms), vibration_flags)
             phase = MoldenParsePhase.DONE
         else:
             raise AssertionError(f"Unexpected Molden phase {phase!r}")

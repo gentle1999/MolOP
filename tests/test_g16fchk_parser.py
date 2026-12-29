@@ -235,6 +235,19 @@ def test_fchk_adjacent_overflows_preserve_fixed_width_array_slots():
     assert parse_fchk_records(text, wanted_labels={"Charge"})["Charge"].value == -1
 
 
+@pytest.mark.parametrize("label", ["Coordinates of each shell", "Nuclear charges"])
+def test_fchk_corrupt_center_data_cannot_be_replaced_on_export(label):
+    path = FIXTURE_DIR.parent / "wavefunction" / "ion.fchk"
+    lines = path.read_text().splitlines()
+    i = next(i for i, line in enumerate(lines) if line.startswith(label))
+    lines[i + 1] = "NaN " + lines[i + 1].split(maxsplit=1)[1]
+    frame = G16FchkFileParserMemory().parse("\n".join(lines))[0]
+    assert frame.atoms == [8, 1, 1] and frame.energies.total_energy is not None
+    assert frame.molecular_orbitals is not None
+    assert not frame.check_export("molden").ok
+    assert not frame.check_export("wfn").ok
+
+
 @pytest.mark.parametrize(
     ("fchk_name", "log_name", "atom_count"),
     [

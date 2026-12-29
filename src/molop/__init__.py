@@ -33,6 +33,7 @@ from molop.io.base_models.DataClasses import (  # noqa: E402
     ScalarGrid,
 )
 from molop.io.codec_types import ParseOptions  # noqa: E402
+from molop.io.logic.wavefunction.sampling import sample_wavefunction  # noqa: E402
 from molop.io.parse_outcomes import (  # noqa: E402
     BatchParseError,
     BatchParseResult,
@@ -80,6 +81,7 @@ __all__ = [
     "PeriodicStructure",
     "PeriodicTopology",
     "reconstruct_periodic_bonds",
+    "sample_wavefunction",
     "ScalarGrid",
     "molopconfig",
     "moloplogger",

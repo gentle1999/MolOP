@@ -1,18 +1,165 @@
 """Public wavefunction export paths, fixed fields and failure behavior."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from _helpers_export import Frame as _Frame
 from click.testing import CliRunner
 
 from molop import AutoFileParser, AutoMemoryParser, AutoParser
 from molop.cli.app import app
-from molop.io.codec_registry import get_writer_option_specs, writer_requires_graph
+from molop.io.codec_exceptions import MissingExportData
+from molop.io.codec_registry import get_writer_option_specs, write_frame, writer_requires_graph
 from molop.unit import atom_ureg
 
 
 DATA = Path(__file__).parent / "test_files" / "wavefunction"
+
+
+@pytest.mark.parametrize("target", ["molden", "wfn"])
+def test_orbital_writers_use_available_fields_without_a_source_format(target):
+    source = AutoFileParser(DATA / "ion.fchk")[0]
+    payload = SimpleNamespace(
+        atoms=source.atoms, coords=source.coords, wavefunction=source.wavefunction
+    )
+    text = write_frame(target, payload)
+    assert " q=" not in text and " mult=" not in text
+    frame = _Frame(**vars(payload))
+    check = frame.check_export(target)
+    result = frame.format_transform(target, return_report=True)
+    assert check.ok and result.ok and result.warnings == check.warnings and result.value == text
+    if target == "wfn":
+        assert "no-total" in text
+        assert any("energies.total_energy" in w.fields for w in result.warnings)
+    copy = AutoMemoryParser(text)[0]
+    assert copy.energies is None and copy.atoms == source.atoms
+    np.testing.assert_allclose(copy.coords.m, source.coords.m, atol=1e-8)
+    np.testing.assert_allclose(copy.wavefunction.occupations, source.wavefunction.occupations)
+    assert copy.wavefunction.spins == source.wavefunction.spins
+    frame.charge, frame.multiplicity = source.charge, source.multiplicity
+    frame.energies = source.energies
+    assert frame.format_transform(target) == source.format_transform(target)
+
+
+@pytest.mark.parametrize("target", ["molden", "wfn"])
+def test_minimal_orbital_attributes_are_revalidated_without_inventing_energies(target):
+    source = AutoFileParser(DATA / "water.molden")[0]
+    original = source.wavefunction
+    wf = SimpleNamespace(
+        basis=original.basis,
+        coefficients=original.coefficients,
+        occupations=original.occupations,
+        nuclear_charges=original.nuclear_charges,
+        symmetries=None,
+    )
+    frame = _Frame(
+        atoms=source.atoms, coords=source.coords.m_as("angstrom").tolist(), wavefunction=wf
+    )
+    text = write_frame(target, frame, occupied_only=True)
+    assert "no-mo-energy" in text and "no-spin" in text
+    copy = AutoMemoryParser(text)[0]
+    assert copy.energies is None and copy.wavefunction.energies is None
+    assert copy.wavefunction.spin_assignment == "unknown"
+    np.testing.assert_array_equal(copy.wavefunction.occupations, wf.occupations[wf.occupations > 0])
+    check = frame.check_export(target, occupied_only=True)
+    assert check.ok and any("wavefunction.energies" in w.fields for w in check.warnings)
+    wf.basis.functions[0].primitive_count = 0
+    with pytest.raises(ValueError, match="primitive_count"):
+        write_frame(target, frame)
+    del wf.nuclear_charges
+    assert frame.check_export(target).missing == ("wavefunction.nuclear_charges",)
+
+
+def test_molden_orbitals_do_not_require_access_to_total_energy():
+    class OrbitalFrame(SimpleNamespace):
+        @property
+        def energies(self):
+            raise AssertionError("Molden has no total energy record")
+
+    source = AutoFileParser(DATA / "water.molden")[0]
+    frame = OrbitalFrame(atoms=source.atoms, coords=source.coords, wavefunction=source.wavefunction)
+    assert "[MO]" in write_frame("molden", frame)
+
+
+@pytest.mark.parametrize("target", ["molden", "wfn"])
+def test_duck_typed_wavefunction_still_requires_matching_axes_and_occupations(target):
+    source = AutoFileParser(DATA / "water.molden")[0]
+    wf = source.wavefunction
+    frame = _Frame(atom_symbols=source.atom_symbols, coords=source.coords, wavefunction=wf)
+    wf.orientation = "standard"
+    assert frame.check_export(target).missing == ("standard_coords",)
+    frame.standard_coords = source.coords[:0]
+    assert frame.check_export(target).missing == ("standard_coords",)
+    frame.standard_coords = source.coords
+    assert frame.check_export(target).ok
+    wf.coefficients[0, 0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        write_frame(target, frame)
+    wf.occupations = None
+    assert frame.check_export(target).missing == ("wavefunction.occupations",)
+    with pytest.raises(MissingExportData, match="occupations"):
+        write_frame(target, frame)
+
+
+@pytest.mark.parametrize(
+    ("path", "field", "target", "options"),
+    [
+        ("orca/H2O_hess_orca.hess", "vibrations", "molden", {}),
+        ("pyscf/water_cube.cube", "grid", "cube", {}),
+        ("wavefunction/water.molden", None, "molden", {"structure_only": True}),
+    ],
+)
+def test_wavefunction_geometry_modes_and_grid_only_need_their_own_fields(
+    path, field, target, options
+):
+    source = AutoFileParser(DATA.parent / path)[0]
+    frame = _Frame(atoms=np.asarray(source.atoms), coords=source.coords.m_as("angstrom"))
+    if field == "vibrations":
+        frame.vibrations = SimpleNamespace(
+            frequencies=source.vibrations.frequencies,
+            vibration_modes=source.vibrations.vibration_modes,
+            mode_indices=None,
+            source_mode_indices=None,
+            IR_intensities=None,
+        )
+    elif field == "grid":
+        frame.grid = SimpleNamespace(
+            origin=source.grid.origin, axes=source.grid.axes, values=source.grid.values
+        )
+    assert frame.check_export(target, **options).ok
+    text = write_frame(target, frame, **options)
+    copy = AutoMemoryParser(text)[0]
+    assert copy.atoms == source.atoms and copy.wavefunction is None
+    np.testing.assert_allclose(copy.coords.m, source.coords.m, atol=1e-12)
+    if field == "grid":
+        np.testing.assert_array_equal(copy.grid.values, source.grid.values)
+    elif field == "vibrations":
+        np.testing.assert_allclose(copy.vibrations.frequencies.m, source.vibrations.frequencies.m)
+        assert len(copy.vibrations.vibration_modes) == 3
+        frame.vibrations.vibration_modes = None
+        assert frame.check_export(target).missing == ("vibrations.vibration_modes",)
+        frame.vibrations.vibration_modes = source.vibrations.vibration_modes
+    frame.coords = []
+    assert frame.check_export(target, **options).missing == ("coords",)
+
+
+@pytest.mark.parametrize("coords", [[], np.empty((0, 3))])
+def test_cube_attributes_distinguish_empty_centers_from_missing_geometry(coords):
+    frame = _Frame(
+        atoms=[],
+        coords=coords,
+        grid=SimpleNamespace(
+            origin=np.zeros(3), axes=np.eye(3), values=np.ones((1, 1, 1)), nuclear_charges=[]
+        ),
+    )
+    assert frame.check_export("cube").ok
+    restored = AutoMemoryParser(write_frame("cube", frame))[0]
+    assert restored.atoms == [] and restored.grid.nuclear_charges == ()
+    assert restored.grid.values.item() == 1
+    frame.grid.nuclear_charges = None
+    assert frame.check_export("cube").missing == ("coords",)
 
 
 def test_wfn_fixed_columns():
@@ -162,6 +309,43 @@ Occup= 0
     assert occupied.wavefunction.spin_resolved
     assert occupied.wavefunction.spins == ["alpha"]
     assert occupied.multiplicity == 2
+
+
+@pytest.mark.parametrize("target", ["molden", "wfn"])
+def test_structure_only_reads_the_exported_state_without_orbital_data(target):
+    frame = AutoFileParser(DATA / "ion.fchk")[0]
+    text = frame.format_transform(target).split(
+        "[GTO]" if target == "molden" else "CENTRE ASSIGNMENTS"
+    )[0]
+    parsed = AutoMemoryParser(text, only_extract_structure=True)
+    assert (parsed.charge, parsed.multiplicity) == (1, 2)
+    assert (parsed[0].charge, parsed[0].multiplicity) == (1, 2)
+    assert parsed[0].wavefunction is None
+
+
+@pytest.mark.parametrize("target", ["molden", "wfn"])
+@pytest.mark.parametrize("change", ["extra", "short", "occupations", "center", "complex", "spin"])
+def test_wavefunction_export_revalidates_edited_orbital_axes(tmp_path, target, change):
+    frame = AutoFileParser(DATA / "ion.fchk")[0]
+    wf = frame.wavefunction
+    if change == "extra":
+        wf.coefficients = np.column_stack([wf.coefficients, wf.coefficients[:, 0]])
+    elif change == "short":
+        wf.coefficients = wf.coefficients[:, :-1]
+    elif change == "occupations":
+        wf.occupations = wf.occupations[:-1]
+    elif change == "center":
+        wf.basis.functions[0].center_index = len(frame.atoms)
+    elif change == "complex":
+        wf.basis.contraction_coefficients = wf.basis.contraction_coefficients + 1j
+    else:
+        wf.occupations[0] = 2
+    path = tmp_path / f"output.{target}"
+    path.write_text("existing")
+    assert not frame.check_export(target, occupied_only=True).ok
+    with pytest.raises(ValueError):
+        frame.format_transform(target, write_to_disk=True, file_path=path)
+    assert path.read_text() == "existing"
 
 
 def test_empty_title_xtb_normalization_is_applied_once():

@@ -40,7 +40,7 @@ def _basis(sections: QMSections, atoms: list[int], blocks: OrbitalBlocks) -> Gau
     if len(lines) < 4 or lines[2] not in {"spherical", "cartesian"} or lines[3] != "****":
         return None
     pure = lines[2] == "spherical"
-    builder = BasisBuilder("gaussian")
+    builder = BasisBuilder(high_l_order="lexicographic")
     # Only symmetry-unique centers may be printed. Reuse an explicit
     # assignment from the orbital basis loading table, never just the element.
     representatives = {}

@@ -123,7 +123,9 @@ class Psi4FileFrameParserMixin:
                 if (orbitals := orbital_levels(state)) is not None:
                     result.set("molecular_orbitals", orbitals)
                     if "printed" in state.spans:
-                        attach_wavefunction(result.fields, printed_orbitals(state, atoms, orbitals))
+                        attach_wavefunction(
+                            result.fields, printed_orbitals(state, atoms, orbitals), index_base=1
+                        )
             elif phase is Psi4ParsePhase.EXCITATIONS:
                 states = electronic_states(state, model, result.fields.get("molecular_orbitals"))
                 if states is not None:

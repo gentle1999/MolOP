@@ -11,19 +11,19 @@ import numpy as np
 from molop.io.base_models.data_classes.wavefunction import OrbitalSpin
 from molop.io.base_models.DataClasses import ChargeSpinPopulations, GaussianBasis, Wavefunction
 from molop.io.codec_exceptions import FormatMismatchError
-from molop.io.logic.wavefunction.parsers._basis import BasisBuilder, orca_ao
+from molop.io.logic.orca._ao import orca_ao
+from molop.io.logic.orca._basis_conventions import ORCA_SPHERICAL_PHASE
+from molop.io.logic.wavefunction.parsers._basis import BasisBuilder
 from molop.io.logic.wavefunction.parsers._common import orbital_fields
 from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
 
-def check_orca_json(text: str, *, partial: bool = False) -> None:
-    # ORCA 5 may place the header after a very large Molecule block.
-    molecular = '"Molecule"' in text and '"Atoms"' in text
-    signature = (
-        ('"ORCA Header"' in text or molecular) if partial else (molecular and '"HFTyp"' in text)
-    )
-    if not text.lstrip().startswith("{") or not signature:
+ORCA_MOLECULAR_KEYS = frozenset({'"Molecule"', '"Atoms"', '"HFTyp"'})
+
+
+def check_orca_json(text: str) -> None:
+    if not text.lstrip().startswith("{") or not all(k in text for k in ORCA_MOLECULAR_KEYS):
         raise FormatMismatchError("Expected an orca_2json molecular export")
 
 
@@ -47,13 +47,37 @@ def read_orca_json(text: str) -> tuple[dict[str, Any], dict[str, Any]]:
     return mol, metadata
 
 
+def _numbers(values: list[Any], field: str) -> list[Any]:
+    # JSON booleans and strings such as "1_0" would silently become 1 and
+    # 10 under NumPy's float conversion. Check before mixing numeric types.
+    if not isinstance(values, list) or any(type(v) not in (int, float) for v in values):
+        raise ValueError(f"Expected JSON numbers in ORCA {field}")
+    return values
+
+
+def _array(value: Any, field: str) -> list[Any]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError(f"Expected ORCA JSON array for {field}")
+    return value
+
+
+def _matrix(rows: list[list[Any]], field: str) -> np.ndarray:
+    if not isinstance(rows, list) or not rows:
+        raise ValueError(f"Expected a non-empty ORCA JSON matrix for {field}")
+    return np.asarray([_numbers(row, field) for row in rows], dtype=float)
+
+
 def _basis(atoms: list[dict[str, Any]]) -> GaussianBasis | None:
-    builder = BasisBuilder("orca")
+    builder = BasisBuilder(p_order="zxy", spherical_phase=ORCA_SPHERICAL_PHASE)
     for i, atom in enumerate(atoms):
         # Version 5 labels the orbital basis BasisFunctions. Auxiliary
         # sets such as BasisAuxJ have their own axes and are never appended.
-        for shell in atom.get("Basis", atom.get("BasisFunctions")) or []:
-            rows = list(zip(shell["Exponents"], shell["Coefficients"], strict=True))
+        for shell in _array(atom.get("Basis", atom.get("BasisFunctions")), "Basis"):
+            exponents = _numbers(shell["Exponents"], "Exponents")
+            coefficients = _numbers(shell["Coefficients"], "Coefficients")
+            rows = list(zip(exponents, coefficients, strict=True))
             builder.add(i, shell["Shell"].lower(), rows, pure=True)
     return builder.build() if builder.functions else None
 
@@ -63,7 +87,7 @@ def _values(rows: list[dict[str, Any]], key: str) -> np.ndarray | None:
         return None
     if any(row.get(key) is None for row in rows):
         raise ValueError(f"Incomplete ORCA JSON {key} column")
-    result = np.asarray([row[key] for row in rows], dtype=float)
+    result = np.asarray(_numbers([row[key] for row in rows], key), dtype=float)
     if result.shape != (len(rows),) or not np.isfinite(result).all():
         raise ValueError(f"Invalid ORCA JSON {key} column")
     return result
@@ -71,34 +95,44 @@ def _values(rows: list[dict[str, Any]], key: str) -> np.ndarray | None:
 
 def _orbitals(mol: dict[str, Any], atoms: list[dict[str, Any]]) -> Wavefunction | None:
     basis = _basis(atoms)
-    orbital_data = mol.get("MolecularOrbitals") or {}
-    mos = orbital_data.get("MOs") or []
+    orbital_data = mol.get("MolecularOrbitals")
+    if orbital_data is None:
+        orbital_data = {}
+    density_data = mol.get("Densities")
+    if density_data is None:
+        density_data = {}
+    if not isinstance(orbital_data, dict) or not isinstance(density_data, dict):
+        raise ValueError("Expected ORCA JSON objects for MolecularOrbitals and Densities")
+    mos = _array(orbital_data.get("MOs"), "MOs")
     overlap = mol.get("S-Matrix")
+    if overlap is not None:
+        overlap = _matrix(overlap, "S-Matrix")
     densities = {
-        name: np.asarray(matrix, dtype=float)
-        for name, matrix in (mol.get("Densities") or {}).items()
-        if isinstance(matrix, list)
-        and matrix
-        and isinstance(matrix[0], list)
-        and not name.upper().startswith("RDM2")
+        name: _matrix(matrix, name)
+        for name, matrix in density_data.items()
+        if matrix is not None and not name.upper().startswith("RDM2")
     }
     if mos:
-        coefficients = np.asarray([mo["MOCoefficients"] for mo in mos], dtype=float)
+        coefficients = _matrix([mo["MOCoefficients"] for mo in mos], "MOCoefficients")
         if coefficients.ndim != 2 or not coefficients.shape[1]:
             raise ValueError("Expected one ORCA JSON coefficient vector per MO")
         width = coefficients.shape[1]
         if basis is not None and width != basis.n_functions:
             raise ValueError("ORCA JSON coefficient shape does not match the orbital basis")
     else:
-        width = basis.n_functions if basis else len(overlap or next(iter(densities.values()), []))
+        width = (
+            basis.n_functions
+            if basis
+            else len(overlap if overlap is not None else next(iter(densities.values()), []))
+        )
         if not width:
             return None
         coefficients = np.empty((0, width))
-    reference = mol["HFTyp"].upper()
+    reference = mol["HFTyp"].strip().upper()
     unrestricted = reference in {"UHF", "UKS"}
     if mos and reference not in {"RHF", "RKS", "ROHF", "ROKS", "UHF", "UKS"}:
         raise ValueError(f"Unsupported ORCA JSON orbital reference {reference!r}")
-    labels = orbital_data.get("OrbitalLabels") or []
+    labels = _array(orbital_data.get("OrbitalLabels"), "OrbitalLabels")
     spins: list[OrbitalSpin]
     if unrestricted:
         if len(mos) % 2:
@@ -127,7 +161,7 @@ def _orbitals(mol: dict[str, Any], atoms: list[dict[str, Any]]) -> Wavefunction 
             centers = indices_by_ao
             labels = [label for _, label in identified]
     energies = _values(mos, "OrbitalEnergy")
-    energy_unit = str(orbital_data.get("EnergyUnit", "Eh")).lower()
+    energy_unit = str(orbital_data.get("EnergyUnit", "Eh")).strip().lower()
     if energies is not None and energy_unit not in ("eh", "hartree", "ev"):
         raise ValueError("Unknown ORCA JSON orbital EnergyUnit")
     occupations = _values(mos, "Occupancy")
@@ -137,7 +171,9 @@ def _orbitals(mol: dict[str, Any], atoms: list[dict[str, Any]]) -> Wavefunction 
         raise ValueError("Invalid ORCA JSON orbital occupation")
     return Wavefunction(
         source_format="orcajson",
-        nuclear_charges=np.asarray([a.get("NuclearCharge", a["ElementNumber"]) for a in atoms]),
+        nuclear_charges=np.asarray(
+            _numbers([a.get("NuclearCharge", a["ElementNumber"]) for a in atoms], "NuclearCharge")
+        ),
         basis=basis,
         ao_center_indices=centers,
         ao_labels=labels,
@@ -153,7 +189,7 @@ def _orbitals(mol: dict[str, Any], atoms: list[dict[str, Any]]) -> Wavefunction 
         source_indices=indices,
         spin_resolved=unrestricted and bool(mos),
         spin_assignment="reported" if mos else "unknown",
-        overlap_matrix=np.asarray(overlap, dtype=float) if overlap is not None else None,
+        overlap_matrix=overlap,
         density_matrices=densities,
     )
 
@@ -185,12 +221,19 @@ class ORCAJSONParsePhase(Enum):
 def _run_structure_phase(mol: dict[str, Any], atoms: list[dict[str, Any]]) -> dict[str, Any]:
     numbers = [atom["ElementNumber"] for atom in atoms]
     for i, (atom, z) in enumerate(zip(atoms, numbers, strict=True)):
-        if atom.get("Idx", i) != i or z not in ATOMIC_NUMBERS.values() or not z:
+        index = atom.get("Idx", i)
+        if (
+            type(index) is not int
+            or index != i
+            or type(z) is not int
+            or z not in ATOMIC_NUMBERS.values()
+            or not z
+        ):
             raise ValueError("Invalid ORCA JSON atom index or element")
-    xyz = np.asarray([atom["Coords"] for atom in atoms], dtype=float)
+    xyz = _matrix([atom["Coords"] for atom in atoms], "Coords")
     if xyz.shape != (len(atoms), 3) or not np.isfinite(xyz).all():
         raise ValueError("Invalid ORCA JSON coordinates")
-    unit = mol["CoordinateUnits"].lower()
+    unit = mol["CoordinateUnits"].strip().lower()
     if unit not in ("angs", "angstrom", "angstroms", "bohr", "bohrs", "au"):
         raise ValueError("Unknown ORCA JSON CoordinateUnits")
     return {
@@ -227,5 +270,5 @@ def extract_orca_json(mol: dict[str, Any], *, structure_only: bool) -> dict[str,
             else:
                 raise AssertionError(f"Unexpected ORCA JSON phase {phase!r}")
         return fields
-    except (AttributeError, TypeError, KeyError) as exc:
+    except (AttributeError, TypeError, KeyError, OverflowError) as exc:
         raise ValueError(f"Malformed ORCA JSON molecular record ({exc})") from exc

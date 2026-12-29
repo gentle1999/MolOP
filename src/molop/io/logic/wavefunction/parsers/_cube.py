@@ -14,13 +14,15 @@ from molop.io.base_models.DataClasses import Comment, CommentContainer
 from molop.io.base_models.ParseContainers import TextParseContext
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError
-from molop.io.logic.wavefunction.parsers._common import number
+from molop.io.logic.wavefunction.parsers._common import integer, number
 from molop.unit import atom_ureg
 
 
+_LOOP_START = MolOPPattern(content_pattern=r"(?i)OUTER\s+LOOP\s*:", content_repeat=0)
 _LOOPS = MolOPPattern(
     content_pattern=r"(?i)OUTER\s+LOOP\s*:\s*(?P<outer>[XYZ])\s*,?\s*"
-    r"MIDDLE\s+LOOP\s*:\s*(?P<middle>[XYZ])\s*,?\s*INNER\s+LOOP\s*:\s*(?P<inner>[XYZ])"
+    r"MIDDLE\s+LOOP\s*:\s*(?P<middle>[XYZ])\s*,?\s*INNER\s+LOOP\s*:\s*(?P<inner>[XYZ])\b",
+    content_repeat=0,
 )
 
 
@@ -39,23 +41,29 @@ def check_cube(text: str) -> None:
     try:
         for i in range(4):
             row = _row(stream, 4, optional=i == 0)
-            int(row[0])
+            integer(row[0])
             for value in row[1:4]:
                 number(value)
             if len(row) == 5:
-                int(row[4])
+                integer(row[4])
     except ValueError as exc:
         raise FormatMismatchError("Missing Cube origin or grid vectors") from exc
 
 
-def _order(comment: str) -> tuple[int, ...]:
-    match = _LOOPS.search(comment)
-    if not match:
-        return (0, 1, 2)
-    order = tuple("XYZ".index(match.group(k).upper()) for k in ("outer", "middle", "inner"))
-    if len(set(order)) != 3:
-        raise ValueError("Cube loop order must be a permutation of X, Y, Z")
-    return order
+def _order(comments: list[str]) -> tuple[int, ...]:
+    order = None
+    for line in comments:
+        matches = _LOOPS.find_matches(line)
+        if len(matches) != len(_LOOP_START.find_matches(line)):
+            raise ValueError("Incomplete or invalid Cube loop order")
+        for match in matches:
+            axes = tuple("XYZ".index(match.group(k).upper()) for k in ("outer", "middle", "inner"))
+            if len(set(axes)) != 3:
+                raise ValueError("Cube loop order must be a permutation of X, Y, Z")
+            if order is not None and axes != order:
+                raise ValueError("Conflicting Cube loop orders")
+            order = axes
+    return order or (0, 1, 2)
 
 
 def _kind(description: str) -> GridKind:
@@ -75,7 +83,7 @@ def _kind(description: str) -> GridKind:
 
 def _datasets(stream: TextParseContext) -> tuple[int, ...]:
     first = stream.readline().split()
-    if not first or (count := int(first[0])) <= 0:
+    if not first or (count := integer(first[0])) <= 0:
         raise ValueError("Expected Cube dataset identifiers")
     ids = first[1:]
     while len(ids) < count:
@@ -85,7 +93,7 @@ def _datasets(stream: TextParseContext) -> tuple[int, ...]:
         ids.extend(line)
     if len(ids) != count:
         raise ValueError("Incorrect Cube dataset count")
-    return tuple(map(int, ids))
+    return tuple(map(integer, ids))
 
 
 def _values(data: str, shape: list[int], order: tuple[int, ...], channels: int) -> np.ndarray:
@@ -119,7 +127,7 @@ def _run_atoms_phase(
     atoms, charges, coords = [], [], []
     for _ in range(count):
         atom, charge, *xyz = _row(stream, 5)
-        atoms.append(int(atom))
+        atoms.append(integer(atom))
         charges.append(number(charge))
         coords.append([number(v) for v in xyz])
     fields: dict[str, Any] = {
@@ -145,13 +153,13 @@ def extract_cube(text: str, *, structure_only: bool) -> dict[str, Any]:
     stream = TextParseContext(text)
     comments = [stream.readline(), stream.readline()]
     header = _row(stream, 4, optional=True)
-    natoms = int(header[0])
+    natoms = integer(header[0])
     origin = [number(v) for v in header[1:4]]
-    channels = int(header[4]) if len(header) == 5 else 1
+    channels = integer(header[4]) if len(header) == 5 else 1
     if channels < 1 or (natoms < 0 and channels != 1):
         raise ValueError("Invalid Cube NVAL for the given atom count")
     rows = [_row(stream, 4) for _ in range(3)]
-    counts = [int(row[0]) for row in rows]
+    counts = [integer(row[0]) for row in rows]
     if not all(v > 0 for v in counts) and not all(v < 0 for v in counts):
         raise ValueError("Cube axis counts must be nonzero and have the same sign")
     # Accept the legacy all-negative Angstrom convention. Writers always use Bohr.
@@ -180,7 +188,7 @@ def extract_cube(text: str, *, structure_only: bool) -> dict[str, Any]:
                 values=_values(
                     stream.content,
                     list(map(abs, counts)),
-                    _order(comments[1]),
+                    _order(comments),
                     len(ids) if ids else channels,
                 ),
                 channel_ids=ids,
