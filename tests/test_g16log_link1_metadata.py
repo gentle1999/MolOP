@@ -14,15 +14,12 @@ from molop.io.logic.gaussian.log.parsers.G16LogFileParser import (
 from molop.unit import atom_ureg
 
 
-CCSD_FIXTURE = Path(__file__).resolve().parent / "test_files" / "g16log" / "1.log"
-DFT_FIXTURE = Path(__file__).resolve().parent / "test_files" / "g16log" / "H2O.log"
-GEN_INHERITANCE_FIXTURE = (
-    Path(__file__).resolve().parent / "test_files" / "g16log" / "dsgdb9nsd_000696-4.log"
-)
-MINIMUM_FREQ_FIXTURE = (
-    Path(__file__).resolve().parent / "test_files" / "g16log" / "3-m-Py_anion_Opt.log"
-)
-TS_FREQ_FIXTURE = Path(__file__).resolve().parent / "test_files" / "g16log" / "5-TS2-Opt.log"
+LOGS = Path(__file__).resolve().parent / "test_files" / "g16log"
+CCSD_FIXTURE = LOGS / "1.log"
+DFT_FIXTURE = LOGS / "H2O.log"
+GEN_INHERITANCE_FIXTURE = LOGS / "dsgdb9nsd_000696-4.log"
+MINIMUM_FREQ_FIXTURE = LOGS / "3-m-Py_anion_Opt.log"
+TS_FREQ_FIXTURE = LOGS / "5-TS2-Opt.log"
 
 
 def test_g16log_file_parser_uses_shared_parse_lifecycle() -> None:
@@ -144,21 +141,18 @@ def _split_raw_gaussian_blocks(file_content: str) -> tuple[str, list[str]]:
     return header, frames
 
 
-def test_g16log_link1_sections_propagate_section_metadata_to_later_frames() -> None:
+_LINK1 = "Link1:  Proceeding to internal job step number  2.\n"
+
+
+def _two_jobs(separator: str) -> str:
     ccsd_header, ccsd_frames = _split_raw_gaussian_blocks(CCSD_FIXTURE.read_text(encoding="utf-8"))
     dft_header, dft_frames = _split_raw_gaussian_blocks(DFT_FIXTURE.read_text(encoding="utf-8"))
+    return ccsd_header + ccsd_frames[0] + "\n" + separator + dft_header + "".join(dft_frames[:2])
 
-    combined = "\n".join(
-        [
-            ccsd_header + ccsd_frames[0],
-            "Link1:  Proceeding to internal job step number  2.\n"
-            + dft_header
-            + dft_frames[0]
-            + dft_frames[1],
-        ]
-    )
 
-    parsed = G16LogFileParserMemory().parse(combined)
+@pytest.mark.parametrize("separator", [_LINK1, ""], ids=["link1", "entering-link1"])
+def test_g16log_link1_sections_propagate_section_metadata_to_later_frames(separator: str) -> None:
+    parsed = G16LogFileParserMemory().parse(_two_jobs(separator))
 
     assert len(parsed) == 3
 
@@ -189,19 +183,7 @@ def test_g16log_frame_resources_are_independently_editable() -> None:
 
 
 def test_g16log_link1_segments_export_distinct_protocol_evidence() -> None:
-    ccsd_header, ccsd_frames = _split_raw_gaussian_blocks(CCSD_FIXTURE.read_text(encoding="utf-8"))
-    dft_header, dft_frames = _split_raw_gaussian_blocks(DFT_FIXTURE.read_text(encoding="utf-8"))
-    combined = "\n".join(
-        [
-            ccsd_header + ccsd_frames[0],
-            "Link1:  Proceeding to internal job step number  2.\n"
-            + dft_header
-            + dft_frames[0]
-            + dft_frames[1],
-        ]
-    )
-
-    parsed = G16LogFileParserMemory(capture_source_evidence=True).parse(combined)
+    parsed = G16LogFileParserMemory(capture_source_evidence=True).parse(_two_jobs(_LINK1))
 
     assert [frame.file_frame_index for frame in parsed.frames] == [0, 1, 2]
     first, second = [segment for segment in parsed.source_segments if segment.protocol is not None]
@@ -259,103 +241,73 @@ def test_g16log_generated_freq_link1_scans_full_segment_for_scf_status(
     assert segment.scf_status is True
 
 
-def test_g16log_generated_freq_section_inherits_previous_calculation_configuration() -> None:
-    parsed = G16LogFileParserMemory(capture_source_evidence=True).parse(
-        DFT_FIXTURE.read_text(encoding="utf-8")
-    )
-
-    previous_frame = parsed[0]
-    frequency_frame = parsed[-1]
-    assert [task.task_type for task in frequency_frame.task_requests] == ["freq"]
-    assert frequency_frame.keywords != previous_frame.keywords
-    assert frequency_frame.functional == "B3LYP-GD3BJ"
-    assert frequency_frame.model_chemistry.functional == "B3LYP-GD3BJ"
-    assert frequency_frame.model_chemistry.dispersion_correction == "GD3BJ"
-    assert frequency_frame.model_chemistry.solvation_model == "smd"
-    assert frequency_frame.model_chemistry.solvent == "generic"
-    assert frequency_frame.solvent == previous_frame.solvent
-
-    frequency_protocol = parsed.source_segments[-1].protocol
-    assert frequency_protocol is not None
-    assert frequency_protocol["functional"] == "B3LYP-GD3BJ"
-    assert frequency_protocol["dispersion_correction"] == "GD3BJ"
-    assert frequency_protocol["solvation_model"] == "smd"
-
-
-def test_g16log_generated_freq_section_inherits_configuration_when_only_last_frame_is_selected() -> (
-    None
-):
+@pytest.mark.parametrize("only_last_frame", [False, True])
+def test_g16log_generated_freq_section_inherits_previous_calculation_configuration(
+    only_last_frame: bool,
+) -> None:
     parsed = G16LogFileParserMemory(
-        capture_source_evidence=True,
-        only_last_frame=True,
+        capture_source_evidence=True, only_last_frame=only_last_frame
     ).parse(DFT_FIXTURE.read_text(encoding="utf-8"))
+    frame = parsed[-1]
+    if only_last_frame:
+        assert len(parsed) == 1
+    else:
+        assert frame.keywords != parsed[0].keywords
+        assert frame.solvent == parsed[0].solvent
+    assert [task.task_type for task in frame.task_requests] == ["freq"]
+    assert frame.functional == frame.model_chemistry.functional == "B3LYP-GD3BJ"
+    assert frame.model_chemistry.dispersion_correction == "GD3BJ"
+    assert frame.model_chemistry.solvation_model == "smd"
+    assert frame.model_chemistry.solvent == "generic"
 
-    assert len(parsed) == 1
-    assert parsed[0].task_requests[0].task_type == "freq"
-    assert parsed[0].model_chemistry.dispersion_correction == "GD3BJ"
-    assert parsed[0].functional == "B3LYP-GD3BJ"
-    assert parsed[0].model_chemistry.functional == "B3LYP-GD3BJ"
-
-
-def test_g16log_entering_link1_sections_propagate_section_metadata_to_later_frames() -> None:
-    ccsd_header, ccsd_frames = _split_raw_gaussian_blocks(CCSD_FIXTURE.read_text(encoding="utf-8"))
-    dft_header, dft_frames = _split_raw_gaussian_blocks(DFT_FIXTURE.read_text(encoding="utf-8"))
-
-    combined = "\n".join(
-        [
-            ccsd_header + ccsd_frames[0],
-            dft_header + dft_frames[0] + dft_frames[1],
-        ]
-    )
-
-    parsed = G16LogFileParserMemory().parse(combined)
-
-    assert len(parsed) == 3
-    assert "ccsd/aug-cc-pvtz" in parsed[0].keywords.lower()
-
-    for frame in parsed[1:]:
-        assert "b3lyp/6-31g(d)" in frame.keywords.lower()
-        assert "ccsd/aug-cc-pvtz" not in frame.keywords.lower()
-        assert frame.title_card.strip() == "opt and freq in PhCl/MeOH=20/1"
+    protocol = parsed.source_segments[-1].protocol
+    assert protocol is not None
+    assert protocol["functional"] == "B3LYP-GD3BJ"
+    assert protocol["dispersion_correction"] == "GD3BJ"
+    assert protocol["solvation_model"] == "smd"
 
 
-def test_gaussian_normal_termination_does_not_fabricate_scf_convergence() -> None:
-    status = extract_g16_termination_status(
-        TextParseContext(" Normal termination of Gaussian 16 at Mon Jan  1 00:00:00 2024.\n")
-    )
-
-    assert status is not None
-    assert status.normal_terminated is True
-    assert status.scf_converged is None
+_NORMAL = " Normal termination of Gaussian 16 at Mon Jan  1 00:00:00 2024.\n"
+_ERROR = " Error termination via Lnk1e in /tmp/l502.exe at Mon Jan  1 00:00:00 2024.\n"
+_EXTERNAL = ' Running external command "calculator input.json R"\n'
+_ENERGY = " Energy=    -858.897871     NIter=   0.\n"
 
 
-def test_gaussian_external_energy_is_successful_electronic_calculation_evidence() -> None:
-    status = extract_g16_termination_status(
-        TextParseContext(
+@pytest.mark.parametrize(
+    "log,normal,scf",
+    [
+        pytest.param(_NORMAL, True, None, id="termination-alone"),
+        pytest.param(_ENERGY + _NORMAL, True, None, id="isolated-energy"),
+        pytest.param(
             " External calculation of energy and first derivatives.\n"
-            ' Running external command "calculator input.json R"\n'
-            '         output file      "/tmp/Gau-1.EOu"\n'
-            " Energy=    -858.897871     NIter=   0.\n"
-            " Normal termination of Gaussian 16 at Mon Jan  1 00:00:00 2024.\n"
-        )
-    )
-
+            + _EXTERNAL
+            + '         output file      "/tmp/Gau-1.EOu"\n'
+            + _ENERGY
+            + _NORMAL,
+            True,
+            True,
+            id="external-energy",
+        ),
+        pytest.param(
+            " Convergence failure -- run terminated.\n" + _ERROR, False, False, id="scf-failure"
+        ),
+        pytest.param(
+            " External calculation of energy, first and second derivatives.\n"
+            + _EXTERNAL
+            + _ENERGY
+            + " SCF failed to converge\n"
+            + _ERROR,
+            False,
+            False,
+            id="later-failure-overrides-external-energy",
+        ),
+    ],
+)
+def test_gaussian_termination_and_scf_evidence(log, normal, scf):
+    status = extract_g16_termination_status(TextParseContext(log))
     assert status is not None
-    assert status.normal_terminated is True
-    assert status.scf_converged is True
-
-
-def test_gaussian_isolated_energy_line_does_not_fabricate_scf_convergence() -> None:
-    status = extract_g16_termination_status(
-        TextParseContext(
-            " Energy=    -858.897871     NIter=   0.\n"
-            " Normal termination of Gaussian 16 at Mon Jan  1 00:00:00 2024.\n"
-        )
-    )
-
-    assert status is not None
-    assert status.normal_terminated is True
-    assert status.scf_converged is None
+    assert status.normal_terminated is normal
+    assert status.scf_converged is scf
 
 
 def test_gaussian_external_archive_energy_is_success_evidence() -> None:
@@ -384,33 +336,22 @@ def test_gaussian_non_external_archive_energy_does_not_fabricate_scf_convergence
     assert status is None
 
 
-def test_gaussian_explicit_scf_failure_is_preserved_independently_of_termination() -> None:
-    status = extract_g16_termination_status(
-        TextParseContext(
-            " Convergence failure -- run terminated.\n"
-            " Error termination via Lnk1e in /tmp/l502.exe at Mon Jan  1 00:00:00 2024.\n"
-        )
-    )
-
-    assert status is not None
-    assert status.normal_terminated is False
-    assert status.scf_converged is False
-
-
-def test_gaussian_later_scf_failure_overrides_external_energy_success() -> None:
-    status = extract_g16_termination_status(
-        TextParseContext(
-            " External calculation of energy, first and second derivatives.\n"
-            ' Running external command "calculator input.json R"\n'
-            " Energy=    -858.897871     NIter=   0.\n"
-            " SCF failed to converge\n"
-            " Error termination via Lnk1e in /tmp/l502.exe at Mon Jan  1 00:00:00 2024.\n"
-        )
-    )
-
-    assert status is not None
-    assert status.normal_terminated is False
-    assert status.scf_converged is False
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        "Mon Jan  1 00:00:00 20",
+        "Mon Jan  1 00:00:00 2024x",
+        "Mon Jan  1 00:00:00\n2024.",
+        "Mon Jan  1 24:01:01 2024.",
+        "Mon Jan  1 00:01:65 2024.",
+    ],
+)
+def test_g16_partial_or_invalid_termination_dates_are_not_completion(stamp):
+    malformed = f" Normal termination of Gaussian 16 at {stamp}\n"
+    assert extract_g16_termination_status(TextParseContext(malformed)) is None
+    previous = " Error termination via Lnk1e at Mon Jan  1 00:00:00 2024.\r\n"
+    status = extract_g16_termination_status(TextParseContext(previous + malformed))
+    assert status is not None and status.normal_terminated is False
 
 
 @pytest.mark.parametrize("only_last_frame", [True, False])
@@ -454,6 +395,8 @@ def test_filter_and_grouping_respect_file_termination(
     assert batch[0][-1].is_error is frame_error
     assert bool(batch.filter_state("error", n_jobs=1)) is (expected_error is True)
     assert bool(batch.filter_state("normal", n_jobs=1)) is (expected_error is False)
+    assert bool(batch.filter_state("error", mode="frame", n_jobs=1)) is (frame_error is True)
+    assert bool(batch.filter_state("normal", mode="frame", n_jobs=1)) is (frame_error is False)
     assert (
         _group_key(batch[0], "state")
         == {True: "error", False: "normal", None: "unknown"}[expected_error]

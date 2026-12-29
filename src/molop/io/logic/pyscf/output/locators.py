@@ -3,11 +3,13 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import pairwise
+from math import isfinite
 
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
-from molop.io.codec_exceptions import FormatMismatchError
-from molop.io.logic.qm.numeric import NUMBER
+from molop.io.codec_exceptions import FormatMismatchError, ParseError
+from molop.io.logic.pyscf.output._shared import FINAL_SCF
+from molop.io.logic.qm.numeric import number
 
 
 _ECHO = MolOPPattern(content_pattern=r"^#INFO: \*+ input file is [^\n]*")
@@ -15,17 +17,18 @@ _ECHO_END = MolOPPattern(
     content_pattern=r"#INFO: \*+ input file end \*+(?=\s*(?:System:|PySCF version|\[INPUT\]|\[CONFIG\]|\Z))"
 )
 _VERSION = r"^PySCF version[ \t]+"
-_INPUT = r"^\[INPUT\] num\. atoms = *(?P<count>\d+)"
+_INPUT = r"^\[INPUT\] num\. atoms =[ \t]*(?P<count>\S*)"
 _RUN = MolOPPattern(
     content_pattern=rf"(?P<echo>{_ECHO.content_pattern})|(?P<version>{_VERSION})|{_INPUT}",
     content_repeat=0,
 )
 _FOOTER = r"^(?:converged )?SCF energy ="
-_MINIMAL = MolOPPattern(content_pattern=rf"{_FOOTER} *{NUMBER}(?=\s|$)")
+_NEW_GEOMETRY = r"^[ \t]*New[ \t]+geometry[ \t]*\r?$"
+_UPDATE = MolOPPattern(content_pattern=_NEW_GEOMETRY)
 _EVENT = MolOPPattern(
-    content_pattern=r"^Geometry optimization cycle +(?P<cycle>\d+)"
+    content_pattern=r"^[ \t]*Geometry[ \t]+optimization[ \t]+cycle[ \t]+(?P<cycle>\d+)"
     r"|^(?P<criteria>> Convergence Criteria:)"
-    r"|^(?P<update>New geometry)[ \t]*\r?$"
+    rf"|(?P<update>{_NEW_GEOMETRY})"
     r"|(?P<flags>^(?:\*+ <class '[^'\n]+'> \*+[ \t]*\r?\n)?method = *\w+"
     r"|^\*+ 1 electron system \*+)"
     rf"|(?P<failed>^SCF not converged\.)|(?P<energy>{_FOOTER})",
@@ -42,7 +45,7 @@ def check_pyscf_output(text: str) -> None:
         return
     if (
         "SCF energy =" in text
-        and _MINIMAL.search(text)
+        and FINAL_SCF.search(text)
         and any(
             marker in text
             for marker in (
@@ -80,12 +83,13 @@ class _Evaluation:
     cycle: int = 0
     flags: bool = False
     energy: bool = False
+    valid_energy: bool = False
     updated: bool = False
 
     def readable(self, count: int) -> bool:
         # Quiet solvers can print the energy without any geometry. Once a
         # geometry was announced, wait for all the advertised atom rows.
-        return self.geometry is not None or (self.energy and not count and not self.updated)
+        return self.geometry is not None or (self.valid_energy and not count and not self.updated)
 
 
 def _runs(text: str) -> Iterator[tuple[int, int, int]]:
@@ -98,7 +102,7 @@ def _runs(text: str) -> Iterator[tuple[int, int, int]]:
         if (
             count
             or (version and not marker["count"])
-            or (not version and _MINIMAL.search(text, body, marker.start()))
+            or (not version and FINAL_SCF.search(text, body, marker.start()))
         ):
             yield start, body, count
             start = body = marker.start()
@@ -109,6 +113,8 @@ def _runs(text: str) -> Iterator[tuple[int, int, int]]:
         elif marker["version"]:
             version = True
         else:
+            if not marker["count"].isdecimal() or int(marker["count"]) < 1:
+                raise ParseError("Invalid PySCF atom count")
             count = int(marker["count"])
     yield start, body, count
 
@@ -122,10 +128,9 @@ def _rows(text: str, start: int, count: int, end: int) -> LocatedTextBlock | Non
 
 def updated_coordinates(text: str) -> str:
     """Use the coordinates of this cycle if the optimizer prints them."""
-    start = text.find("\nNew geometry\n")
-    if start < 0 and not text.startswith("New geometry\n"):
+    if not (marker := _UPDATE.search(text)):
         return ""
-    rows = _ROWS.match(text, start + len("\nNew geometry\n"))
+    rows = _ROWS.match(text, marker.end() + 1)
     return rows.group() if rows else ""
 
 
@@ -169,6 +174,10 @@ def _jobs(text: str, start: int, body: int, count: int, end: int) -> Iterator[Py
                 current.flags = True
             else:
                 current.energy = True
+                # An unfinished footer starts a new stage, but cannot supply
+                # a geometry-free result on its own.
+                result = FINAL_SCF.match(text, event.start())
+                current.valid_energy = bool(result and isfinite(number(result["energy"])))
     header = LocatedTextBlock(body, header_end) if body < header_end else None
     frames: list[LocatedTextBlock] = []
     first = steps[0]

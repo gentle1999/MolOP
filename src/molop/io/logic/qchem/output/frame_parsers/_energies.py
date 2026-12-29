@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 from molop.io.base_models.DataClasses import Energies, EnergyObservation
@@ -47,7 +48,10 @@ def energies(sections: QChemSections, method: str | None, *, evidence: bool) -> 
             or "FINAL"
         ).upper()
         key = key.replace("-", "").removeprefix("RI")
-        value = number(match.group("energy")) * atom_ureg.hartree
+        scalar = number(match.group("energy"))
+        if not isfinite(scalar):
+            continue
+        value = scalar * atom_ureg.hartree
         # Post-HF summaries sometimes repeat a rounded SCF energy.
         if match.group("basis"):
             full_basis.add(key)

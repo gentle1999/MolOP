@@ -8,7 +8,7 @@ from math import isfinite
 from molop.io.base_models.DataClasses import Energies, EnergyObservation, QMModelChemistry
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.psi4.output._methods import CORRELATION_METHOD, canonical_method
-from molop.io.logic.psi4.output._shared import EOM_CURRENT, FINAL_SCF
+from molop.io.logic.psi4.output._shared import EOM_CURRENT, FINAL_SCF, HARTREE_END
 from molop.io.logic.psi4.output.frame_parsers._sections import Psi4Sections
 from molop.io.logic.qm.numeric import NUMBER, number
 from molop.unit import atom_ureg
@@ -16,11 +16,12 @@ from molop.unit import atom_ureg
 
 _NAMED = MolOPPattern(
     content_pattern=rf"(?i)(?:\* +)?(?P<label>(?P<method>{CORRELATION_METHOD}) +"
-    rf"(?P<kind>total|correlation) energy(?: +\(a\.u\.\))?)(?: *[:=] *| +)(?P<value>{NUMBER})(?=\s|$)"
+    rf"(?P<kind>total|correlation) energy(?: +\(a\.u\.\))?)(?: *[:=] *| +)(?P<value>{NUMBER})"
+    + HARTREE_END
 )
 _SUMMARY = MolOPPattern(
     content_pattern=rf"^[ \t]*(?P<label>(?:SCS )?(?:Total|Correlation) Energy|Total CI energy|"
-    rf"@Final double-hybrid DFT total energy) += *(?P<value>{NUMBER})(?=\s|$)",
+    rf"@Final double-hybrid DFT total energy) += *(?P<value>{NUMBER})" + HARTREE_END,
     content_repeat=0,
 )
 _METHOD_FIELDS = {

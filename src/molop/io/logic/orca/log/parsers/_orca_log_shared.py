@@ -29,21 +29,19 @@ def extract_orca_status(text: str, *, include_termination: bool = True) -> Statu
     see the reference index. Normal termination does not imply SCF convergence.
     """
     status_dict: dict[str, bool] = {}
-    if include_termination:
-        normal_pos = text.rfind("****ORCA TERMINATED NORMALLY****")
-        abnormal_pos = max(
-            text.rfind("ORCA finished by error termination"),
-            text.rfind("ORCA TERMINATED ABNORMALLY"),
-        )
-        if normal_pos >= 0 or abnormal_pos >= 0:
-            status_dict["normal_terminated"] = normal_pos > abnormal_pos
+    if include_termination and (marker := orca_log_patterns.TERMINATION.search(text)):
+        status_dict["normal_terminated"] = marker["normal"] is not None
 
     scf_evidence = [
         (matched.start(), True) for matched in orca_log_patterns.SCF_CONVERGED.find_matches(text)
     ]
-    scf_evidence.extend(
-        (matched.start(), False) for matched in orca_log_patterns.SCF_FAILED.find_matches(text)
-    )
+    # Failures may appear in warnings. Ignore echoed input comments like
+    # "|  1> # SCF NOT CONVERGED".
+    for matched in orca_log_patterns.SCF_FAILED.find_matches(text):
+        start = matched.start()
+        prefix = text[text.rfind("\n", 0, start) + 1 : start]
+        if not prefix.lstrip().startswith("|"):
+            scf_evidence.append((start, False))
     if scf_evidence:
         status_dict["scf_converged"] = max(scf_evidence, key=lambda evidence: evidence[0])[1]
 

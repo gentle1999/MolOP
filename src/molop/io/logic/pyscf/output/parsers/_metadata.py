@@ -1,6 +1,7 @@
 """Read Mole attributes and method flags, never the user's Python source."""
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Any
 
 from molop.io.base_models.DataClasses import (
@@ -13,15 +14,15 @@ from molop.io.base_models.DataClasses import (
 )
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.pyscf.output._shared import POST_HF, POST_TOTAL, TD_DRIVER, TRIPLES
-from molop.io.logic.qm.numeric import NUMBER, number
+from molop.io.logic.qm.numeric import NUMBER, integer_token, number
 from molop.unit import atom_ureg
 
 
 _MOLE = MolOPPattern(
     content_pattern=r"^(?:PySCF version +(?P<version>\S+)|System: [^\n]+ Threads +(?P<threads>\d+)"
-    r"|\[INPUT\] (?:num\. atoms = *(?P<atoms>\d+)|num\. electrons = *(?P<electrons>\d+)"
-    r"|charge = *(?P<charge>[-+]?\d+)|spin (?:\([^\n]*\) )?= *(?P<spin>[-+]?\d+))"
-    r"|number of NR cGTOs = *(?P<nao>\d+)|basis = *(?P<basis>[^\n]+)"
+    r"|\[INPUT\] (?:num\. atoms =[ \t]*(?P<atoms>\S*)|num\. electrons =[ \t]*(?P<electrons>\S*)"
+    r"|charge =[ \t]*(?P<charge>\S*)|spin (?:\([^\n]*\) )?=[ \t]*(?P<spin>\S*))"
+    r"|number of NR cGTOs =[ \t]*(?P<nao>\S*)|basis = *(?P<basis>[^\n]+)"
     r"|ecp = *(?P<ecp>[^\n]+)"
     r"|point group symmetry = *(?P<group>\S+))",
     content_repeat=0,
@@ -107,7 +108,12 @@ class PySCFMetadata:
             key = marker.lastgroup
             if key:
                 value = marker[key].strip()
-                records[key] = value if key in {"basis", "version", "group", "ecp"} else int(value)
+                if key in {"basis", "version", "group", "ecp"}:
+                    records[key] = value
+                else:
+                    records[key] = integer_token(
+                        value, f"PySCF {key}", minimum=None if key in {"charge", "spin"} else 0
+                    )
         if "version" in records:
             fields["qm_software_version"] = records["version"]
         if "charge" in records:
@@ -116,9 +122,10 @@ class PySCFMetadata:
             fields["multiplicity"] = abs(records["spin"]) + 1
         mem = _MEMORY.search(self.first)
         if "threads" in records or mem:
+            size = number(mem["size"]) if mem else 0
             fields["resource_request"] = QMResourceRequest(
-                num_cpu=records.get("threads"),
-                memory=number(mem["size"]) * atom_ureg.megabyte if mem else None,
+                num_cpu=records.get("threads") or None,
+                memory=size * atom_ureg.megabyte if isfinite(size) and size > 0 else None,
             )
         fields["_source_records"] = records
         return fields
@@ -146,7 +153,9 @@ class PySCFMetadata:
             epsilon = _EPS.search(text, env.end())
             solvent = ImplicitSolvation(
                 solvent_model=env["solv"],
-                solvent_epsilon=number(epsilon["epsilon"]) if epsilon else None,
+                solvent_epsilon=value
+                if epsilon and isfinite(value := number(epsilon["epsilon"]))
+                else None,
             )
         basis = records.get("basis")
         bases = _basis_sets(basis, "orbital") + _basis_sets(records.get("ecp"), "ecp")

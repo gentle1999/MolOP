@@ -35,6 +35,12 @@ def extract_orca_output_version(file_content: str) -> str | None:
     return None
 
 
+def extract_orca_atom_count(segment_content: str) -> int | None:
+    """Require a consistent declaration across all sections of this job."""
+    counts = set(orca_log_patterns.ATOM_COUNT.find_named_group_values(segment_content, "count"))
+    return int(counts.pop()) if len(counts) == 1 else None
+
+
 def extract_orca_printed_input(file_content: str) -> tuple[str, str]:
     blocks = orca_log_patterns.INPUT_BLOCK.find_matches(file_content)
     if not blocks:

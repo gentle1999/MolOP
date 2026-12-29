@@ -10,11 +10,11 @@ from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMe
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
 from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
-from molop.io.logic.qm.derivatives import is_engrad
 from molop.io.logic.qm.frame_models.EngradFileFrame import (
     EngradFileFrameDisk,
     EngradFileFrameMemory,
 )
+from molop.io.logic.qm.frame_parsers._engrad import is_engrad
 from molop.io.logic.qm.frame_parsers.EngradFileFrameParser import (
     EngradFileFrameParserDisk,
     EngradFileFrameParserMemory,

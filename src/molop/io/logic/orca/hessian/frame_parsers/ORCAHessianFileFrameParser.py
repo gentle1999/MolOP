@@ -7,11 +7,11 @@ from typing import Any, cast
 
 from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
 from molop.io.base_models.ParseContainers import ModelParseResult
-from molop.io.logic.orca.hessian.frame_parsers._orca_hessian import extract_orca_hessian
-from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import (
-    ORCALogFileFrameDisk,
-    ORCALogFileFrameMemory,
+from molop.io.logic.orca.hessian.frame_models.ORCAHessianFileFrame import (
+    ORCAHessianFileFrameDisk,
+    ORCAHessianFileFrameMemory,
 )
+from molop.io.logic.orca.hessian.frame_parsers._orca_hessian import extract_orca_hessian
 
 
 class ORCAHessianFileFrameParserMixin:
@@ -30,12 +30,12 @@ class ORCAHessianFileFrameParserMixin:
 
 
 class ORCAHessianFileFrameParserMemory(
-    ORCAHessianFileFrameParserMixin, BaseFrameParser[ORCALogFileFrameMemory]
+    ORCAHessianFileFrameParserMixin, BaseFrameParser[ORCAHessianFileFrameMemory]
 ):
-    _file_frame_class_ = ORCALogFileFrameMemory
+    _file_frame_class_ = ORCAHessianFileFrameMemory
 
 
 class ORCAHessianFileFrameParserDisk(
-    ORCAHessianFileFrameParserMixin, BaseFrameParser[ORCALogFileFrameDisk]
+    ORCAHessianFileFrameParserMixin, BaseFrameParser[ORCAHessianFileFrameDisk]
 ):
-    _file_frame_class_ = ORCALogFileFrameDisk
+    _file_frame_class_ = ORCAHessianFileFrameDisk

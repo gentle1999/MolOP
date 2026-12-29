@@ -14,6 +14,7 @@ from molop.io.base_models.FileParser import (
 from molop.io.base_models.ParseContainers import ModelParseResult, TextParseContext
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.base_models.timing import accumulate_calculation_timings
+from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import (
     ORCALogFileFrameDisk,
     ORCALogFileFrameMemory,
@@ -27,6 +28,7 @@ from molop.io.logic.orca.log.locators import locate_orca_job_frames, locate_orca
 from molop.io.logic.orca.log.models.ORCALogFile import ORCALogFileDisk, ORCALogFileMemory
 from molop.io.logic.orca.log.parsers._orca_log_file_extractors import (
     ensure_orca_output_content,
+    extract_orca_atom_count,
     extract_orca_output_version,
     extract_orca_printed_input,
     first_frame_value,
@@ -153,6 +155,10 @@ class ORCALogFileParserMixin:
         # report a dielectric constant and other observed solvent parameters.
         if solvent := metadata.pop("solvent", None):
             metadata["_source_records"] = {"solvent": solvent.model_dump(exclude_none=True)}
+        if (count := extract_orca_atom_count(segment_content)) is not None:
+            # Optimization steps may print the atom count only once, near
+            # the initial geometry. A truncated final table must still match.
+            metadata.setdefault("_source_records", {})["atom_count"] = count
         if not cast(_HasFileParseMethod, self).only_extract_structure and (
             records := orca_wavefunction_records(segment_content)
         ):
@@ -245,32 +251,4 @@ class ORCALogFileParserDisk(
 
 
 def register(registry: Registry) -> None:
-    from typing import cast
-
-    from molop.io.codecs._shared.reader_helpers import (
-        ParserDiskReader,
-        ReaderCodec,
-        StructureLevel,
-        extensions_for_parser,
-    )
-
-    extensions = frozenset(extensions_for_parser(ORCALogFileParserDisk))
-    priority = 150
-
-    @registry.reader_factory(
-        format_id=ORCALogFileParserDisk.format_id,
-        extensions=extensions,
-        priority=priority,
-    )
-    def _factory() -> ReaderCodec:
-        return cast(
-            ReaderCodec,
-            ParserDiskReader(
-                format_id=ORCALogFileParserDisk.format_id,
-                extensions=extensions,
-                level=StructureLevel.COORDS,
-                parser_cls=ORCALogFileParserDisk,
-                priority=priority,
-                memory_parser_cls=ORCALogFileParserMemory,
-            ),
-        )
+    register_parser_reader(registry, ORCALogFileParserDisk, ORCALogFileParserMemory, priority=150)

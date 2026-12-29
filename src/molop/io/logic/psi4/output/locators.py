@@ -5,7 +5,7 @@ from itertools import pairwise
 
 from molop.io.base_models.SearchPattern import MolOPMatch, MolOPPattern
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
-from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.codec_exceptions import FormatMismatchError, ParseError
 from molop.io.logic.psi4.output._shared import LINE, REFERENCE
 
 
@@ -17,9 +17,11 @@ VERSION = MolOPPattern(content_pattern=LINE + r"Psi4 +(?P<version>\d+\.\d+[\w.+-
 _INPUT = MolOPPattern(content_pattern=LINE + r"==> Input File <==\s+(?P<rule>-{20,})[ \t]*\r?\n")
 SCF = MolOPPattern(content_pattern=LINE + r"SCF[ \t]*\r?$", content_repeat=0)
 SCF_REFERENCE = MolOPPattern(content_pattern=LINE + rf"(?P<reference>{REFERENCE}) Reference\b")
+_GEOMETRY_LINE = MolOPPattern(content_pattern=LINE + r"Geometry[ \t]*\(in\b[^\r\n]*")
 GEOMETRY = MolOPPattern(
-    content_pattern=LINE + r"Geometry \(in (?P<unit>Angstroms?|Bohr)\), "
-    r"charge = *(?P<charge>[+-]?\d+), multiplicity = *(?P<mult>\d+):"
+    content_pattern=LINE + r"Geometry[ \t]*\(in[ \t]+(?P<unit>Angstroms?|Bohrs?)[ \t]*\),"
+    r"[ \t]*charge[ \t]*=[ \t]*(?P<charge>[+-]?[0-9]+)[ \t]*,"
+    r"[ \t]*multiplicity[ \t]*=[ \t]*(?P<mult>[0-9]+)[ \t]*:[ \t]*\r?$"
 )
 _COLUMNS = MolOPPattern(
     content_pattern=r"\s+Center\s+X\s+Y\s+Z(?P<mass>[ \t]+Mass)?[ \t]*\r?\n[ \t-]+\r?\n"
@@ -39,12 +41,17 @@ def geometry_table(
     text: str, start: int = 0, end: int | None = None
 ) -> tuple[MolOPMatch, MolOPMatch, MolOPMatch] | None:
     """Require a complete table before assigning an evaluation a source frame."""
-    marker = GEOMETRY.search(text, start, end)
+    line = _GEOMETRY_LINE.search(text, start, end)
     if (
-        marker
-        and (header := _COLUMNS.match(text, marker.end()))
+        line
+        and (header := _COLUMNS.match(text, line.end()))
         and (stop := _BLANK.search(text, header.end(), end))
     ):
+        # The optimizer can print another copy later. A corrupt SCF header
+        # cannot be replaced by that copy or by the next step's geometry.
+        marker = GEOMETRY.match(text, line.start())
+        if not marker or int(marker["mult"]) < 1:
+            raise ParseError("Invalid Psi4 geometry units, charge or multiplicity")
         return marker, header, stop
     return None
 
@@ -207,18 +214,21 @@ def _run_jobs(text: str, offset: int) -> Iterator[LocatedSourceSegment]:
         evaluations.append((tail, tail))
     frames: list[LocatedTextBlock] = []
     job = offset
+    previous_state = None
     for index, (begin, title) in enumerate(evaluations):
         following = index + 1 < len(evaluations)
         end = evaluations[index + 1][0] if following else len(text)
         geometry = geometry_table(text, title, end)
-        if not geometry and frames:
-            # A new step started but has no coordinates yet. Keep its source
-            # and failure status separate from the last complete evaluation.
+        state = (int(geometry[0]["charge"]), int(geometry[0]["mult"])) if geometry else None
+        if frames and state != previous_state:
+            # Charge and multiplicity are shared by an optimization segment.
+            # Start a new one on a state change or an incomplete next step.
             yield LocatedSourceSegment(
                 segment=LocatedTextBlock(job, offset + begin), frames=tuple(frames)
             )
             frames = []
             job = offset + begin
+        previous_state = state
         if geometry is not None:
             frames.append(LocatedTextBlock(offset + begin if index else offset, offset + end))
         if geometry and following and _continues_optimization(text, title, end):

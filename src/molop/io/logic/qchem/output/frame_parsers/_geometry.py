@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 import numpy as np
@@ -56,7 +57,9 @@ def geometry(text: str, *, evidence: bool) -> tuple[dict[str, Any], str]:
         if not standard and atoms and line.startswith("Point Group:"):
             break
         if not row or line.startswith("---"):
-            if atoms:
+            # A blank inside Standard Nuclear Orientation can precede another
+            # atom. The closing rule distinguishes it from a truncated table.
+            if atoms and (not standard or line.startswith("---")):
                 break
             continue
         if not atoms and row[0].lower() in {"i", "atom"}:
@@ -67,7 +70,10 @@ def geometry(text: str, *, evidence: bool) -> tuple[dict[str, Any], str]:
         if not atom:
             raise ParseError(f"Unknown Q-Chem atom {row[1]!r}")
         atoms.append(atom)
-        points.append([number(value) for value in row[2:]])
+        try:
+            points.append([number(value) for value in row[2:]])
+        except ValueError as exc:
+            raise ParseError("Invalid Q-Chem coordinates") from exc
     else:
         raise ParseError("Incomplete Q-Chem coordinate table")
     if not np.isfinite(points).all():
@@ -128,9 +134,10 @@ def optimization(sections: QChemSections) -> GeometryOptimizationStatus | None:
         unit = GeometryOptimizationStatus.default_units[key]
         labels[key] = label
         decisions[key] = match.group("decision").lower() in {"yes", "true"}
-        metrics[key + "_threshold"] = atom_ureg.Quantity(number(match.group("limit")), unit)
-        if "*" not in match.group("value"):
-            metrics[key] = atom_ureg.Quantity(number(match.group("value")), unit)
+        if isfinite(limit := number(match.group("limit"))):
+            metrics[key + "_threshold"] = atom_ureg.Quantity(limit, unit)
+        if "*" not in match.group("value") and isfinite(value := number(match.group("value"))):
+            metrics[key] = atom_ureg.Quantity(value, unit)
     if decisions_at := sections.spans.get("decision"):
         start, end = decisions_at[-1]
         metrics["geometry_optimized"] = "OPTIMIZATION CONVERGED" in sections.text[start:end].upper()

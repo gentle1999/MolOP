@@ -122,26 +122,32 @@ def _npa_populations(content: str, atoms: Sequence[int] | None) -> dict[str, Any
     return populations
 
 
+def _orientation_from_state(
+    state: ParseState,
+    pattern: MolOPPattern,
+) -> tuple[list[int] | None, NumpyQuantity | None]:
+    focus_content, next_cursor = _focus_from_state(pattern, state)
+    if focus_content == "":
+        # No orientation and an orientation cut off inside its table are
+        # distinct. The latter must not produce a frame with zero atoms.
+        header = pattern.start_pattern_compiled
+        if header is not None and header.search(state.content, state.cursor):
+            raise ValueError("Incomplete Gaussian orientation table")
+        return None, None
+    state.advance_to(next_cursor)
+    return extract_coords(focus_content, pattern)
+
+
 def extract_input_coords_from_state(
     state: ParseState,
 ) -> tuple[list[int] | None, NumpyQuantity | None]:
-    focus_content, next_cursor = _focus_from_state(INPUT_COORDS, state)
-    if focus_content == "":
-        return None, None
-    atoms, coords = extract_coords(focus_content, INPUT_COORDS)
-    if atoms is not None:
-        state.advance_to(next_cursor)
-    return atoms, coords
+    return _orientation_from_state(state, INPUT_COORDS)
 
 
 def extract_standard_coords_from_state(
     state: ParseState,
 ) -> tuple[list[int] | None, NumpyQuantity | None]:
-    focus_content, next_cursor = _focus_from_state(STANDARD_COORDS, state)
-    if focus_content == "":
-        return None, None
-    state.advance_to(next_cursor)
-    return extract_coords(focus_content, STANDARD_COORDS)
+    return _orientation_from_state(state, STANDARD_COORDS)
 
 
 def extract_energies_and_total_spin_from_state(
@@ -999,9 +1005,9 @@ def extract_berny_from_state(
     if matches := g16_log_patterns.BERNY_STATE.find_matches(focus_content):
         mapping = {
             "Maximum Force": "max_force",
-            "RMS     Force": "rms_force",
+            "RMS Force": "rms_force",
             "Maximum Displacement": "max_displacement",
-            "RMS     Displacement": "rms_displacement",
+            "RMS Displacement": "rms_displacement",
         }
         units = {
             "max_force": atom_ureg.hartree / atom_ureg.bohr,
@@ -1010,16 +1016,22 @@ def extract_berny_from_state(
             "rms_displacement": atom_ureg.bohr,
         }
         for matched in matches:
-            key = mapping[matched.group("label")]
-            berny_dict[key] = float(matched.group("value")) * units[key]
-            berny_dict[f"{key}_threshold"] = float(matched.group("threshold")) * units[key]
+            label = " ".join(matched.group("label").split())
+            key = mapping[label]
+            value = _finite_value(matched.group("value"))
+            if value is None:
+                continue
+            berny_dict[key] = value * units[key]
+            threshold = matched.group("threshold")
+            if threshold and (limit := _finite_value(threshold)) is not None:
+                berny_dict[f"{key}_threshold"] = limit * units[key]
             if capture_source_evidence:
-                source_converged[key] = matched.group("converged") == "YES"
-                source_labels[key] = " ".join(matched.group("label").split())
-    if matches := g16_log_patterns.ENERGY_CHANGE.find_matches(focus_content):
-        berny_dict["energy_change"] = (
-            float(matches[0].group("value").replace("D", "E")) * atom_ureg.hartree
-        )
+                source_converged[key] = {"YES": True, "NO": False}.get(matched.group("converged"))
+                source_labels[key] = label
+    if (change := g16_log_patterns.ENERGY_CHANGE.search(focus_content)) and (
+        energy := _finite_value(change["value"])
+    ) is not None:
+        berny_dict["energy_change"] = energy * atom_ureg.hartree
         if capture_source_evidence:
             source_converged["energy_change"] = None
             source_labels["energy_change"] = "Predicted change in Energy"

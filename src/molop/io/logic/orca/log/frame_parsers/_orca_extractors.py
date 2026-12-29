@@ -36,6 +36,7 @@ from molop.io.base_models.DataClasses import (
 from molop.io.base_models.ParseContainers import TextParseContext
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.logic.orca.log.parsers._orca_log_patterns import orca_log_patterns
+from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
 
@@ -168,18 +169,23 @@ def extract_orca_coords(
     rows: list[tuple[int, list[float]]] = []
     decimal_places: list[int] | None = [] if capture_source_evidence else None
     pt = Chem.GetPeriodicTable()
+    gap = False
     for line in _table_rows(text, start):
         if not line.strip():
-            if rows:
-                break
+            gap = bool(rows)
             continue
-        if line.strip().startswith("-"):
+        if not line.strip().strip("-"):
             if rows:
                 break
             continue
         matched = orca_log_patterns.COORD_ROW.match(line)
         if matched is None:
+            # Valid tables may contain a blank between atoms. A damaged
+            # continuation must not shorten the molecule at that blank.
+            if gap and line.split(maxsplit=1)[0] not in ATOMIC_NUMBERS:
+                break
             raise ValueError("Malformed ORCA Cartesian coordinate row")
+        gap = False
         symbol = matched.group("symbol")
         try:
             atomic_number = pt.GetAtomicNumber(symbol)
@@ -239,7 +245,7 @@ def extract_orca_atomic_masses(
         if index != len(masses) or not _matches_atom(atoms, index, matched.group("symbol")):
             return None
         masses.append(_as_float(matched.group("mass")))
-    if not masses or not np.isfinite(masses).all():
+    if not masses or not np.isfinite(masses).all() or min(masses) <= 0:
         return None
     if atoms is not None and len(masses) != len(atoms):
         return None
@@ -431,8 +437,9 @@ def extract_orca_forces(
     # zero-based indices without element symbols.
     indexed = row_pattern is orca_log_patterns.INDEXED_GRADIENT_ROW
     index_base = 0 if indexed else 1
+    expected = len(atoms) if atoms is not None else num_atoms
     for line in _table_rows(text, start):
-        if not rows and not line.strip():
+        if not line.strip() and (not rows or (expected is not None and len(rows) < expected)):
             continue
         matched = row_pattern.match(line)
         if matched is None:

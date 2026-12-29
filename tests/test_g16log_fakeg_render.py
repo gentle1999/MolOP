@@ -1,12 +1,14 @@
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import numpy as np
 import pytest
+from _helpers_export import Frame as _Frame
 
 from molop import AutoFileParser, AutoTextParser
-from molop.io.base_models.DataClasses import ThermalInformations
-from molop.io.codec_exceptions import UnsupportedFormatError
+from molop.io.base_models.DataClasses import Energies, ThermalInformations
+from molop.io.codec_registry import write_frame
 from molop.io.logic.gaussian.log.frame_models.G16Components import G16L716ThermochemistryComponent
 from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameMemory
 from molop.io.logic.gaussian.log.frame_parsers._g16_extractors import (
@@ -29,6 +31,61 @@ def parsed_file():
 @pytest.fixture(scope="module")
 def rendered_file(parsed_file):
     return cast(str, parsed_file.render_fakeg())
+
+
+@pytest.mark.parametrize("path", ["xtbaux/standalone/stdout.out", "xtbout/6-6-1-hess.out"])
+def test_fakeg_geometry_free_vibrations_report_missing_centers(path, tmp_path):
+    source = AutoFileParser(FIXTURE.parents[1] / path)
+    assert source[-1].vibrations is not None and not source[-1].atoms
+    assert source[-1].check_export("fakeg").missing == ("atoms", "coords")
+    for embed in (True, False):
+        options = {"file_path": tmp_path / "job", "embed_in_one_file": embed, "write_to_disk": True}
+        check = source.check_export("fakeg", **options)
+        assert check.missing == ("atoms", "coords")
+        assert check == source.format_transform("fakeg", return_report=True, **options)
+    assert not list(tmp_path.iterdir())
+
+
+def test_fakeg_with_companion_coordinates_and_source_labeled_energies(tmp_path):
+    path = FIXTURE.parents[1] / "xtbaux/standalone/stdout.out"
+    source = AutoFileParser(path, sidecars=True, capture_source_evidence=True)
+    frame = source[-1]
+    assert frame.energies.observations and frame.energies.reference_energy is None
+    original = frame.energies.observations[0].model_copy(deep=True)
+    dest = tmp_path / "modes.fakeg"
+    kwargs = {"file_path": dest, "write_to_disk": True}
+    check = source.check_export("fakeg", **kwargs)
+    assert check.ok and not dest.exists()
+    actual = source.format_transform("fakeg", return_report=True, **kwargs)
+    assert actual.ok and actual.warnings == check.warnings
+    standalone = frame.format_transform("fakeg", return_report=True)
+    assert standalone.ok and standalone.value == actual.value
+    assert standalone.warnings == actual.warnings
+    assert "SCF Done" not in actual.value
+    assert any("energies.observations" in warning.fields for warning in actual.warnings)
+    assert frame.energies.observations[0] == original
+    restored = AutoFileParser(dest)[0]
+    assert restored.atoms == frame.atoms
+    np.testing.assert_allclose(restored.coords.m, frame.coords.m, atol=5.1e-7)
+    np.testing.assert_allclose(
+        restored.vibrations.frequencies.m, frame.vibrations.frequencies.m, atol=5.1e-5
+    )
+    assert len(restored.vibrations.vibration_modes) == len(frame.vibrations.vibration_modes)
+
+
+def test_fakeg_keeps_scf_reference_when_energy_observations_are_present():
+    source = AutoFileParser(
+        FIXTURE.parents[1] / "wavefunction/ion.fchk", capture_source_evidence=True
+    )
+    energies = source[0].energies
+    assert energies.observations and energies.reference_energy is not None
+    result = source.format_transform("fakeg", return_report=True)
+    assert result.ok and "SCF Done" in result.value
+    assert source[0].format_transform("fakeg") == result.value
+    restored = AutoTextParser(result.value)[0]
+    assert restored.energies.reference_energy.m_as("hartree") == pytest.approx(
+        energies.reference_energy.m_as("hartree"), rel=0, abs=5.1e-10
+    )
 
 
 def test_g16log_fakeg_render_contains_expected_gaussian_sections(parsed_file):
@@ -147,14 +204,86 @@ def test_g16log_fakeg_header_uses_shared_link0_cpu_projection() -> None:
     assert "Will use up to    4 processors via shared memory." in rendered
 
 
-def test_g16log_file_format_transform_registers_fakeg_file_renderer_only(parsed_file):
-    rendered = cast(str, parsed_file.format_transform("fakeg"))
+@pytest.mark.parametrize("index", [0, -1])
+def test_g16log_frame_and_file_writers_render_the_same_standalone_fakeg(
+    parsed_file, index, tmp_path
+):
+    source = parsed_file[index]
+    path = tmp_path / "step.fakeg"
+    expected = parsed_file.format_transform("fakeg", frame=index)
+    check = source.check_export("fakeg", file_path=path)
+    assert check.ok and not path.exists()
+    actual = source.format_transform(
+        "fakeg", file_path=path, write_to_disk=True, return_report=True
+    )
+    assert actual.ok and actual.warnings == check.warnings
+    assert actual.value == expected == path.read_text(encoding="utf-8")
+    assert "Symbolic Z-matrix:" in expected and "Symbolic Z-matrix:" not in source.render_fakeg()
+    assert ("Frequencies --" in expected) == (source.vibrations is not None)
+    restored = AutoFileParser(path)
+    assert restored.source_format == "g16log" and len(restored) == 1
+    frame = restored[0]
+    assert frame.atoms == source.atoms
+    assert (frame.charge, frame.multiplicity) == (source.charge, source.multiplicity)
+    np.testing.assert_allclose(frame.coords.m, source.coords.m, atol=5.1e-7, rtol=0)
+    assert frame.energies.reference_energy.m_as("hartree") == pytest.approx(
+        source.energies.reference_energy.m_as("hartree"), abs=5.01e-10
+    )
 
-    assert "symbolic z-matrix:" in rendered.lower()
-    assert "frequencies --" in rendered.lower()
 
-    with pytest.raises(UnsupportedFormatError, match="No frame writer codecs registered for fakeg"):
-        parsed_file[-1].format_transform("fakeg")
+def test_fakeg_standalone_accepts_geometry_and_state_without_a_source_model():
+    class NoOrbitalAccess(_Frame):
+        @property
+        def wavefunction(self):
+            raise AssertionError("fakeG should never load the orbital table")
+
+    source = NoOrbitalAccess(atoms=["O"], coords=[[0.5, 1, 1.5]], charge=-1, multiplicity=2)
+    text = write_frame("fakeg", source)
+    assert source.format_transform("fakeg") == text
+    assert "Symbolic Z-matrix:" in text and "SCF Done:" not in text
+    restored = AutoTextParser(text)[0]
+    assert restored.atoms == [8] and (restored.charge, restored.multiplicity) == (-1, 2)
+    np.testing.assert_array_equal(restored.coords.m, source.coords)
+    standard = _Frame(atoms=[8], standard_coords=source.coords, charge=-1, multiplicity=2)
+    assert standard.check_export("fakeg").ok
+    copy = AutoTextParser(standard.format_transform("fakeg"))[0]
+    np.testing.assert_array_equal(copy.standard_coords.m, source.coords)
+
+
+@pytest.mark.parametrize("energy_type", [Energies, SimpleNamespace])
+def test_fakeg_accepts_reference_energy_from_native_or_minimal_attributes(energy_type):
+    energy = -2.861 * atom_ureg.hartree
+    frame = _Frame(
+        atoms=["He"],
+        coords=[[0.0, 0.0, 0.0]],
+        charge=0,
+        multiplicity=1,
+        energies=energy_type(reference_energy=energy.to("eV")),
+    )
+    assert frame.check_export("fakeg").ok
+    text = write_frame("fakeg", frame)
+    assert text == frame.format_transform("fakeg")
+    restored = AutoTextParser(text)[0]
+    assert restored.energies.reference_energy.m_as("hartree") == pytest.approx(
+        energy.m, rel=0, abs=5.1e-10
+    )
+    frame.energies = SimpleNamespace(reference_energy=1 * atom_ureg.angstrom)
+    assert not frame.check_export("fakeg").ok
+
+
+def test_fakeg_standalone_reports_missing_geometry_before_missing_state():
+    frame = _Frame(atoms=[8])
+    assert frame.check_export("fakeg").missing == ("coords",)
+    frame.coords = np.empty((0, 3)) * atom_ureg.angstrom
+    assert frame.check_export("fakeg").missing == ("coords",)
+    frame.coords = np.zeros((1, 3))
+    assert frame.check_export("fakeg").missing == ("charge", "multiplicity")
+    frame.charge = -1
+    assert frame.check_export("fakeg").missing == ("multiplicity",)
+    frame.multiplicity = 0
+    assert not frame.check_export("fakeg").ok
+    frame.multiplicity = 2
+    assert frame.check_export("fakeg").ok
 
 
 def test_g16log_rendered_fakeg_can_be_reparsed_with_frequency_and_thermochemistry(rendered_file):
@@ -330,6 +459,18 @@ def test_fakeg_coordinate_only_frames_keep_order_state_and_last_row_at_eof():
     single = G16LogFileParserMemory().parse(untitled.format_transform("fakeg"))
     assert not single[0].title_card
     assert single[0].atoms == [2]
+
+
+def test_fakeg_small_coordinates_and_sub_microangstrom_steps_survive_both_tables():
+    source = AutoTextParser(
+        "1\nfirst\nHe 1.4e-10 -1.0e-7 1.23456789\n1\nsecond\nHe 1.5e-10 -1.0e-7 1.23456791\n",
+        parser_detection="xyz",
+    )
+    text = source.format_transform("fakeg", frame="all")
+    assert text.count("0.00000000014") == text.count("0.00000000015") == 2
+    copy = G16LogFileParserMemory().parse(text)
+    for before, after in zip(source, copy, strict=True):
+        np.testing.assert_array_equal(before.coords.m, after.coords.m)
 
 
 def test_fakeg_preserves_input_and_standard_orientations_after_inspecting_tree(parsed_file):
@@ -536,3 +677,53 @@ def test_combined_fakeg_transforms_keep_archive_frames_and_requested_repetitions
                 before.energies.reference_energy.m_as("hartree"), abs=5.01e-10
             )
             np.testing.assert_allclose(frame.coords.m, before.coords.m, atol=5.1e-7, rtol=0)
+
+
+def test_fakeg_optimization_keeps_link1_headers_and_small_or_incomplete_metrics():
+    job = G16LogFileParserMemory().parse(FIXTURE.read_text())
+    for index, frame in enumerate(job.frames[:2]):
+        frame.title_card = f"job {index}"
+        frame.keywords = f"#p opt hf/sto-{index + 2}g"
+    first, second = job.frames[:2]
+    first.geometry_optimization_status.max_force = 3e-9 * atom_ureg.hartree / atom_ureg.bohr
+    first.geometry_optimization_status.max_force_threshold = (
+        1e-10 * atom_ureg.hartree / atom_ureg.bohr
+    )
+    second.geometry_optimization_status.max_force_threshold = None
+    selected = job.format_transform("fakeg", frame=[1, 0, 1])
+    restored = G16LogFileParserMemory(capture_source_evidence=True).parse(selected)
+    assert [frame.title_card for frame in restored] == ["job 1", "job 0", "job 1"]
+    assert [frame.keywords for frame in restored] == [
+        second.keywords,
+        first.keywords,
+        second.keywords,
+    ]
+    assert restored[0].geometry_optimization_status.max_force_threshold is None
+    assert restored[0].geometry_optimization_status.source_converged["max_force"] is None
+    assert (
+        restored[0].geometry_optimization_status.max_force
+        == second.geometry_optimization_status.max_force
+    )
+    single = G16LogFileParserMemory().parse(job.format_transform("fakeg", frame=0))[0]
+    for frame in (restored[1], single):
+        metrics = frame.geometry_optimization_status
+        assert metrics.max_force.m_as("hartree/bohr") == pytest.approx(3e-9, abs=1e-18)
+        assert metrics.max_force_threshold.m_as("hartree/bohr") == pytest.approx(1e-10, abs=1e-18)
+        assert metrics.max_force_converged is False
+
+
+@pytest.mark.parametrize("field", ["max_force", "max_displacement_threshold"])
+def test_fakeg_rejects_nonfinite_convergence_metrics(field):
+    job = G16LogFileParserMemory().parse(FIXTURE.read_text())
+    metrics = job[0].geometry_optimization_status
+    setattr(metrics, field, float("nan") * getattr(metrics, field).units)
+    with pytest.raises(ValueError, match="finite convergence"):
+        job.format_transform("fakeg", frame=[0, 1])
+
+
+@pytest.mark.parametrize("field", ["vibrational_temperatures", "rotational_constants"])
+def test_fakeg_invalid_thermal_fields_do_not_become_linear_rotor_overflows(field):
+    job = AutoFileParser(FIXTURE.parent / "water_raman_hf_sto3g.log")
+    getattr(job[-1].thermal_informations, field).m[0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        job.format_transform("fakeg")

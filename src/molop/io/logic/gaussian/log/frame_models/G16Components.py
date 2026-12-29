@@ -10,8 +10,10 @@ from rdkit import Chem
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.io.base_models.DataClasses import (
+    AtomicPopulationSeries,
     ChargeSpinPopulations,
     Energies,
+    EnergyObservation,
     GeometryOptimizationStatus,
     MolecularOrbitals,
     Polarizability,
@@ -21,6 +23,7 @@ from molop.io.base_models.DataClasses import (
     Vibrations,
 )
 from molop.unit import atom_ureg
+from molop.utils.arrays import all_finite
 from molop.utils.functions import transform_displacements
 
 
@@ -45,7 +48,15 @@ def _format_float(value: Any, digits: int = 6, *, unit: str | None = None) -> st
     elif hasattr(value, "m"):
         value = value.m
     if isinstance(value, np.ndarray):
-        value = float(value.reshape(-1)[0]) if value.size == 1 else float(value.flat[0])
+        if value.size != 1:
+            raise ValueError("fakeG requires a single numeric value per field")
+        value = value.item()
+    if not np.isfinite(float(value)):
+        raise ValueError("fakeG requires finite numeric values")
+    if 0 < abs(float(value)) < 10**-digits:
+        # Some Gaussian fields require decimal notation. Preserve the sign
+        # and magnitude of tiny corrections without changing that convention.
+        return np.format_float_positional(float(value), trim="-")
     return f"{float(value):.{digits}f}"
 
 
@@ -61,13 +72,19 @@ def _thermal_column(value: Any, unit: str) -> str:
 
 def _rotational_values(values: Any, unit: str) -> str:
     arr = values.m_as(unit) if hasattr(values, "m_as") else values
+    # Gaussian marks overflowing moments and linear rotor constants with
+    # stars. The reader represents that specific marker as positive infinity.
+    if np.isnan(arr).any() or np.isneginf(arr).any():
+        raise ValueError("fakeG requires finite rotational values or a source overflow marker")
     return "".join(
-        f" {float(v):12.6f}" if np.isfinite(v) else " ************"
+        f" {_format_float(v):>12}" if np.isfinite(v) else " ************"
         for v in np.asarray(arr).reshape(-1)
     )
 
 
 def _format_job_time_seconds(seconds: float, *, label: str = "Job cpu time") -> str:
+    if not np.isfinite(seconds) or seconds < 0:
+        raise ValueError("fakeG requires finite, non-negative durations")
     days = int(seconds // 86400)
     seconds -= days * 86400
     hours = int(seconds // 3600)
@@ -79,11 +96,16 @@ def _format_job_time_seconds(seconds: float, *, label: str = "Job cpu time") -> 
     )
 
 
+def fakeg_coordinate(value: float) -> str:
+    """Keep Gaussian's six decimal places, extending them when rounding changes a position."""
+    return np.format_float_positional(float(value), min_digits=6)
+
+
 def _render_orientation_block(title: str, atoms: list[int], coords: Any) -> str:
     if coords is None or not atoms:
         return ""
     coords_array = np.asarray(coords.m_as("angstrom") if hasattr(coords, "m_as") else coords)
-    if coords_array.shape != (len(atoms), 3) or not np.isfinite(coords_array).all():
+    if coords_array.shape != (len(atoms), 3) or not all_finite(coords_array):
         raise ValueError(f"{title} requires one finite coordinate triplet per atom")
     lines = [
         f"{title}:",
@@ -95,7 +117,7 @@ def _render_orientation_block(title: str, atoms: list[int], coords: Any) -> str:
     for idx, (atom, xyz) in enumerate(zip(atoms, coords_array, strict=True), start=1):
         lines.append(
             f" {idx:5d} {int(atom):11d} {0:11d}"
-            f" {float(xyz[0]):13.6f} {float(xyz[1]):11.6f} {float(xyz[2]):11.6f}"
+            f" {fakeg_coordinate(xyz[0]):>13} {fakeg_coordinate(xyz[1]):>11} {fakeg_coordinate(xyz[2]):>11}"
         )
     lines.append(" ---------------------------------------------------------------------")
     return "\n".join(lines)
@@ -127,6 +149,8 @@ _FREQUENCY_ROWS = (
 
 def _frequency_row(label: str, values: Any, digits: int) -> str:
     def format_value(value: float) -> str:
+        if not np.isfinite(value):
+            raise ValueError(f"fakeG requires finite values for {label}")
         # A small negative mode must not reparse as zero.
         if 0 < abs(value) < 10**-digits:
             return f"{value:.9g}"
@@ -141,11 +165,13 @@ def _mode_arrays(modes: Any, atoms: list[int], matrix: Any = None) -> list[np.nd
     result: list[np.ndarray[Any, Any]] = []
     for mode in modes:
         vector = np.asarray(mode.m_as("angstrom") if hasattr(mode, "m_as") else mode)
-        if vector.shape != (len(atoms), 3) or not np.isfinite(vector).all():
+        if vector.shape != (len(atoms), 3) or not all_finite(vector):
             raise ValueError("fakeG requires one finite displacement per atom and mode")
         if matrix is not None:
             # The reader maps standard axes back to input axes. Never translate vectors.
             vector = transform_displacements(vector, np.asarray(matrix))
+            if not all_finite(vector):
+                raise ValueError("fakeG requires finite rotated displacements")
         result.append(vector)
     return result
 
@@ -188,7 +214,7 @@ def _render_frequency_payload(payload: Mapping[str, Any]) -> str:
             continue
         if hasattr(values, "m_as"):
             values = values.m_as(Vibrations.default_units[name])
-        if len(values) != len(frequencies) or not np.isfinite(values).all():
+        if len(values) != len(frequencies) or not all_finite(values):
             raise ValueError(f"fakeG requires one finite {name} value per mode")
         columns.append((label, values, digits))
     atoms = payload.get("atoms") or []
@@ -214,9 +240,11 @@ def _render_frequency_payload(payload: Mapping[str, Any]) -> str:
 
 for _model_cls in (
     Energies,
+    EnergyObservation,
     TotalSpin,
     MolecularOrbitals,
     ChargeSpinPopulations,
+    AtomicPopulationSeries,
     Polarizability,
     Vibrations,
     ThermalInformations,
@@ -695,9 +723,12 @@ class G16L716ForceConstantsComponent(G16BaseComponent):
         values = _restore_raw_payload(self.payload.get("force_constants"))
         if values is None or not len(values):
             return self.raw_text
-        arr = values.m if hasattr(values, "m") else values
-        joined = " ".join(f"{float(v):10.4f}" for v in np.asarray(arr).reshape(-1))
-        return f" Frc consts  -- {joined}"
+        arr = (
+            values.m_as(Vibrations.default_units["force_constants"])
+            if hasattr(values, "m_as")
+            else values
+        )
+        return _frequency_row("Frc consts", arr, 4)
 
 
 class G16L716DiagVibComponent(G16BaseComponent):
@@ -721,9 +752,12 @@ class G16L716IRSpectrumComponent(G16BaseComponent):
         values = _restore_raw_payload(self.payload.get("IR_intensities"))
         if values is None or not len(values):
             return self.raw_text
-        arr = values.m if hasattr(values, "m") else values
-        joined = " ".join(f"{float(v):10.4f}" for v in np.asarray(arr).reshape(-1))
-        return f" IR Inten    -- {joined}"
+        arr = (
+            values.m_as(Vibrations.default_units["IR_intensities"])
+            if hasattr(values, "m_as")
+            else values
+        )
+        return _frequency_row("IR Inten", arr, 4)
 
 
 class G16L716VibrationModeComponent(G16BaseComponent):
@@ -993,11 +1027,11 @@ class G16L716ThermochemistryVibTempComponent(G16BaseComponent):
         if vibrational_temperatures is None:
             return self.raw_text
         arr = (
-            vibrational_temperatures.m
-            if hasattr(vibrational_temperatures, "m")
+            vibrational_temperatures.m_as("kelvin")
+            if hasattr(vibrational_temperatures, "m_as")
             else vibrational_temperatures
         )
-        joined = "".join(f" {float(v):10.4f}" for v in np.asarray(arr).reshape(-1))
+        joined = "".join(f" {_format_float(v, 4):>10}" for v in np.asarray(arr).reshape(-1))
         return f" Vibrational temperatures:{joined}"
 
 

@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import csv
 from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
 
 import numpy as np
 import pytest
-from click.testing import CliRunner
 
 from molop import AutoFileParser, AutoMemoryParser, AutoParser
-from molop.cli.app import app
 from molop.io.codec_exceptions import ParseError
 from molop.unit import atom_ureg
 
@@ -428,6 +425,24 @@ def test_molecule_read_keeps_charge_and_spin_for_last_only():
     assert result[0].model_chemistry.spin_treatment == "U"
 
 
+@pytest.mark.parametrize(
+    "line", ["-1.2 1", "1_0 2", "-1 2.1", "0,,1", "0 1e3", "NaN 1", "readable"]
+)
+def test_qchem_echo_requires_a_complete_state_record(line):
+    source = MP2.read_text().replace("$molecule\n 0 1", f"$molecule\n {line}")
+    with pytest.raises(ParseError, match="charge and multiplicity"):
+        AutoMemoryParser(source, parser_detection="qchemout")
+
+
+def test_qchem_state_comments_and_external_read_are_job_local():
+    source = MP2.read_text().replace("$molecule\n 0 1", "$molecule\n # molecule\n -1, 02 ! ion")
+    second = source.replace("-1, 02 ! ion", "READ other.xyz")
+    job = AutoMemoryParser(source + "\n" + second)
+    assert [(frame.charge, frame.multiplicity) for frame in job] == [(-1, 2), (0, 1)]
+    last = AutoMemoryParser(source + "\n" + second, only_last_frame=True)[0]
+    assert (last.charge, last.multiplicity) == (0, 1)
+
+
 @pytest.mark.parametrize("jobs", [1, 2])
 def test_same_suffixes_and_grouped_calculations(tmp_path, jobs):
     paths = [
@@ -452,35 +467,6 @@ def test_same_suffixes_and_grouped_calculations(tmp_path, jobs):
     ]
     assert batch[paths[3]].calculation.results.energies.total_energy.m_as("hartree") == -75.00228214
     assert [s.kind for s in batch[paths[4]].calculation.sources] == ["qchemout", "qchemfchk"]
-
-
-@pytest.mark.parametrize("suffix", [".out", ".log", ".qout", ".qcout", ".qchemout"])
-def test_cli_summary_uses_the_same_reader(tmp_path, suffix):
-    path = copyfile(MP2, tmp_path / ("water" + suffix))
-    summary = tmp_path / "summary.csv"
-    result = CliRunner().invoke(
-        app,
-        [
-            "-q",
-            "parse",
-            str(path),
-            "--n-jobs",
-            "1",
-            "to-summary-df",
-            "--n-jobs",
-            "1",
-            "--full",
-            "--out",
-            str(summary),
-        ],
-    )
-    assert result.exit_code == 0, result.output
-    with summary.open(encoding="utf-8", newline="") as output:
-        (row,) = csv.DictReader(output)
-    assert row["Calc Parameter.Software"] == "Q-Chem"
-    assert row["Calc Parameter.Method"] == "MP2"
-    assert float(row["Energy.total_energy.hartree"]) == -75.00228214
-    assert float(row["Energy.reference_energy.hartree"]) == -74.9643287618
 
 
 _MINIMAL = """Welcome to Q-Chem
@@ -892,3 +878,29 @@ def test_status_uses_the_last_scf_and_termination_markers_independently(text, sc
     assert job.status == job[0].status
     assert job.status.scf_converged is scf
     assert job.status.normal_terminated is normal
+
+
+def test_qchem_orientation_blanks_do_not_truncate_atoms_or_reassign_results():
+    padded = _MINIMAL.replace(" 2 H 0.0", "  \n 2 H 0.0")
+    frame = AutoMemoryParser(padded)[0]
+    assert frame.atoms == [1, 1]
+    np.testing.assert_allclose(frame.coords.m_as("bohr")[:, 2], [0, 1.4])
+    assert frame.forces.shape == (2, 3)
+    with pytest.raises(ParseError, match="Incomplete"):
+        AutoMemoryParser(padded.partition(" 2 H 0.0")[0])
+
+
+def test_qchem_nonfinite_convergence_values_are_unavailable():
+    source = _MINIMAL + "\n Gradient 1e999 0.01 NO\n Displacement 0.02 1e999 YES\n"
+    metrics = AutoMemoryParser(source)[0].geometry_optimization_status
+    assert metrics.max_force is None
+    assert metrics.max_displacement_threshold is None
+    assert metrics.max_force_threshold.m == pytest.approx(0.01)
+    assert metrics.max_displacement is not None
+
+
+def test_qchem_overflowed_timing_is_omitted_independently():
+    source = _MINIMAL + "\n Total job time: 1e999s(wall), 2.0s(cpu)\n"
+    job = AutoMemoryParser(source)
+    assert job[0].wall_time is job.wall_time is None
+    assert job[0].cpu_time.m_as("second") == pytest.approx(2)

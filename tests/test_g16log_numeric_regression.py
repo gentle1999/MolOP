@@ -510,15 +510,19 @@ def test_gaussian_spectral_columns_must_match_each_frequency_group():
     assert "vibration_modes" not in result
 
 
-@pytest.mark.parametrize("row", ["2 1  0.002  0.003 -0.004", "2 1  +2D-3  3e-3-4.0D-03"])
-def test_cartesian_forces_preserve_signed_components(row):
-    block = f""" Center     Atomic                   Forces (Hartrees/Bohr)
+def _force_table(row):
+    return f""" Center     Atomic                   Forces (Hartrees/Bohr)
  Number     Number              X              Y              Z
  -------------------------------------------------------------------
  1 8 -0.002 -0.003  0.004
  {row}
  -------------------------------------------------------------------
 """
+
+
+@pytest.mark.parametrize("row", ["2 1  0.002  0.003 -0.004", "2 1  +2D-3  3e-3-4.0D-03"])
+def test_cartesian_forces_preserve_signed_components(row):
+    block = _force_table(row)
     forces = extract_forces_from_state(ParseState(block))
     assert forces is not None
     np.testing.assert_allclose(forces.magnitude, [[-0.002, -0.003, 0.004], [0.002, 0.003, -0.004]])
@@ -530,13 +534,7 @@ def test_cartesian_forces_preserve_signed_components(row):
     "row", ["1 1  0.002 0.003 -0.004", "2 1  0.002 0.003 ****", "2 1  0.002 0.003 1D400"]
 )
 def test_broken_force_rows_do_not_return_a_shifted_or_partial_array(row):
-    block = f""" Center     Atomic                   Forces (Hartrees/Bohr)
- Number     Number              X              Y              Z
- -------------------------------------------------------------------
- 1 8 -0.002 -0.003  0.004
- {row}
- -------------------------------------------------------------------
-"""
+    block = _force_table(row)
     assert extract_forces_from_state(ParseState(block)) is None
 
 

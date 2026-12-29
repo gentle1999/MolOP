@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Any, Literal
 
 from molop.io.base_models.DataClasses import (
@@ -15,6 +16,7 @@ from molop.io.base_models.DataClasses import (
 )
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.base_models.source import LocatedSourceSegment
+from molop.io.codec_exceptions import ParseError
 from molop.io.logic.psi4.output._methods import correlated_method, requested_correlation
 from molop.io.logic.psi4.output._shared import EOM_CURRENT, EOM_STATE_ROW, LINE
 from molop.io.logic.psi4.output.locators import (
@@ -140,12 +142,17 @@ class Psi4Metadata:
         self.first = principal_output(first)
         self.last = self.first if self.last is first else principal_output(self.last)
         if geometry := GEOMETRY.search(self.first):
+            if int(geometry["mult"]) < 1:
+                raise ParseError("Invalid Psi4 geometry multiplicity")
             fields.update(charge=int(geometry["charge"]), multiplicity=int(geometry["mult"]))
         resources = _RESOURCES.search(self.first) or _DEFAULTS.search(header)
         if resources:
+            size = number(resources["size"])
             fields["resource_request"] = QMResourceRequest(
-                num_cpu=int(resources["n"]),
-                memory=number(resources["size"]) * atom_ureg.Unit(resources["unit"]),
+                num_cpu=int(resources["n"]) or None,
+                memory=size * atom_ureg.Unit(resources["unit"])
+                if isfinite(size) and size > 0
+                else None,
                 raw=resources.group(),
             )
         return fields
@@ -158,7 +165,11 @@ class Psi4Metadata:
         if not (solver := _PCM_SOLVER.search(block)):
             return None
         name = _PCM_NAME.search(block)
-        values = {row["kind"]: number(row["value"]) for row in _PERMITTIVITY.find_iter(block) or ()}
+        values = {
+            row["kind"]: value
+            for row in _PERMITTIVITY.find_iter(block) or ()
+            if isfinite(value := number(row["value"]))
+        }
         return ImplicitSolvation(
             solvent_model=solver["model"],
             solvent=name["name"].strip() if name else None,

@@ -143,10 +143,13 @@ class ORCALogPatterns:
         content_repeat=0,
     )
 
-    BANNER = MolOPPattern(content_pattern=r"(?i)\*\s+O\s+R\s+C\s+A\s+\*", content_repeat=0)
+    BANNER = MolOPPattern(
+        content_pattern=r"(?i)^[ \t]*\*+[ \t]+O[ \t]+R[ \t]+C[ \t]+A[ \t]+\*+[ \t]*\r?$",
+        content_repeat=0,
+    )
     JOB_NUMBER_LINE = MolOPPattern(
         content_pattern=(
-            r"(?<=^[^\S\r\n]*\*+[^\S\r\n]*)JOB\s+NUMBER\s+(?P<number>\d+)"
+            r"(?<=^[^\S\r\n]*\*+[^\S\r\n]*)JOB[ \t]+NUMBER[ \t]+(?P<number>\d+)"
             r"[^\S\r\n]*\*+[^\S\r\n]*\r?$"
         ),
         content_repeat=0,
@@ -160,13 +163,18 @@ class ORCALogPatterns:
     INPUT_LINE = MolOPPattern(content_pattern=r"^\|\s*\d+>\s?(?P<line>.*)$", content_repeat=0)
 
     # ORCA-COORD: header units apply to coordinates; MASS in the A.U. table is amu.
+    ATOM_COUNT = MolOPPattern(
+        content_pattern=r"^[ \t]*Number of atoms[ \t]+\.{3,}[ \t]+(?P<count>\d+)[ \t]*\r?$",
+        content_repeat=0,
+    )
     COORD_HEADER = MolOPPattern(
-        content_pattern=r"(?<=(?P<rule>^-+\s*\n))CARTESIAN COORDINATES \(ANGSTROEM\)\s*\n-+\s*$",
+        content_pattern=r"(?<=(?P<rule>^[ \t]*-+[ \t]*\r?\n))[ \t]*"
+        r"CARTESIAN COORDINATES \(ANGSTROEM\)[ \t]*\r?\n[ \t]*-+[ \t]*\r?$",
         content_repeat=0,
     )
     COORD_AU_HEADER = MolOPPattern(
-        content_pattern=r"(?<=^[ \t]*-+[ \t]*\r?\n)CARTESIAN COORDINATES \(A\.U\.\)[ \t]*\r?\n"
-        r"[ \t]*-+[ \t]*$",
+        content_pattern=r"(?<=^[ \t]*-+[ \t]*\r?\n)[ \t]*CARTESIAN COORDINATES \(A\.U\.\)[ \t]*\r?\n"
+        r"[ \t]*-+[ \t]*\r?$",
         content_repeat=0,
     )
     COORD_ROW = MolOPPattern(
@@ -187,7 +195,7 @@ class ORCALogPatterns:
     # the last occurrence, including when a final row contains overflow stars.
     NUMBER_TOKEN = MolOPPattern(content_pattern=rf"\A{ORCA_FLOAT_PATTERN}\Z")
     FINAL_ENERGY = MolOPPattern(
-        content_pattern=r"(?<=^[ \t]*)FINAL SINGLE POINT ENERGY[ \t]+(?P<energy>\S+)",
+        content_pattern=r"(?<=^[ \t]*)FINAL SINGLE POINT ENERGY(?=[ \t]|\r?$)[ \t]*(?P<energy>\S*)",
         content_repeat=0,
     )
     SCF_ENERGY = MolOPPattern(
@@ -249,7 +257,8 @@ class ORCALogPatterns:
     )
     # ORCA-ENERGY / ORCA-OPT: analytic, numerical and MP2 gradient variants.
     GRADIENT_HEADER = MolOPPattern(
-        content_pattern=r"^-+\s*\nCARTESIAN GRADIENT(?: \(NUMERICAL\))?\s*\n-+\s*$",
+        content_pattern=r"^[ \t]*-+[ \t]*\r?\n[ \t]*CARTESIAN GRADIENT(?: \(NUMERICAL\))?"
+        r"[ \t]*\r?\n[ \t]*-+[ \t]*\r?$",
         content_repeat=0,
     )
     GRADIENT_ROW = MolOPPattern(
@@ -261,7 +270,8 @@ class ORCALogPatterns:
     )
     INDEXED_GRADIENT_HEADER = MolOPPattern(
         content_pattern=(
-            r"^(?:\s*The final MP2 gradient|-+\s*\nCARTESIAN GRADIENT \(ANALYTIC\)\s*\n-+)\s*$"
+            r"^[ \t]*(?:The final MP2 gradient|-+[ \t]*\r?\n[ \t]*CARTESIAN GRADIENT"
+            r" \(ANALYTIC\)[ \t]*\r?\n[ \t]*-+)[ \t]*\r?$"
         ),
         content_repeat=0,
     )
@@ -272,8 +282,14 @@ class ORCALogPatterns:
         rf"(?P<z>{ORCA_FLOAT_PATTERN})\s*$",
         content_repeat=0,
     )
+    TERMINATION = MolOPPattern(
+        content_pattern=r"(?r)^[ \t]*(?:(?P<normal>\*{4}ORCA TERMINATED NORMALLY\*{4})|"
+        r"\**[ \t]*ORCA TERMINATED ABNORMALLY[ \t]*\**|"
+        r"ORCA finished by error termination\b[^\r\n]*)[ \t]*\r?$",
+    )
     SCF_CONVERGED = MolOPPattern(
-        content_pattern=r"(?i)\bSCF\s+CONVERGED(?:\s+AFTER\s+\d+\s+CYCLES?)?",
+        content_pattern=r"(?i)^[ \t]*\**[ \t]*SCF[ \t]+CONVERGED"
+        r"(?:[ \t]+AFTER[ \t]+\d+[ \t]+CYCLES?)?[ \t]*\**[ \t]*\r?$",
         content_repeat=0,
     )
     SCF_FAILED = MolOPPattern(

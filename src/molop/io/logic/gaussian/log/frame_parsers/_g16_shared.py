@@ -49,13 +49,20 @@ def extract_coords(
     # Never silently shorten the molecule by skipping a malformed atom row.
     parts = pattern.end_pattern_compiled.split(table, maxsplit=3)
     if len(parts) != 4:
-        return None, None
+        raise ValueError("Incomplete Gaussian orientation table")
+    unit = atom_ureg.angstrom
+    if label := g16_log_patterns.ORIENTATION_UNITS.search(parts[1]):
+        name = label["unit"].strip().lower()
+        if name in {"bohr", "bohrs", "a.u.", "au"}:
+            unit = atom_ureg.bohr
+        elif name not in {"angstrom", "angstroms", "ang", "å"}:
+            raise ValueError(f"Unknown Gaussian orientation unit {name!r}")
     rows = parts[2]
     coords_match = pattern.find_matches(rows)
     if len(coords_match) != sum(bool(line.strip()) for line in rows.splitlines()):
         raise ValueError("Malformed Gaussian orientation row")
     if not coords_match:
-        return None, None
+        raise ValueError("Empty Gaussian orientation table")
     atoms: list[int] = []
     coords: list[list[float]] = []
     for index, matched in enumerate(coords_match, 1):
@@ -72,7 +79,7 @@ def extract_coords(
     array = np.asarray(coords)
     if not np.isfinite(array).all():
         raise ValueError("Gaussian orientation coordinates must be finite")
-    return atoms, array * atom_ureg.angstrom
+    return atoms, (array * unit).to(atom_ureg.angstrom)
 
 
 def extract_rotation_constants(block: str) -> NumpyQuantity | None:

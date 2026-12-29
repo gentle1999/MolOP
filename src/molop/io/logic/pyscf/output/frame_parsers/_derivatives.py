@@ -36,11 +36,22 @@ _TESTS = {
 }
 
 
-def _forces(lines: list[str], atoms: list[int], *, evidence: bool) -> dict[str, Any]:
+def _forces(sections: QMSections, atoms: list[int], *, evidence: bool) -> dict[str, Any]:
+    lines = sections.last_table("gradient")
     if not atoms or len(lines) < len(atoms) + 2 or lines[1].split() != ["x", "y", "z"]:
         return {}
+    if units := sections.spans.get("gradient_unit"):
+        start, end = units[-1]
+        if end == sections.spans["gradient"][-1][0]:
+            header = sections.text[start:end].partition("\n")[0]
+            unit = "".join(header.partition("=")[2].lower().split())
+            if unit not in {"eh/bohr", "hartree/bohr", "a.u."}:
+                return {}
+    stop = len(atoms) + 2
+    if len(lines) > stop and lines[stop] and lines[stop].split()[0].isdecimal():
+        return {}
     try:
-        indices, symbols, *columns = numeric_columns(lines[2 : 2 + len(atoms)])
+        indices, symbols, *columns = numeric_columns(lines[2:stop])
         if (
             len(columns) != 3
             or list(indices) != list(map(str, range(len(atoms))))
@@ -125,7 +136,7 @@ def _optimization(block: str, limits: dict[str, float]) -> GeometryOptimizationS
 def derivatives(
     sections: QMSections, atoms: list[int], thresholds: dict[str, float], *, evidence: bool
 ) -> dict[str, Any]:
-    fields = _forces(sections.last_table("gradient"), atoms, evidence=evidence)
+    fields = _forces(sections, atoms, evidence=evidence)
     if "opt" in sections.spans:
         start = sections.spans["opt"][0][0]
         if status := _optimization(sections.text[start:], thresholds):

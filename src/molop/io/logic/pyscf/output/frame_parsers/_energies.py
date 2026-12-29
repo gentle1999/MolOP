@@ -10,21 +10,28 @@ from molop.io.base_models.DataClasses import (
     TotalSpin,
 )
 from molop.io.base_models.SearchPattern import MolOPPattern
-from molop.io.logic.pyscf.output._shared import FINAL_SCF, POST_TOTAL, TRIPLES
+from molop.io.logic.pyscf.output._shared import FINAL_SCF, HARTREE_END, POST_TOTAL, TRIPLES
 from molop.io.logic.qm.numeric import NUMBER, number
 from molop.io.logic.qm.sections import QMSections
 from molop.unit import atom_ureg
 
 
-_POST = MolOPPattern(content_pattern=POST_TOTAL + rf"(?: +E_corr = *(?P<corr>{NUMBER}))?")
-_T = MolOPPattern(content_pattern=TRIPLES)
+_POST = MolOPPattern(
+    content_pattern=POST_TOTAL + rf"(?: +E_corr = *(?P<corr>{NUMBER}))?" + HARTREE_END
+)
+_T = MolOPPattern(content_pattern=TRIPLES + HARTREE_END)
 _CAS = MolOPPattern(
-    content_pattern=rf"^(?P<method>CASCI E|CASSCF energy) *= *(?P<value>{NUMBER})(?=\s|$)"
+    content_pattern=rf"^(?P<method>CASCI E|CASSCF energy) *= *(?P<value>{NUMBER})"
+    rf"(?=[ \t]+(?:E\(CI\)|S\^2)[ \t]*=|{HARTREE_END})"
 )
 _COMPONENT = MolOPPattern(
-    content_pattern=rf"^(?P<label>[\w -]+ Energy) += *(?P<value>{NUMBER})(?=\s|$)", content_repeat=0
+    content_pattern=rf"^(?P<label>[\w -]+ Energy) += *(?P<value>{NUMBER})" + HARTREE_END,
+    content_repeat=0,
 )
-_MP2_GUESS = MolOPPattern(content_pattern=rf"^Init t2, MP2 energy = *(?P<value>{NUMBER})(?=\s|$)")
+_MP2_GUESS = MolOPPattern(
+    content_pattern=rf"^Init t2, MP2 energy = *(?P<value>{NUMBER})"
+    rf"(?:[ \t]+E_corr\(MP2\)[ \t]+(?P<corr>{NUMBER}))?" + HARTREE_END
+)
 _Kind = Literal["total_energy", "correlation_correction", "component"]
 
 
@@ -78,7 +85,14 @@ def energies(sections: QMSections, model: QMModelChemistry, *, evidence: bool) -
         and "Init t2, MP2 energy" in sections.text
         and (guess := _MP2_GUESS.search(sections.text))
     ):
-        observe("MP2", "Init t2, MP2 energy", number(guess["value"]))
+        # PySCF's CISD initialization prints emp2 alone. CCSD prints
+        # e_hf + emp2 followed by the separately labeled correction.
+        kind: _Kind = (
+            "correlation_correction"
+            if model.method == "CISD" and not guess["corr"]
+            else "total_energy"
+        )
+        observe("MP2", "Init t2, MP2 energy", number(guess["value"]), kind)
     for entry in _COMPONENT.find_iter(sections.last_block("summary")) or ():
         label = entry["label"].strip()
         observe(

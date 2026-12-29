@@ -588,3 +588,163 @@ def test_berny_does_not_infer_success_from_small_force_after_stop():
     result = extract_berny_from_state(ParseState(source))
     assert result is not None and result["geometry_optimized"] is False
     assert "max_force" in result
+
+
+def _helium_orientation(kind="Input", xyz="1 0 0", unit="Angstroms"):
+    return (
+        f" {kind} orientation:\n -----\n Center Atomic Atomic Coordinates ({unit})\n"
+        f" Number Number Type X Y Z\n -----\n 1 2 0 {xyz}\n -----\n"
+    )
+
+
+@pytest.mark.parametrize("structure_only", [True, False])
+@pytest.mark.parametrize(
+    "row, expected",
+    [
+        ("He +1.0D+01 -2.0d-01 +.03", [10, -0.2, 0.03]),
+        ("He 3.0 4.0 5.0D+01", [3, 4, 50]),
+        ("He 3.0 4.0 5.0D+", [1, 0, 0]),
+        ("He 3.0 4.0 5.0D999", [1, 0, 0]),
+        ("O 3.0 4.0 5.0", [1, 0, 0]),
+        ("H 2 1\nHe 3.0 4.0 5.0", [1, 0, 0]),
+    ],
+)
+def test_g16_standard_only_transform_requires_complete_matching_symbolic_atoms(
+    row, expected, structure_only
+):
+    text = (
+        " Gaussian 16: Test\n Symbolic Z-matrix:\n Charge = 0 Multiplicity = 1\n"
+        f" {row}\n\n" + _helium_orientation("Standard")
+    )
+    frame = G16LogFileParserMemory(only_extract_structure=structure_only).parse(
+        text.replace("\n", "\r\n")
+    )[0]
+    np.testing.assert_allclose(frame.standard_coords.m, [[1, 0, 0]])
+    np.testing.assert_allclose(frame.coords.m, [expected])
+    assert frame.atoms == [2]
+
+
+@pytest.mark.parametrize("last", [True, False])
+@pytest.mark.parametrize("has_frame", [True, False])
+@pytest.mark.parametrize(
+    "header",
+    [
+        " Gaussian 16: Test\n",
+        " Entering Gaussian System, Link 0=g16\n Entering Link 1 = /g16/l1.exe PID= 3.\n"
+        " Gaussian 16: Test\n",
+    ],
+)
+def test_g16_concatenated_runs_after_missing_initial_link_have_separate_status(
+    header, last, has_frame
+):
+    first = " Gaussian 16: Test\n" + _helium_orientation()
+    first += " Normal termination of Gaussian 16 at Mon Jan  1 00:00:00 2024.\n"
+    second = header + (
+        " Charge = -1 Multiplicity = 2\n" + _helium_orientation() if has_frame else ""
+    )
+    text = first + second
+    assert [segment.text(text) for segment in locate_g16_sections(text)] == [first, second]
+    parsed = G16LogFileParserMemory(only_last_frame=last, capture_source_evidence=True).parse(text)
+    assert parsed.status.normal_terminated is None
+    assert parsed[-1].segment_index == int(has_frame)
+    assert parsed[-1].charge == (-1 if has_frame else 0)
+
+
+def test_g16_quoted_termination_before_geometry_is_not_a_result():
+    text = (
+        " Gaussian 16: Test\n -----\n #p HF\n -----\n -----\n"
+        " Normal termination of Gaussian 16 at Mon Jan  1 00:00:00 2024.\n -----\n"
+    ) + _helium_orientation()
+    parsed = G16LogFileParserMemory().parse(text)
+    assert parsed.status.normal_terminated is None
+
+
+@pytest.mark.parametrize("structure_only", [True, False])
+def test_gaussian_orientation_never_returns_a_partial_molecule(structure_only):
+    parser = G16LogFileParserMemory(only_last_frame=True, only_extract_structure=structure_only)
+    header = " Gaussian 16: Test\n"
+    geometry = _helium_orientation()
+    for invalid in (
+        geometry.removesuffix(" -----\n"),
+        geometry.replace(" 1 2 0 1 0 0\n", ""),
+        geometry + _helium_orientation("Standard").removesuffix(" -----\n"),
+        " NAtoms= 2 NActive= 2\n" + geometry + geometry,
+        _helium_orientation(unit="pm"),
+    ):
+        with pytest.raises(ValueError, match="orientation"):
+            parser.parse(header + invalid)
+    parsed = parser.parse(header + _helium_orientation(xyz="1.0D-2-2.0+0.1", unit="Bohr"))
+    np.testing.assert_allclose(parsed[0].coords.m_as("bohr"), [[0.01, -2, 0.1]])
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        ("(Hartrees/Bohr)", "(Hartrees/Bohr)garbage"),
+        ("X Y Z", "X Z Y"),
+        ("-----\n 1", "-----garbage\n 1"),
+        ("-.3\n -----", "-.3\n -----garbage"),
+        ("-.3\n -----", "-.3"),
+    ],
+)
+def test_gaussian_damaged_force_table_does_not_attach_to_complete_step(original, replacement):
+    block = (
+        " Center Atomic Forces (Hartrees/Bohr)\n Number Number X Y Z\n"
+        " -----\n 1 2 .1 .2 -.3\n -----\n"
+    )
+    header = " Gaussian 16: Test\n" + _helium_orientation()
+    parsed = G16LogFileParserMemory().parse(header + block.replace(original, replacement))
+    assert parsed[0].atoms == [2]
+    assert parsed[0].forces is None
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("external", [True, False])
+def test_gaussian_force_only_and_external_steps_stay_with_their_own_geometry(external, newline):
+    text = " Gaussian 16: Test\n" + _helium_orientation()
+    if external:
+        text += (
+            " External calculation of energy and first derivatives.\n Energy= -1.982 NIter= 1.\n"
+        )
+    text += """ Center   Atomic     Forces (Hartrees/Bohr)
+ Number   Number        X     Y      Z
+ ---------------------------------------
+ 1 2 0.1 0.2 -0.3
+ ---------------------------------------
+"""
+    text += _helium_orientation("Standard", "2 0 0")
+    text += " SCF Done:  E(RHF) = -2.7 A.U. after 1 cycles\n"
+    text = text.replace("\n", newline)
+    parsed = G16LogFileParserMemory(capture_source_evidence=True).parse(text)
+    assert len(parsed) == 2
+    first, second = parsed
+    assert first.frame_content + second.frame_content == text
+    np.testing.assert_allclose(first.forces.m_as("hartree/bohr"), [[0.1, 0.2, -0.3]])
+    if external:
+        assert first.energies.reference_energy.m_as("hartree") == pytest.approx(-1.982)
+    else:
+        assert first.energies is None
+    assert second.forces is second.hessian is None
+    assert second.energies.reference_energy.m_as("hartree") == pytest.approx(-2.7)
+    last = G16LogFileParserMemory(only_last_frame=True, capture_source_evidence=True).parse(text)
+    assert last[0].source_span == second.source_span
+    assert last[0].forces is None and last[0].coords.m[0, 0] == 2
+
+
+@pytest.mark.parametrize("energy", ["-1.0D+999", "-1.0D-3junk", "-1x0D-1", "*****"])
+def test_berny_whitespace_and_malformed_values_do_not_affect_neighboring_rows(energy):
+    block = (
+        " Item   Value   Threshold   Converged?\n"
+        " Maximum Force   1.0D999    0.1     NO\n"
+        " RMS Force       1.23D-04   2.e-04  YES\n"
+        " RMS Displacement 0.04      ******** NO\n"
+        f" Predicted change in Energy={energy}"
+    )
+    metrics = extract_berny_from_state(ParseState(block), capture_source_evidence=True)
+    assert metrics is not None
+    assert "energy_change" not in metrics and "max_force" not in metrics
+    assert "rms_displacement_threshold" not in metrics
+    assert metrics["rms_force"].m_as("hartree/bohr") == pytest.approx(0.000123)
+    assert metrics["rms_force_threshold"].m_as("hartree/bohr") == pytest.approx(0.0002)
+    assert metrics["rms_displacement"].m_as("bohr") == 0.04
+    assert metrics["source_converged"] == {"rms_force": True, "rms_displacement": False}

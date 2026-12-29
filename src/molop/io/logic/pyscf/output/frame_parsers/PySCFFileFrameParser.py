@@ -28,7 +28,8 @@ from molop.io.logic.pyscf.output.frame_parsers._properties import properties
 from molop.io.logic.pyscf.output.frame_parsers._sections import PySCFSections
 from molop.io.logic.pyscf.output.frame_parsers._vibrations import vibrations
 from molop.io.logic.pyscf.output.locators import output_start
-from molop.io.logic.qm.sidecars import CUBE, MOLDEN, WFN, QMSidecars
+from molop.io.logic.qm.sidecars import QMSidecars
+from molop.io.logic.wavefunction.parsers.WavefunctionFileParser import CUBE, MOLDEN, WFN
 
 
 class PySCFParsePhase(Enum):

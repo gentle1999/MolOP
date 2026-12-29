@@ -16,11 +16,17 @@ def locate_g16_sections(file_content: str) -> tuple[LocatedTextBlock, ...]:
         return (LocatedTextBlock(0, len(file_content)),)
 
     starts = [0]
-    for match_index, matched in enumerate(matches):
+    for matched in matches:
         label = matched.group().strip()
-        if match_index == 0 and label.startswith("Entering Link 1"):
-            continue
         start = matched.start("leading")
+        # A run can print several banners before the first orientation. A
+        # banner after a calculation also starts a job in a concatenated log
+        # whose first run was copied without its Entering Link 1 line.
+        if not label.startswith("Link1:") and not (
+            g16_log_patterns.ORIENTATION_HEADER.search(file_content, starts[-1], start)
+            or g16_log_patterns.ORIENTATION_RESULT.search(file_content, starts[-1], start)
+        ):
+            continue
         if start > starts[-1]:
             starts.append(start)
 
@@ -44,11 +50,11 @@ def locate_g16_section_frames(
         offset = header.start("leading")
         is_input = header.group("kind") == "Input"
         # Pair adjacent input and standard tables for a single geometry.
-        # A completed SCF between them belongs to an input-only step.
+        # External jobs and force-only evaluations may have no SCF Done line.
         paired = (
             not is_input
             and input_end is not None
-            and section_content.find("SCF Done:", input_end, offset) < 0
+            and not g16_log_patterns.ORIENTATION_RESULT.search(section_content, input_end, offset)
         )
         if not paired:
             starts.append(section.start_char + (offset if starts else 0))

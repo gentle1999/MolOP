@@ -7,11 +7,11 @@ from typing import Any, cast
 
 from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext, _HasParseMethod
 from molop.io.base_models.ParseContainers import ModelParseResult
-from molop.io.logic.qm.derivatives import extract_engrad
 from molop.io.logic.qm.frame_models.EngradFileFrame import (
     EngradFileFrameDisk,
     EngradFileFrameMemory,
 )
+from molop.io.logic.qm.frame_parsers._engrad import extract_engrad
 
 
 class EngradFileFrameParserMixin:

@@ -177,7 +177,7 @@ def test_gxtb_density_table_checks_atom_order_without_valid_eeq(tmp_path, struct
         _associated(tmp_path, only_extract_structure=structure_only)
 
 
-@pytest.mark.parametrize("target", ["gjf", "orcainp", "psi4inp", "qcheminp", "xyz"])
+@pytest.mark.parametrize("target", ["gjf", "orcainp", "psi4inp", "qcheminp", "xyz", "fakeg"])
 def test_gxtb_only_exports_observed_sidecar_geometry(target):
     opts = (
         {} if target in {"xyz", "fakeg"} else {"method": "HF", "basis_set": "sto-3g", "task": "sp"}

@@ -15,6 +15,7 @@ _HEADERS = {
     "charges": r"\*+ Mulliken atomic charges",
     "spins": r"\*+ Mulliken Spin Density \(per atom\)",
     "moment": r"Dipole moment\(X, Y, Z,|(?:Traceless )?quadrupole moment \(",
+    "gradient_unit": r"unit[ \t]*=",
     "gradient": r"-+ [\w().-]+ gradients -+",
     "modes": r"Mode +\d+",
     "thermo": r"temperature +[\d.]+ +\[K\]",

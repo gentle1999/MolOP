@@ -25,6 +25,8 @@ from molop.io.logic.qchem.output.frame_models.QChemFileFrame import (
     QChemFileFrameMemory,
 )
 from molop.io.logic.qchem.output.frame_parsers.QChemFileFrameParser import (
+    QChemFchkFileFrameParserDisk,
+    QChemFchkFileFrameParserMemory,
     QChemFileFrameParserDisk,
     QChemFileFrameParserMemory,
 )
@@ -250,10 +252,12 @@ class QChemOutFileParserDisk(QChemOutFileParserMixin, _QChemDisk):
     allowed_formats = (".out", ".log", ".qcout", ".qout", ".qchemout")
 
 
-class QChemFchkFileParserMemory(_QChemCheckpoint, _QChemMemory): ...
+class QChemFchkFileParserMemory(_QChemCheckpoint, _QChemMemory):
+    _frame_parser = QChemFchkFileFrameParserMemory
 
 
-class QChemFchkFileParserDisk(_QChemCheckpoint, _QChemDisk): ...
+class QChemFchkFileParserDisk(_QChemCheckpoint, _QChemDisk):
+    _frame_parser = QChemFchkFileFrameParserDisk
 
 
 def register(registry: Registry) -> None:

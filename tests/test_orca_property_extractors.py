@@ -690,7 +690,7 @@ NO OCC E(Eh) E(eV) Irrep
     assert orbitals.SOMO_ids == []
 
 
-@pytest.mark.parametrize("bad_row", ["H 0 1 ****", "H 0 1 1e999", "H 0 1", "Xx 0 1 2"])
+@pytest.mark.parametrize("bad_row", ["H 0 1 ****", "H 0 1 1e999", "H 0 1", "Xx 0 1 2", "-0.1 0 1"])
 @pytest.mark.parametrize("first", [True, False])
 def test_orca_coordinate_errors_do_not_silently_shorten_a_molecule(bad_row, first):
     header = "-----\nCARTESIAN COORDINATES (ANGSTROEM)\n-----\n"
@@ -1358,3 +1358,58 @@ def test_orca_solvent_constants_are_observed_per_step():
     assert parsed[0].solvent.solvent_epsilon == 79.8
     assert parsed[-1].solvent.solvent_epsilon == last[0].solvent.solvent_epsilon == 80.4
     assert parsed[0].solvent.solvent == last[0].solvent.solvent == "water"
+
+
+def test_orca_coordinate_gaps_do_not_silently_drop_remaining_atoms():
+    text = "-----\nCARTESIAN COORDINATES (ANGSTROEM)\n-----\nO 0 0 0\n\nH 0 0 1\nH 0 1 0\n\n"
+    atoms, coords, _ = extract_orca_coords(text + "FINAL SINGLE POINT ENERGY -76.0")
+    assert atoms == [8, 1, 1]
+    np.testing.assert_allclose(coords.m_as("angstrom")[-1], [0, 1, 0])
+
+
+@pytest.mark.parametrize("row", ["H 0 0", "H 0 1.0E 0", "H 0 nan 0", "H 0 1 0 1"])
+def test_orca_damaged_continuation_after_blank_does_not_shorten_coordinates(row):
+    text = "-----\nCARTESIAN COORDINATES (ANGSTROEM)\n-----\nO 0 0 0\n\n" + row
+    with pytest.raises(ValueError, match="coordinate row"):
+        extract_orca_coords(text)
+
+
+@pytest.mark.parametrize(
+    "title, rows",
+    [
+        ("CARTESIAN GRADIENT", "1 H : +1D-2 2 3\n\n2 O : 4 5 6"),
+        ("CARTESIAN GRADIENT (NUMERICAL)", "1 H : 1d-2 2 3\n\n2 O : 4 5 6"),
+        ("CARTESIAN GRADIENT (ANALYTIC)", "0: .01 2 3\n\n1: 4 5 6"),
+    ],
+)
+def test_orca_indented_tables_keep_forces_and_energy_on_the_right_frame(title, rows):
+    base = "-----\nCARTESIAN COORDINATES (ANGSTROEM)\n-----\nH 0 0 0\nO 0 0 1\n\n"
+    current = (
+        "   -----\n\tCARTESIAN COORDINATES (ANGSTROEM)\n  -----\nH 0 0 0\nO 0 0 2\n\n"
+        f"  -----\n   {title}\n \t-----\n{rows}\n\nFINAL SINGLE POINT ENERGY -75.0"
+    )
+    text = ("* O   R   C   A *\nProgram Version 6.0.1\n" + base + current).replace("\n", "\r\n")
+    first, second = ORCALogFileParserMemory(capture_source_evidence=True).parse(text)
+    assert first.frame_content + second.frame_content == text
+    assert first.forces is None and first.energies is None
+    for frame in (second, ORCALogFileParserMemory(only_last_frame=True).parse(text)[0]):
+        assert frame.coords.m[1, 2] == 2
+        assert frame.energies.total_energy.m_as("hartree") == -75
+        np.testing.assert_allclose(
+            frame.forces.m_as("hartree/bohr"), [[-0.01, -2, -3], [-4, -5, -6]]
+        )
+    assert extract_orca_forces(text.replace("4 5 6", "4 5"), 2, [1, 8]) is None
+
+
+@pytest.mark.parametrize("last", [True, False])
+def test_orca_truncated_optimization_respects_the_printed_atom_count(last):
+    text = (CORPUS / "local/h2o_orca_v5_charges.out").read_text()
+    text += "\n-----\nCARTESIAN COORDINATES (ANGSTROEM)\n-----\nO 0 0 0\nH 0 0 1"
+    with pytest.raises(ValueError, match="atom count"):
+        ORCALogFileParserMemory(only_last_frame=last).parse(text)
+
+
+@pytest.mark.parametrize("mass", ["-1.008", "0.0"])
+def test_orca_invalid_masses_are_not_preserved(mass):
+    text = f"-----\nCARTESIAN COORDINATES (A.U.)\n-----\n0 H 1.0 0 {mass} 0.0 0.0 0.0\n"
+    assert extract_orca_atomic_masses(text) is None

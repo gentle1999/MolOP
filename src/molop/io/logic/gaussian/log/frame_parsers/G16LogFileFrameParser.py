@@ -394,6 +394,9 @@ class G16LogFileFrameParserMixin:
         """Return model-ready frame fields from the canonical state-machine result."""
         typed_self = cast(_HasParseMethod, self)
         result = self._parse_block_to_result(block)
+        expected_atoms = (context.source_records or {}).get("orientation_atom_count")
+        if expected_atoms is not None and len(result.fields.get("atoms", [])) != expected_atoms:
+            raise ValueError("Gaussian orientation atom count disagrees with NAtoms")
         if not typed_self.only_extract_structure:
             extract_gaussian_wavefunction(block, result.fields, context.source_records or {})
         if context.source_records and not (
