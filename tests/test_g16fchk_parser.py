@@ -223,6 +223,18 @@ def test_g16fchk_nonfinite_data_invalidates_only_the_affected_property():
     assert extract_fchk_vibrations(records, num_atoms=2) is None
 
 
+def test_fchk_adjacent_overflows_preserve_fixed_width_array_slots():
+    text = (
+        "Title\nSP RHF\n"
+        f"{'Vib-E2':<43}R   N= 4\n"
+        f"{1.0:16.8E}{'*' * 32}{2.0:16.8E}\n"
+        f"{'Charge':<43}I   -1\n"
+    )
+    values = parse_fchk_records(text)["Vib-E2"].value
+    np.testing.assert_equal(values, [1.0, np.nan, np.nan, 2.0])
+    assert parse_fchk_records(text, wanted_labels={"Charge"})["Charge"].value == -1
+
+
 @pytest.mark.parametrize(
     ("fchk_name", "log_name", "atom_count"),
     [

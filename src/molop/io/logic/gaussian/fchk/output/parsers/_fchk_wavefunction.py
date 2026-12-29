@@ -19,8 +19,10 @@ _DENSITIES = {
     for kind in ("Total", "Spin")
     for method in ("SCF", "MP2", "MP3", "MP4", "CC", "CI")
 }
+_ELECTRON_COUNTS = ("Number of electrons", "Number of alpha electrons", "Number of beta electrons")
 WAVEFUNCTION_LABELS = frozenset(
     {
+        *_ELECTRON_COUNTS,
         "Nuclear charges",
         "Number of basis functions",
         "Number of independent functions",
@@ -61,7 +63,10 @@ def _scalar(records: Mapping[str, FCHKRecord], label: str) -> float | None:
 def _array(records: Mapping[str, FCHKRecord], label: str, kind: str = "R") -> np.ndarray:
     record = records.get(label)
     if record and record.data_type == kind and isinstance(record.value, list):
-        values = np.asarray(record.value)
+        try:
+            values = np.asarray(record.value, dtype=np.int64 if kind == "I" else float)
+        except OverflowError:
+            return np.array([])
         if np.isfinite(values).all():
             return values
     return np.array([])
@@ -80,12 +85,14 @@ def _basis(records: Mapping[str, FCHKRecord], atoms: list[int], width: int) -> G
         or len(shells) != len(centers)
         or _integer(records, "Number of contracted shells") not in (None, len(shells))
         or _integer(records, "Number of primitive shells") not in (None, len(exponents))
+        or np.any(counts < 1)
+        or np.any(counts > len(exponents))
         or counts.sum() != len(exponents)
         or len(coefficients) != len(exponents)
         or (-1 in shells and len(p_coeff) != len(exponents))
-        or np.any(counts < 1)
         or np.any(exponents <= 0)
-        or np.any(np.abs(shells) >= len(ANGULAR))
+        or np.any(shells <= -len(ANGULAR))
+        or np.any(shells >= len(ANGULAR))
         or np.any(centers < 1)
         or np.any(centers > len(atoms))
     ):
@@ -107,13 +114,62 @@ def _basis(records: Mapping[str, FCHKRecord], atoms: list[int], width: int) -> G
     if len(builder.functions) != width:
         return None
     xyz = _array(records, "Coordinates of each shell")
-    return builder.build(
-        shell_coordinates=xyz.reshape(-1, 3) if xyz.size == 3 * len(shells) else None
-    )
+    if "Coordinates of each shell" in records and xyz.size != 3 * len(shells):
+        # A damaged center table is not evidence for atom-centered shells.
+        return None
+    return builder.build(shell_coordinates=xyz.reshape(-1, 3) if xyz.size else None)
+
+
+def valid_orbital_count(records: Mapping[str, FCHKRecord], count: int) -> bool:
+    """A reduced set of independent functions can never exceed the AO count."""
+    width = _integer(records, "Number of basis functions")
+    if "Number of basis functions" in records and (width is None or count > width):
+        return False
+    if "Number of independent functions" in records:
+        return _integer(records, "Number of independent functions") == count
+    return True
+
+
+def electron_counts(records: Mapping[str, FCHKRecord]) -> tuple[int | None, int | None] | None:
+    """Keep missing spin counts unknown, and withhold contradictory occupations."""
+    counts = [_integer(records, label) for label in _ELECTRON_COUNTS]
+    for label, count in zip(_ELECTRON_COUNTS, counts, strict=True):
+        if label in records and (count is None or count < 0):
+            return None
+    total, alpha, beta = counts
+    if total is not None:
+        if any(count is not None and count > total for count in (alpha, beta)):
+            return None
+        if alpha is not None and beta is not None and alpha + beta != total:
+            return None
+    return alpha, beta
+
+
+def _coefficient_blocks(
+    records: Mapping[str, FCHKRecord], width: int, unrestricted: bool
+) -> dict[str, np.ndarray]:
+    # An incomplete spin channel cannot safely become a standalone export.
+    blocks: dict[str, np.ndarray] = {}
+    for channel in ("Alpha", "Beta") if unrestricted else ("Alpha",):
+        data = _array(records, f"{channel} MO coefficients")
+        if (
+            not data.size
+            or data.size % width
+            or not valid_orbital_count(records, data.size // width)
+        ):
+            return {}
+        blocks[channel] = data.reshape(-1, width)
+    if unrestricted and blocks["Alpha"].shape != blocks["Beta"].shape:
+        return {}
+    return blocks
 
 
 def extract_fchk_wavefunction(
-    records: Mapping[str, FCHKRecord], atoms: list[int], *, source_format: str = "g16fchk"
+    records: Mapping[str, FCHKRecord],
+    atoms: list[int],
+    *,
+    source_format: str = "g16fchk",
+    reference_method: str = "",
 ) -> Wavefunction | None:
     width = _integer(records, "Number of basis functions")
     if not width or width < 1:
@@ -126,24 +182,22 @@ def extract_fchk_wavefunction(
             matrices[label] = fill_symmetric_matrix(packed)
     # Independent functions can be fewer than AOs after linear dependencies
     # are removed. Coefficients are consecutive AO vectors, one per MO.
-    nmo = _integer(records, "Number of independent functions")
     transform = _array(records, "Orthonormal basis")
     orthonormal = None
     if transform.size and transform.size % width == 0:
         nrows = transform.size // width
-        if nrows <= width and nmo in (None, nrows):
+        if valid_orbital_count(records, nrows):
             orthonormal = transform.reshape(nrows, width)
-    blocks, energies, occupations = [], [], []
+    energies, occupations = [], []
     spins: list[OrbitalSpin] = []
-    unrestricted = "Beta MO coefficients" in records or "Beta Orbital Energies" in records
-    for channel in ("Alpha", "Beta"):
-        data = _array(records, f"{channel} MO coefficients")
-        if not data.size or data.size % width:
-            continue
-        matrix = data.reshape(-1, width)
-        if nmo is not None and len(matrix) != nmo:
-            continue
-        blocks.append(matrix)
+    unrestricted = (
+        reference_method.upper().startswith("U")
+        or "Beta MO coefficients" in records
+        or "Beta Orbital Energies" in records
+    )
+    blocks = _coefficient_blocks(records, width, unrestricted)
+    alpha, beta = electron_counts(records) or (None, None)
+    for channel, matrix in blocks.items():
         spin: OrbitalSpin = "alpha" if channel == "Alpha" else "beta"
         if not unrestricted:
             spin = "alpha_beta"
@@ -151,10 +205,7 @@ def extract_fchk_wavefunction(
         eigenvalues = _array(records, f"{channel} Orbital Energies")
         if len(eigenvalues) == len(matrix):
             energies.append(eigenvalues)
-        counts = [
-            _integer(records, f"Number of {key} electrons")
-            for key in ([channel.lower()] if unrestricted else ["alpha", "beta"])
-        ]
+        counts = [alpha if channel == "Alpha" else beta] if unrestricted else [alpha, beta]
         if all(count is not None and 0 <= count <= len(matrix) for count in counts):
             occupations.append(
                 sum(
@@ -166,12 +217,16 @@ def extract_fchk_wavefunction(
     if basis is None and not matrices and not blocks and orthonormal is None:
         return None
     charges = _array(records, "Nuclear charges")
+    if "Nuclear charges" in records and len(charges) != len(atoms):
+        # In particular, replacing damaged effective charges with Z changes
+        # the physical system when exporting ECP wavefunctions.
+        return None
     return Wavefunction(
         source_format=source_format,
         orbital_kind="molecular" if blocks else "unknown",
         basis=basis,
         nuclear_charges=charges if len(charges) == len(atoms) else np.asarray(atoms, dtype=float),
-        coefficients=np.vstack(blocks) if blocks else np.empty((0, width)),
+        coefficients=np.vstack(tuple(blocks.values())) if blocks else np.empty((0, width)),
         spins=spins,
         spin_resolved=unrestricted and bool(blocks),
         spin_assignment="reported" if blocks else "unknown",

@@ -8,6 +8,7 @@ from molop.io.codec_exceptions import FormatMismatchError
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_patterns import fchk_patterns
 
 
+FCHK_FORMATS = (".fchk", ".fch", ".fck")
 FCHKScalar: TypeAlias = int | float | str | bool
 FCHKValue: TypeAlias = FCHKScalar | list[int] | list[float] | list[str] | list[bool]
 
@@ -178,6 +179,11 @@ def _read_numeric_array(
         start = stop
         if kind == "R" and keep:
             chunk = chunk.replace("D", "E").replace("d", "e")
+        if kind == "R" and "****************" in chunk:
+            # An E16.8 overflow fills all 16 columns, including the space
+            # that normally separates adjacent values. Preserve that slot
+            # both when decoding and when just checking the declared count.
+            chunk = chunk.replace("****************", " **************** ")
         tokens = _logical_tokens(chunk) if kind == "L" else chunk.split()
         remaining -= len(tokens)
         if remaining < 0:
@@ -208,7 +214,7 @@ def parse_fchk_records(
     """Advance between record headers, consuming free text by its declared width."""
     text = normalize_parser_line_endings(file_content)
     records: dict[str, FCHKRecord] = {}
-    identity: set[str] = set()
+    seen: set[str] = set()
     header = fchk_patterns.HEADER.match(text)
     if header is None:
         return records
@@ -221,35 +227,41 @@ def parse_fchk_records(
         if not label:
             record = fchk_patterns.RECORD.search(text, start)
             continue
-        # Force Field can repeat. A second geometry would mix calculations.
-        if label in _IDENTITY:
-            if label in identity:
-                raise FormatMismatchError(f"Duplicate FCHK record {label!r}.")
-            identity.add(label)
         keep = wanted_labels is None or label in wanted_labels
+        # Generic records such as Force Field can repeat. The fields that
+        # supply this frame must not silently replace earlier observations.
+        selected = label in _IDENTITY or (
+            wanted_labels is not None and keep and label != "Force Field"
+        )
+        if selected:
+            if label in seen:
+                raise FormatMismatchError(f"Duplicate FCHK record {label!r}.")
+            seen.add(label)
+        count = None
+        data: FCHKValue = remainder
         if not remainder.startswith("N="):
             if keep:
                 try:
-                    value = _parse_scalar(kind, remainder)
+                    data = _parse_scalar(kind, remainder)
                 except ValueError as exc:
                     raise FormatMismatchError(f"Invalid FCHK scalar {label!r}.") from exc
-                records[label] = FCHKRecord(label, kind, value)
-            record = fchk_patterns.RECORD.search(text, start)
-            continue
-        try:
-            count = _to_int(remainder[2:])
-        except ValueError as exc:
-            raise FormatMismatchError(f"Invalid fchk array count for {label!r}.") from exc
-        if count < 0:
-            raise FormatMismatchError(f"Invalid fchk array count for {label!r}.")
-        data: FCHKValue
-        if kind in {"C", "H"}:
-            data, start = _read_character_array(text, start, label, count)
-            record = fchk_patterns.RECORD.search(text, start)
         else:
-            record = fchk_patterns.RECORD.search(text, start)
-            end = record.start() if record is not None else len(text)
+            try:
+                count = _to_int(remainder[2:])
+            except ValueError as exc:
+                raise FormatMismatchError(f"Invalid fchk array count for {label!r}.") from exc
+            if count < 0:
+                raise FormatMismatchError(f"Invalid fchk array count for {label!r}.")
+            if kind in {"C", "H"}:
+                data, start = _read_character_array(text, start, label, count)
+        record = fchk_patterns.RECORD.search(text, start)
+        end = record.start() if record is not None else len(text)
+        if count is not None and kind not in {"C", "H"}:
             data = _read_numeric_array(text, start, end, label, kind, count, keep=keep)
+        elif selected and text[start:end].strip():
+            if record is not None and (following := record["label"].rstrip()) in seen:
+                raise FormatMismatchError(f"Duplicate FCHK record {following!r}.")
+            raise FormatMismatchError(f"Unexpected data after FCHK record {label!r}.")
         if keep:
             records[label] = FCHKRecord(label, kind, data, count)
     return records

@@ -13,6 +13,7 @@ from molop.io.base_models.FileParser import (
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.gaussian.fchk.output.frame_models.G16FchkFileFrame import (
     G16FchkFileFrameDisk,
     G16FchkFileFrameMemory,
@@ -31,6 +32,7 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     parse_fchk_frame_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
+    FCHK_FORMATS,
     ensure_fchk_content,
     fchk_producer,
 )
@@ -147,7 +149,7 @@ class G16FchkFileParserDisk(
         G16FchkFileFrameParserDisk,
     ],
 ):
-    allowed_formats = (".fchk", ".fch", ".fck")
+    allowed_formats = FCHK_FORMATS
     _chem_file = G16FchkFileDisk
     _frame_parser = G16FchkFileFrameParserDisk
 
@@ -157,33 +159,7 @@ class G16FchkFileParserDisk(
 
 
 def register(registry: Registry) -> None:
-    from molop.io.codecs._shared.reader_helpers import (
-        ParserDiskReader,
-        ReaderCodec,
-        StructureLevel,
-        extensions_for_parser,
-    )
-
-    extensions = frozenset(extensions_for_parser(G16FchkFileParserDisk))
-    priority = 180
-
-    @registry.reader_factory(
-        format_id=G16FchkFileParserDisk.format_id,
-        extensions=extensions,
-        priority=priority,
-    )
-    def _factory() -> ReaderCodec:
-        return cast(
-            ReaderCodec,
-            ParserDiskReader(
-                format_id=G16FchkFileParserDisk.format_id,
-                extensions=extensions,
-                level=StructureLevel.COORDS,
-                parser_cls=G16FchkFileParserDisk,
-                priority=priority,
-                memory_parser_cls=G16FchkFileParserMemory,
-            ),
-        )
+    register_parser_reader(registry, G16FchkFileParserDisk, G16FchkFileParserMemory, priority=180)
 
 
 __all__ = ["G16FchkFileParserDisk", "G16FchkFileParserMemory"]

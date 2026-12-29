@@ -1,9 +1,10 @@
 from molop.io.base_models.ChemFileFrame import BaseCalcFrame
 from molop.io.base_models.Mixins import DiskStorageMixin, MemoryStorageMixin
+from molop.io.logic.gaussian._connectivity import GaussianConnectivityFields
 from molop.io.logic.gaussian.input.GaussianRoute import GaussianRouteSemanticFieldsMixin
 
 
-class G16FchkFileFrameMixin(GaussianRouteSemanticFieldsMixin):
+class G16FchkFileFrameMixin(GaussianConnectivityFields, GaussianRouteSemanticFieldsMixin):
     """Structured properties from one Gaussian formatted checkpoint."""
 
 
