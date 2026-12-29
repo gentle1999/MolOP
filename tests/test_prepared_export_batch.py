@@ -87,6 +87,42 @@ def _forbid_work(*args, **kwargs):
     pytest.fail("Publishing a checked batch must not access frames, reconstruct or render")
 
 
+def test_parallel_cube_reuses_one_mapping_per_shared_grid(tmp_path, monkeypatch):
+    from molop.io.logic.wavefunction import _cube_renderer
+    from molop.unit import atom_ureg
+
+    if molopconfig.effective_max_jobs < 2:
+        pytest.skip("Requires two process workers")
+    batch = _batch(tmp_path, (1, 1))
+    values = np.arange(512.0).reshape(8, 8, 8)[:, :, ::2]
+    grid = ScalarGrid(origin=np.zeros(3), axes=np.eye(3), values=values)
+    render = _cube_renderer.render_cube
+
+    def observe_mapping(cube):
+        volume = getattr(cube.values, "magnitude", cube.values)
+        assert isinstance(volume, np.memmap)
+        return f"{volume.filename}\n{render(cube)}"
+
+    monkeypatch.setattr(molopconfig, "parallel_max_size", 1024)
+    monkeypatch.setattr(_cube_renderer, "render_cube", observe_mapping)
+
+    def verify(texts, expected):
+        mappings = set()
+        for text in texts.values():
+            path, body = text.split("\n", 1)
+            mappings.add(path)
+            np.testing.assert_array_equal(AutoMemoryParser(body)[0].grid.values, expected)
+        assert len(texts) == 2 and len(mappings) == 1
+
+    checked = batch.check_export("cube", grid=grid, n_jobs=2)
+    verify(batch.format_transform(checked), values)
+    grid.values[0, 0, 0] = -1
+    verify(batch.format_transform(checked), values)
+    density = atom_ureg.Quantity(values, "angstrom**-3")
+    raw = {"origin": [0, 0, 0], "axes": np.eye(3), "values": density, "kind": "electron_density"}
+    verify(batch.format_transform("cube", grid=raw, n_jobs=2), density.m_as("bohr**-3"))
+
+
 @pytest.mark.parametrize(
     ("jobs", "layout"),
     [(1, "reversed"), (2, "reversed"), (2, "transposed"), (2, "private"), (2, "contiguous")],

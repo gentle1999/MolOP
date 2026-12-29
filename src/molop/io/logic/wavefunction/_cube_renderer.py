@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 from pint.facets.plain import PlainQuantity
 
+from molop.io.base_models._export_tracking import RevisionArray
 from molop.io.base_models.data_classes.grid import atomic_grid_values
 from molop.io.base_models.DataClasses import ScalarGrid
 from molop.io.codec_exceptions import MissingExportData
@@ -82,6 +83,28 @@ class _Cube:
     axes: np.ndarray
     channel_ids: tuple[int, ...] | None
     values: np.ndarray | PlainQuantity | SamplingPlan
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Let joblib map a shared volume once across read-only Cube tasks."""
+        state = vars(self).copy()
+        volume = self.values
+        data = volume.magnitude if isinstance(volume, PlainQuantity) else volume
+        # RevisionArray normally creates a fresh ndarray view on each pickle.
+        # Joblib keys its mappings by identity. Only borrow an equivalent view,
+        # leaving the live plan and the public model's pickle semantics intact.
+        if type(data) is RevisionArray:
+            base = data.base
+            if (
+                type(base) is np.ndarray
+                and base.dtype == data.dtype
+                and base.shape == data.shape
+                and base.strides == data.strides
+                and base.__array_interface__["data"] == data.__array_interface__["data"]
+            ):
+                state["values"] = (
+                    type(volume)(base, volume.units) if isinstance(volume, PlainQuantity) else base
+                )
+        return state
 
 
 def prepare_sampled_cube(sampling: SamplingPlan) -> WriterPlan[str]:

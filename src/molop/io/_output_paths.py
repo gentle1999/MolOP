@@ -19,6 +19,7 @@ from molop.io.protocols import DiskFileLike, PathSpec
 
 
 _protected_inputs: ContextVar[tuple[str, ...]] = ContextVar("protected_inputs", default=())
+_TEXT_CHUNK_SIZE = 256 * 1024
 
 
 def absolute_path(path: str | os.PathLike[str], *, create_parents: bool = False) -> str:
@@ -184,11 +185,21 @@ def staged_output(path: Path) -> Iterator[Path]:
         yield stage(path)
 
 
-def write_rendered_files(files: Iterable[tuple[str | Path, bytes]]) -> None:
+def write_rendered_files(files: Iterable[tuple[str | Path, str | bytes]]) -> None:
     """Finish staging a selection before replacing the first destination."""
     with _staging_area() as stage:
         for path, data in files:
             staged = stage(Path(path))
+            if type(data) is str and len(data) > _TEXT_CHUNK_SIZE:
+                # Keep the temporary UTF-8 buffer bounded even for large grids.
+                with staged.open("wb") as stream:
+                    for start in range(0, len(data), _TEXT_CHUNK_SIZE):
+                        chunk = data[start : start + _TEXT_CHUNK_SIZE].encode("utf-8")
+                        if stream.write(chunk) != len(chunk):
+                            raise OSError(f"Incomplete write to {path}")
+                continue
+            if isinstance(data, str):
+                data = data.encode("utf-8")
             if staged.write_bytes(data) != len(data):
                 raise OSError(f"Incomplete write to {path}")
 

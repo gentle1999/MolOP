@@ -228,9 +228,13 @@ def take_batch_preparation() -> BatchPreparation:
     return current
 
 
-def encode_rendered(data: str | bytes) -> bytes:
-    """Encode validated text once, preserving original binary files."""
-    return data if isinstance(data, bytes) else data.encode("utf-8")
+def prepare_disk_payload(data: str | bytes) -> str | bytes:
+    """Share ASCII text with the report and validate other encodings before staging."""
+    # Exact ASCII strings cannot fail UTF-8 encoding. String subclasses and
+    # unpaired surrogates must still report errors against the individual input.
+    if isinstance(data, bytes) or (type(data) is str and data.isascii()):
+        return data
+    return data.encode("utf-8")
 
 
 def _pending_graphs(works: Iterable[WriterPlan[ExportValue]]) -> list[Any]:
@@ -370,7 +374,7 @@ class PreparedExport:
     _unreported: tuple[ConversionWarning, ...]
     _reusable: bool = True
     _result: _Rendered | None = None
-    _files: tuple[tuple[str, bytes], ...] = ()
+    _files: tuple[tuple[str, str | bytes], ...] = ()
     _split: bool = False
     fallback: ExportOutcome | None = None
     _selected: ExportOutcome | None = None
@@ -395,7 +399,7 @@ class PreparedExport:
         return cls(domain, destination, task, tuple(unreported), reusable)
 
     def finish(self, result: _Rendered) -> None:
-        """Encode disk payloads once. A disk-bound text result need only retain bytes."""
+        """Bind outputs and retain a single immutable payload for each text file."""
         try:
             if result.parts and self._task is not None:
                 for record, part in zip(self._task.records, result.parts, strict=True):
@@ -409,12 +413,12 @@ class PreparedExport:
                 if self.destination is not None:
                     self.destination = self.destination.bind_records(records)
                     self._files = tuple(
-                        (path, encode_rendered(data))
+                        (path, prepare_disk_payload(data))
                         for path, data in self.destination.files(records)
                     )
                 if self._reusable:
                     # A one-shot batch hands its original records back to the caller.
-                    # A reusable check keeps a private copy or just the encoded text.
+                    # A reusable check keeps a private copy or just the disk payload.
                     if self._files and isinstance(records[0], str):
                         result = replace(result, value=None)
                     elif not isinstance(value, str):
@@ -465,7 +469,9 @@ class PreparedExport:
             if self._reusable and not isinstance(value, str):
                 value = deepcopy(value)
         else:
-            texts = [data.decode("utf-8") for _, data in self._files]
+            texts = [
+                data if isinstance(data, str) else data.decode("utf-8") for _, data in self._files
+            ]
             value = texts if self._split else texts[0]
         return replace(
             checked,
@@ -476,7 +482,7 @@ class PreparedExport:
             value=value,
         )
 
-    def files(self) -> tuple[tuple[str, bytes], ...]:
+    def files(self) -> tuple[tuple[str, str | bytes], ...]:
         return self._files
 
     def warn_unreported(self) -> None:

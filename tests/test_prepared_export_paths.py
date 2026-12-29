@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from molop import AutoMemoryParser, FileBundle
-from molop.io import _output_paths, codec_registry
+from molop import AutoMemoryParser, AutoParser, FileBundle
+from molop.io import _batch_format_transform, _output_paths, codec_registry
 from molop.io._output_paths import (
     OutputLayout,
     WriterDestination,
@@ -65,6 +65,70 @@ def test_rendered_files_share_staging_without_clobbering_equal_link_names(tmp_pa
     assert (tmp_path / "a").read_bytes() == b"a"
     assert (tmp_path / "b").read_bytes() == b"b"
     assert (tmp_path / "other").read_bytes() == b"c"
+
+
+@pytest.mark.parametrize("checked", [False, True])
+def test_batch_shares_text_until_staging_and_isolates_encoding_errors(
+    tmp_path, monkeypatch, checked
+):
+    valid, invalid = tmp_path / "a.xyz", tmp_path / "b.xyz"
+    valid.write_text("1\nfirst\nHe 0 0 0\n1\n第二帧\nHe 1 0 0\n", encoding="utf-8")
+    invalid.write_text("1\nbroken\nHe 2 0 0\n", encoding="utf-8")
+    batch = AutoParser([valid, invalid], n_jobs=1)
+    batch[1][0].comment = "bad\ud800"
+    output = tmp_path / "out"
+    output.mkdir()
+    staged = []
+
+    def publish(files):
+        staged.extend(files)
+        write_rendered_files(staged)
+
+    monkeypatch.setattr(_batch_format_transform, "write_rendered_files", publish)
+    options = {"frame": "all", "embed_in_one_file": False, "output_dir": output, "n_jobs": 1}
+    if checked:
+        plan = batch.check_export("xyz", **options)
+        preview = batch.format_transform(plan, return_report=True)
+        report = batch.format_transform(plan, write_to_disk=True, return_report=True)
+        assert preview.outcomes[0].value[0] is report.outcomes[0].value[0]
+    else:
+        report = batch.format_transform("xyz", write_to_disk=True, return_report=True, **options)
+    written, failed = report.outcomes
+    assert failed.failure.exception_type == "UnicodeEncodeError"
+    assert written.status == "written" and len(staged) == 2
+    assert staged[0][1] is written.value[0]
+    assert staged[1][1] == written.value[1].encode("utf-8")
+    assert [Path(path).read_bytes() for path in written.output_paths] == [
+        text.encode("utf-8") for text in written.value
+    ]
+
+
+def test_staging_bounds_text_chunks_and_keeps_destinations_on_short_write(tmp_path, monkeypatch):
+    first, second = tmp_path / "first", tmp_path / "second"
+    data = "0.3\r\n" * 9
+    monkeypatch.setattr(_output_paths, "_TEXT_CHUNK_SIZE", 7)
+    write_rendered_files([(first, data)])
+    assert first.read_bytes() == data.encode()
+    original = Path.open
+    chunks = []
+
+    def short_write(path, mode="r", *args, **kwargs):
+        stream = original(path, mode, *args, **kwargs)
+        write = stream.write
+
+        def limited(chunk):
+            chunks.append(len(chunk))
+            return write(chunk) if len(chunks) == 1 else 0
+
+        if mode == "wb" and path.name == second.name:
+            stream.write = limited
+        return stream
+
+    monkeypatch.setattr(Path, "open", short_write)
+    with pytest.raises(OSError, match="Incomplete write"):
+        write_rendered_files([(first, b"new"), (second, data)])
+    assert chunks == [7, 7]
+    assert first.read_bytes() == data.encode() and not second.exists()
 
 
 def test_relative_path_sensitive_writer_sees_the_chosen_name_only_once(tmp_path, monkeypatch):

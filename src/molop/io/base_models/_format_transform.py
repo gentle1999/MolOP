@@ -23,7 +23,7 @@ from molop.io.codecs._export.prepared import (
     BatchPreparation,
     PreparedExport,
     accepts_check,
-    encode_rendered,
+    prepare_disk_payload,
     reuse_export,
     take_batch_preparation,
     validate_output,
@@ -279,7 +279,7 @@ def _export(
             notes += tuple(diagnostics.warnings)
         if destination is not None:
             files = destination.plan(source, blocks)
-            write_rendered_files((path, encode_rendered(data)) for path, data in files)
+            write_rendered_files((path, prepare_disk_payload(data)) for path, data in files)
         if not report:
             return value
         paths = destination.paths if destination is not None else ()
