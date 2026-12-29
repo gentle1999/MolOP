@@ -1,9 +1,18 @@
 # molop.utils
 
-This page provides the API reference for the `molop.utils` module.
+Use [progress listeners](progressbar.md) to follow parsing and batch jobs.
+The coordinate helpers below live in `molop.utils.functions`. Supply positions
+in matching atom order and in the same unit. Positions use the rotation and
+translation of the rigid transform. Displacements use only the rotation.
 
-This module contains shared constants, type aliases, error types, and execution
-helpers used by the parser and CLI. It is primarily an implementation support
-surface; prefer the documented top-level and IO APIs for application code.
-
-::: molop.utils
+::: molop.utils.functions
+    options:
+      members:
+        - find_rigid_transform
+        - verify_transform_reversibility
+        - transform_coords
+        - invert_transform_coords
+        - transform_displacements
+        - invert_transform_displacements
+      show_if_no_docstring: true
+      docstring_style: null

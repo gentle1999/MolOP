@@ -1,8 +1,7 @@
 # molop.structure
 
-This page provides the API reference for the `molop.structure` module.
+Use these helpers to inspect or edit finite molecular graphs. For bonds to neighboring
+cells, see [periodic structures](../periodic.md) and the
+[top-level reconstruction function][molop.reconstruct_periodic_bonds].
 
 ::: molop.structure
-    options:
-      filters:
-        - "!xyz_to_rdmol"

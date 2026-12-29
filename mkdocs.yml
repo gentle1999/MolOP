@@ -6,6 +6,10 @@ repo_name: gentle1999/MolOP
 site_url: https://gentle1999.github.io/MolOP/
 edit_uri: edit/main/docs/
 
+# Keep the original VASP input URL usable for older links.
+not_in_nav: |
+  /*/reference/formats/vasp-input.md
+
 theme:
   name: "material"
   custom_dir: overrides
@@ -101,6 +105,7 @@ plugins:
             过滤与选择: Filter and Select
             格式转换与导出: Convert and Export
             结构恢复: Structure Recovery
+            取代基替换: Substituent Replacement
             CLI 常用任务: CLI Task Recipes
             常见问题: Troubleshooting
             教程概览: Tutorial Overview
@@ -131,7 +136,6 @@ plugins:
             行为与边界: Behavior and Boundaries
             扩展: Extensions
             契约: Contracts
-            架构与模型: Architecture and Models
             贡献与质量: Contribution and Quality
             发布: Release
             molop: molop
@@ -149,7 +153,10 @@ plugins:
             WFN 波函数: WFN Wavefunctions
             Cube 实空间网格: Cube Real-Space Grids
             QM 公共数据模型: Common QM Data Model
-            ORCA 输入文件模型: ORCA Input File Model
+            创建 VASP 输入目录: Create a VASP input directory
+            VASP POSCAR 与 CONTCAR: VASP POSCAR and CONTCAR
+            CP2K 输入: CP2K Input
+            CP2K 输出: CP2K Output
             Gaussian 输入: Gaussian Input
             Gaussian 输出: Gaussian Output
             ORCA 输入: ORCA Input
@@ -164,18 +171,20 @@ plugins:
             ORCA Hessian 与振动: ORCA Hessian and Vibrations
             ORCA 波函数 JSON: ORCA Wavefunction JSON
             engrad 能量与梯度: engrad Energy and Gradient
-            CML writer: CML Writer
+            CML 结构: CML Structures
             Gaussian-like renderer: Gaussian-Like Renderer
             OpenBabel fallback: OpenBabel Fallback
             API 契约: API Contracts
             精确转换行为: Exact Transform Behavior
-            Source evidence 与序列化: Source Evidence and Serialization
+            来源证据与序列化: Source Evidence and Serialization
             CLI 内部契约: Internal CLI Contract
             开发者: Developer
             开发者概览: Developer Overview
             数据容器与跨 QM 语义: Data Containers and Cross-QM Semantics
-            Reader/Writer 插件开发: Reader/Writer Plugin Development
-            完整 Parser 契约: Complete Parser Contract
+            周期结构与跨晶胞成键: Periodic Structures and Bonds across Cell Boundaries
+            格式开发与插件注册: Format Development and Plugin Registration
+            解析器契约: Parser Contract
+            模型与写出契约: Model and Export Contract
             文档贡献: Documentation Contributions
             开发环境与质量门禁: Development Environment and Quality Gates
             贡献指南: Contributing
@@ -201,6 +210,7 @@ nav:
     - 过滤与选择: guides/filtering.md
     - 格式转换与导出: guides/conversion.md
     - 结构恢复: guides/structure-recovery.md
+    - 取代基替换: guides/substituent-replacement.md
     - CLI 常用任务: guides/cli-recipes.md
     - 常见问题: guides/troubleshooting.md
   - 教程:
@@ -223,10 +233,20 @@ nav:
     - CLI 命令参考: reference/cli.md
     - 格式支持概览: reference/format_support.md
     - 数据容器与跨 QM 语义: reference/data_model.md
+    - 周期结构与跨晶胞成键: reference/periodic.md
     - 格式:
       - XYZ: reference/formats/xyz.md
       - SDF/MOL: reference/formats/sdf.md
       - SMILES: reference/formats/smi.md
+      - 创建 VASP 输入目录: reference/formats/vaspinp.md
+      - VASP POSCAR 与 CONTCAR: reference/formats/poscar.md
+      - VASP INCAR: reference/formats/incar.md
+      - VASP KPOINTS: reference/formats/kpoints.md
+      - VASP XDATCAR: reference/formats/xdatcar.md
+      - CP2K 输入: reference/formats/cp2kinp.md
+      - CP2K 输出: reference/formats/cp2kout.md
+      - VASP OUTCAR: reference/formats/vaspout.md
+      - VASP vasprun.xml: reference/formats/vasprun.md
       - Gaussian 输入: reference/formats/gjf.md
       - Gaussian 输出: reference/formats/g16log.md
       - Gaussian 格式化检查点: reference/formats/g16fchk.md
@@ -248,7 +268,7 @@ nav:
       - Molden 波函数与振动: reference/formats/molden.md
       - WFN 波函数: reference/formats/wfn.md
       - Cube 实空间网格: reference/formats/cube.md
-      - CML writer: reference/formats/cml.md
+      - CML 结构: reference/formats/cml.md
       - Gaussian-like renderer: reference/formats/fakeg.md
       - OpenBabel fallback: reference/formats/openbabel-fallback.md
     - 科学字段索引: reference/model_fields.md
@@ -267,19 +287,18 @@ nav:
         - molop.utils.progressbar: reference/api/progressbar.md
     - 行为与边界:
       - 精确转换行为: reference/behavior/transforms.md
-      - Source evidence 与序列化: reference/behavior/serialization.md
+      - 来源证据与序列化: reference/behavior/serialization.md
   - 开发者:
     - 开发者概览: developer/index.md
     - 扩展:
-      - Reader/Writer 插件开发: developer/extensions/plugins.md
+      - 格式开发与插件注册: developer/extensions/plugins.md
       - Registry 扩展 API: developer/extensions/registry.md
     - 契约:
-      - 完整 Parser 契约: developer/contracts/parser.md
+      - 解析器契约: developer/contracts/parser.md
+      - 模型与写出契约: developer/contracts/model.md
       - API 契约: developer/contracts/api.md
       - CLI 内部契约: developer/contracts/cli.md
-    - 架构与模型:
-      - QM 公共数据模型: developer/architecture/qm_data_model.md
-      - ORCA 输入文件模型: developer/architecture/orca_input_model.md
+    - QM 公共数据模型: developer/architecture/qm_data_model.md
     - 贡献与质量:
       - 贡献指南: developer/contributing/index.md
       - 文档贡献: developer/contributing/documentation.md

@@ -38,7 +38,7 @@ import molop.utils.progressbar as pb
 
 
 def on_progress(event: pb.ProgressEvent) -> None:
-    print(f"{event.description}: {event.done}/{event.total}")
+    print(event.event, event.description, f"{event.done}/{event.total}")
 
 
 with pb.progress_listener(on_progress):
@@ -52,24 +52,22 @@ with pb.progress_jsonl_sink("progress.jsonl"):
 ??? example "回调输出示例"
 
     ```text
-    parse: 0/5
-    parse: 1/5
-    parse: 2/5
-    parse: 3/5
-    parse: 4/5
-    parse: 5/5
+    start parse 0/5
+    update parse 1/5
+    update parse 2/5
+    update parse 3/5
+    update parse 4/5
+    update parse 5/5
+    close parse 5/5
     ```
 
-## 实时、线程安全的快照（`ProgressRecorder`）
+## 用 `ProgressRecorder` 跟踪运行中的任务
 
-每个事件都是**快照**：它携带该进度条完整的 `done` / `total` / `description`
-状态，而不是增量。因此消费者只需要用事件覆盖自己的记录即可——无需累加、不会漂移，
-即使漏掉某个事件，下一个事件到来时也会自动重新对齐。
+每个事件记录当前任务的 `task_id`、`done`、`total` 和 `description`。
+按任务保留最新事件即可。`close` 表示进度条关闭，任务中断时计数可能尚未达到总数。
 
-[`ProgressRecorder`][molop.utils.progressbar.ProgressRecorder] 是该模式的官方实现。
-它本身就是一个监听器，可以直接用作上下文管理器；任何其他线程都可以通过
-[`snapshot()`][molop.utils.progressbar.ProgressRecorder.snapshot] 查询——例如 GUI
-轮询或仪表盘——即使在进度条尚未跑完时，也能拿到与条完全一致的实时状态。
+界面线程可以调用 [`snapshot()`][molop.utils.progressbar.ProgressRecorder.snapshot]
+查询进度。[`ProgressRecorder`][molop.utils.progressbar.ProgressRecorder] 还会保留事件历史，便于运行结束后检查。
 
 ```python
 from molop.utils.progressbar import ProgressRecorder, parallel_map
@@ -87,7 +85,8 @@ with recorder:                      # 自动注册 + 注销监听器
     )
 
 # 运行结束后：完整事件时间线
-print(recorder.history())
+last = recorder.history()[-1]
+print(last.event, last.done, last.total)
 
 # 运行中，从其他线程（例如 GUI 更新循环）：
 #   for task_id, event in recorder.snapshot().items():
@@ -98,13 +97,13 @@ print(recorder.history())
 ??? example "快照输出示例"
 
     ```text
-    (ProgressEvent(task_id=1, event='start', done=0, total=5), ...)
+    close 5 5
     ```
 
 同一个 recorder 也可以不用上下文管理器，作为普通监听器使用：
 
 ```python
-from molop.utils.progressbar import parallel_map, register_progress_listener
+from molop.utils.progressbar import ProgressRecorder, parallel_map, register_progress_listener
 
 recorder = ProgressRecorder()
 unregister = register_progress_listener(recorder)

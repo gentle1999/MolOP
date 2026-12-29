@@ -1,16 +1,19 @@
 # API 参考
 
-本节提供从 Python 源代码直接提取的 MolOP 自动生成 API 参考。任务流程见使用指南；本节用于
-查询签名、默认值和模型成员。
-
-!!! note "参考页以源码为准"
-    当前生成参考中出现的字段才属于公开 API。具体格式是否填充某个字段仍取决于源文件内容，
-    请同时查看[格式支持概览](../format_support.md)和[科学字段索引](../model_fields.md)。
+这里可以查询函数签名、默认值和返回类型。完整流程见[解析文件](../../guides/parsing.md)
+和[格式转换](../../guides/conversion.md)。源文件可能只提供模型字段中的一部分，
+可结合[格式支持概览](../format_support.md)和[科学字段索引](../model_fields.md)核对。
 
 ## 关键入口
 
 - [AutoParser](autoparser.md)
-- [FileBatchModelDisk](filebatchmodeldisk.md)
+- [FileBatchModelDisk](filebatchmodeldisk.md) 管理批次，提供
+  [`check_export`][molop.io.FileBatchModelDisk.FileBatchModelDisk.check_export] 和
+  [`format_transform`][molop.io.FileBatchModelDisk.FileBatchModelDisk.format_transform]
+- [`PeriodicCell`][molop.PeriodicCell] 和 [`PeriodicStructure`][molop.PeriodicStructure]
+  表示周期体系，支持[预检][molop.PeriodicStructure.check_export]和[写出][molop.PeriodicStructure.format_transform]
+- [`ExportOutcome`][molop.ExportOutcome] 记录单帧或单个文件的结果，
+  [`ExportReport`][molop.ExportReport] 汇总批次结果
 - [Registry](../../developer/extensions/registry.md)
 
 ## 模块
@@ -22,6 +25,7 @@
 - [molop.structure](structure.md)
 - [molop.unit](unit.md)
 - [molop.utils](utils.md)
+- [molop.utils.progressbar](progressbar.md)
 
 ## 最小公共流程
 
@@ -38,7 +42,3 @@ print(frame.energies.total_energy.m_as("hartree"))
     ```text
     -74.999374598107
     ```
-
-::: molop
-    options:
-      members: []

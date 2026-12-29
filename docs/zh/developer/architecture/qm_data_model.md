@@ -1,52 +1,66 @@
 # QM 公共数据模型设计
 
-本文定义 MolOP 中 QM 输入与结果数据容器的职责边界。目标是让 Gaussian、ORCA 和后续程序的解析结果能进入同一套公共模型，同时避免同一语义在多个字段之间互相覆盖。
+Gaussian、ORCA、CP2K、VASP 和 Psi4 等格式在源文件提供相应信息时，使用统一的结构化字段保存计算请求和结果。
 
 ## 分层原则
 
-公共 QM 数据分三层：
+1. **输入请求**记录计算要做什么。根据原文填写 `model_chemistry`、`task_requests`、`resource_request`、
+   `excited_state_requests` 和 `multireference_requests`。
+2. **结果容器**保存计算结果，包括 `energies`、`molecular_orbitals`、`vibrations`、`single_point_properties`、
+   `electronic_states` 和 `multireference_result` 等。仅凭结果无法确定用户当初指定了哪些选项。
+3. **兼容字段**供已有调用方读取 `method`、`functional`、`basis_set`、`keywords`、
+   `request_num_cpu`、`request_memory` 和 `resources_raw`。
 
-1. 兼容字段：`method`、`functional`、`basis_set`、`keywords`、`request_num_cpu`、`request_memory`、`resources_raw`。这些字段保持现有 API 可用，但不是新解析逻辑的权威来源。
-2. 输入请求容器：`model_chemistry`、`task_requests`、`resource_request`、`excited_state_requests`、`multireference_requests`。解析器应优先写入这些结构化字段。
-3. 结果容器：`energies`、`molecular_orbitals`、`vibrations`、`single_point_properties`、`electronic_states`、`multireference_result`。这些字段描述计算输出，不反向推断输入请求。
+## 同步兼容字段
 
-## 权威字段
+`project_common_qm_fields()` 从结构化字段更新兼容字段。结构化字段中的空值会清除对应兼容字段的旧值。
+以 DFT 为例，具体方法名和兼容字段 `method` 的值可能不同。
 
-结构化容器是权威字段。解析器完成语义识别后，应调用 `project_common_qm_fields()`，把结构化容器投影到兼容字段：
+```python
+from molop.io.base_models.ChemFileFrame import BaseQMInputFrame
+from molop.io.base_models.DataClasses import QMModelChemistry
 
-- `model_chemistry.raw_keywords` -> `keywords`
-- `model_chemistry.method_family/method` -> `method`
-- `model_chemistry.functional` -> `functional`
-- `model_chemistry.basis_set` -> `basis_set`
-- `resource_request.num_cpu/memory/raw` -> `request_num_cpu/request_memory/resources_raw`
+frame = BaseQMInputFrame(
+    basis_set="old",
+    model_chemistry=QMModelChemistry(method_family="DFT", method="B3LYP"),
+)
+frame.project_common_qm_fields()
+assert frame.model_chemistry.method == "B3LYP"
+assert frame.method == "DFT"
+assert frame.basis_set == ""
+```
 
-旧的 `refresh_common_qm_containers()` 仅用于兼容旧调用方：它先在结构化字段为空时从兼容字段补全，
-再把结构化字段投影回兼容字段；已经解析出的结构化语义不会被平铺字段覆盖。需要修改规范化语义时，
-应直接修改结构化容器，再调用 `project_common_qm_fields()`。
+这个方法还会将 `model_chemistry.raw_keywords` 写入 `keywords`，将 `resource_request` 的
+`num_cpu`、`memory`、`raw` 分别写入 `request_num_cpu`、`request_memory`、`resources_raw`。
+如果模型提供 `auxiliary_basis_set` 和 `dispersion_correction`，也会同步这两项。
+
+旧接口 `refresh_common_qm_containers()` 先调用 `backfill_common_qm_containers_from_legacy()`，
+用旧字段补全结构化字段中的空值，再同步兼容字段。要主动清空或修改某项信息，应直接修改结构化容器，
+再调用 `project_common_qm_fields()`。
 
 ## 输入请求容器
 
-`QMModelChemistry` 描述模型化学级别：
+`QMModelChemistry` 记录计算方法、基组和环境设置。
 
-- `method` 是用于匹配和计算协议 identity 的稳定、具体电子结构方法名。Gaussian
-  的 `R`、`U`、`RO` 前缀不写入该值，而是单独保存在 `spin_treatment`；原始 route
-  token 仍保留在 Gaussian semantic route evidence 中。
+- `method` 保存用于匹配计算方案的具体电子结构方法名。
+  Gaussian 的 `R`、`U`、`RO` 前缀单独保存在 `spin_treatment` 中。Gaussian 路由解析结果还会保留原始写法。
 - 泛函与色散属于同一模型化学表达。Gaussian 和 ORCA 都应把色散后缀写进 `functional`，例如 `B3LYP-GD3BJ`。
 - `dispersion_correction` 同时保留规范化的色散标识，例如 `GD3BJ` 或 `D4`。
 - `basis_sets` 用于混合基组、辅助基组、ECP 和原子级覆盖；`basis_set` 只表示主全局轨道基组。
 - `solvation_model` 和 `solvent` 表示输入请求，不等同于输出层的 `BaseCalcFrame.solvent`。
 
-`QMTaskRequest` 只描述通用任务类型与通用选项，例如 `sp`、`opt`、`freq`、`excited_state`、`multi_reference`。激发态和多参考的专有参数放在专门容器中。
+`QMTaskRequest` 只描述通用任务类型与通用选项，例如 `sp`、`opt`、`freq`、`excited_state`、`multi_reference`。
+`scan_coordinates` 按顺序保存扫描轴，原子下标从零开始。激发态和多参考的专有参数放在专门容器中。
 
-`ExcitedStateRequest` 描述输入侧的根、态数、自旋通道、root following 和请求性质。
+`ExcitedStateRequest` 描述输入侧的根、态数、自旋通道、根跟踪 和请求性质。
 
-`MultireferenceRequest` 描述输入侧的多参考方法、参考方法、active space、state blocks、阈值和修正。
+`MultireferenceRequest` 描述输入侧的多参考方法、参考方法、活性空间、电子态分组、阈值和修正。
 
 ## 结果容器
 
 `ElectronicStates` 表示态/根分辨的输出结果，适合激发态、MRCI、CASSCF 等结果。它不替代 `energies`，后者仍用于总体或基态能量。
 
-`MultireferenceResult` 表示多参考输出结果，包括多参考方法、active space、态分辨结果、修正和诊断。它不替代输入侧的 `MultireferenceRequest`。
+`MultireferenceResult` 表示多参考输出结果，包括多参考方法、活性空间、态分辨结果、修正和诊断。它不替代输入侧的 `MultireferenceRequest`。
 
 ## 跨格式结果语义
 
@@ -83,12 +97,23 @@ Gaussian 拉曼活性与 P/U 退偏振比独立存储：
 `frequency_method`、`raman_activity_method`，FCHK 热校正的推导式保存在 `derivations`。
 公共容器概览和用户侧比较规则见[数据容器与跨 QM 语义](../../reference/data_model.md)。
 
-迁移现有调用时，手动构造电子态需要显式设置 `is_ground_state`；需要原始振动编号时，
-改用 `source_mode_indices` 或单模式的 `Vibration.source_mode_index`。跨程序比较时，不将未知矩阵项替换为零。
+手动构造电子态时需要显式设置 `is_ground_state`。需要原始振动编号时，使用 `source_mode_indices`
+或单模式的 `Vibration.source_mode_index`。跨程序比较时，区分未知矩阵项和实际观测到的零值。
+
+## 分子图、周期性成键和量子化学键级
+
+三种数据分别回答分子如何连接、连接的是哪个周期镜像、某种计算方法给出的键级是多少。
+
+- 如果源文件提供分子图，通过 [`provided_topology`](../contracts/parser.md#frame_parser) 保留其成键关系。
+- 具备 `PeriodicGeometryFields` 的帧可以只有 `periodic_cell` 而没有坐标。
+  `periodic_structure` 需要晶胞、原子和位置，返回按源顺序排列的独立 `PeriodicStructure` 快照。
+  替换结构时必须保留相同的原子和顺序。每条 `PeriodicBond` 单独保存目标晶胞的平移量。
+  读取这些属性不会运行 MolGR。详见[周期性结构](../../reference/periodic.md)。
+- `BondOrderMatrix` 记录特定计算方案给出的原子对键级。它无法区分相邻晶胞中的镜像，也无法替代原始分子图。
 
 ## 可扩展键级记录
 
-键级与 population 使用相同的容器设计：`BondOrders.bond_orders` 是稳定标识符到
+键级记录与原子布居采用相同的容器设计。`BondOrders.bond_orders` 是稳定标识符到
 `BondOrderMatrix` 的字典。`scheme` 是可扩展字符串；自旋通道、来源标签、打印阈值、
 缺失原因和程序元数据保存在对应记录中，不另设按名称关联的平行字典。
 
@@ -118,17 +143,12 @@ property bundle 和 RDKit 嵌入均遍历这些记录。RDKit 跳过未知项，
 旧平铺字段不再接受，避免记录被忽略。序列化的矩阵位于
 `bond_orders[记录名]["values"]`，其 NaN 仍导出为 JSON `null`。
 
-## 解析器约束
+## 解析器和模型的分工
 
-新增解析逻辑应遵守以下流程：
-
-1. file parser 声明规范 `format_id`，实现 `_quick_check_file_format()` 和 `_locate_segments()`，直接定位原文区间。
-2. 仅在需要时实现 `_parse_artifact_metadata()` 或 `_parse_segment_metadata()`。
-3. 解析程序特有语法，得到程序特有语义模型并构造公共结构化容器。
-4. 如仍有旧字段上解析出的资源或关键词，只用 `backfill_common_qm_containers_from_legacy()` 补空字段。
-5. 调用 `project_common_qm_fields()` 投影兼容字段，并同时测试结构化字段与投影一致。
-
-不得重新引入 `_split_file()` 或 `_parse_metadata()`。locator 是 segment/frame 边界和送入
-frame parser 的原文内容的唯一事实源。
-
-不要把新语义只塞进 `keywords`、`resources_raw` 或 `options`。`options` 只保存尚未抽象成公共字段的程序特有细节。
+1. 按照[文件解析器契约](../contracts/parser.md#file_parser)识别格式、定位原文区间，提取文件或作业的元数据。
+   将定位到的每一帧交给帧解析器。
+2. 解析程序特有语法并构造公共结构化容器。尚无公共字段的程序细节保存在 `options` 中。保留原始关键词与资源指令以便核对原文。
+3. 由[模型](../contracts/model.md)同步兼容字段。继承 `CommonQMFields` 的模型在校验后自动同步。
+   ORCA 使用 `ORCACommonQMFieldsMixin` 和 `ORCAOutputQMFieldsMixin` 统一处理。
+   复用现有的模型钩子可以避免重复同步。
+4. 一起测试结构化字段和兼容字段，覆盖空值及旧值残留的情形。参见 `tests/test_common_qm_data_containers.py`。

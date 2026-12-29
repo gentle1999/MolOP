@@ -44,7 +44,7 @@ import molop.utils.progressbar as pb
 
 
 def on_progress(event: pb.ProgressEvent) -> None:
-    print(f"{event.description}: {event.done}/{event.total}")
+    print(event.event, event.description, f"{event.done}/{event.total}")
 
 
 with pb.progress_listener(on_progress):
@@ -58,27 +58,24 @@ with pb.progress_jsonl_sink("progress.jsonl"):
 ??? example "Example callback output"
 
     ```text
-    parse: 0/5
-    parse: 1/5
-    parse: 2/5
-    parse: 3/5
-    parse: 4/5
-    parse: 5/5
+    start parse 0/5
+    update parse 1/5
+    update parse 2/5
+    update parse 3/5
+    update parse 4/5
+    update parse 5/5
+    close parse 5/5
     ```
 
-## Keeping a live, thread-safe snapshot (`ProgressRecorder`)
+## Track a running task with `ProgressRecorder`
 
-Every event is a *snapshot*: it carries the full `done` / `total` /
-`description` state of its bar, never a delta. A consumer therefore only needs
-to overwrite its record with each event — no accumulation, no drift, and a
-missed event self-heals on the next one.
+Every event contains the current `done`, `total` and `description` for its `task_id`.
+Keep the latest event for each bar. `close` marks the end of the bar, including
+an interrupted task whose count never reached the total.
 
-[`ProgressRecorder`][molop.utils.progressbar.ProgressRecorder] is the official
-implementation of that pattern. It is a listener itself, so it works as a
-context manager; from any other thread you can query
-[`snapshot()`][molop.utils.progressbar.ProgressRecorder.snapshot] — for example
-a GUI poller or a dashboard — and it reflects the bars' current state even
-while they are still running.
+Use [`snapshot()`][molop.utils.progressbar.ProgressRecorder.snapshot] from a
+second thread to update a display. [`ProgressRecorder`][molop.utils.progressbar.ProgressRecorder]
+also keeps the event history for inspection after the operation.
 
 ```python
 from molop.utils.progressbar import ProgressRecorder, parallel_map
@@ -96,7 +93,8 @@ with recorder:                      # registers + unregisters automatically
     )
 
 # After the run: full event timeline
-print(recorder.history())
+last = recorder.history()[-1]
+print(last.event, last.done, last.total)
 
 # Mid-run, from another thread (e.g. a GUI update loop):
 #   for task_id, event in recorder.snapshot().items():
@@ -107,13 +105,13 @@ print(recorder.history())
 ??? example "Example snapshot output"
 
     ```text
-    (ProgressEvent(task_id=1, event='start', done=0, total=5), ...)
+    close 5 5
     ```
 
 The same recorder works as a plain listener without the context manager:
 
 ```python
-from molop.utils.progressbar import parallel_map, register_progress_listener
+from molop.utils.progressbar import ProgressRecorder, parallel_map, register_progress_listener
 
 recorder = ProgressRecorder()
 unregister = register_progress_listener(recorder)
