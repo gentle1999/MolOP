@@ -32,6 +32,9 @@ from molop.unit import atom_ureg
 from molop.utils.functions import integer_index
 from molop.utils.types import PintArrayN, PintArrayNx3
 
+from ....structure.periodic_reconstruction import (
+    reconstruct_periodic_bonds as _reconstruct_periodic_bonds,
+)
 from .periodic_cell import PeriodicCell, _triples
 from .periodic_topology import PeriodicBond, PeriodicTopology, infer_periodic_bonds
 
@@ -232,6 +235,10 @@ class PeriodicStructure(FrameFormatTransformMixin, BaseDataClassWithUnit):
     ) -> Self:
         """Return a copy with distance-based single bonds, replacing any previous edges."""
         return self.with_bonds(self.infer_bonds(cutoff=cutoff, scale=scale))
+
+    # Bind the public function directly so help() and IDEs show the same
+    # keyword defaults for the method and the standalone entry point.
+    reconstruct_periodic_bonds = _reconstruct_periodic_bonds
 
     def displacement(self, i: int, j: int, *, mic: bool = True) -> PlainQuantity:
         """Return the Cartesian i-to-j vector, using the minimum image by default."""

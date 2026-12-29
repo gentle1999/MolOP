@@ -38,6 +38,12 @@ from molop.io.parse_outcomes import (  # noqa: E402
     FileParseOutcome,
     ParseFailure,
 )
+from molop.structure.periodic_reconstruction import (  # noqa: E402
+    PeriodicReconstructionAttempt,
+    PeriodicReconstructionOptions,
+    PeriodicReconstructionResult,
+    reconstruct_periodic_bonds,
+)
 
 
 try:
@@ -66,8 +72,12 @@ __all__ = [
     "PeriodicBond",
     "PeriodicCell",
     "PeriodicComponent",
+    "PeriodicReconstructionAttempt",
+    "PeriodicReconstructionOptions",
+    "PeriodicReconstructionResult",
     "PeriodicStructure",
     "PeriodicTopology",
+    "reconstruct_periodic_bonds",
     "ScalarGrid",
     "molopconfig",
     "moloplogger",
