@@ -820,7 +820,7 @@ def format_transform(
 ) -> OperationCall:
     """Transform the current batch to another file format."""
     try:
-        options = parse_dynamic_options(extra_args)
+        options = parse_dynamic_options(extra_args, format_id=target_format)
     except CliUsageError as exc:
         raise click.UsageError(str(exc)) from exc
     return _operation_call(

@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-07-29 16:59:36
-LastEditors: TMJ
-LastEditTime: 2026-02-04 09:41:56
-Description: 请填写简介
-"""
+"""SDF record containers and writer registration."""
 
 from __future__ import annotations
 
@@ -35,52 +29,14 @@ class SDFFileDisk(DiskStorageMixin, SDFFileMixin, BaseCoordsFile[SDFFileFrameDis
 
 
 def register(registry: Registry) -> None:
-    """Register this file model as a writer codec (renderer)."""
+    from molop.io.codec_types import StructureLevel
+    from molop.io.codecs._shared.writer_helpers import register_writer
 
-    from typing import cast
-
-    from molop.io.codecs._shared.writer_helpers import (
-        FileRendererWriter,
-        FrameRendererWriter,
-        StructureLevel,
-        WriterCodec,
-    )
-
-    priority = 100
-
-    @registry.writer_factory(
-        format_id="sdf",
+    register_writer(
+        registry,
+        "sdf",
+        file_cls=SDFFileDisk,
+        frame_cls=SDFFileFrameDisk,
         required_level=StructureLevel.GRAPH,
-        domain="file",
         default_graph_policy="strict",
-        priority=priority,
     )
-    def _factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FileRendererWriter(
-                format_id="sdf",
-                required_level=StructureLevel.GRAPH,
-                file_cls=SDFFileDisk,
-                frame_cls=SDFFileFrameDisk,
-                priority=priority,
-            ),
-        )
-
-    @registry.writer_factory(
-        format_id="sdf",
-        required_level=StructureLevel.GRAPH,
-        domain="frame",
-        default_graph_policy="strict",
-        priority=priority,
-    )
-    def _frame_factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FrameRendererWriter(
-                format_id="sdf",
-                required_level=StructureLevel.GRAPH,
-                frame_cls=SDFFileFrameDisk,
-                priority=priority,
-            ),
-        )

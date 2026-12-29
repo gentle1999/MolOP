@@ -47,6 +47,69 @@ def test_xyz_reads_complete_numbers_only_from_coordinate_rows() -> None:
     )
 
 
+def test_xyz_declared_columns_follow_each_frame_and_writer_projects_coordinates():
+    source = (
+        '2\ncharge -1 multiplicity 2 note="old Properties=xyz" '
+        'Properties = "species:S:1:forces:R:3:pos:R:3" energy=-42\n'
+        "Cl 1 2 3 -.5 4d-1 2.\n"
+        "H 7 8 9 +1.2 3 4\n"
+        "1\nProperties=mask:L:1:pos:R:3:Z:I:1:species:S:1\n"
+        "T 9 8 7 8 o\n"
+        "1\nProperties=pos:R:3:Z:I:1\n"
+        "2 3 4 6"
+    )
+    frames = XYZFileParserMemory().parse(source)
+    assert [frame.atoms for frame in frames] == [[17, 1], [8], [6]]
+    np.testing.assert_allclose(frames[0].coords.m, [[-0.5, 0.4, 2], [1.2, 3, 4]])
+    np.testing.assert_allclose(frames[1].coords.m, [[9, 8, 7]])
+    np.testing.assert_allclose(frames[2].coords.m, [[2, 3, 4]])
+    assert frames[0].comment == source.splitlines()[1]
+    rendered = frames.format_transform("xyz", frame="all")
+    assert rendered.splitlines()[1] == (
+        'comment charge -1 multiplicity 2 note="old Properties=xyz" '
+        "Properties=species:S:1:pos:R:3 energy=-42"
+    )
+    assert rendered.count("Properties=species:S:1:pos:R:3") == 3
+    restored = XYZFileParserMemory().parse(rendered)
+    for original, reread in zip(frames, restored, strict=True):
+        assert reread.atoms == original.atoms
+        assert (reread.charge, reread.multiplicity) == (original.charge, original.multiplicity)
+        np.testing.assert_allclose(reread.coords.m, original.coords.m)
+
+
+@pytest.mark.parametrize(
+    ("schema", "row"),
+    [
+        ("species:S:1:forces:R:3", "H 1 2 3"),
+        ("species:S:1:pos:R:2", "H 1 2 3"),
+        ("species:S:1:pos:R:3:extra:I:1", "H 1 2 3"),
+        ("species:S:1:pos:R:3", "H 1 2 3 4"),
+        ("species:S:1:pos:R:3:Z:I:1", "H 1 2 3 6"),
+        ("Z:I:1:pos:R:3", "H 1 2 3"),
+        ("Z:I:1:pos:R:3", "257 1 2 3"),
+        ("species:S:1:pos:R:3:other:K:1", "H 1 2 3 4"),
+        ("species:S:1:pos:R:3:other:I:0", "H 1 2 3"),
+        ("species:S:1:pos:R:3:other:I", "H 1 2 3"),
+        ("species:S:1:pos:R:3:pos:R:3", "H 1 2 3 4 5 6"),
+        ("species:S:1:pos:R:3 Properties=species:S:1:pos:R:3", "H 1 2 3"),
+        ('"species:S:1:pos:R:3', "H 1 2 3"),
+        ("species:S:1:f:R:3:pos:R:3", "H 1 2 3 4 5 1e999"),
+    ],
+)
+def test_xyz_declared_columns_cannot_fall_back_to_first_four_fields(schema, row):
+    with pytest.raises(FormatMismatchError):
+        XYZFileParserMemory().parse(f"1\nProperties={schema}\n{row}\n")
+
+
+def test_xyz_writer_projects_supplied_properties_and_keeps_plain_comments():
+    frame = XYZFileParserMemory().parse('1\nnote="past Properties=ignored"\nH 1 2 3 extra')[0]
+    assert frame.format_transform("xyz").splitlines()[1] == 'comment note="past Properties=ignored"'
+    output = frame.format_transform("xyz", comment="Properties=pos:R:3:species:S:1")
+    assert output.splitlines()[1] == "comment Properties=species:S:1:pos:R:3"
+    with pytest.raises(FormatMismatchError, match="Properties"):
+        frame.format_transform("xyz", comment="Properties=species:S:1:forces:R:3")
+
+
 @pytest.mark.parametrize("bad_row", ["H 1.0 2.0 3.0e-", "H 1.0 2.0 3.0bad", "H 1.0 2.0"])
 def test_xyz_does_not_substitute_comment_for_malformed_atom(bad_row: str) -> None:
     with pytest.raises(FormatMismatchError):
@@ -102,23 +165,16 @@ def test_sdf_concatenated_mol_records_require_a_delimiter(terminator):
     assert parsed[-1].source_span.end_char == len(source)
 
 
-def test_sdf_frame_parser_builds_model_parse_result() -> None:
-    rdmol = Chem.MolFromSmiles("CCO")
-    block = Chem.MolToMolBlock(rdmol)
-
-    result = SDFFileFrameParserMemory()._parse_block_to_result(block)
-    data = result.model_data()
-
-    assert isinstance(result, ModelParseResult)
-    assert data["atoms"] == [6, 6, 8]
-    assert data["charge"] == 0
-    assert data["multiplicity"] == 1
-    assert data["coords"].m.shape == (3, 3)
-    assert len(data["bonds"]) == 2
-
-
-def test_smi_frame_parser_builds_model_parse_result_from_first_token() -> None:
-    result = SMIFileFrameParserMemory()._parse_block_to_result("CCO ethanol")
+@pytest.mark.parametrize(
+    "parser,block",
+    [
+        (SDFFileFrameParserMemory, Chem.MolToMolBlock(Chem.MolFromSmiles("CCO"))),
+        (SMIFileFrameParserMemory, "CCO ethanol"),
+    ],
+    ids=["sdf", "smi-first-token"],
+)
+def test_graph_frame_parser_builds_model_parse_result(parser, block):
+    result = parser()._parse_block_to_result(block)
     data = result.model_data()
 
     assert isinstance(result, ModelParseResult)
@@ -250,3 +306,84 @@ def test_xyz_parser_can_be_reused_after_a_truncated_frame():
     assert result.source_complete
     assert result[0].file_frame_index == 0
     assert result[0].source_span.start_char == 0
+
+
+def test_single_xyz_frame_cannot_replace_a_broken_row_with_a_later_atom():
+    with pytest.raises(FormatMismatchError, match="atom number"):
+        XYZFileFrameParserMemory().parse("1\ncomment\nH 0 0\nO 1 2 3\n")
+
+
+@pytest.mark.parametrize("comment", ["charge 0 multiplicity 0", "comment charge 1 multiplicity ?"])
+def test_xyz_writer_rejects_unreadable_explicit_state(comment):
+    model = XYZFileParserMemory().parse("1\nexample\nHe 1 2 3\n")
+    with pytest.raises(ValueError, match="multiplicity"):
+        model.format_transform("xyz", comment=comment)
+
+
+@pytest.mark.parametrize("v3000", [True, False])
+def test_sdf_rejects_empty_connection_table(v3000):
+    empty = Chem.MolToMolBlock(Chem.Mol(), forceV3000=v3000)
+    with pytest.raises(FormatMismatchError, match="mol block"):
+        SDFFileParserMemory().parse(empty)
+
+
+def test_sdf_rejects_non_finite_coordinates_before_graph_projection():
+    source = Chem.MolToV3KMolBlock(Chem.MolFromSmiles("C"))
+    with pytest.raises(FormatMismatchError):
+        SDFFileParserMemory().parse(source.replace("0.000000", "NaN", 1))
+
+
+@pytest.mark.parametrize("smiles", ["[65536C]", "[#257]", "[CH256]", "[Fe+256]", "C.[U-129]"])
+def test_smiles_rejects_fields_that_would_wrap_in_rdkit(smiles):
+    with pytest.raises(FormatMismatchError, match="range"):
+        SMIFileParserMemory().parse(smiles)
+
+
+@pytest.mark.parametrize(
+    ("smiles", "atoms", "maps"),
+    [
+        ("[H]O[H]", [1, 8, 1], [0, 0, 0]),
+        ("[H][C@](F)(Br)Cl", [1, 6, 9, 35, 17], [0, 0, 0, 0, 0]),
+        ("[H:42]O[H:43]", [1, 8, 1], [42, 0, 43]),
+        ("[#1:42]O[H]", [1, 8, 1], [42, 0, 0]),
+        ("N[C@@]([H:17])(F)Cl", [7, 6, 1, 9, 17], [0, 0, 17, 0, 0]),
+    ],
+)
+def test_smiles_and_sdf_keep_explicit_hydrogens(smiles, atoms, maps):
+    model = SMIFileParserMemory().parse(smiles)
+    canonical = model.format_transform("smi")
+    for frame in (model[0], SDFFileParserMemory().parse(model.format_transform("sdf"))[0]):
+        assert frame.atoms == atoms
+        assert frame.coords.shape == (len(atoms), 3)
+        assert [a.GetAtomMapNum() for a in frame.rdmol.GetAtoms()] == maps
+        assert frame.format_transform("smi") == canonical
+    restored = SMIFileParserMemory().parse(canonical)[0]
+    assert sorted(restored.atoms) == sorted(atoms)
+    assert sorted(a.GetAtomMapNum() for a in restored.rdmol.GetAtoms()) == sorted(maps)
+    assert restored.format_transform("smi") == canonical
+    if "@" in smiles:
+        assert "@" in canonical
+
+
+@pytest.mark.parametrize("smiles", ["[CH3:1234]C", "[1000C]", "[C-100]"])
+def test_sdf_uses_v3000_when_atom_fields_exceed_v2000_width(smiles):
+    frame = SMIFileParserMemory().parse(smiles)[0]
+    output = frame.format_transform("sdf")
+    assert "V3000" in output
+    restored = SDFFileParserMemory().parse(output)[0]
+    assert restored.canonical_smiles == frame.canonical_smiles
+
+
+@pytest.mark.parametrize("x", [-9999.99999, 99999.99999])
+def test_sdf_rounded_coordinate_cannot_overwrite_neighboring_columns(x):
+    from molop.io.base_models.Molecule import Molecule
+
+    graph = Chem.MolFromSmiles("CO")
+    conformer = Chem.Conformer(2)
+    conformer.SetAtomPosition(0, (x, 12.5, -3.0))
+    graph.AddConformer(conformer)
+    frame = Molecule.from_rdmol(graph)
+    output = frame.format_transform("sdf")
+    assert "V3000" in output
+    copy = SDFFileParserMemory().parse(output)[0]
+    np.testing.assert_allclose(copy.coords.m_as("angstrom")[0], [x, 12.5, -3.0], rtol=0, atol=1e-6)

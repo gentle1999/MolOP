@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING, Any, cast
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
 from molop.io.base_models.source import normalize_parser_line_endings
 from molop.io.codec_exceptions import FormatMismatchError, UnsupportedFormatError
-from molop.io.codec_types import ParseOptions, ParseResult, ReaderCodec, StructureLevel
+from molop.io.codec_types import (
+    ParseOptions,
+    ParseResult,
+    ReaderCodec,
+    ReaderDetection,
+    StructureLevel,
+)
 
 
 if TYPE_CHECKING:
@@ -80,7 +86,11 @@ class ParserMemoryReader:
             if "no locator-provided source segments" in str(exc):
                 raise FormatMismatchError(str(exc)) from exc
             raise
-        return ParseResult(value=value, level=self.level, detected_format=self.format_id)
+        return ParseResult(
+            value=value,
+            level=self.level,
+            detected_format=getattr(value, "source_format", None) or self.format_id,
+        )
 
     def read_bytes(self, raw_bytes: bytes, **kwargs: Any) -> ParseResult[object]:
         options = _parse_options_from_kwargs(kwargs)
@@ -95,7 +105,11 @@ class ParserMemoryReader:
             if "no locator-provided source segments" in str(exc):
                 raise FormatMismatchError(str(exc)) from exc
             raise
-        return ParseResult(value=value, level=self.level, detected_format=self.format_id)
+        return ParseResult(
+            value=value,
+            level=self.level,
+            detected_format=getattr(value, "source_format", None) or self.format_id,
+        )
 
 
 @dataclass
@@ -128,7 +142,11 @@ class ParserDiskReader:
             total_multiplicity=options.total_multiplicity,
             release_file_content=options.release_file_content,
         )
-        return ParseResult(value=value, level=self.level, detected_format=self.format_id)
+        return ParseResult(
+            value=value,
+            level=self.level,
+            detected_format=getattr(value, "source_format", None) or self.format_id,
+        )
 
     def _memory_reader(self) -> ParserMemoryReader:
         if self.memory_parser_cls is None:
@@ -161,15 +179,12 @@ def register_parser_reader(
     memory: type[BaseFileParserMemory[Any, Any, Any]],
     *,
     priority: int = 140,
+    detection: ReaderDetection = ReaderDetection(),
+    unmatched: bool = False,
 ) -> None:
+    """Bind both storage backends, optionally as a last resort without a named format."""
     extensions = frozenset(extensions_for_parser(disk))
 
-    @registry.reader_factory(
-        format_id=disk.format_id,
-        extensions=extensions,
-        filenames=disk.allowed_filenames,
-        priority=priority,
-    )
     def _factory() -> ReaderCodec:
         return cast(
             ReaderCodec,
@@ -181,6 +196,20 @@ def register_parser_reader(
                 priority=priority,
                 memory_parser_cls=memory,
             ),
+        )
+
+    if unmatched:
+        registry.register_unmatched_reader(
+            _factory, format_id=disk.format_id, priority=priority, detection=detection
+        )
+    else:
+        registry.register_reader_factory(
+            _factory,
+            format_id=disk.format_id,
+            extensions=extensions,
+            filenames=disk.allowed_filenames,
+            priority=priority,
+            detection=detection,
         )
 
 

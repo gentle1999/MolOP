@@ -64,7 +64,12 @@ from molop.io.frame_selection import (
     integer_indices,
     normalize_frame_selector,
 )
-from molop.structure.ts_export import endpoint_paths, validate_endpoint_export
+from molop.structure.ts_export import (
+    DEFAULT_ENDPOINT_FORMAT,
+    EndpointFormat,
+    endpoint_paths,
+    validate_endpoint_export,
+)
 from molop.unit import atom_ureg
 from molop.utils.progressbar import is_loky_worker
 from molop.utils.types import Integer
@@ -643,7 +648,7 @@ class BaseCalcFile(WallTimeAliasMixin, BaseQMInputFile[CalcFrameT], Generic[Calc
                 self.model_fields_set.discard(field)
 
     def _ts_output_paths(
-        self, output_dir: os.PathLike[str] | str, format: Literal["xyz", "sdf"]
+        self, output_dir: os.PathLike[str] | str, format: EndpointFormat
     ) -> Iterator[Path]:
         for frame in self.frames:
             if frame.is_TS:
@@ -653,7 +658,7 @@ class BaseCalcFile(WallTimeAliasMixin, BaseQMInputFile[CalcFrameT], Generic[Calc
         self,
         output_dir: os.PathLike[str] | str,
         *,
-        format: Literal["xyz", "sdf"] = "xyz",
+        format: EndpointFormat = DEFAULT_ENDPOINT_FORMAT,
         min_ratio: float = 0.6,
         max_ratio: float = 1.4,
         steps: int = 8,

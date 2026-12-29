@@ -400,12 +400,9 @@ class InternalCoords(CoordinateContainer[AtomInInternalCoords]):
         return coords[real_atoms] * atom_ureg.angstrom
 
     def to_XYZ_block(self) -> str:
-        symbols = self.get_symbols()
-        coords = self.to_cartesian_coords().magnitude
-        return f"{len(symbols)}\n\n" + "\n".join(
-            f"{symbol} {x:.6f} {y:.6f} {z:.6f}"
-            for symbol, (x, y, z) in zip(symbols, coords, strict=True)
-        )
+        from molop.io.codecs.xyz_codec import render_internal_xyz
+
+        return render_internal_xyz(self.get_symbols(), self.to_cartesian_coords().m_as("angstrom"))
 
 
 __all__ = [

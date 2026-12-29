@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-01-15 23:01:22
-LastEditors: TMJ
-LastEditTime: 2026-08-22 14:06:41
-Description: 请填写简介
-"""
+"""Parse disk files, batches and in-memory data with the registered readers."""
 
 import glob
 import os
@@ -40,7 +34,7 @@ from molop.io.parse_outcomes import (
 )
 from molop.io.protocols import PathInput, PathSpec
 
-from .codec_types import ParseOptions, ParseSettings, SidecarInput
+from .codec_types import FileBundle, ParseOptions, ParseSettings, SidecarInput
 
 
 if TYPE_CHECKING:
@@ -64,17 +58,15 @@ def AutoFileParser(
 ) -> "FileDiskObj":
     """Parse one file with automatic format detection.
 
-    Unlike :func:`AutoParser`, this entrypoint accepts exactly one file path and
-    returns the parsed file model directly. It performs no glob expansion,
-    batch preparation, or process scheduling, so callers can place the parse
-    inside their own worker or process model.
+    Pass one file path to receive its file model directly. Use `AutoParser`
+    for globs or batches. This function runs in the caller's process.
 
     ``parser_detection="auto"`` first uses the path extension and reader
     probes to narrow the candidates, then lets the parser's format checks
     validate the complete source. Pass a format id to select a reader
     explicitly while retaining the same file-level return type.
 
-    Use ``sidecars=True`` to discover companion files for the final geometry.
+    Use ``sidecars=True`` to discover companion files supported by this reader.
     A path or sequence of paths selects files explicitly, relative to the
     primary file's directory. Decoding and structure recovery settings such
     as ``source_decode_errors`` are accepted directly.
@@ -97,7 +89,13 @@ def AutoFileParser(
     if not path.is_file():
         raise ValueError(f"File {path} does not exist or is not a regular file.")
 
-    possible_readers = _select_disk_readers(str(path), parser_detection)
+    possible_readers = _select_disk_readers(
+        str(path),
+        parser_detection,
+        source_encoding=parse_options.source_encoding
+        if isinstance(parse_options, ParseOptions)
+        else source_encoding,
+    )
     outcome = _single_file_parser(
         file_path=str(path),
         possible_readers=possible_readers,
@@ -248,52 +246,43 @@ def AutoParser(
     FileBatchModelDisk["FileDiskObj"]
     | BatchParseResult[FileBatchModelDisk["FileDiskObj"], "FileDiskObj"]
 ):
-    """
-    The Entrypoint of MolOP
+    """Parse a path, a glob or a collection of inputs into a batch.
 
     Parameters:
         file_path (PathInput):
             A path, glob pattern, or iterable containing paths and glob patterns.
         total_charge (int | None):
-            forced charge of the molecule, if not given, will use the charge written in the file or 0.
+            Override the charge for every input. By default the reader resolves the charge.
         total_multiplicity (int | None):
-            forced multiplicity of the molecule, if not given, will use the charge written in the file or 1.
+            Override the spin multiplicity for every input. Defaults depend on the reader.
         n_jobs (int):
-            number of jobs to use, if -1, use cpu with default max number.
+            Worker count. Use -1 for automatic parallelism or 1 for serial parsing.
         only_extract_structure (bool):
-            if True, only extract the structure, else extract the whole file.
+            Request structure-only parsing and skip non-structural results.
         only_last_frame (bool):
-            if True, only extract the last frame, else extract all frames.
+            Retain only the final frame of each file.
         capture_source_evidence (bool):
-            if True, capture format-supported source evidence while parsing.
+            Capture source locations and provenance where supported.
         source_encoding (str):
-            Text encoding used for strict source decoding and byte offsets.
+            Text encoding for decoding the source and computing byte offsets.
         release_file_content (bool):
-            if True, release the file content after parsing, else keep the file content in memory.
+            Release raw file content after parsing.
         parser_detection (str):
-            if "auto", use the file extension to detect the parser, else use the given format id.
+            Use path and content checks with `"auto"`, or specify a reader ID.
         parse_options (ParseOptions | None):
-            Reusable snapshot for charge, frame selection and source settings.
+            Reusable options. Their charge, spin, frame selection, source evidence,
+            encoding and raw content settings take precedence over individual arguments.
         sidecars (bool | str | Path | Sequence[str | Path]):
             Discover companion files for each primary input, or select paths
-            relative to each input's directory. Disabled by default.
+            relative to each input's directory. False keeps any selection in `parse_options`.
         return_report (bool):
-            if True, return the successful batch together with one outcome per distinct expanded path.
+            Include one outcome for each distinct expanded path alongside the batch.
             Unmatched glob patterns contribute no paths.
+        **settings: Per-call options such as `source_decode_errors` and `force_unit_transform`.
 
     Returns:
         FileBatchModelDisk or BatchParseResult: Parsed files sorted by absolute path,
             or the batch and its outcomes when return_report is True.
-
-    How to use
-    ----------
-    ```python
-    from molop import AutoParser
-
-    parser = AutoParser("/path/to/file")  # parse one file
-    parser = AutoParser("/path/to/files/*.log")  # parse one glob pattern
-    parser = AutoParser(["a.log", "group_b/*.log"])  # parse multiple inputs
-    ```
     """
     files = _normalize_file_paths(file_path)
     parser = FileBatchParserDisk(n_jobs=n_jobs)
@@ -350,9 +339,9 @@ def iter_parse_outcomes(
     The returned iterator yields parallel results as they complete and closes
     MolOP's worker/result resources when the consumer stops early.  Input
     paths are expanded in caller order and repeated paths produce repeated
-    outcomes. Unlike :func:`AutoParser`, this function does not construct or
-    retain a successful batch. With ``fail_fast=True``, the first unsuccessful
-    input raises :class:`BatchParseError` after cancelling active work.
+    outcomes. The iterator does not retain a batch. With ``fail_fast=True``,
+    the first unsuccessful input raises `BatchParseError` after cancelling
+    active work.
     """
 
     expanded = _expand_file_paths_preserving_duplicates(file_path)
@@ -388,6 +377,7 @@ __all__ = [
     "Calculation",
     "ExportOutcome",
     "ExportReport",
+    "FileBundle",
     "FileParseOutcome",
     "ParseFailure",
     "iter_parse_outcomes",

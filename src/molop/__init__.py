@@ -21,6 +21,7 @@ from molop.io import (  # noqa: E402
     Calculation,
     ExportOutcome,
     ExportReport,
+    FileBundle,
     iter_parse_outcomes,
 )
 from molop.io.base_models.DataClasses import (  # noqa: E402
@@ -54,6 +55,7 @@ except importlib.metadata.PackageNotFoundError:
 
 __all__ = [
     "__version__",
+    "FileBundle",
     "AutoFileParser",
     "AutoBytesParser",
     "AutoMemoryParser",

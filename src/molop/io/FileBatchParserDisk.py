@@ -32,6 +32,7 @@ from molop.utils.progressbar import AdaptiveProgress
 
 from . import codec_registry
 from .codec_types import (
+    PROBE_CHARS,
     ParseOptions,
     ParseResult,
     ParseSettings,
@@ -151,8 +152,13 @@ def _single_file_parse_outcome(
         release_file_content=release_file_content,
         **settings,
     )
+    deferred: FileParseOutcome[FileDiskObj] | None = None
+    mismatches: list[str] = []
     for idx, reader in enumerate(possible_readers):
         reader_name = getattr(reader, "format_id", reader.__class__.__name__)
+        detection = codec_registry.reader_detection(reader)
+        if deferred is not None and deferred.succeeded and detection.fallback_only:
+            continue
         try:
             result = reader.read(
                 file_path,
@@ -179,7 +185,11 @@ def _single_file_parse_outcome(
             detected = result.detected_format
             normalized_detected = detected.strip().lower() if detected else None
             if len(disk_file) == 0:
-                return FileParseOutcome(
+                # A banner in a comment is enough for some output probes.
+                # Retain the first empty outcome if all other readers miss.
+                if deferred is not None:
+                    continue
+                deferred = FileParseOutcome(
                     file_path=file_path,
                     status="empty",
                     value=disk_file,
@@ -192,7 +202,8 @@ def _single_file_parse_outcome(
                     ),
                     input_index=input_index,
                 )
-            return FileParseOutcome(
+                continue
+            accepted: FileParseOutcome[FileDiskObj] = FileParseOutcome(
                 file_path=file_path,
                 status="ok",
                 value=disk_file,
@@ -200,15 +211,32 @@ def _single_file_parse_outcome(
                 detected_format=normalized_detected,
                 input_index=input_index,
             )
+            if (
+                idx + 1 < len(possible_readers)
+                and detection.defer_result is not None
+                and detection.defer_result(disk_file)
+            ):
+                if deferred is None or not deferred.succeeded:
+                    deferred = accepted
+                continue
+            return accepted
         except FormatMismatchError as e:
+            mismatches.append(f"{reader_name}: {e}")
             if idx == len(possible_readers) - 1:
-                moloplogger.error(f"Failed to parse file {file_path} with {reader_name}. {e}")
+                if deferred is not None:
+                    return deferred
+                # A shared suffix can match several readers. Keep the final
+                # attempt's metadata but don't lose the other diagnostics.
+                message = str(e)
+                if len(mismatches) > 1:
+                    message = "No reader accepted the file format. " + "; ".join(mismatches)
+                moloplogger.error(f"Failed to parse file {file_path}. {message}")
                 return FileParseOutcome(
                     file_path=file_path,
                     status="mismatch",
                     failure=ParseFailure(
                         kind="format_mismatch",
-                        message=str(e),
+                        message=message,
                         reader_format=reader_name,
                         exception_type=type(e).__name__,
                     ),
@@ -233,6 +261,8 @@ def _single_file_parse_outcome(
                 ),
                 input_index=input_index,
             )
+    if deferred is not None:
+        return deferred
     return FileParseOutcome(
         file_path=file_path,
         status="unsupported",
@@ -348,8 +378,12 @@ def _filter_readers_by_probe(
     return probed or readers
 
 
-def _select_disk_readers(file_path: str, parser_detection: str) -> tuple[_FileReaderCodec, ...]:
+def _select_disk_readers(
+    file_path: str, parser_detection: str, *, source_encoding: str = "utf-8"
+) -> tuple[_FileReaderCodec, ...]:
     """A caller-specified parser is a requirement, not a registry hint."""
+    if not isinstance(source_encoding, str):
+        raise TypeError("source_encoding must be a string")
     requested = parser_detection.strip().lower()
     hint = None if requested == "auto" else requested
     readers = cast(
@@ -357,7 +391,18 @@ def _select_disk_readers(file_path: str, parser_detection: str) -> tuple[_FileRe
         codec_registry.select_reader(file_path, hint_format=hint),
     )
     if hint is None:
-        return _filter_readers_by_probe(file_path, readers)
+        # Disk probes assume UTF-8. For other encodings let the full readers
+        # check the decoded text in registry order (notably shared .fchk files).
+        if source_encoding.lower().replace("_", "-") in ("utf-8", "utf8", "utf-8-sig"):
+            readers = _filter_readers_by_probe(file_path, readers)
+
+        def read_prefix() -> str:
+            with open(file_path, encoding=source_encoding, errors="ignore") as source:
+                return source.read(PROBE_CHARS).removeprefix("\ufeff")
+
+        if preferred := codec_registry.confirmed_format(readers, read_prefix):
+            return tuple(r for r in readers if r.format_id == preferred)
+        return readers
     selected = tuple(r for r in readers if r.format_id == requested)
     if not selected:
         raise codec_registry.UnsupportedFormatError(
@@ -518,7 +563,7 @@ class FileBatchParserDisk:
         they are discovered.  Closing the iterator closes joblib's result
         generator and the progress bar, which makes early consumer exit safe.
 
-        Set ``fail_fast=True`` to raise :class:`BatchParseError` at the first
+        Set ``fail_fast=True`` to raise `BatchParseError` at the first
         unsuccessful input and cancel the remaining work by closing the
         active result generator.
         """
@@ -565,7 +610,9 @@ class FileBatchParserDisk:
                     input_index=input_index,
                 )
             try:
-                possible_readers = _select_disk_readers(abs_path, parser_detection)
+                possible_readers = _select_disk_readers(
+                    abs_path, parser_detection, source_encoding=resolved_options.source_encoding
+                )
             except codec_registry.UnsupportedFormatError:
                 if parser_detection == "auto":
                     moloplogger.warning(f"Unsupported input file format: {abs_path}")

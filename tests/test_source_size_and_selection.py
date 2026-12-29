@@ -16,6 +16,39 @@ XYZ = "2\r\n分子\r\nH 0 0 0\r\nH 0 0 0.74\r\n"
 TRAJECTORY = XYZ + XYZ.replace("0.74", "0.76")
 
 
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
+@pytest.mark.parametrize("signature", ["", "\ufeff"])
+def test_explicit_byte_order_keeps_original_spans_and_decodes_one_signature(
+    tmp_path, encoding, signature
+):
+    text = TRAJECTORY.replace("分子", "分子\ufeff🧪")
+    raw = (signature + text).encode(encoding)
+    path = tmp_path / "分子.xyz"
+    path.write_bytes(raw)
+    options = {
+        "source_encoding": encoding,
+        "capture_source_evidence": True,
+        "release_file_content": False,
+        "source_decode_errors": "surrogateescape",
+    }
+    for parsed in (
+        AutoFileParser(path, **options),
+        AutoBytesParser(raw, **options),
+        AutoTextParser(signature + text, **options),
+    ):
+        assert parsed.source_format == "xyz" and len(parsed) == 2
+        assert parsed.file_content == text
+        assert parsed.artifact_sha256 == sha256(raw).hexdigest()
+        start = len(signature.encode(encoding))
+        for frame in parsed:
+            span = frame.source_span
+            assert span.start_byte == start
+            assert raw[start : span.end_byte] == frame.frame_content.encode(encoding)
+            assert frame.source_block_sha256 == sha256(raw[start : span.end_byte]).hexdigest()
+            start = span.end_byte
+        assert start == parsed.file_size == len(raw)
+
+
 @pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-8", "gbk", "utf-16", "utf-32"])
 @pytest.mark.parametrize("capture", [False, True])
 def test_source_size_survives_release_and_copy(tmp_path, encoding, capture):
