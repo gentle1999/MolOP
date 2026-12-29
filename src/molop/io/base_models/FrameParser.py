@@ -65,6 +65,10 @@ class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
     parse_options: ParseOptions | None = Field(default=None, exclude=True, repr=False)
     _file_frame_class_: type[FrameT] = PrivateAttr()
 
+    def _frame_model_for(self, fields: Mapping[str, Any]) -> type[FrameT]:
+        """Select the frame type after parsing a record in a possibly mixed trajectory."""
+        return self._file_frame_class_
+
     def parse(self, block: str, *, additional_data: dict[str, Any] | None = None) -> FrameT:
         context = FrameParseContext(
             additional_data=additional_data if additional_data is not None else {},
@@ -100,7 +104,7 @@ class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
         )
         frame = cast(
             FrameT,
-            self._file_frame_class_.model_validate(temp_dict, context=validation_context),
+            self._frame_model_for(temp_dict).model_validate(temp_dict, context=validation_context),
         )
         if provided_topology is not None:
             frame._set_provided_topology(provided_topology)

@@ -283,6 +283,16 @@ class DecodedSource:
             raw_bytes,
             canonical_encoding,
         )
+        # Endian-specific Python codecs retain a matching signature as U+FEFF.
+        # Exclude only that first marker, keeping offsets in the original file.
+        if text.startswith("\ufeff") and canonical_encoding in (
+            "utf-16-le",
+            "utf-16-be",
+            "utf-32-le",
+            "utf-32-be",
+        ):
+            content_start_byte = len("\ufeff".encode(canonical_encoding))
+            text = text[1:]
         if errors == "surrogateescape":
             encoder = codecs.getincrementalencoder(offset_encoding)(errors=errors)
             if encoder.encode(text, final=True) != raw_bytes[content_start_byte:]:

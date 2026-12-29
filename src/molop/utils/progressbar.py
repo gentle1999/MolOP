@@ -1,16 +1,4 @@
-"""Adaptive progress bars and parallel execution helpers.
-
-Progress rendering is delegated to tqdm (with an auto-selected backend), but
-every bar also broadcasts machine-readable :class:`ProgressEvent` notifications.
-Third-party tools can capture MolOP progress without parsing terminal output:
-
-- **In-process** — register a listener with
-  :func:`register_progress_listener` (or the :func:`progress_listener` context
-  manager) and receive every event synchronously, or use the thread-safe
-  :class:`ProgressRecorder` to keep a live snapshot of every running bar.
-- **Cross-process** — use :func:`progress_jsonl_sink` to append JSON Lines to a
-  file that other tools can tail or read.
-"""
+"""Report progress through tqdm, in-process listeners and JSON Lines event streams."""
 
 import importlib
 import itertools
@@ -53,7 +41,7 @@ R = TypeVar("R")
 
 
 def is_loky_worker() -> bool:
-    """Compatibility wrapper for :func:`molop.utils.execution.is_loky_worker`."""
+    """Compatibility wrapper for `molop.utils.execution.is_loky_worker`."""
 
     return _execution.is_loky_worker()
 
@@ -180,38 +168,11 @@ def progress_listener(listener: ProgressListener) -> Generator[ProgressListener,
 
 
 class ProgressRecorder:
-    """Thread-safe, snapshot-based tracker of every live MolOP progress bar.
+    """Track the latest event for each live progress bar.
 
-    The recorder is itself a progress listener. Register it with
-    :func:`register_progress_listener` or simply use it as a context manager,
-    and it maintains an up-to-date view of every running progress bar keyed by
-    ``task_id``. Because events are state snapshots (each carries the full
-    ``done``/``total``/``description``), the recorded state is always in sync
-    with the bars — it can be read from any thread at any time, including
-    while the bars are still running.
-
-    Example
-    -------
-    .. code-block:: python
-
-        from molop.utils.progressbar import ProgressRecorder, parallel_map
-
-        rec = ProgressRecorder()
-        with rec:  # registers and unregisters the listener automatically
-            results = parallel_map(
-                lambda value: value * 2,
-                range(3),
-                n_jobs=1,
-                total=3,
-                disable=True,
-                return_results=True,
-            )
-
-        print(rec.history())  # full event timeline
-
-        # Mid-run, from another thread (e.g. a GUI poller or a dashboard):
-        #   for task_id, event in rec.snapshot().items():
-        #       widget.set(event.done / event.total)
+    Use the recorder as a context manager or register it as a progress listener.
+    `snapshot()` returns active tasks keyed by `task_id` and is safe to call from
+    another thread. `history()` also includes completed bars when `keep_history=True`.
     """
 
     def __init__(self, *, keep_history: bool = True) -> None:
@@ -383,7 +344,7 @@ def _observed_cls_for(base: TqdmType) -> TqdmType:
 
     Subclassing (instead of monkeypatching instances) keeps every tqdm
     attribute, method and rendering behavior intact while ``update``,
-    ``set_description`` and ``close`` also emit :class:`ProgressEvent` objects.
+    ``set_description`` and ``close`` also emit `ProgressEvent` objects.
     """
 
     cached = _observed_cls_cache.get(base)
@@ -391,7 +352,7 @@ def _observed_cls_for(base: TqdmType) -> TqdmType:
         return cached
 
     class _ObservedBar(base):  # type: ignore[valid-type, misc]
-        """tqdm subclass that broadcasts :class:`ProgressEvent` notifications."""
+        """tqdm subclass that broadcasts `ProgressEvent` notifications."""
 
         def __init__(
             self,
@@ -792,7 +753,7 @@ def parallel_map(
     tqdm_kwargs: dict[str, Any] | None = None,
     progress_callback: ProgressListener | None = None,
     *,
-    return_results: None = None,
+    return_results: bool | None = None,
     **joblib_kwargs: Any,
 ) -> Iterable[R] | None: ...
 def parallel_map(
@@ -829,9 +790,9 @@ def parallel_map(
     tqdm_kwargs : Optional[dict[str, Any]], optional
         Additional keyword arguments to pass to tqdm. Default is None.
     progress_callback : Optional[Callable[[ProgressEvent], None]], optional
-        Optional callback invoked with a :class:`ProgressEvent` for every
+        Optional callback invoked with a `ProgressEvent` for every
         progress update of the wrapped bar, in addition to the global listener
-        registry (see :func:`register_progress_listener`). Default is None.
+        registry (see `register_progress_listener`). Default is None.
     return_results : Optional[bool], optional
         When False, exhaust execution and return None. When None, list results
         containing only implicit None values are returned as None.
