@@ -81,15 +81,25 @@ def _atom_parity(
     atom: Chem.Atom, parity: ET.Element, ids: dict[str, int], *, rdkit_cml: bool
 ) -> None:
     """Positive CML chiral volume is clockwise in the given reference order."""
-    refs = _indices(parity.get("atomRefs4", ""), 4, ids)
+    raw = parity.get("atomRefs4", "")
     neighbors = [n.GetIdx() for n in atom.GetNeighbors()]
     if len(neighbors) == 3:
         # CML uses the central atom as the placeholder for the fourth ligand.
         neighbors.append(atom.GetIdx())
-        if rdkit_cml and refs[-1] == 0:
-            # MolToCMLBlock writes a0 for an implicit ligand even when a0
-            # is not the center. Its signs also use the opposite convention.
-            refs[-1] = atom.GetIdx()
+        if rdkit_cml and len(tokens := raw.split()) == 4:
+            # MolToCMLBlock uses a0 or, in some Windows builds, an out-of-table
+            # numeric ID for the non-vertex H. Still verify all three ligands.
+            last = tokens[-1]
+            if last == "a0" or (
+                atom.GetTotalNumHs() == 1
+                and last not in ids
+                and last.startswith("a")
+                and last.isascii()
+                and last[1:].isdigit()
+            ):
+                tokens[-1] = f"a{atom.GetIdx()}"
+                raw = " ".join(tokens)
+    refs = _indices(raw, 4, ids)
     if len(neighbors) != 4 or set(refs) != set(neighbors):
         raise ParseError("CML atomParity references do not match bonded neighbors")
     try:

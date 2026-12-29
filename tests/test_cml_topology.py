@@ -307,6 +307,25 @@ def test_external_rdkit_and_marvin_parity_conventions(smiles):
         assert _smiles(_read(serializer(graph))) == Chem.MolToSmiles(graph)
 
 
+def test_rdkit_cml_placeholder_for_a_non_vertex_hydrogen_is_not_an_atom_id():
+    graph = Chem.MolFromSmiles("F[C@H](Cl)Br")
+    root = ET.fromstring(Chem.MolToCMLBlock(graph))
+    parity = root.find(".//{*}atomParity")
+    # The Windows serializer can emit a numeric ID outside the atom table.
+    parity.set("atomRefs4", "a0 a2 a3 a623")
+    text = ET.tostring(root, encoding="unicode")
+    _assert_stereo_roundtrip(text, Chem.MolToSmiles(graph))
+    for malformed in (
+        text.replace('id="m-1"', 'id="ordinary"'),
+        text.replace("a0 a2 a3 a623", "a0 a2 a623 a1"),
+        text.replace("a623", "ghost"),
+        text.replace("a623", "a2"),
+        text.replace('hydrogenCount="1"', 'hydrogenCount="0"'),
+    ):
+        with pytest.raises(ParseError, match="atomRefs4|atomParity"):
+            _read(malformed)
+
+
 def test_explicit_spin_coupling_survives_with_local_radicals():
     text = _molecule(
         [
