@@ -1,0 +1,142 @@
+# Documentation example data
+
+`quickstart.zip` contains eight outputs or excerpts in jobs/. The five-minute
+start, Python API, CLI, core concepts and substituent replacement guides
+share this batch. Run each script from the directory containing jobs/.
+
+- `python quickstart.py` reads the batch, summarizes the jobs and exports structures.
+- `python python_api.py` and `bash cli.sh` export matching optimization tables.
+- `python concepts.py` inspects the batch, files, frames and export requirements.
+- `python substitution.py` builds two manganese derivatives and prepares ORCA inputs.
+
+The scripts are assembled from the code blocks in the corresponding pages.
+Rebuild this archive and format-examples.zip with `python scripts/generate_doc_examples.py`.
+
+- OUTCAR is the Ti/O example in tests/test_files/vasp_output/OUTCAR.
+- cp2k_water.out is the ENERGY_FORCE excerpt in tests/test_files/cp2kout/water.out.
+- cu_ts.log is ts_endpoint_additional_sampling.log, described below.
+- mn_complex_sp.log and water_mp2.out keep their names and sources below.
+- psi4_water.out and pyscf_water.out are psi4/water_optfreq.out and
+  pyscf/water_opt_freq.out, respectively.
+- xtb_opt.out is tests/test_files/xtbout/dsgdb9nsd_130336-5_opt.out,
+  an xTB geometry optimization that includes the final coordinates.
+
+Additional workflow inputs stay in extras/ so they are outside the jobs/* batch.
+The CP2K log geo.out and companion trajectory geo-pos-1.xyz come from
+tests/test_files/cp2kout/. The wavefunction ion.fchk comes from
+tests/test_files/wavefunction/. The polyacetylene.xyz cell is the one used
+in the periodic structure guide.
+
+`water_mp2.out` is copied from cclib's ORCA regression data and is distributed
+under the BSD 3-Clause License in `LICENSE.cclib`. MolOP keeps the file as a
+small, reproducible input for the Python API examples and documentation smoke tests.
+
+Upstream fixture in this repository:
+
+```text
+tests/test_files/orca/output_files/cclib/basicORCA6.0/water_mp2.out
+```
+
+The documentation examples parse this file; they do not execute ORCA or any
+other quantum-chemistry program.
+
+`mn_complex_sp.log` is copied from MolOP's existing Gaussian 16 parser regression
+fixture:
+
+```text
+tests/test_files/g16log/MnCO3C6H6PMe3-mod2-sp-smd-DSDPBEP86d3.log
+```
+
+It is a 32-atom, charge-1 manganese-complex single-point calculation used to
+demonstrate graph reconstruction and SDF export in the five-minute start.
+The examples read the existing log without running Gaussian.
+
+The manganese and transition-state SVGs use the full coordinates, including
+all explicit hydrogen atoms. Rebuild them with the following command.
+
+```text
+uv run python scripts/generate_doc_images.py
+```
+
+`mn_complex_graph_reconstruction.svg` compares the raw coordinate-only graph,
+RDKit distance connectivity, and MolGR reconstruction for `mn_complex_sp.log`.
+`mn_substituents.svg` shows this complex before substitution and after replacing
+one or all three phosphorus-bound methyl groups with ethyl groups.
+The three transition-state figures use `ts_endpoint_additional_sampling.log`,
+a copy of `tests/test_files/g16log/R6-BOX_2-COO_Me_w-Cl_C_new_type-a_conf-1_TS_Opt.log`.
+The transition-state tutorial and Notebook 04 use the same Gaussian 16 calculation.
+
+- `ts_imaginary_mode.svg` shows candidates from `ts_vibration(ratio=1.75, steps=7)`.
+- `ts_endpoints_difference.svg` highlights the bonds identified by `to_diff_rdmol()`.
+  Atom numbers follow the source order starting at 1. The middle panel uses
+  dotted red lines for zero-order bonds, as in Notebook 04.
+- `ts_endpoints_additional_sampling.svg` compares `possible_pre_post_ts(show_3D=True)`
+  with `additional_pre_post_ts(...)`. The two methods can recover the same connectivity.
+
+`gfn1_sp.out` is the GFN1-xTB output from the MolOP regression fixture
+`tests/test_files/xtbout/dsgdb9nsd_130336-5.out`, used in the mixed-program
+summary tutorial.
+
+`water_opt_freq.log` is the Gaussian water optimization and frequency
+calculation from `tests/test_files/g16log/H2O.log`. The frame-selection
+tutorial uses its converged frame with calculated frequencies.
+
+The input decks qchem/water.in and psi4/water.dat were written for MolOP.
+They request a B3LYP/def2-SVP optimization and frequencies. They match the
+fixtures in tests/test_files/qcheminp/ and tests/test_files/psi4inp/.
+
+The psi4/ directory also contains three outputs generated for MolOP with Psi4 1.11.
+`water_optfreq.out` follows an RHF/STO-3G optimization with a frequency
+calculation. `water_cp_dft.out` and `water_cp_dft.fchk` are the B3LYP/6-31G*
+log and checkpoint from a single calculation. Each log includes the input
+script. These files match the samples in tests/test_files/psi4/.
+
+The pyscf/ directory contains molecular RHF/STO-3G examples from PySCF 2.15.1.
+water.out, water.molden and water.wfn come from one single point. The file
+water_opt_freq.out includes the initial energy, five geomeTRIC evaluations
+and the final harmonic analysis at two temperatures. Both logs include
+the calculation script. The files also appear in tests/test_files/pyscf/.
+
+Run `python scripts/generate_periodic_examples.py` to regenerate the three
+periodic figures and the matching extended XYZ downloads. Bonds come from
+MolOP's periodic MolGR reconstruction. Pale atoms are periodic images.
+
+polyacetylene.svg and polyacetylene.xyz use the idealized trans-polyacetylene
+coordinates in the periodic structure guide. biphenyl-network.svg and
+biphenyl-network.xyz show an idealized diamond net with each edge replaced by
+a para-linked biphenyl. Both models were constructed for MolOP, without
+geometry optimization. White dots mark the 32 hydrogens in the network
+primitive cell and the hydrogens in the six neighboring fragments.
+
+ctf-fum.svg shows the first layer of ctf-fum.xyz. The XYZ contains both
+layers from tests/test_files/periodic_polymers/ctf-fum/initial.inp, converted
+from the initial CP2K geometry of 16370N2. See the fixture README for the
+original input, coordinates and checksums. Credit to Daniele Ongari,
+Aliaksandr V. Yakutovich, Leopold Talirz and Berend Smit, Building a consistent
+and reproducible database for adsorption evaluation in Covalent-Organic
+Frameworks, https://doi.org/10.24435/materialscloud:5q-jt.
+Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+
+molop-myfmt/ is an original example package for the MolOP developer guide.
+MYFMT is a fictional teaching format for multi-frame Cartesian coordinates.
+
+`format-examples.zip` includes selected inputs from this directory
+and the following MolOP examples under tests/test_files/. The short outputs
+demonstrate parser behavior. Files in the same directory are independent
+examples unless the format page explicitly pairs them.
+
+- cp2k/water.out is the CP2K 9.1 water ENERGY_FORCE excerpt in cp2kout/.
+- gaussian/molecule.fchk is the methane checkpoint in g16fchk/.
+- orca/water.hess is orca/H2O_hess_orca.hess. orca/ion.json is the ORCA 5.0.4
+  water cation example in wavefunction/. It does not accompany water_mp2.out.
+- wavefunction/ion.fchk and ion.wfn are Gaussian 16 UHF/STO-3G data for the
+  water cation. water.molden is the neutral PySCF water example.
+- vasp/ contains three independent examples from vasp_structure/ and
+  vasp_output/. The POSCAR, OUTCAR and vasprun.xml describe different systems.
+- xtb/xtb.out is xtbout/water_raman_ptb_6_7_1.out. radical.engrad comes
+  from xtbaux/open/water.engrad. The calc/ subdirectory is one calculation
+  from xtbaux/optimized/, with stdout.out renamed to xtb.out. gxtb/ contains
+  the standalone gxtb 1.1.0 calculation in xtbaux/standalone/.
+- The Q-Chem excerpts come from cclib, cclib-data and pymatgen-core.
+  qchem/README.md lists the source directories and retained records.
+  The archive includes the cclib and pymatgen-core license notices.

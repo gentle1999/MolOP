@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "molop-myfmt"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["molop"]
+
+[project.entry-points."molop.codecs"]
+myfmt = "molop_myfmt:register"

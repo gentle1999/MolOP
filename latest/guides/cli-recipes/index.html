@@ -10,10 +10,10 @@
       
       
       
-        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.25/guides/cli-recipes/">
+        <link rel="canonical" href="https://gentle1999.github.io/MolOP/0.2.26/guides/cli-recipes/">
       
       
-        <link rel="prev" href="../structure-recovery/">
+        <link rel="prev" href="../substituent-replacement/">
       
       
         <link rel="next" href="../troubleshooting/">
@@ -961,6 +961,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../substituent-replacement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取代基替换
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -1027,18 +1055,7 @@
   <a href="#_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        汇总最后一帧
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#frame" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        汇总全部 frame
+        汇总每份文件的末帧
       
     </span>
   </a>
@@ -1049,7 +1066,7 @@
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        只保留正常优化结果
+        汇总全部帧
       
     </span>
   </a>
@@ -1057,10 +1074,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#orca" class="md-nav__link">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
-        选择 ORCA 输出
+        只保留正常结束且优化收敛的结果
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        按识别格式导出分子图
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        预检写出条件
       
     </span>
   </a>
@@ -1079,10 +1118,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_3" class="md-nav__link">
+  <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        预览而不写盘
+        预览双重态结构
       
     </span>
   </a>
@@ -1090,10 +1129,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#json" class="md-nav__link">
+  <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        输出 JSON
+        把候选文件路径交给下一个程序
       
     </span>
   </a>
@@ -1101,7 +1140,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_4" class="md-nav__link">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         规则
@@ -1786,6 +1825,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/conversion_matrix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    格式转换能力矩阵
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/data_model/" class="md-nav__link">
         
   
@@ -1794,6 +1861,34 @@
     
   
     数据容器与跨 QM 语义
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/periodic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    周期结构与跨晶胞成键
   
 
     
@@ -1829,10 +1924,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_7" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_9" >
         
           
-          <label class="md-nav__link" for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6_9" id="__nav_6_9_label" tabindex="0">
             
   
   
@@ -1850,8 +1945,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_7">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1932,6 +2027,258 @@
     
   
     SMILES
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/vaspinp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    创建 VASP 输入目录
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/poscar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VASP POSCAR 与 CONTCAR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/incar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VASP INCAR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/kpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VASP KPOINTS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/xdatcar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VASP XDATCAR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/cp2kinp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CP2K 输入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/cp2kout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CP2K 输出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/vaspout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VASP OUTCAR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/formats/vasprun/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VASP vasprun.xml
   
 
     
@@ -2547,7 +2894,7 @@
   <span class="md-ellipsis">
     
   
-    CML writer
+    CML 结构
   
 
     
@@ -2675,10 +3022,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_9" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_6_9" id="__nav_6_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6_11" id="__nav_6_11_label" tabindex="0">
             
   
   
@@ -2696,8 +3043,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_9">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2757,10 +3104,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_9_2" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_11_2" >
         
           
-          <label class="md-nav__link" for="__nav_6_9_2" id="__nav_6_9_2_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6_11_2" id="__nav_6_11_2_label" tabindex="0">
             
   
   
@@ -2778,8 +3125,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_6_9_2_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_9_2">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_6_11_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_11_2">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2875,10 +3222,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_9_3" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_11_3" >
         
           
-          <label class="md-nav__link" for="__nav_6_9_3" id="__nav_6_9_3_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6_11_3" id="__nav_6_11_3_label" tabindex="0">
             
   
   
@@ -2896,8 +3243,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_6_9_3_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_9_3">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_6_11_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_11_3">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3141,10 +3488,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_10" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_6_10" id="__nav_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6_12" id="__nav_6_12_label" tabindex="0">
             
   
   
@@ -3162,8 +3509,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_10">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3215,7 +3562,7 @@
   <span class="md-ellipsis">
     
   
-    Source evidence 与序列化
+    来源证据与序列化
   
 
     
@@ -3394,7 +3741,7 @@
   <span class="md-ellipsis">
     
   
-    Reader/Writer 插件开发
+    格式开发与插件注册
   
 
     
@@ -3512,7 +3859,35 @@
   <span class="md-ellipsis">
     
   
-    完整 Parser 契约
+    解析器契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/contracts/model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    模型与写出契约
   
 
     
@@ -3596,60 +3971,6 @@
   
   
   
-    
-    
-    
-    
-      
-      
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-          
-        
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7_4" >
-        
-          
-          <label class="md-nav__link" for="__nav_7_4" id="__nav_7_4_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    架构与模型
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7_4">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    架构与模型
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
     <li class="md-nav__item">
       <a href="../../developer/architecture/qm_data_model/" class="md-nav__link">
         
@@ -3667,42 +3988,6 @@
   
 
       </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../developer/architecture/orca_input_model/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    ORCA 输入文件模型
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
     </li>
   
 
@@ -4009,18 +4294,7 @@
   <a href="#_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        汇总最后一帧
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#frame" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        汇总全部 frame
+        汇总每份文件的末帧
       
     </span>
   </a>
@@ -4031,7 +4305,7 @@
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        只保留正常优化结果
+        汇总全部帧
       
     </span>
   </a>
@@ -4039,10 +4313,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#orca" class="md-nav__link">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
-        选择 ORCA 输出
+        只保留正常结束且优化收敛的结果
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        按识别格式导出分子图
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        预检写出条件
       
     </span>
   </a>
@@ -4061,10 +4357,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_3" class="md-nav__link">
+  <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        预览而不写盘
+        预览双重态结构
       
     </span>
   </a>
@@ -4072,10 +4368,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#json" class="md-nav__link">
+  <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        输出 JSON
+        把候选文件路径交给下一个程序
       
     </span>
   </a>
@@ -4083,7 +4379,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_4" class="md-nav__link">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         规则
@@ -4127,100 +4423,113 @@
 
 
 <h1 id="cli">CLI 常用任务<a class="headerlink" href="#cli" title="Permanent link">&para;</a></h1>
-<p>以下命令面向已经安装 MolOP 的用户，均从 <code>molop parse PATTERN</code> 开始。</p>
-<h2 id="_1">汇总最后一帧<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;results/*.log&quot;</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--full<span class="w"> </span>--out<span class="w"> </span>summary.csv
+<p>解压<a href="../../assets/examples/quickstart.zip">上手示例包</a>，在包含 <code>jobs/</code> 的目录运行命令。
+每条命令独立读取这 8 份文件。保留通配符外的引号，让 MolOP 展开路径。</p>
+<h2 id="_1">汇总每份文件的末帧<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2"></a><a href="#__codelineno-0-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--full<span class="w"> </span>--out<span class="w"> </span>final.csv
 </span></code></pre></div>
-<p>结果：当前目录生成 <code>summary.csv</code>，每个成功解析文件一行，列名类似
-<code>Status.IsNormal</code> 和 <code>Energy.total_energy.hartree</code>。</p>
-<p>对随文档提供的 <code>water_mp2.out</code> 样例，终端提示：</p>
-<details class="example">
-<summary>终端输出</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>Summary written to summary.csv
-</span></code></pre></div>
-<p>生成文件：</p>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>summary.csv
-</span></code></pre></div>
-</details>
-<h2 id="frame">汇总全部 frame<a class="headerlink" href="#frame" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;results/*.log&quot;</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2"></a><a href="#__codelineno-3-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--frame<span class="w"> </span>all<span class="w"> </span>--full<span class="w"> </span>--out<span class="w"> </span>trajectory.csv
-</span></code></pre></div>
-<p>结果：<code>trajectory.csv</code> 中每个 frame 一行，<code>General.FrameID</code> 标识 frame。</p>
 <details class="example">
 <summary>生成文件</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>trajectory.csv
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos" data-linenos="1 "></span></a>final.csv
 </span></code></pre></div>
 </details>
-<h2 id="_2">只保留正常优化结果<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;results/*.log&quot;</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2"></a><a href="#__codelineno-5-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>normal<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3"></a><a href="#__codelineno-5-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>opt<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4"></a><a href="#__codelineno-5-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--full<span class="w"> </span>--out<span class="w"> </span>optimized.csv
+<p><code>final.csv</code> 有 8 行数据。<code>Status.IsNormal</code> 记录结束状态，<code>Energy.total_energy.hartree</code> 记录总能量。
+写入提示 <code>Summary written to final.csv</code> 发往标准错误流。</p>
+<h2 id="_2">汇总全部帧<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1"></a><a href="#__codelineno-2-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2"></a><a href="#__codelineno-2-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--frame<span class="w"> </span>all<span class="w"> </span>--full<span class="w"> </span>--out<span class="w"> </span>trajectory.csv
 </span></code></pre></div>
-<p>结果：<code>optimized.csv</code> 只包含两个筛选都通过的文件。</p>
 <details class="example">
 <summary>生成文件</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><a href="#__codelineno-6-1"><span class="linenos" data-linenos="1 "></span></a>optimized.csv
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1"></a><a href="#__codelineno-3-1"><span class="linenos" data-linenos="1 "></span></a>trajectory.csv
 </span></code></pre></div>
 </details>
-<h2 id="orca">选择 ORCA 输出<a class="headerlink" href="#orca" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;results/*&quot;</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2"></a><a href="#__codelineno-7-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-by-codec<span class="w"> </span>--codec-id<span class="w"> </span>orcaout<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3"></a><a href="#__codelineno-7-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--out<span class="w"> </span>orca.csv
+<p><code>trajectory.csv</code> 有 32 行数据。用 <code>DiskStorage.FilePath</code> 和 <code>General.FrameID</code> 一起定位一帧，
+同一帧号可以出现在多份文件中。</p>
+<h2 id="_3">只保留正常结束且优化收敛的结果<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1"></a><a href="#__codelineno-4-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2"></a><a href="#__codelineno-4-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>normal<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3"></a><a href="#__codelineno-4-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>opt<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4"></a><a href="#__codelineno-4-4"><span class="linenos" data-linenos="4 "></span></a><span class="w">  </span>to-summary-df<span class="w"> </span>--full<span class="w"> </span>--out<span class="w"> </span>optimized.csv
 </span></code></pre></div>
-<p><code>filter-by-codec</code> 使用实际 reader ID，不依赖扩展名字符串。</p>
 <details class="example">
 <summary>生成文件</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a>orca.csv
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1"></a><a href="#__codelineno-5-1"><span class="linenos" data-linenos="1 "></span></a>optimized.csv
 </span></code></pre></div>
 </details>
+<p>这次只取末帧，得到 <code>OUTCAR</code>、<code>psi4_water.out</code> 和 <code>xtb_opt.out</code> 各一行。
+对比 <a href="../../getting_started/cli/">CLI 初体验</a>的 <code>--frame all</code>，同样 3 份文件会得到 9 行。</p>
+<h2 id="_4">按识别格式导出分子图<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1"></a><a href="#__codelineno-6-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2"></a><a href="#__codelineno-6-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-by-codec<span class="w"> </span>--codec-id<span class="w"> </span>g16log<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3"></a><a href="#__codelineno-6-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>sdf<span class="w"> </span>--output-dir<span class="w"> </span>complexes
+</span></code></pre></div>
+<details class="example">
+<summary>生成文件</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1"></a><a href="#__codelineno-7-1"><span class="linenos" data-linenos="1 "></span></a>complexes/cu_ts.sdf
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2"></a><a href="#__codelineno-7-2"><span class="linenos" data-linenos="2 "></span></a>complexes/mn_complex_sp.sdf
+</span></code></pre></div>
+</details>
+<p><code>filter-by-codec</code> 按实际识别的格式选择两份 Gaussian 日志。
+若要从锰配合物继续构建衍生物，见<a href="../substituent-replacement/">取代基替换</a>。</p>
+<h2 id="check">预检写出条件<a class="headerlink" href="#check" title="Permanent link">&para;</a></h2>
+<p>用 <code>--check</code> 预检 3 份优化结果。此步骤跳过分子图重建、网格采样和渲染，也不会创建文件。</p>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1"></a><a href="#__codelineno-8-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2"></a><a href="#__codelineno-8-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>opt<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3"></a><a href="#__codelineno-8-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>xyz<span class="w"> </span>--check
+</span></code></pre></div>
+<details class="example">
+<summary>报告首行</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1"></a><a href="#__codelineno-9-1"><span class="linenos" data-linenos="1 "></span></a>total=3 succeeded=3 failed=0
+</span></code></pre></div>
+</details>
+<p><code>ready</code> 表示通过预检。报告中 <code>OUTCAR</code> 对应的行提示 XYZ 会丢失晶胞、周期性边界和应力等信息。
+想查看执行结果时，用 <code>format-transform --report</code>。单独运行 <code>molop parse "jobs/*" --report</code> 则查看解析结果。</p>
 <h2 id="xyz">导出最终 XYZ<a class="headerlink" href="#xyz" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1"></a><a href="#__codelineno-9-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;results/*.out&quot;</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2"></a><a href="#__codelineno-9-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>normal<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3"></a><a href="#__codelineno-9-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>xyz<span class="w"> </span>--output-dir<span class="w"> </span>structures
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1"></a><a href="#__codelineno-10-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2"></a><a href="#__codelineno-10-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>opt<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3"></a><a href="#__codelineno-10-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>xyz<span class="w"> </span>--output-dir<span class="w"> </span>optimized-xyz
 </span></code></pre></div>
-<p>结果：<code>structures/</code> 下按源文件主名生成 <code>.xyz</code> 文件。输出目录不存在时 CLI 会创建。</p>
 <details class="example">
 <summary>生成文件</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1"></a><a href="#__codelineno-10-1"><span class="linenos" data-linenos="1 "></span></a>structures/
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2"></a><a href="#__codelineno-10-2"><span class="linenos" data-linenos="2 "></span></a>  water_mp2.xyz
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>optimized-xyz/OUTCAR.xyz
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a>optimized-xyz/psi4_water.xyz
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3"></a><a href="#__codelineno-11-3"><span class="linenos" data-linenos="3 "></span></a>optimized-xyz/xtb_opt.xyz
 </span></code></pre></div>
 </details>
-<h2 id="_3">预览而不写盘<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1"></a><a href="#__codelineno-11-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;water_mp2.out&quot;</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2"></a><a href="#__codelineno-11-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>xyz<span class="w"> </span>--no-write
+<p>CLI 会自动创建输出目录。若要保留晶胞，先按<a href="../conversion/">转换与导出</a>中的方法检查 POSCAR 所需的数据。</p>
+<h2 id="_5">预览双重态结构<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-value<span class="w"> </span>--target<span class="w"> </span>multiplicity<span class="w"> </span>--value<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>format-transform<span class="w"> </span>--format<span class="w"> </span>xyz<span class="w"> </span>--no-write
 </span></code></pre></div>
-<p>终端输出包含源路径和渲染后的 XYZ 文本；不会生成 <code>.xyz</code> 文件。</p>
-<p>共享样例的渲染内容为：</p>
+<p>只有 <code>xtb_opt.out</code> 的末帧是双重态。终端首行显示源路径和原子数 13。
+下面摘录注释和前两个原子的坐标。<code>--no-write</code> 不会生成文件。</p>
 <details class="example">
-<summary>渲染后的 XYZ</summary>
-<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1"></a><a href="#__codelineno-12-1"><span class="linenos" data-linenos="1 "></span></a>3
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2"></a><a href="#__codelineno-12-2"><span class="linenos" data-linenos="2 "></span></a>comment charge 0 multiplicity 1
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3"></a><a href="#__codelineno-12-3"><span class="linenos" data-linenos="3 "></span></a>O               1.7849140000      1.2624220000      0.5119850000
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4"></a><a href="#__codelineno-12-4"><span class="linenos" data-linenos="4 "></span></a>H               2.6482370000      1.0729290000      0.1316310000
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5"></a><a href="#__codelineno-12-5"><span class="linenos" data-linenos="5 "></span></a>H               1.1831680000      1.2568160000     -0.2388350000
+<summary>XYZ 片段</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>comment charge 0 multiplicity 2
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2"></a><a href="#__codelineno-13-2"><span class="linenos" data-linenos="2 "></span></a>N              -2.4128654577     -1.0663076068      0.0155194453
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a>H              -2.4686407966     -1.5488358054      0.9224706326
 </span></code></pre></div>
 </details>
-<h2 id="json">输出 JSON<a class="headerlink" href="#json" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1"></a><a href="#__codelineno-13-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;water_mp2.out&quot;</span><span class="w"> </span>--output-format<span class="w"> </span>json<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2"></a><a href="#__codelineno-13-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>normal<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3"></a><a href="#__codelineno-13-3"><span class="linenos" data-linenos="3 "></span></a><span class="w">  </span>sample<span class="w"> </span>--n<span class="w"> </span><span class="m">1</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">1</span>
+<h2 id="_6">把候选文件路径交给下一个程序<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1"></a><a href="#__codelineno-14-1"><span class="linenos" data-linenos="1 "></span></a>molop<span class="w"> </span>-q<span class="w"> </span>--max-jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>parse<span class="w"> </span><span class="s2">&quot;jobs/*&quot;</span><span class="w"> </span>--output-format<span class="w"> </span>json<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2"></a><a href="#__codelineno-14-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span>filter-state<span class="w"> </span>--state<span class="w"> </span>ts<span class="w"> </span>&gt;<span class="w"> </span>candidates.json
 </span></code></pre></div>
-<p>输出是路径数组。路径为运行环境生成的绝对路径，前缀不会固定；下面只展示路径结构：</p>
 <details class="example">
-<summary>JSON 输出结构</summary>
-<div class="language-json highlight"><span class="filename">JSON</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1"></a><a href="#__codelineno-14-1"><span class="linenos" data-linenos="1 "></span></a><span class="p">[</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2"></a><a href="#__codelineno-14-2"><span class="linenos" data-linenos="2 "></span></a><span class="w">  </span><span class="s2">&quot;&lt;absolute-path-to-working-directory&gt;/water_mp2.out&quot;</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3"></a><a href="#__codelineno-14-3"><span class="linenos" data-linenos="3 "></span></a><span class="p">]</span>
+<summary>生成文件</summary>
+<div class="language-text highlight"><span class="filename">Text Only</span><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1"></a><a href="#__codelineno-15-1"><span class="linenos" data-linenos="1 "></span></a>candidates.json
 </span></code></pre></div>
 </details>
-<h2 id="_4">规则<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p><code>candidates.json</code> 是绝对路径数组，只有 <code>jobs/cu_ts.log</code> 一项。下游程序可直接读取这个数组。
+若只需要候选帧的位置，加上 <a href="../filtering/#ts-frames"><code>--mode frame</code></a> 即可得到每个候选的文件路径和帧号。
+若要获得每一帧的计算结果，改用 <code>to-summary-df --frame all --format json --out frames.json</code>。</p>
+<h2 id="_7">规则<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <ul>
 <li>操作按书写顺序执行。</li>
-<li><code>filter-state</code>、<code>filter-value</code>、<code>filter-by-codec</code> 和 <code>sample</code> 可继续链接。</li>
-<li><code>to-summary-df</code>、<code>format-transform</code>、<code>copy-to</code>、<code>move-to</code>、<code>groupby</code> 和
+<li><code>filter-state</code>（默认的文件模式）、<code>filter-value</code>、<code>filter-by-codec</code> 和 <code>sample</code> 可继续链接。</li>
+<li><code>filter-state --mode frame</code>、<code>to-summary-df</code>、<code>format-transform</code>、<code>copy-to</code>、<code>move-to</code>、<code>groupby</code> 和
   <code>draw-grid-image</code> 是最终操作，之后不能再接业务操作。</li>
 <li>使用 <code>molop parse --help</code> 查看操作列表，使用具体操作的 <code>--help</code> 查看参数。</li>
 </ul>
@@ -4262,7 +4571,7 @@
       <nav class="md-footer__inner md-grid" aria-label="页脚" >
         
           
-          <a href="../structure-recovery/" class="md-footer__link md-footer__link--prev" aria-label="上一页: 结构恢复">
+          <a href="../substituent-replacement/" class="md-footer__link md-footer__link--prev" aria-label="上一页: 取代基替换">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -4272,7 +4581,7 @@
                 上一页
               </span>
               <div class="md-ellipsis">
-                结构恢复
+                取代基替换
               </div>
             </div>
           </a>
