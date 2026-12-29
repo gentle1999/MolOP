@@ -10,8 +10,11 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, overload
 
+from numpy.typing import ArrayLike
+from pint.facets.plain import PlainQuantity
+
 from molop.io.base_models.DataClasses import ScalarGrid
-from molop.io.codec_types import GraphPolicy
+from molop.io.codec_types import FileBundle, GraphPolicy
 from molop.io.export_report import ExportReport
 from molop.io.frame_selection import FrameSelector
 from molop.io.logic.gaussian.input.GaussianInput import (
@@ -26,64 +29,13 @@ from molop.io.logic.gaussian.input.GaussianInput import (
 )
 from molop.io.logic.orca.common import ORCABlock
 from molop.io.logic.qm.input import InputTask
+from molop.io.logic.qm.periodic_writer import CellInput
+from molop.io.logic.vasp.input.incar import IncarInput
+from molop.io.logic.vasp.input.kpoints import KpointsInput
+from molop.io.logic.vasp.input.potcar import PotcarInput
+from molop.io.logic.wavefunction.sampling import GaussianField
 
 class BatchFormatTransformMixin:
-    def check_export(
-        self,
-        format: str,
-        frame: FrameSelector = -1,
-        *,
-        output_dir: str | os.PathLike[str] | None = None,
-        embed_in_one_file: bool = True,
-        write_to_disk: bool | None = None,
-        n_jobs: int = -1,
-        **kwargs: Any,
-    ) -> ExportReport: ...
-    @overload
-    def format_transform(
-        self,
-        format: str,
-        output_dir: str | os.PathLike[str] | None = None,
-        frame: FrameSelector = -1,
-        embed_in_one_file: bool = True,
-        write_to_disk: bool = False,
-        n_jobs: int = -1,
-        *,
-        return_report: Literal[True],
-        **kwargs: Any,
-    ) -> ExportReport:
-        """Pass return_report=True to retain conversion diagnostics and rendered text."""
-        ...
-    @overload
-    def format_transform(
-        self,
-        format: str,
-        output_dir: str | os.PathLike[str] | None = None,
-        frame: FrameSelector = -1,
-        embed_in_one_file: bool = True,
-        write_to_disk: bool = False,
-        n_jobs: int = -1,
-        *,
-        return_report: Literal[False],
-        **kwargs: Any,
-    ) -> dict[str, str | list[str]]:
-        """Pass return_report=True to retain conversion diagnostics and rendered text."""
-        ...
-    @overload
-    def format_transform(
-        self,
-        format: str,
-        output_dir: str | os.PathLike[str] | None = None,
-        frame: FrameSelector = -1,
-        embed_in_one_file: bool = True,
-        write_to_disk: bool = False,
-        n_jobs: int = -1,
-        *,
-        return_report: bool,
-        **kwargs: Any,
-    ) -> dict[str, str | list[str]] | ExportReport:
-        """Pass return_report=True to retain conversion diagnostics and rendered text."""
-        ...
     @overload
     def format_transform(
         self,
@@ -122,14 +74,14 @@ class BatchFormatTransformMixin:
 
         Format behavior
         ---------------
-            Render the selected structure as CML text.
+            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
 
         Format-specific parameters
         --------------------------
             engine : Literal['rdkit', 'openbabel']
                 Format-specific writer argument (optional).
 
-        Render the selected structure as CML text.
+        Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
 
         Returns
         -------
@@ -138,7 +90,124 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/codecs/cml_codec.py:127
+        src/molop/io/logic/coords/frame_models/CMLFileFrame.py:140
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: Literal["cp2kinp"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        method: str | None = ...,
+        basis_set: str | Mapping[str, str] | None = ...,
+        potential: str | Mapping[str, str] | None = ...,
+        basis_set_file: str | None = ...,
+        potential_file: str | None = ...,
+        project_name: str | None = ...,
+        run_type: str | None = ...,
+        charge: int | None = ...,
+        multiplicity: int | None = ...,
+        cell: CellInput | None = ...,
+        pbc: tuple[bool, bool, bool] | None = ...,
+        structure_only: bool = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `cp2kinp` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Render selected CP2K force evaluations or build a new Quickstep input.
+
+        Format-specific parameters
+        --------------------------
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            potential : str | Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            basis_set_file : str | None
+                Format-specific writer argument (optional).
+            potential_file : str | None
+                Format-specific writer argument (optional).
+            project_name : str | None
+                Format-specific writer argument (optional).
+            run_type : str | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            pbc : tuple[bool, bool, bool] | None
+                Format-specific writer argument (optional).
+            structure_only : bool
+                Format-specific writer argument (optional).
+
+        Render selected CP2K force evaluations or build a new Quickstep input.
+
+        Parameters
+        ----------
+        method : str, optional
+            XC_FUNCTIONAL shortcut, for example PBE. Required for new calculations.
+        basis_set : str or mapping, optional
+            Orbital basis for all sites or by CP2K kind or element.
+        potential : str or mapping, optional
+            Potential for all sites or by CP2K kind or element.
+        basis_set_file : str, optional
+            Basis library. New calculations use BASIS_MOLOPT by default.
+        potential_file : str, optional
+            Potential library. New calculations use GTH_POTENTIALS by default.
+        project_name : str, optional
+            CP2K project name shared by the selected evaluations.
+        run_type : str, optional
+            GLOBAL run type. New calculations default to ENERGY_FORCE.
+        charge : int, optional
+            Total charge for the selected evaluations.
+        multiplicity : int, optional
+            Positive spin multiplicity.
+        cell : array or PeriodicCell, optional
+            Three lattice vectors as rows. Bare values are in angstrom.
+        pbc : tuple of bool, optional
+            Periodicity along the three lattice vectors.
+        structure_only : bool, optional
+            Write a geometry template without electronic calculation settings.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/cp2k/input/frame_models/CP2KInpFileFrame.py:222
         """
         ...
     @overload
@@ -154,6 +223,14 @@ class BatchFormatTransformMixin:
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
         grid: ScalarGrid | None = ...,
+        field: GaussianField | None = ...,
+        orbitals: int | Sequence[int] | None = ...,
+        origin: ArrayLike | PlainQuantity | None = ...,
+        axes: ArrayLike | PlainQuantity | None = ...,
+        shape: Sequence[int] | None = ...,
+        spacing: float | PlainQuantity | None = ...,
+        padding: float | PlainQuantity | None = ...,
+        max_values: int | None = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `cube` writer overload.
@@ -179,19 +256,51 @@ class BatchFormatTransformMixin:
 
         Format behavior
         ---------------
-            Write a Cube from the frame's grid or an explicitly supplied scalar field.
+            Write a stored Cube grid or sample a molecular Gaussian field on request.
 
         Format-specific parameters
         --------------------------
             grid : ScalarGrid | None
                 Format-specific writer argument (optional).
+            field : GaussianField | None
+                Format-specific writer argument (optional).
+            orbitals : int | Sequence[int] | None
+                Format-specific writer argument (optional).
+            origin : ArrayLike | PlainQuantity | None
+                Format-specific writer argument (optional).
+            axes : ArrayLike | PlainQuantity | None
+                Format-specific writer argument (optional).
+            shape : Sequence[int] | None
+                Format-specific writer argument (optional).
+            spacing : float | PlainQuantity | None
+                Format-specific writer argument (optional).
+            padding : float | PlainQuantity | None
+                Format-specific writer argument (optional).
+            max_values : int | None
+                Format-specific writer argument (optional).
 
-        Write a Cube from the frame's grid or an explicitly supplied scalar field.
+        Write a stored Cube grid or sample a molecular Gaussian field on request.
 
         Parameters
         ----------
         grid : ScalarGrid, optional
             Sampled field to write. The CLI accepts a JSON object for small grids.
+        field : str, optional
+            Compute electron_density, spin_density or orbital from the wavefunction.
+        orbitals : int or sequence of int, optional
+            Zero-based MO rows for an orbital field, in output order.
+        origin : array, optional
+            First grid point in bohr. Supply with axes and shape.
+        axes : array, optional
+            Three step vectors in bohr, one per row.
+        shape : sequence of int, optional
+            Three positive sample counts. The CLI accepts JSON arrays.
+        spacing : float, optional
+            Step in bohr for an automatic Cartesian grid. Defaults to 0.25.
+        padding : float, optional
+            Margin in bohr around the centers. Defaults to 5.
+        max_values : int, optional
+            Limit on computed scalar values across all channels. None disables it.
 
         Returns
         -------
@@ -200,7 +309,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:63
+        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:188
         """
         ...
     @overload
@@ -240,13 +349,13 @@ class BatchFormatTransformMixin:
 
         Format behavior
         ---------------
-            Render the selected structure as fakeg text.
+            Render a log body. The file owns headers, Link1 boundaries and step numbers.
 
         Format-specific parameters
         --------------------------
             None.
 
-        Render the selected structure as fakeg text.
+        Render a log body. The file owns headers, Link1 boundaries and step numbers.
 
         Returns
         -------
@@ -255,7 +364,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
+        src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py:268
         """
         ...
     @overload
@@ -506,12 +615,11 @@ class BatchFormatTransformMixin:
               implicitly in either direction.
 
         add_gjf_connectivity : bool, default False
-            Whether to append a Gaussian connectivity section after the molecule
-            coordinate block.
-
-            When enabled, use the graph for the rendered molecule. An explicit
-            molecule specification supplies its own geometry. A missing or
-            unverified graph raises ``ValueError`` before any output is written.
+            Enable ``Geom=Connectivity`` and write one connectivity section. Reuse
+            an explicit section or a saved Gaussian table with known bond orders
+            before considering the molecular graph. A replacement molecule needs
+            its own table or geometry. False preserves a native connectivity
+            section without requesting new bonds.
 
         **kwargs
             Extra keyword arguments forwarded to downstream section, fragment,
@@ -540,7 +648,136 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:109
+        src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:133
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: Literal["incar"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        incar: IncarInput | None = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `incar` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write only the INCAR controls for each selected frame.
+
+        Format-specific parameters
+        --------------------------
+            incar : IncarInput | None
+                Format-specific writer argument (optional).
+
+        Write only the INCAR controls for each selected frame.
+
+        Parameters
+        ----------
+        incar : IncarInput, optional
+            INCAR text or a mapping of VASP tags to values, replacing the frame's controls.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/vasp/input/frame_models/INCARFileFrame.py:60
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: Literal["kpoints"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        kpoints: KpointsInput | None = ...,
+        title: str | None = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `kpoints` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write only the KPOINTS sampling specification for each selected frame.
+
+        Format-specific parameters
+        --------------------------
+            kpoints : KpointsInput | None
+                Format-specific writer argument (optional).
+            title : str | None
+                Format-specific writer argument (optional).
+
+        Write only the KPOINTS sampling specification for each selected frame.
+
+        Parameters
+        ----------
+        kpoints : KpointsInput, optional
+            KPOINTS text, three mesh divisions or a mapping describing the mesh or weighted list.
+        title : str, optional
+            Replace the first line of the KPOINTS document.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/vasp/input/frame_models/KPOINTSFileFrame.py:64
         """
         ...
     @overload
@@ -556,6 +793,7 @@ class BatchFormatTransformMixin:
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
         occupied_only: bool = ...,
+        structure_only: bool = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `molden` writer overload.
@@ -581,14 +819,23 @@ class BatchFormatTransformMixin:
 
         Format behavior
         ---------------
-            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+            Write Gaussian orbitals, or complete normal modes when no wavefunction is present.
 
         Format-specific parameters
         --------------------------
             occupied_only : bool
                 Format-specific writer argument (optional).
+            structure_only : bool
+                Format-specific writer argument (optional).
 
-        Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+        Write Gaussian orbitals, or complete normal modes when no wavefunction is present.
+
+        Parameters
+        ----------
+        structure_only : bool
+            Write only coordinates, using Molden XYZ for multiple geometries.
+        occupied_only : bool
+            Require orbitals and write only those with positive occupation.
 
         Returns
         -------
@@ -597,7 +844,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
+        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:119
         """
         ...
     @overload
@@ -694,7 +941,79 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:62
+        src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:101
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: Literal["poscar"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        cell: CellInput | None = ...,
+        coordinate_mode: Literal["direct", "cartesian"] | None = ...,
+        title: str | None = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `poscar` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write one POSCAR geometry per document, preserving selective dynamics.
+
+        Format-specific parameters
+        --------------------------
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            coordinate_mode : Literal['direct', 'cartesian'] | None
+                Format-specific writer argument (optional).
+            title : str | None
+                Format-specific writer argument (optional).
+
+        Write one POSCAR geometry per document, preserving selective dynamics.
+
+        Parameters
+        ----------
+        cell : CellInput, optional
+            Supply lattice vectors in angstrom or a PeriodicCell. Cartesian positions stay fixed.
+        coordinate_mode : str, optional
+            Write direct or cartesian positions. Defaults to the source mode or direct.
+        title : str, optional
+            Replace the first line of the file with a single-line title.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/vasp/structure/frame_models/VASPStructureFileFrame.py:87
         """
         ...
     @overload
@@ -790,7 +1109,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/psi4/input/frame_models/Psi4InpFileFrame.py:28
+        src/molop/io/logic/psi4/input/frame_models/Psi4InpFileFrame.py:241
         """
         ...
     @overload
@@ -881,7 +1200,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/qchem/input/frame_models/QChemInpFileFrame.py:25
+        src/molop/io/logic/qchem/input/frame_models/QChemInpFileFrame.py:197
         """
         ...
     @overload
@@ -897,6 +1216,9 @@ class BatchFormatTransformMixin:
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
         engine: Literal["rdkit", "openbabel"] = ...,
+        embed_populations: bool = ...,
+        embed_bond_orders: bool = ...,
+        embed_nmr: bool = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `sdf` writer overload.
@@ -928,11 +1250,20 @@ class BatchFormatTransformMixin:
         --------------------------
             engine : Literal['rdkit', 'openbabel']
                 Format-specific writer argument (optional).
+            embed_populations : bool
+                Format-specific writer argument (optional).
+            embed_bond_orders : bool
+                Format-specific writer argument (optional).
+            embed_nmr : bool
+                Format-specific writer argument (optional).
 
         Render the SDFFileFrame as a string.
 
         Args:
             engine (Literal["rdkit", "openbabel"], optional): The engine to use for rendering. Defaults to "rdkit".
+            embed_populations (bool): Include available atomic populations with RDKit.
+            embed_bond_orders (bool): Annotate existing bonds with available bond orders.
+            embed_nmr (bool): Include available atomic shielding properties in ppm.
 
         Returns:
             str: The rendered SDFFileFrame.
@@ -944,7 +1275,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
+        src/molop/io/logic/coords/frame_models/SDFFileFrame.py:77
         """
         ...
     @overload
@@ -959,6 +1290,7 @@ class BatchFormatTransformMixin:
         *,
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
+        keep_hydrogens: bool = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `smi` writer overload.
@@ -984,13 +1316,17 @@ class BatchFormatTransformMixin:
 
         Format behavior
         ---------------
-            Render the selected structure as a SMILES string.
+            Render the graph as SMILES.
 
         Format-specific parameters
         --------------------------
-            None.
+            keep_hydrogens : bool
+                Format-specific writer argument (optional).
 
-        Render the selected structure as a SMILES string.
+        Render the graph as SMILES.
+
+        Args:
+            keep_hydrogens (bool): Keep explicit hydrogen atoms by default. Set False for compact SMILES.
 
         Returns
         -------
@@ -999,7 +1335,119 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
+        src/molop/io/logic/coords/frame_models/SMIFileFrame.py:44
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: Literal["vaspinp"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        cell: CellInput | None = ...,
+        coordinate_mode: Literal["direct", "cartesian"] | None = ...,
+        title: str | None = ...,
+        incar: IncarInput | None = ...,
+        kpoints: KpointsInput | None = ...,
+        kpoints_title: str | None = ...,
+        potcar: PotcarInput | None = ...,
+        potential_dir: str | os.PathLike[str] | None = ...,
+        potentials: Mapping[str, str] | None = ...,
+        require_potcar: bool = ...,
+        overwrite: bool = ...,
+        **kwargs: Any,
+    ) -> dict[str, FileBundle | list[FileBundle]]:
+        """Transform using the `vaspinp` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Render one VASP calculation directory per selected structure.
+
+        Format-specific parameters
+        --------------------------
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            coordinate_mode : Literal['direct', 'cartesian'] | None
+                Format-specific writer argument (optional).
+            title : str | None
+                Format-specific writer argument (optional).
+            incar : IncarInput | None
+                Format-specific writer argument (optional).
+            kpoints : KpointsInput | None
+                Format-specific writer argument (optional).
+            kpoints_title : str | None
+                Format-specific writer argument (optional).
+            potcar : PotcarInput | None
+                Format-specific writer argument (optional).
+            potential_dir : str | os.PathLike[str] | None
+                Format-specific writer argument (optional).
+            potentials : Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            require_potcar : bool
+                Format-specific writer argument (optional).
+            overwrite : bool
+                Format-specific writer argument (optional).
+
+        Render one VASP calculation directory per selected structure.
+
+        Parameters
+        ----------
+        cell : CellInput, optional
+            Supply lattice vectors in angstrom or a PeriodicCell.
+        coordinate_mode : str, optional
+            Write direct or cartesian positions.
+        title : str, optional
+            Set the POSCAR title.
+        incar : IncarInput, optional
+            INCAR text or a mapping of tags. KSPACING replaces KPOINTS.
+        kpoints : KpointsInput, optional
+            A mesh, weighted list or KPOINTS text.
+        kpoints_title : str, optional
+            Set the KPOINTS title.
+        potcar : PotcarInput, optional
+            A local concatenated POTCAR path or a mapping from elements to local files.
+        potential_dir : str, optional
+            Local library containing a POTCAR file under each potential name.
+        potentials : Mapping, optional
+            Map elements to potential names in that library.
+        require_potcar : bool, optional
+            Reject an incomplete job if local potentials are unavailable.
+        overwrite : bool, optional
+            Allow replacing existing members without overwriting sources or links.
+
+        Returns
+        -------
+        dict[str, FileBundle | list[FileBundle]]
+            File bundles by source path.
+
+        Source
+        ------
+        src/molop/io/logic/vasp/input/frame_models/VASPInputFileFrame.py:141
         """
         ...
     @overload
@@ -1056,7 +1504,85 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
+        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:79
+        """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: Literal["xdatcar"],
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        graph_policy: GraphPolicy | None = None,
+        return_report: Literal[False] = False,
+        cell: CellInput | None = ...,
+        coordinate_mode: Literal["direct", "cartesian"] | None = ...,
+        title: str | None = ...,
+        include_selective_dynamics: bool | None = ...,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]]:
+        """Transform using the `xdatcar` writer overload.
+
+        Parameters
+        ----------
+        format :
+            Target output format literal for this overload.
+        output_dir :
+            Output directory used only when `write_to_disk=True`; omitted paths default to source directories.
+        frame :
+            Frame selector forwarded to per-file rendering.
+        embed_in_one_file :
+            Whether selected frames are embedded into one file when supported by the format.
+        n_jobs :
+            Parallelism used by batch transform.
+        write_to_disk :
+            Whether rendered content is written to disk; omitted paths default to source directories.
+        graph_policy :
+            Molecular graph policy used before rendering (for example, `"prefer"`).
+        **kwargs :
+            Additional writer options accepted by the implementation.
+
+        Format behavior
+        ---------------
+            Write selected XDATCAR configurations, retaining changes in the lattice.
+
+        Format-specific parameters
+        --------------------------
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            coordinate_mode : Literal['direct', 'cartesian'] | None
+                Format-specific writer argument (optional).
+            title : str | None
+                Format-specific writer argument (optional).
+            include_selective_dynamics : bool | None
+                Format-specific writer argument (optional).
+
+        Write selected XDATCAR configurations, retaining changes in the lattice.
+
+        Parameters
+        ----------
+        cell : CellInput, optional
+            Override the cell for every selected frame, keeping Cartesian positions fixed.
+        coordinate_mode : str, optional
+            Write direct or cartesian positions. Defaults to direct for new trajectories.
+        title : str, optional
+            Use this single-line title for each segment.
+        include_selective_dynamics : bool, optional
+            Include available T/F flags as an extension. By default only preserve existing
+            XDATCAR flags. Set to false for readers that expect three numbers per row.
+
+        Returns
+        -------
+        dict[str, str | list[str]]
+            Mapping from source path to rendered text output(s).
+
+        Source
+        ------
+        src/molop/io/logic/vasp/structure/frame_models/VASPStructureFileFrame.py:128
         """
         ...
     @overload
@@ -1072,6 +1598,7 @@ class BatchFormatTransformMixin:
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
         comment: str | None = ...,
+        blank_comment: bool = ...,
         **kwargs: Any,
     ) -> dict[str, str | list[str]]:
         """Transform using the `xyz` writer overload.
@@ -1103,11 +1630,14 @@ class BatchFormatTransformMixin:
         --------------------------
             comment : str | None
                 Format-specific writer argument (optional).
+            blank_comment : bool
+                Format-specific writer argument (optional).
 
         Render the XYZ file frame as a string.
 
         Args:
             comment (str | None): The comment to use. Defaults to None.
+            blank_comment (bool): Use the blank comment and fixed precision of to_XYZ().
 
         Returns:
             str: The rendered XYZ file frame.
@@ -1119,7 +1649,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/coords/frame_models/XYZFileFrame.py:38
+        src/molop/io/logic/coords/frame_models/XYZFileFrame.py:156
         """
         ...
     @overload
@@ -1135,7 +1665,7 @@ class BatchFormatTransformMixin:
         graph_policy: GraphPolicy | None = None,
         return_report: Literal[False] = False,
         **kwargs: Any,
-    ) -> dict[str, str | list[str]]:
+    ) -> dict[str, str | list[str]] | dict[str, FileBundle | list[FileBundle]]:
         """Transform using a format string and format-specific writer options.
 
         Parameters
@@ -1160,17 +1690,25 @@ class BatchFormatTransformMixin:
         Format behavior by format
         -------------------------
         cml :
-            Render the selected structure as CML text.
+            Render a molecule as Marvin XML with RDKit or as CML with Open Babel.
+        cp2kinp :
+            Render selected CP2K force evaluations or build a new Quickstep input.
         cube :
-            Write a Cube from the frame's grid or an explicitly supplied scalar field.
+            Write a stored Cube grid or sample a molecular Gaussian field on request.
         fakeg :
-            Render the selected structure as fakeg text.
+            Render a log body. The file owns headers, Link1 boundaries and step numbers.
         gjf :
             Render the current GJF frame as Gaussian input text.
+        incar :
+            Write only the INCAR controls for each selected frame.
+        kpoints :
+            Write only the KPOINTS sampling specification for each selected frame.
         molden :
-            Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+            Write Gaussian orbitals, or complete normal modes when no wavefunction is present.
         orcainp :
             Render a canonical ORCA input frame.
+        poscar :
+            Write one POSCAR geometry per document, preserving selective dynamics.
         psi4inp :
             Render a Psi4 Psithon input with literal options and driver calls.
         qcheminp :
@@ -1178,9 +1716,13 @@ class BatchFormatTransformMixin:
         sdf :
             Render the SDFFileFrame as a string.
         smi :
-            Render the selected structure as a SMILES string.
+            Render the graph as SMILES.
+        vaspinp :
+            Render one VASP calculation directory per selected structure.
         wfn :
             Write the Gaussian basis and orbitals. Set occupied_only to omit virtual orbitals.
+        xdatcar :
+            Write selected XDATCAR configurations, retaining changes in the lattice.
         xyz :
             Render the XYZ file frame as a string.
 
@@ -1189,8 +1731,49 @@ class BatchFormatTransformMixin:
         cml :
             engine : Literal['rdkit', 'openbabel']
                 Format-specific writer argument (optional).
+        cp2kinp :
+            method : str | None
+                Format-specific writer argument (optional).
+            basis_set : str | Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            potential : str | Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            basis_set_file : str | None
+                Format-specific writer argument (optional).
+            potential_file : str | None
+                Format-specific writer argument (optional).
+            project_name : str | None
+                Format-specific writer argument (optional).
+            run_type : str | None
+                Format-specific writer argument (optional).
+            charge : int | None
+                Format-specific writer argument (optional).
+            multiplicity : int | None
+                Format-specific writer argument (optional).
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            pbc : tuple[bool, bool, bool] | None
+                Format-specific writer argument (optional).
+            structure_only : bool
+                Format-specific writer argument (optional).
         cube :
             grid : ScalarGrid | None
+                Format-specific writer argument (optional).
+            field : GaussianField | None
+                Format-specific writer argument (optional).
+            orbitals : int | Sequence[int] | None
+                Format-specific writer argument (optional).
+            origin : ArrayLike | PlainQuantity | None
+                Format-specific writer argument (optional).
+            axes : ArrayLike | PlainQuantity | None
+                Format-specific writer argument (optional).
+            shape : Sequence[int] | None
+                Format-specific writer argument (optional).
+            spacing : float | PlainQuantity | None
+                Format-specific writer argument (optional).
+            padding : float | PlainQuantity | None
+                Format-specific writer argument (optional).
+            max_values : int | None
                 Format-specific writer argument (optional).
         fakeg :
             None.
@@ -1225,8 +1808,18 @@ class BatchFormatTransformMixin:
                 Format-specific writer argument (optional).
             multiplicity : int | None
                 Format-specific writer argument (optional).
+        incar :
+            incar : IncarInput | None
+                Format-specific writer argument (optional).
+        kpoints :
+            kpoints : KpointsInput | None
+                Format-specific writer argument (optional).
+            title : str | None
+                Format-specific writer argument (optional).
         molden :
             occupied_only : bool
+                Format-specific writer argument (optional).
+            structure_only : bool
                 Format-specific writer argument (optional).
         orcainp :
             keywords : str | Sequence[str] | None
@@ -1248,6 +1841,13 @@ class BatchFormatTransformMixin:
             basis_set : str | None
                 Format-specific writer argument (optional).
             task : InputTask | None
+                Format-specific writer argument (optional).
+        poscar :
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            coordinate_mode : Literal['direct', 'cartesian'] | None
+                Format-specific writer argument (optional).
+            title : str | None
                 Format-specific writer argument (optional).
         psi4inp :
             method : str | None
@@ -1288,33 +1888,157 @@ class BatchFormatTransformMixin:
         sdf :
             engine : Literal['rdkit', 'openbabel']
                 Format-specific writer argument (optional).
+            embed_populations : bool
+                Format-specific writer argument (optional).
+            embed_bond_orders : bool
+                Format-specific writer argument (optional).
+            embed_nmr : bool
+                Format-specific writer argument (optional).
         smi :
-            None.
+            keep_hydrogens : bool
+                Format-specific writer argument (optional).
+        vaspinp :
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            coordinate_mode : Literal['direct', 'cartesian'] | None
+                Format-specific writer argument (optional).
+            title : str | None
+                Format-specific writer argument (optional).
+            incar : IncarInput | None
+                Format-specific writer argument (optional).
+            kpoints : KpointsInput | None
+                Format-specific writer argument (optional).
+            kpoints_title : str | None
+                Format-specific writer argument (optional).
+            potcar : PotcarInput | None
+                Format-specific writer argument (optional).
+            potential_dir : str | os.PathLike[str] | None
+                Format-specific writer argument (optional).
+            potentials : Mapping[str, str] | None
+                Format-specific writer argument (optional).
+            require_potcar : bool
+                Format-specific writer argument (optional).
+            overwrite : bool
+                Format-specific writer argument (optional).
         wfn :
             occupied_only : bool
+                Format-specific writer argument (optional).
+        xdatcar :
+            cell : CellInput | None
+                Format-specific writer argument (optional).
+            coordinate_mode : Literal['direct', 'cartesian'] | None
+                Format-specific writer argument (optional).
+            title : str | None
+                Format-specific writer argument (optional).
+            include_selective_dynamics : bool | None
                 Format-specific writer argument (optional).
         xyz :
             comment : str | None
                 Format-specific writer argument (optional).
+            blank_comment : bool
+                Format-specific writer argument (optional).
 
         Returns
         -------
-        dict[str, str | list[str]]
-            Mapping from source path to rendered text output(s).
+        dict[str, str | list[str]] | dict[str, FileBundle | list[FileBundle]]
+            Mapping from source paths to text or file bundles.
 
         Source
         ------
-        cml : src/molop/io/codecs/cml_codec.py:127
-        cube : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:63
-        fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py
-        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:109
-        molden : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
-        orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:62
-        psi4inp : src/molop/io/logic/psi4/input/frame_models/Psi4InpFileFrame.py:28
-        qcheminp : src/molop/io/logic/qchem/input/frame_models/QChemInpFileFrame.py:25
-        sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:19
-        smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:19
-        wfn : src/molop/io/logic/wavefunction/models/WavefunctionFile.py:38
-        xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:38
+        cml : src/molop/io/logic/coords/frame_models/CMLFileFrame.py:140
+        cp2kinp : src/molop/io/logic/cp2k/input/frame_models/CP2KInpFileFrame.py:222
+        cube : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:188
+        fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py:268
+        gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:133
+        incar : src/molop/io/logic/vasp/input/frame_models/INCARFileFrame.py:60
+        kpoints : src/molop/io/logic/vasp/input/frame_models/KPOINTSFileFrame.py:64
+        molden : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:119
+        orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:101
+        poscar : src/molop/io/logic/vasp/structure/frame_models/VASPStructureFileFrame.py:87
+        psi4inp : src/molop/io/logic/psi4/input/frame_models/Psi4InpFileFrame.py:241
+        qcheminp : src/molop/io/logic/qchem/input/frame_models/QChemInpFileFrame.py:197
+        sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:77
+        smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:44
+        vaspinp : src/molop/io/logic/vasp/input/frame_models/VASPInputFileFrame.py:141
+        wfn : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:79
+        xdatcar : src/molop/io/logic/vasp/structure/frame_models/VASPStructureFileFrame.py:128
+        xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:156
         """
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: ExportReport,
+        *,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        return_report: Literal[False] = False,
+    ) -> dict[str, str | list[str]] | dict[str, FileBundle | list[FileBundle]]:
+        """Execute a checked plan once and reuse its rendered output on subsequent calls."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: ExportReport,
+        *,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        return_report: Literal[True],
+    ) -> ExportReport:
+        """Execute a checked plan once and reuse its rendered output on subsequent calls."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: ExportReport,
+        *,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        return_report: bool,
+    ) -> dict[str, str | list[str]] | dict[str, FileBundle | list[FileBundle]] | ExportReport:
+        """Execute a checked plan once and reuse its rendered output on subsequent calls."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        return_report: Literal[True],
+        **kwargs: Any,
+    ) -> ExportReport:
+        """Preflight and render by name. Pass return_report=True for diagnostics and output."""
+        ...
+    @overload
+    def format_transform(
+        self,
+        format: str,
+        output_dir: str | os.PathLike[str] | None = None,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool = False,
+        n_jobs: int = -1,
+        *,
+        return_report: bool,
+        **kwargs: Any,
+    ) -> dict[str, str | list[str]] | dict[str, FileBundle | list[FileBundle]] | ExportReport:
+        """Preflight and render by name. Pass return_report=True for diagnostics and output."""
+        ...
+    def check_export(
+        self,
+        format: str,
+        frame: FrameSelector = -1,
+        *,
+        output_dir: str | os.PathLike[str] | None = None,
+        embed_in_one_file: bool = True,
+        write_to_disk: bool | None = None,
+        n_jobs: int = -1,
+        strict: bool = False,
+        **kwargs: Any,
+    ) -> ExportReport:
+        """Refresh changed records on reuse. Set strict=True to check array contents."""
         ...

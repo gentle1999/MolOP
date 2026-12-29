@@ -87,7 +87,9 @@ def test_format_transform_public_signature_contract() -> None:
 def test_export_check_accepts_the_same_writer_arguments(mixin) -> None:
     params = signature(mixin.check_export).parameters
     transform = signature(mixin.format_transform).parameters
-    assert set(params) == set(transform) - {"return_report"}
+    assert set(params) - {"strict"} == set(transform) - {"return_report"}
+    assert params["strict"].kind is Parameter.KEYWORD_ONLY
+    assert params["strict"].default is False
     assert params["write_to_disk"].default is None
     assert params["write_to_disk"].kind is Parameter.KEYWORD_ONLY
     assert params["format"].kind is Parameter.POSITIONAL_OR_KEYWORD

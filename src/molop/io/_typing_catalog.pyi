@@ -8,18 +8,31 @@ from __future__ import annotations
 
 from typing import TypeAlias
 
+from molop.io.logic.coords.frame_models.CMLFileFrame import CMLFileFrameDisk
+from molop.io.logic.coords.frame_models.OpenBabelFileFrame import OpenBabelFileFrameDisk
 from molop.io.logic.coords.frame_models.SDFFileFrame import SDFFileFrameDisk
 from molop.io.logic.coords.frame_models.SMIFileFrame import SMIFileFrameDisk
-from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameDisk
+from molop.io.logic.coords.frame_models.XYZFileFrame import (
+    ExtendedXYZFileFrameDisk,
+    XYZFileFrameDisk,
+)
+from molop.io.logic.coords.models.CMLFile import CMLFileDisk
+from molop.io.logic.coords.models.OpenBabelFile import OpenBabelFileDisk
 from molop.io.logic.coords.models.SDFFile import SDFFileDisk
 from molop.io.logic.coords.models.SMIFile import SMIFileDisk
 from molop.io.logic.coords.models.XYZFile import XYZFileDisk
+from molop.io.logic.cp2k.input.frame_models.CP2KInpFileFrame import CP2KInpFileFrameDisk
+from molop.io.logic.cp2k.input.models.CP2KInpFile import CP2KInpFileDisk
+from molop.io.logic.cp2k.output.frame_models.CP2KOutputFileFrame import CP2KOutputFileFrameDisk
+from molop.io.logic.cp2k.output.models.CP2KOutputFile import CP2KOutputFileDisk
 from molop.io.logic.gaussian.fchk.output.frame_models.G16FchkFileFrame import G16FchkFileFrameDisk
 from molop.io.logic.gaussian.fchk.output.models.G16FchkFile import G16FchkFileDisk
 from molop.io.logic.gaussian.input.frame_models.GJFFileFrame import GJFFileFrameDisk
 from molop.io.logic.gaussian.input.models.GJFFile import GJFFileDisk
 from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameDisk
 from molop.io.logic.gaussian.log.models.G16LogFile import G16LogFileDisk
+from molop.io.logic.orca.hessian.frame_models.ORCAHessianFileFrame import ORCAHessianFileFrameDisk
+from molop.io.logic.orca.hessian.models.ORCAHessianFile import ORCAHessianFileDisk
 from molop.io.logic.orca.input.frame_models.ORCAInpFileFrame import ORCAInpFileFrameDisk
 from molop.io.logic.orca.input.models.ORCAInpFile import ORCAInpFileDisk
 from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import ORCALogFileFrameDisk
@@ -36,18 +49,58 @@ from molop.io.logic.qchem.output.frame_models.QChemFileFrame import QChemFileFra
 from molop.io.logic.qchem.output.models.QChemFile import QChemFileDisk
 from molop.io.logic.qm.frame_models.EngradFileFrame import EngradFileFrameDisk
 from molop.io.logic.qm.models.EngradFile import EngradFileDisk
-from molop.io.logic.wavefunction.frame_models.WavefunctionFileFrame import WavefunctionFileFrameDisk
-from molop.io.logic.wavefunction.models.WavefunctionFile import WavefunctionFileDisk
+from molop.io.logic.vasp.input.frame_models.INCARFileFrame import INCARFileFrameDisk
+from molop.io.logic.vasp.input.frame_models.KPOINTSFileFrame import KPOINTSFileFrameDisk
+from molop.io.logic.vasp.input.frame_models.VASPInputFileFrame import VASPInputFileFrameDisk
+from molop.io.logic.vasp.input.models.INCARFile import INCARFileDisk
+from molop.io.logic.vasp.input.models.KPOINTSFile import KPOINTSFileDisk
+from molop.io.logic.vasp.input.models.VASPInputFile import VASPInputFileDisk
+from molop.io.logic.vasp.output.frame_models.VASPOutputFileFrame import VASPOutputFileFrameDisk
+from molop.io.logic.vasp.output.models.VASPOutputFile import VASPOutputFileDisk
+from molop.io.logic.vasp.structure.frame_models.VASPStructureFileFrame import (
+    POSCARFileFrameDisk,
+    VASPStructureFileFrameDisk,
+    XDATCARFileFrameDisk,
+)
+from molop.io.logic.vasp.structure.models.VASPStructureFile import (
+    POSCARFileDisk,
+    VASPStructureFileDisk,
+    XDATCARFileDisk,
+)
+from molop.io.logic.vasp.xml.frame_models.VasprunFileFrame import VasprunFileFrameDisk
+from molop.io.logic.vasp.xml.models.VasprunFile import VasprunFileDisk
+from molop.io.logic.wavefunction.frame_models.WavefunctionFileFrame import (
+    CubeFileFrameDisk,
+    MoldenFileFrameDisk,
+    WavefunctionFileFrameDisk,
+    WFNFileFrameDisk,
+)
+from molop.io.logic.wavefunction.models.WavefunctionFile import (
+    CubeFileDisk,
+    MoldenFileDisk,
+    WavefunctionFileDisk,
+    WFNFileDisk,
+)
 from molop.io.logic.xtb.output.frame_models.XTBOutputFileFrame import XTBOutputFileFrameDisk
 from molop.io.logic.xtb.output.models.XTBOutputFile import XTBOutputFileDisk
 
 FileDiskObj: TypeAlias = (
-    EngradFileDisk
+    CMLFileDisk
+    | CP2KInpFileDisk
+    | CP2KOutputFileDisk
+    | CubeFileDisk
+    | EngradFileDisk
     | G16FchkFileDisk
     | G16LogFileDisk
     | GJFFileDisk
+    | INCARFileDisk
+    | KPOINTSFileDisk
+    | MoldenFileDisk
+    | ORCAHessianFileDisk
     | ORCAInpFileDisk
     | ORCALogFileDisk
+    | OpenBabelFileDisk
+    | POSCARFileDisk
     | Psi4FileDisk
     | Psi4InpFileDisk
     | PySCFFileDisk
@@ -55,17 +108,34 @@ FileDiskObj: TypeAlias = (
     | QChemInpFileDisk
     | SDFFileDisk
     | SMIFileDisk
+    | VASPInputFileDisk
+    | VASPOutputFileDisk
+    | VASPStructureFileDisk
+    | VasprunFileDisk
+    | WFNFileDisk
     | WavefunctionFileDisk
+    | XDATCARFileDisk
     | XTBOutputFileDisk
     | XYZFileDisk
 )
 FrameDiskObj: TypeAlias = (
-    EngradFileFrameDisk
+    CMLFileFrameDisk
+    | CP2KInpFileFrameDisk
+    | CP2KOutputFileFrameDisk
+    | CubeFileFrameDisk
+    | EngradFileFrameDisk
+    | ExtendedXYZFileFrameDisk
     | G16FchkFileFrameDisk
     | G16LogFileFrameDisk
     | GJFFileFrameDisk
+    | INCARFileFrameDisk
+    | KPOINTSFileFrameDisk
+    | MoldenFileFrameDisk
+    | ORCAHessianFileFrameDisk
     | ORCAInpFileFrameDisk
     | ORCALogFileFrameDisk
+    | OpenBabelFileFrameDisk
+    | POSCARFileFrameDisk
     | Psi4FileFrameDisk
     | Psi4InpFileFrameDisk
     | PySCFFileFrameDisk
@@ -73,7 +143,13 @@ FrameDiskObj: TypeAlias = (
     | QChemInpFileFrameDisk
     | SDFFileFrameDisk
     | SMIFileFrameDisk
+    | VASPInputFileFrameDisk
+    | VASPOutputFileFrameDisk
+    | VASPStructureFileFrameDisk
+    | VasprunFileFrameDisk
+    | WFNFileFrameDisk
     | WavefunctionFileFrameDisk
+    | XDATCARFileFrameDisk
     | XTBOutputFileFrameDisk
     | XYZFileFrameDisk
 )
