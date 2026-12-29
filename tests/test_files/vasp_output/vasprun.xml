@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<modeling>
+  <generator><i name="program">vasp</i><i name="version">6.3.0</i></generator>
+  <incar><i name="PSTRESS">1.0</i><i name="IBRION">-1</i></incar>
+  <atominfo>
+    <atoms>2</atoms>
+    <array name="atoms"><set><rc><c>C</c><c>1</c></rc><rc><c>C</c><c>1</c></rc></set></array>
+    <array name="atomtypes"><set><rc><c>2</c><c>C</c><c>12.011</c><c>4.0</c></rc></set></array>
+  </atominfo>
+  <calculation>
+    <scstep><energy><i name="e_fr_energy">-20.24695937</i><i name="e_0_energy">-20.24720095</i></energy></scstep>
+    <structure>
+      <crystal><varray name="basis"><v>2 0 0</v><v>0 2 0</v><v>0 0 2.8437058125</v></varray></crystal>
+      <varray name="positions"><v>0 0 0</v><v>0.5 0.5 0.5</v></varray>
+    </structure>
+    <varray name="forces"><v>0 0 0</v><v>0 0 0</v></varray>
+    <energy>
+      <i name="e_fr_energy">-20.23985977</i>
+      <i name="e_wo_entrp">-20.24058451</i>
+      <i name="e_0_energy">-20.24010135</i>
+    </energy>
+  </calculation>
+</modeling>

@@ -1,0 +1,14 @@
+Al oxide test
+  2.0
+  1.0 0.0 0.0
+  0.5 1.0 0.0
+  0.0 0.5 1.5
+  Al O
+  2 3
+Selective dynamics
+Direct
+  0 0 0 T F T
+  .5 .5 .5 F F F
+  .25 0 .75 T T T
+  1.1 0.5 -0.1 F T F
+  0 0 1 T F F
