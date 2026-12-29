@@ -177,6 +177,35 @@ def test_cml_coordinate_only_atom_uses_electron_parity():
     assert frame.topology_reconstruction_status is None
 
 
+@pytest.mark.parametrize("named,detection", [(True, "cml"), (False, "openbabel")])
+def test_cml_fractional_positions_use_the_selected_molecules_crystal(named, detection):
+    parameters = {"a": 3, "b": 4, "c": 5, "alpha": 90, "beta": 90, "gamma": 120}
+    scalars = []
+    for key, value in parameters.items():
+        unit = "angstrom" if key in ("a", "b", "c") else "degree"
+        attrs = f' title="{key}" units="units:{unit}"' if named else ""
+        scalars.append(f"<scalar{attrs}>{value}</scalar>")
+    if named:
+        scalars.reverse()
+    record = (
+        '<cml><molecule><atom elementType="He"/></molecule>'
+        f"<molecule><crystal>{''.join(scalars)}</crystal>"
+        '<atomArray><atom id="c" elementType="C" xFract=".5" yFract=".2" zFract=".4"/>'
+        '<atom id="o" elementType="O" x3="1.1" y3="0" z3="3.2"/></atomArray>'
+        '<bondArray><bond atomRefs2="c o" order="D"/></bondArray></molecule></cml>'
+    )
+    frame = AutoTextParser(record, parser_detection=detection, only_last_frame=True)[0]
+    expected = [[1.1, np.sqrt(0.48), 2], [1.1, 0, 3.2]]
+    np.testing.assert_allclose(frame.coords.m_as("angstrom"), expected)
+    assert frame.rdmol.GetConformer().Is3D()
+    np.testing.assert_allclose(frame.rdmol.GetConformer().GetPositions(), expected)
+    assert frame.bonds == [(0, 1, 2, 0)]
+    copy = AutoTextParser(frame.format_transform("cml"))[0]
+    np.testing.assert_allclose(copy.coords.m_as("angstrom"), expected, atol=1e-5)
+    with pytest.raises(ParseError, match="crystal"):
+        AutoTextParser(record.replace(">120</scalar>", ">180</scalar>"), only_last_frame=True)
+
+
 @pytest.mark.parametrize(
     ("row", "issue"),
     [

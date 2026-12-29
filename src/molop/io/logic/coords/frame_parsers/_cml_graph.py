@@ -10,7 +10,7 @@ import numpy as np
 from rdkit import Chem
 
 from molop.io.codec_exceptions import ParseError
-from molop.io.logic.coords.frame_parsers._cml_tables import entries
+from molop.io.logic.coords.frame_parsers._cml_tables import crystal_cell, entries
 from molop.io.logic.coords.frame_parsers._coords_extractors import (
     _DECLARED_GRAPH_OPS,
     topology_fields,
@@ -293,9 +293,10 @@ def _hydrogens(graph: Chem.Mol, rows: list[ET.Element], *, marvin: bool) -> None
             restore_explicit_hydrogens(atom, annotation.text or "")
 
 
-def _positions(rows: list[ET.Element]) -> np.ndarray:
+def _positions(record: ET.Element, rows: list[ET.Element]) -> np.ndarray:
     """Project validated Cartesian coordinates, preferring 3-D over a 2-D drawing."""
     points = []
+    fractional = []
     for row in rows:
         attrs = row.attrib
         if "x3" in attrs:
@@ -303,16 +304,24 @@ def _positions(rows: list[ET.Element]) -> np.ndarray:
         elif "xyz3" in attrs:
             x, y, z = attrs["xyz3"].split()
             points.append((x, y, z))
+        elif "xFract" in attrs:
+            fractional.append(len(points))
+            points.append((attrs["xFract"], attrs["yFract"], attrs["zFract"]))
         elif "x2" in attrs:
             points.append((attrs["x2"], attrs["y2"], "0"))
         elif "xy2" in attrs:
             x, y = attrs["xy2"].split()
             points.append((x, y, "0"))
-        elif "xFract" in attrs:
-            raise ParseError("Fractional CML coordinates require a cell and Cartesian conversion")
     if points and len(points) != len(rows):
         raise ParseError("CML coordinates do not cover every atom")
-    return np.asarray(points, dtype=float).reshape(-1, 3)
+    positions = np.asarray(points, dtype=float).reshape(-1, 3)
+    if fractional:
+        cell = crystal_cell(record)
+        try:
+            positions[fractional] = cell.to_cartesian(positions[fractional]).m_as("angstrom")
+        except ValueError as exc:
+            raise ParseError(f"Invalid fractional CML coordinates: {exc}") from exc
+    return positions
 
 
 def cml_graph_fields(record: ET.Element, *, marvin: bool) -> dict[str, Any]:
@@ -326,7 +335,7 @@ def cml_graph_fields(record: ET.Element, *, marvin: bool) -> dict[str, Any]:
         if bonds or record.find("bondArray") is not None:
             raise ParseError("CML bond table has no identifiable atoms")
         raise ParseError("Cannot read selected CML molecule without atoms")
-    positions = _positions(rows)
+    positions = _positions(record, rows)
     has_coords = bool(len(positions))
     graph, ids = _graph_atoms(rows, charge)
     numbers = [a.GetAtomicNum() for a in graph.GetAtoms()]
@@ -401,7 +410,7 @@ def cml_graph_fields(record: ET.Element, *, marvin: bool) -> dict[str, Any]:
                 atom.SetNumRadicalElectrons(int(row.attrib["spinMultiplicity"]) - 1)
         if not marvin and has_coords:
             conf = Chem.Conformer(len(rows))
-            conf.Set3D(any("x3" in row.attrib or "xyz3" in row.attrib for row in rows))
+            conf.Set3D(any(key in row.attrib for row in rows for key in ("x3", "xyz3", "xFract")))
             for i, position in enumerate(positions):
                 conf.SetAtomPosition(i, position)
             graph.AddConformer(conf)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from xml.etree import ElementTree as ET
 
+from molop.io.base_models.data_classes.periodic_cell import PeriodicCell
 from molop.io.codec_exceptions import ParseError
 from molop.io.logic.coords._cml import _check_cml_coordinates
 
@@ -28,6 +29,38 @@ _ATOM_COLUMNS = {
     "mrvMap",
 }
 _BOND_COLUMNS = {"atomRef1", "atomRef2", "order"}
+
+
+def crystal_cell(record: ET.Element) -> PeriodicCell:
+    """Decode the six inline crystal scalars for fractional atom positions."""
+    keys = ("a", "b", "c", "alpha", "beta", "gamma")
+    crystals = record.findall("crystal")
+    scalars = crystals[0].findall("scalar") if len(crystals) == 1 else []
+    if len(scalars) != len(keys):
+        raise ParseError("Fractional CML coordinates require six parameters in one crystal")
+    titles = [row.get("title", "").lower() for row in scalars]
+    if any(titles):
+        if set(titles) != set(keys):
+            raise ParseError("Invalid CML crystal parameter names")
+        named = dict(zip(titles, scalars, strict=True))
+        scalars = [named[name] for name in keys]
+    values = []
+    for key, row in zip(keys, scalars, strict=True):
+        expected = "angstrom" if key in ("a", "b", "c") else "degree"
+        unit = row.get("units", expected).rsplit(":", 1)[-1].lower()
+        if unit not in {expected, expected + "s"}:
+            raise ParseError(f"Unsupported CML crystal unit for {key}: {unit!r}")
+        value = (row.text or "").strip()
+        try:
+            if not value.isascii() or "_" in value:
+                raise ValueError
+            values.append(float(value))
+        except ValueError as exc:
+            raise ParseError(f"Invalid CML crystal parameter {key}={value!r}") from exc
+    try:
+        return PeriodicCell.from_parameters(lengths=values[:3], angles=values[3:], pbc=None)
+    except ValueError as exc:
+        raise ParseError(f"Invalid CML crystal: {exc}") from exc
 
 
 def _legacy_fields(node: ET.Element, *, array: bool) -> dict[str, str]:
@@ -82,6 +115,7 @@ def one_molecule(record: ET.Element) -> ET.Element:
     if any(record.find(name) is not None for name in ("atomArray", "bondArray", "atom", "bond")):
         raise ParseError("CML mixes nested molecules with a parent connection table")
     result = ET.Element("molecule", record.attrib)
+    result.extend(record.findall("crystal"))
     atoms = ET.SubElement(result, "atomArray")
     bonds = ET.SubElement(result, "bondArray")
     for i, fragment in enumerate(fragments):

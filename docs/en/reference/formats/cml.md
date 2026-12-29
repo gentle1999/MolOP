@@ -33,7 +33,8 @@ a parse error when the frame has a supplied graph.
 | Source | Information in the frame |
 | ------ | ------------------------ |
 | `atomArray`, `atom` | Atoms follow document order. `atomRefs2` uses IDs and `frame.bonds` uses zero-based indices. |
-| `x3`, `xyz3`, `x2`, `xy2` | MolOP prefers 3-D Cartesian coordinates and sets the third column to zero for 2-D drawings. If the file has only fractional coordinates, convert them to Cartesian coordinates using the cell before reading. |
+| `x3`, `xyz3`, `x2`, `xy2` | MolOP prefers 3-D Cartesian coordinates and sets the third column to zero for 2-D drawings. |
+| `xFract`, `yFract`, `zFract` | Fractional coordinates require six `scalar` elements in the molecule's `crystal`. Label them with `title` or list them in this order — `a`, `b`, `c` in Å and `alpha`, `beta`, `gamma` in degrees. The frame stores Cartesian coordinates. CML export omits the cell. |
 | `bondArray`, `bond` | Single, double, triple, aromatic and dative bonds retain their orders. Explicit alternating orders remain distinct. Duplicate bonds, self-bonds and unresolved references raise errors. |
 | `formalCharge`, `spinMultiplicity` | `formal_charges` follows atom order. `charge` and `multiplicity` refer to the whole molecule. |
 | `hydrogenCount` | Standard CML includes bonded hydrogen atoms in this count. MolOP subtracts them to avoid double counting. Marvin XML counts only hydrogens without atom entries. |
