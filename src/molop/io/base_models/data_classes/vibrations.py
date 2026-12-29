@@ -18,7 +18,8 @@ from molop.io.base_models.summary import (
     summary_dict_from_fields,
 )
 from molop.io.frame_selection import integer_indices
-from molop.unit import atom_ureg
+from molop.unit import atom_ureg, unit_transform
+from molop.utils.arrays import all_finite
 from molop.utils.functions import invert_transform_displacements, transform_displacements
 from molop.utils.types import Integer, PintArrayN, PintArrayNx3
 
@@ -247,7 +248,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
     @field_validator("vibration_modes")
     @classmethod
     def normalize_displacement_units(cls, modes: list[PintArrayNx3]) -> list[PintArrayNx3]:
-        return [cast(PintArrayNx3, mode.to(atom_ureg.angstrom)) for mode in modes]
+        return [cast(PintArrayNx3, unit_transform(mode, atom_ureg.angstrom)) for mode in modes]
 
     @model_validator(mode="after")
     def validate_mode_metadata(self) -> Self:
@@ -266,7 +267,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             values = getattr(self, name)
             if len(values) not in (0, mode_count):
                 raise ValueError(f"{name} must match frequencies")
-            if not np.isfinite(values.magnitude).all():
+            if not all_finite(values.magnitude):
                 raise ValueError(f"{name} must contain only finite values")
         if not self.mode_indices and mode_count:
             self.mode_indices = list(range(mode_count))
@@ -291,7 +292,7 @@ class Vibrations(BaseDataClassWithUnit, Sequence[Vibration]):
             mode_shapes = {tuple(mode.shape) for mode in self.vibration_modes}
             if len(mode_shapes) != 1 or next(iter(mode_shapes))[-1:] != (3,):
                 raise ValueError("vibration_modes must share an (atom, 3) shape")
-            if any(not np.isfinite(mode.magnitude).all() for mode in self.vibration_modes):
+            if any(not all_finite(mode.magnitude) for mode in self.vibration_modes):
                 raise ValueError("vibration_modes must contain only finite values")
             self.axis_order = self.axis_order or ("mode", "atom", "cartesian")
             self.atom_order = self.atom_order or "source"

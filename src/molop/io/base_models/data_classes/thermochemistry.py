@@ -34,6 +34,18 @@ def _mask_rotational_overflow(value: PintArrayN, info: SerializationInfo) -> Pla
 RotationalValues: TypeAlias = Annotated[PintArrayN, PlainSerializer(_mask_rotational_overflow)]
 RotationalConstants: TypeAlias = RotationalValues
 
+# The first available field also supplies Energies.total_energy.
+ENERGY_FIELDS = (
+    "electronic_energy",
+    "ccsd_t_energy",
+    "ccsd_energy",
+    "mp5_energy",
+    "mp4_energy",
+    "mp3_energy",
+    "mp2_energy",
+    "reference_energy",
+)
+
 
 class EnergyObservation(BaseDataClassWithUnit):
     """One source-labeled energy observation retained by the core energy model."""
@@ -101,19 +113,9 @@ class Energies(BaseDataClassWithUnit):
 
     @property
     def energy(self) -> dict[str, PlainQuantity]:
-        energy_fields = (
-            "electronic_energy",
-            "ccsd_t_energy",
-            "ccsd_energy",
-            "mp5_energy",
-            "mp4_energy",
-            "mp3_energy",
-            "mp2_energy",
-            "reference_energy",
-        )
         return {
             energy_field: getattr(self, energy_field)
-            for energy_field in energy_fields
+            for energy_field in ENERGY_FIELDS
             if getattr(self, energy_field) is not None
         }
 
