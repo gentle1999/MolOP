@@ -129,6 +129,30 @@ def test_foreign_units_reject_overflow_and_bad_data_in_last_chunk():
         borrowed_cartesian_positions(atom_ureg.Quantity(values, "second"))
 
 
+def test_alignment_reads_one_current_snapshot_and_detects_later_alias_edits(monkeypatch):
+    frame = Molecule(
+        atoms=[1, 1],
+        coords=atom_ureg.Quantity([[0, 0, 0], [0, 0, 0.74]], "angstrom"),
+        bonds=[(0, 1, 1, 0)],
+        formal_charges=[0, 0],
+        formal_num_radicals=[0, 0],
+    )
+    calls = 0
+    original = Molecule._structure_state
+
+    def observe(self):
+        nonlocal calls
+        calls += 1
+        return original(self)
+
+    monkeypatch.setattr(Molecule, "_structure_state", observe)
+    frame.validate_atom_alignment()
+    assert calls == 1
+    np.asarray(frame.coords.m)[1, 2] = 8
+    frame.validate_atom_alignment()
+    assert not frame.bonds and not frame.formal_charges and not frame.formal_num_radicals
+
+
 def test_topology_reads_reuse_coordinate_bytes_but_detect_untracked_edits():
     count = 24_000
     coords = np.arange(3 * count, dtype=float).reshape(3, count).T

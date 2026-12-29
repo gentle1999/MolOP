@@ -43,6 +43,30 @@ def _symlink(link, target, *, directory=False):
         pytest.skip("This filesystem does not support symbolic links")
 
 
+def test_rendered_files_share_staging_without_clobbering_equal_link_names(tmp_path, monkeypatch):
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    _symlink(first / "out", tmp_path / "a")
+    _symlink(second / "out", tmp_path / "b")
+    staged = []
+    write = Path.write_bytes
+
+    def record(path, data):
+        staged.append(path.parent)
+        return write(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", record)
+    write_rendered_files(
+        [(first / "out", b"a"), (tmp_path / "other", b"c"), (second / "out", b"b")]
+    )
+    assert staged[0] == staged[1] != staged[2]
+    assert all(not folder.exists() for folder in staged)
+    assert (tmp_path / "a").read_bytes() == b"a"
+    assert (tmp_path / "b").read_bytes() == b"b"
+    assert (tmp_path / "other").read_bytes() == b"c"
+
+
 def test_relative_path_sensitive_writer_sees_the_chosen_name_only_once(tmp_path, monkeypatch):
     class Source(FrameFormatTransformMixin):
         pass
@@ -97,6 +121,15 @@ def test_direct_publication_only_checks_paths_without_snapshotting(tmp_path, mon
     value = source.format_transform("xyz", file_path=output, write_to_disk=True)
     assert output.read_text() == value
     assert check_transform_paths([], str(tmp_path), "xyz", 0, True, capture_inputs=False) == ()
+
+
+def test_cyclic_destination_is_reported_as_an_output_error(tmp_path):
+    target = tmp_path / "loop.xyz"
+    _symlink(target, target)
+    source = AutoMemoryParser("1\noriginal\nHe 1 2 3\n")
+    result = source.check_export("xyz", file_path=target)
+    assert result.failure.code == "output_error"
+    assert target.is_symlink()
 
 
 def test_destination_keeps_the_original_cwd_and_symlink_dotdot_semantics(tmp_path, monkeypatch):

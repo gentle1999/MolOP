@@ -379,9 +379,13 @@ def _from_bond_table(atoms: Sequence[int], fields: Mapping[str, Any]) -> Molecul
     return frame
 
 
+def _provided_graph(fields: Mapping[str, Any]) -> bool:
+    status = fields["topology_reconstruction_status"]
+    return status == "provided" or (status is None and bool(fields["bonds"]))
+
+
 def _has_provided_graph(source: Molecule) -> bool:
-    status = source.topology_reconstruction_status
-    return status == "provided" or (status is None and bool(source.bonds))
+    return _provided_graph(source._current_structure_fields())
 
 
 def native_graph_mode(source: Molecule, modes: tuple[WriterMode, ...]) -> WriterMode:
@@ -771,7 +775,8 @@ def _known_fields(fields: Mapping[str, Any], cached: Chem.Mol | None) -> GraphFi
 def _prepare_native(
     source: object, selected: Molecule, resolve_coordinates: Callable[[], Any] | None = None
 ) -> GraphPlan:
-    status = selected.topology_reconstruction_status
+    current = selected._current_structure_fields()
+    status = current["topology_reconstruction_status"]
     immediate = immediately_rendering()
     live = (
         immediate and not sending_to_worker() and selected is source and resolve_coordinates is None
@@ -779,9 +784,13 @@ def _prepare_native(
     failed = status in {"failed", "suspicious_fallback"}
     if not immediate and (failed or not selected.atoms):
         raise _missing_graph()
-    supplied = _has_provided_graph(selected)
+    supplied = _provided_graph(current)
     cached = selected._rdmol
-    fields = frame_fields(selected, ("atoms", *STATE.attributes, *BOND_PROPERTIES))
+    fields = {
+        key: current[key]
+        for key in ("atoms", *STATE.attributes, *BOND_PROPERTIES)
+        if current[key] is not None
+    }
     if len(selected.coords):
         fields["coords"] = borrowed_cartesian_positions(selected.coords)
     if supplied or status == "succeeded" or (cached is not None and not failed):
@@ -793,7 +802,7 @@ def _prepare_native(
             return GraphPlan(_DeferredGraph(selected), available=selected)
         # The QM annotation step checks its own source permutation. An ordinary
         # graph export consumes only the topology's existing atom order.
-        fields["bonds"] = selected.bonds
+        fields["bonds"] = current["bonds"]
         fields["topology_reconstruction_status"] = "provided" if supplied else "succeeded"
         if supplied:
 
@@ -805,7 +814,9 @@ def _prepare_native(
             return GraphPlan(available=_known_fields(fields, cached), deferred=provided)
     elif failed:
         fields["topology_reconstruction_status"] = status
-        fields["topology_reconstruction_diagnostics"] = selected.topology_reconstruction_diagnostics
+        fields["topology_reconstruction_diagnostics"] = current[
+            "topology_reconstruction_diagnostics"
+        ]
         cached = None
     return _prepare_inference(
         source,

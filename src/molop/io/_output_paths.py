@@ -121,13 +121,16 @@ def move_file_group(sources: Sequence[str], output_dir: Path) -> None:
 
 def _output_mode(path: Path, target: Path) -> int | None:
     """Check both the existing file and the directory used for staging."""
-    mode = None
-    if target.exists():
-        if not target.is_file():
+    try:
+        info = target.stat()
+    except FileNotFoundError:
+        mode = None
+    else:
+        if not stat.S_ISREG(info.st_mode):
             raise OSError(f"Expected a regular output file: {path}")
         if not os.access(target, os.W_OK):
             raise PermissionError(f"Output file is not writable: {path}")
-        mode = stat.S_IMODE(target.stat().st_mode)
+        mode = stat.S_IMODE(info.st_mode)
     # A new directory tree is created under the requested parent. Following
     # a final link must never implicitly create directories at its referent.
     directory = target.parent
@@ -147,25 +150,45 @@ def _output_mode(path: Path, target: Path) -> int | None:
 
 
 @contextmanager
+def _staging_area() -> Iterator[Callable[[Path], Path]]:
+    """Keep a private staging directory on each destination filesystem."""
+    directories: dict[Path, Path] = {}
+    pending: list[tuple[Path, Path, int | None]] = []
+    with ExitStack() as stack:
+
+        def stage(path: Path) -> Path:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            target = path.resolve()
+            mode = _output_mode(path, target)
+            directory = directories.get(target.parent)
+            # Two differently located symlinks can share a name and point to
+            # distinct files in the same directory. Keep both staged names.
+            if directory is None or (directory / path.name).exists():
+                temporary = TemporaryDirectory(dir=target.parent, prefix=".molop-")
+                directory = directories[target.parent] = Path(stack.enter_context(temporary))
+            staged = directory / path.name
+            pending.append((staged, target, mode))
+            return staged
+
+        yield stage
+        for staged, target, mode in reversed(pending):
+            if mode is not None:
+                staged.chmod(mode)
+            staged.replace(target)
+
+
+@contextmanager
 def staged_output(path: Path) -> Iterator[Path]:
     """Replace a file only after encoding succeeds, preserving format inference."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    target = path.resolve()
-    mode = _output_mode(path, target)
-    # pandas and Pillow select compression and format from the requested name.
-    with TemporaryDirectory(dir=target.parent, prefix=".molop-") as directory:
-        staged = Path(directory) / path.name
-        yield staged
-        if mode is not None:
-            staged.chmod(mode)
-        staged.replace(target)
+    with _staging_area() as stage:
+        yield stage(path)
 
 
 def write_rendered_files(files: Iterable[tuple[str | Path, bytes]]) -> None:
     """Finish staging a selection before replacing the first destination."""
-    with ExitStack() as stack:
+    with _staging_area() as stage:
         for path, data in files:
-            staged = stack.enter_context(staged_output(Path(path)))
+            staged = stage(Path(path))
             if staged.write_bytes(data) != len(data):
                 raise OSError(f"Incomplete write to {path}")
 
@@ -568,14 +591,16 @@ def check_transform_paths(
     return _snapshot_inputs(sources) if capture_inputs else ()
 
 
-def _path_identity(path: str) -> str | tuple[int, int]:
+def _path_identity(path: str, target: str | None = None) -> str | tuple[int, int]:
     # Existing names can refer to the same file even through hard links.
     try:
         info = os.stat(path)
     except FileNotFoundError:
         # Writers create missing parents. "new/../out" can then refer to
         # an existing input, including through a symbolic or hard link.
-        resolved = os.path.realpath(path)
+        resolved = target if target is not None else os.path.realpath(path)
+        if resolved == path:
+            return os.path.normcase(resolved)
         try:
             info = os.stat(resolved)
         except FileNotFoundError:
@@ -594,16 +619,19 @@ def check_output_paths(
         for path in dict.fromkeys(chain(_protected_inputs.get(), sources))
         if path
     }
-    planned: dict[str | tuple[int, int], str] = {}
+    planned: dict[str | tuple[int, int], tuple[str, str | None]] = {}
     for output in outputs:
-        identity = _path_identity(output)
+        # Resolve once per pass, using the same rules as _OutputFile.capture.
+        # Let stat() report symlink loops as OS errors on every Python version.
+        target = os.path.realpath(output) if staged else None
+        identity = _path_identity(output, target)
         if identity in inputs:
             raise FileExistsError(f"Output {output} would overwrite input {inputs[identity]}")
         if identity in planned:
             raise FileExistsError(f"Multiple outputs target the same file: {output}")
-        planned[identity] = output
+        planned[identity] = output, target
     if staged:
-        for identity, destination in planned.items():
+        for identity, (destination, target) in planned.items():
             # A missing path may be reserved as a file and also needed as a
             # parent directory by another output. Staging would create that
             # directory before publication of the first file could fail.
@@ -614,8 +642,8 @@ def check_output_paths(
                         raise FileExistsError(
                             f"Cannot use reserved file {name} as a directory for {destination}"
                         )
-            path = Path(destination)
-            _output_mode(path, path.resolve())
+            assert target is not None
+            _output_mode(Path(destination), Path(target))
 
 
 def check_model_output_paths(

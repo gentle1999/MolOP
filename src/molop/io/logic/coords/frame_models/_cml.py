@@ -25,11 +25,12 @@ def xml_document(root: ET.Element) -> str:
     if root.tag.startswith("{"):
         namespace = root.tag.partition("}")[0][1:]
         root.set("xmlns", namespace)
+        prefix = f"{{{namespace}}}"
         for item in root.iter():
-            item.tag = item.tag.removeprefix(f"{{{namespace}}}")
+            item.tag = item.tag.removeprefix(prefix)
     if root.get("convention") == "convention:molecular":
         root.set("xmlns:convention", "http://www.xml-cml.org/convention/")
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True).decode()
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
 _TETRAHEDRAL = {
