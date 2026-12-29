@@ -23,7 +23,3 @@ class VASPOutputFileFrameDisk(
     VASPEnergyFields,
     BaseCalcFrame["VASPOutputFileFrameDisk"],
 ): ...
-
-
-VASPOutputFileFrameMemory.model_rebuild()
-VASPOutputFileFrameDisk.model_rebuild()

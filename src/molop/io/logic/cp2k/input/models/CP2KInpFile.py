@@ -80,10 +80,6 @@ class CP2KInpFileDisk(DiskStorageMixin, CP2KInpFileMixin, BaseQMInputFile[CP2KIn
     _frame_type = CP2KInpFileFrameDisk
 
 
-CP2KInpFileMemory.model_rebuild()
-CP2KInpFileDisk.model_rebuild()
-
-
 def CP2KInputWriter(
     format_id: str = "cp2kinp",
     output_extension: str = "inp",

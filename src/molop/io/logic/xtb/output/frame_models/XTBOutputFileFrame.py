@@ -209,10 +209,6 @@ class XTBOutputFileFrameDisk(
 ): ...
 
 
-XTBOutputFileFrameMemory.model_rebuild()
-XTBOutputFileFrameDisk.model_rebuild()
-
-
 __all__ = [
     "XTBLMOInfo",
     "XTBLocalizedOrbital",

@@ -13,7 +13,3 @@ class CP2KOutputFileMemory(
 
 
 class CP2KOutputFileDisk(DiskStorageMixin, CP2KFields, BaseCalcFile[CP2KOutputFileFrameDisk]): ...
-
-
-CP2KOutputFileMemory.model_rebuild()
-CP2KOutputFileDisk.model_rebuild()

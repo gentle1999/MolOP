@@ -54,10 +54,6 @@ class WavefunctionFileFrameDisk(
 ): ...
 
 
-WavefunctionFileFrameMemory.model_rebuild()
-WavefunctionFileFrameDisk.model_rebuild()
-
-
 _ORBITAL_OPTION_HELP = {
     "occupied_only": "Write only orbitals with positive occupation, including fractional values."
 }

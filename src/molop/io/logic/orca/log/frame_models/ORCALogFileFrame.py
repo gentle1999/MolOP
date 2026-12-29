@@ -33,7 +33,3 @@ class ORCALogFileFrameMemory(
 class ORCALogFileFrameDisk(
     DiskStorageMixin, ORCALogFileFrameMixin, BaseCalcFrame["ORCALogFileFrameDisk"]
 ): ...
-
-
-ORCALogFileFrameMemory.model_rebuild()
-ORCALogFileFrameDisk.model_rebuild()

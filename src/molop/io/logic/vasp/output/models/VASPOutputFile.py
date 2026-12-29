@@ -17,7 +17,3 @@ class VASPOutputFileMemory(
 class VASPOutputFileDisk(
     DiskStorageMixin, CommonQMFields, BaseCalcFile[VASPOutputFileFrameDisk]
 ): ...
-
-
-VASPOutputFileMemory.model_rebuild()
-VASPOutputFileDisk.model_rebuild()

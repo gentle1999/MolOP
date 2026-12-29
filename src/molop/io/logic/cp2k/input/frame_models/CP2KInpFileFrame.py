@@ -291,7 +291,3 @@ class CP2KInpFileFrameMemory(
 class CP2KInpFileFrameDisk(
     DiskStorageMixin, CP2KInpFields, BaseQMInputFrame["CP2KInpFileFrameDisk"]
 ): ...
-
-
-CP2KInpFileFrameMemory.model_rebuild()
-CP2KInpFileFrameDisk.model_rebuild()

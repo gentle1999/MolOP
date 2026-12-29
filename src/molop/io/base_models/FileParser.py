@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from molgr.config import CONFIG as MOLGR_CONFIG
-from pydantic import Field, PrivateAttr
+from pydantic import ConfigDict, Field, PrivateAttr
 
 from molop.io._output_paths import absolute_path
 from molop.io.base_models.Bases import BaseDataClassWithUnit
@@ -112,6 +112,10 @@ class _HasFileParseMethod(Protocol):
 
 
 class BaseFileParser(BaseDataClassWithUnit, Generic[FileT, FrameT, FrameParserT]):
+    # Discovery imports every format. Let Pydantic build the four file/frame
+    # parser and model schemas only when that format is actually used.
+    model_config = ConfigDict(defer_build=True)
+
     # add by subclass
     _frame_parser: type[FrameParserT] = PrivateAttr()
     _chem_file: type[FileT] = PrivateAttr()

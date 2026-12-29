@@ -15,7 +15,3 @@ class Psi4FileFrameMemory(
 class Psi4FileFrameDisk(
     DiskStorageMixin, GaussianConnectivityFields, CommonQMFields, BaseCalcFrame["Psi4FileFrameDisk"]
 ): ...
-
-
-Psi4FileFrameMemory.model_rebuild()
-Psi4FileFrameDisk.model_rebuild()

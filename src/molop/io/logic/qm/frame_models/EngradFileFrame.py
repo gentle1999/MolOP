@@ -10,7 +10,4 @@ class EngradFileFrameMemory(MemoryStorageMixin, BaseCalcFrame["EngradFileFrameMe
 class EngradFileFrameDisk(DiskStorageMixin, BaseCalcFrame["EngradFileFrameDisk"]): ...
 
 
-EngradFileFrameMemory.model_rebuild()
-EngradFileFrameDisk.model_rebuild()
-
 __all__ = ["EngradFileFrameDisk", "EngradFileFrameMemory"]

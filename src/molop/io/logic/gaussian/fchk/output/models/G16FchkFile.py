@@ -27,8 +27,4 @@ class G16FchkFileDisk(
 ): ...
 
 
-G16FchkFileMemory.model_rebuild()
-G16FchkFileDisk.model_rebuild()
-
-
 __all__ = ["G16FchkFileDisk", "G16FchkFileMemory"]

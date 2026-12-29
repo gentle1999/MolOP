@@ -232,6 +232,37 @@ for name in ("catalog", "cml_codec", "openbabel_reader", "builtin_readers", "bui
     )
 
 
+def test_discovery_defers_format_schemas_until_first_use(tmp_path):
+    # Run in a fresh interpreter so earlier parses cannot warm the schema cache.
+    path = tmp_path / "helium.xyz"
+    path.write_text("1\nhelium\nHe 0 0 0\n")
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from molop import AutoFileParser
+from molop.io.codec_registry import get_supported_writer_formats
+from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameDisk
+from molop.io.logic.coords.frame_parsers.XYZFileFrameParser import XYZFileFrameParserDisk
+from molop.io.logic.coords.models.XYZFile import XYZFileDisk
+from molop.io.logic.coords.parsers.XYZFileParser import XYZFileParserDisk
+from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameDisk
+
+assert "xyz" in get_supported_writer_formats()
+xyz = (XYZFileDisk, XYZFileFrameDisk, XYZFileParserDisk, XYZFileFrameParserDisk)
+assert not any(model.__pydantic_complete__ for model in xyz)
+assert AutoFileParser(sys.argv[1])[0].atoms == [2]
+assert all(model.__pydantic_complete__ for model in xyz)
+assert not G16LogFileFrameDisk.__pydantic_complete__
+""",
+            str(path),
+        ],
+        check=True,
+    )
+
+
 def test_reader_selection_deduplicates_hints_and_breaks_ties_by_registration_order() -> None:
     from dataclasses import dataclass
     from pathlib import Path

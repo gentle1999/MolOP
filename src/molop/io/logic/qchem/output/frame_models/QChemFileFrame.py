@@ -18,7 +18,3 @@ class QChemFileFrameDisk(
     CommonQMFields,
     BaseCalcFrame["QChemFileFrameDisk"],
 ): ...
-
-
-QChemFileFrameMemory.model_rebuild()
-QChemFileFrameDisk.model_rebuild()

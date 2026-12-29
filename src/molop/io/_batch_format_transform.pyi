@@ -309,7 +309,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:188
+        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:184
         """
         ...
     @overload
@@ -844,7 +844,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:119
+        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:115
         """
         ...
     @overload
@@ -1504,7 +1504,7 @@ class BatchFormatTransformMixin:
 
         Source
         ------
-        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:79
+        src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:75
         """
         ...
     @overload
@@ -1947,12 +1947,12 @@ class BatchFormatTransformMixin:
         ------
         cml : src/molop/io/logic/coords/frame_models/CMLFileFrame.py:140
         cp2kinp : src/molop/io/logic/cp2k/input/frame_models/CP2KInpFileFrame.py:222
-        cube : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:188
+        cube : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:184
         fakeg : src/molop/io/logic/gaussian/log/frame_models/G16LogFileFrame.py:268
         gjf : src/molop/io/logic/gaussian/input/frame_models/GJFFileFrame.py:133
         incar : src/molop/io/logic/vasp/input/frame_models/INCARFileFrame.py:60
         kpoints : src/molop/io/logic/vasp/input/frame_models/KPOINTSFileFrame.py:64
-        molden : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:119
+        molden : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:115
         orcainp : src/molop/io/logic/orca/input/frame_models/ORCAInpFileFrame.py:101
         poscar : src/molop/io/logic/vasp/structure/frame_models/VASPStructureFileFrame.py:87
         psi4inp : src/molop/io/logic/psi4/input/frame_models/Psi4InpFileFrame.py:241
@@ -1960,7 +1960,7 @@ class BatchFormatTransformMixin:
         sdf : src/molop/io/logic/coords/frame_models/SDFFileFrame.py:77
         smi : src/molop/io/logic/coords/frame_models/SMIFileFrame.py:44
         vaspinp : src/molop/io/logic/vasp/input/frame_models/VASPInputFileFrame.py:141
-        wfn : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:79
+        wfn : src/molop/io/logic/wavefunction/frame_models/WavefunctionFileFrame.py:75
         xdatcar : src/molop/io/logic/vasp/structure/frame_models/VASPStructureFileFrame.py:128
         xyz : src/molop/io/logic/coords/frame_models/XYZFileFrame.py:156
         """

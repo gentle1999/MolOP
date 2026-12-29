@@ -301,7 +301,3 @@ class G16LogFileFrameMemory(
 class G16LogFileFrameDisk(
     DiskStorageMixin, G16LogFileFrameMixin, BaseCalcFrame["G16LogFileFrameDisk"]
 ): ...
-
-
-G16LogFileFrameMemory.model_rebuild()
-G16LogFileFrameDisk.model_rebuild()

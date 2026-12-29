@@ -11,7 +11,3 @@ class QChemFileMemory(MemoryStorageMixin, CommonQMFields, BaseCalcFile[QChemFile
 
 
 class QChemFileDisk(DiskStorageMixin, CommonQMFields, BaseCalcFile[QChemFileFrameDisk]): ...
-
-
-QChemFileMemory.model_rebuild()
-QChemFileDisk.model_rebuild()

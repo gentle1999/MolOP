@@ -11,7 +11,3 @@ class Psi4FileMemory(MemoryStorageMixin, CommonQMFields, BaseCalcFile[Psi4FileFr
 
 
 class Psi4FileDisk(DiskStorageMixin, CommonQMFields, BaseCalcFile[Psi4FileFrameDisk]): ...
-
-
-Psi4FileMemory.model_rebuild()
-Psi4FileDisk.model_rebuild()

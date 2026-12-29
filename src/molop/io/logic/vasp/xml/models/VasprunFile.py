@@ -13,7 +13,3 @@ class VasprunFileMemory(
 
 
 class VasprunFileDisk(DiskStorageMixin, CommonQMFields, BaseCalcFile[VasprunFileFrameDisk]): ...
-
-
-VasprunFileMemory.model_rebuild()
-VasprunFileDisk.model_rebuild()

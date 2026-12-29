@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast
 
-from pydantic import Field, PrivateAttr
+from pydantic import ConfigDict, Field, PrivateAttr
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.io.base_models.ChemFileFrame import BaseChemFileFrame
@@ -59,6 +59,8 @@ SidecarHandler = Callable[[str, dict[str, Any], FrameParseContext], None]
 
 
 class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
+    model_config = ConfigDict(defer_build=True)
+
     sidecar_handler: ClassVar[SidecarHandler | None] = None
     only_extract_structure: bool = Field(default=False, exclude=True, repr=False)
     capture_source_evidence: bool = Field(default=False, exclude=True, repr=False)

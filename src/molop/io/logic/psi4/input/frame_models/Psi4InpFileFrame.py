@@ -290,7 +290,3 @@ class Psi4InpFileFrameMemory(
 class Psi4InpFileFrameDisk(
     DiskStorageMixin, Psi4InpFileFrameMixin, BaseQMInputFrame["Psi4InpFileFrameDisk"]
 ): ...
-
-
-Psi4InpFileFrameMemory.model_rebuild()
-Psi4InpFileFrameDisk.model_rebuild()

@@ -242,7 +242,3 @@ class QChemInpFileFrameMemory(
 class QChemInpFileFrameDisk(
     DiskStorageMixin, QChemInpFileFrameMixin, BaseQMInputFrame["QChemInpFileFrameDisk"]
 ): ...
-
-
-QChemInpFileFrameMemory.model_rebuild()
-QChemInpFileFrameDisk.model_rebuild()

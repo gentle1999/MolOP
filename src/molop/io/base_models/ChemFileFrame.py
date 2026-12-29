@@ -17,7 +17,7 @@ import numpy as np
 import numpy.typing as npt
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, PrivateAttr, computed_field, model_validator
+from pydantic import ConfigDict, Field, PrivateAttr, computed_field, model_validator
 from rdkit import Chem
 from rdkit.Chem import rdChemReactions
 from typing_extensions import Self
@@ -252,6 +252,8 @@ ChemFileFrame = TypeVar("ChemFileFrame", bound="BaseChemFileFrame")
 
 
 class BaseChemFileFrame(Molecule, Generic[ChemFileFrame]):
+    model_config = ConfigDict(defer_build=True)
+
     frame_id: int = Field(default=0, description="Frame ID")
     frame_content: str = Field(default="", repr=False, exclude=True)
     comments: CommentContainer = Field(

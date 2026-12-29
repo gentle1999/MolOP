@@ -206,7 +206,3 @@ class VASPInputFileFrameMemory(
 class VASPInputFileFrameDisk(
     DiskStorageMixin, VASPInputFileFrameMixin, BaseQMInputFrame["VASPInputFileFrameDisk"]
 ): ...
-
-
-VASPInputFileFrameMemory.model_rebuild()
-VASPInputFileFrameDisk.model_rebuild()

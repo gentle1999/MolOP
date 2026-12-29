@@ -21,7 +21,3 @@ class VasprunFileFrameDisk(
     CommonQMFields,
     BaseCalcFrame["VasprunFileFrameDisk"],
 ): ...
-
-
-VasprunFileFrameMemory.model_rebuild()
-VasprunFileFrameDisk.model_rebuild()

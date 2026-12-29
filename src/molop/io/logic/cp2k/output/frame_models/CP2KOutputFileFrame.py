@@ -15,7 +15,3 @@ class CP2KOutputFileFrameMemory(
 class CP2KOutputFileFrameDisk(
     DiskStorageMixin, PeriodicResultFields, CP2KFields, BaseCalcFrame["CP2KOutputFileFrameDisk"]
 ): ...
-
-
-CP2KOutputFileFrameMemory.model_rebuild()
-CP2KOutputFileFrameDisk.model_rebuild()

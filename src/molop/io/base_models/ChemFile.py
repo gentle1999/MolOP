@@ -19,7 +19,7 @@ import pandas as pd
 from molgr import ReconstructionBatchResult
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, PrivateAttr
+from pydantic import ConfigDict, Field, PrivateAttr
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
@@ -87,8 +87,11 @@ class _ProjectableQMFields(Protocol):
 
 
 class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT], Generic[FrameT]):
-    # inside frames parsed from the file
-    _frames_: list[FrameT] = PrivateAttr(default_factory=list)
+    model_config = ConfigDict(defer_build=True)
+
+    # Pydantic copies an empty private default per file, without inspecting
+    # the signature of the list constructor for every parsed document.
+    _frames_: list[FrameT] = PrivateAttr(default=[])
     _source_size_bytes: int | None = PrivateAttr(default=None)
     _segment_frame_counts: tuple[int, ...] = PrivateAttr(default=())
 
