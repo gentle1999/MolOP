@@ -338,14 +338,26 @@ def test_readmes_expose_synchronized_verifiable_status_badges() -> None:
 
 
 def test_readme_links_are_portable_to_pypi() -> None:
-    for readme in (Path("README.md"), Path("README.zh.md")):
+    site = "https://gentle1999.github.io/MolOP/"
+    for readme, locale in ((Path("README.md"), "en"), (Path("README.zh.md"), "zh")):
         text = readme.read_text(encoding="utf-8")
         assert PYPI_RELATIVE_LINK_RE.search(text) is None, readme
-        downloads = re.findall(r"\]\(([^)]+/assets/examples/[^)]+)\)", text)
-        assert set(downloads) == {
-            f"https://gentle1999.github.io/MolOP/latest/assets/examples/{sample.name}"
-            for sample in (ORCA_EXAMPLE, METAL_COMPLEX_EXAMPLE)
-        }
+        prefix = "en/" if locale == "en" else ""
+        links = set(re.findall(r"\]\(" + re.escape(site) + r"([^)]+)\)", text))
+        assert f"latest/{prefix}" in links
+        download = "main/assets/examples/quickstart.zip"
+        assert download in links
+        assert (Path("docs") / download.removeprefix("main/")).is_file()
+        # Unversioned links go through a 404 redirect to the last stable release.
+        # New pages must resolve in the same build as the source README.
+        for link in links - {download, f"latest/{prefix}"}:
+            assert link.startswith(f"main/{prefix}"), (readme, link)
+            slug = link.removeprefix(f"main/{prefix}").split("#", 1)[0]
+            page = Path("docs") / locale / slug
+            assert any(
+                p.is_file()
+                for p in (page.with_suffix(".md"), page.with_suffix(".ipynb"), page / "index.md")
+            ), link
 
 
 def test_documented_python_batch_operations_are_runnable() -> None:
