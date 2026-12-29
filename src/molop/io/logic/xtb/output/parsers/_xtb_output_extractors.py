@@ -95,14 +95,27 @@ def ensure_supported_xtb_version(major_version: int | None) -> None:
         )
 
 
-def _last_group(pattern: MolOPPattern, text: str, group: str = "value") -> str | None:
+def _last_row(patterns: tuple[MolOPPattern, ...], text: str) -> MolOPMatch | None:
+    return max(
+        (row for pattern in patterns for row in pattern.find_iter(text) or ()),
+        key=lambda row: row.start(),
+        default=None,
+    )
+
+
+def _last_group(
+    pattern: MolOPPattern | tuple[MolOPPattern, ...], text: str, group: str = "value"
+) -> str | None:
+    if isinstance(pattern, tuple):
+        row = _last_row(pattern, text)
+        return row.group(group).strip() if row is not None else None
     values = pattern.find_named_group_values(text, group)
     if not values:
         return None
     return values[-1].strip()
 
 
-def _last_number(pattern: MolOPPattern, text: str) -> float | None:
+def _last_number(pattern: MolOPPattern | tuple[MolOPPattern, ...], text: str) -> float | None:
     # Select the final record before checking it, otherwise a damaged value
     # may silently fall back to an earlier step.
     return _finite_number(_last_group(pattern, text))
@@ -601,15 +614,7 @@ def extract_xtb_final_energy(
     method: str | None,
     capture_source_evidence: bool,
 ) -> Energies | None:
-    last = max(
-        (
-            row
-            for pattern in xtb_output_patterns.FINAL_ENERGIES
-            for row in pattern.find_matches(file_content)
-        ),
-        key=lambda row: row.start(),
-        default=None,
-    )
+    last = _last_row(xtb_output_patterns.FINAL_ENERGIES, file_content)
     if last is None or (value := _finite_number(last.group("value"))) is None:
         return None
     return xtb_energy(value, last.group().strip(), method, capture_source_evidence)
@@ -882,10 +887,9 @@ def extract_xtb_bond_orders(
     Reciprocal entries can differ in the last printed decimal. Keep the first
     observed value symmetrically, without averaging or filling unprinted zeros.
     """
-    headers = xtb_output_patterns.WBO_HEADER.find_matches(file_content)
-    if not headers:
+    header = _last_row(xtb_output_patterns.WBO_HEADERS, file_content)
+    if header is None:
         return None
-    header = headers[-1]
     threshold = _finite_number(header.group("threshold"))
     if threshold is None or threshold < 0:
         return None
@@ -1389,8 +1393,8 @@ def _ptb_response(block: str) -> Polarizability | None:
 def extract_xtb_dipole(file_content: str) -> Polarizability | None:
     # The dipole and quadrupole tables both end in "full:" rows. Locate
     # the last dipole table before looking for components, even if truncated.
-    headers = xtb_output_patterns.DIPOLE_HEADER.find_matches(file_content)
-    block = file_content[headers[-1].start() :] if headers else file_content
+    header = _last_row(xtb_output_patterns.DIPOLE_HEADERS, file_content)
+    block = file_content[header.start() :] if header else file_content
     if block.lstrip().lower().startswith("molecular dipole moment (a.u.)"):
         return _ptb_response(block)
     traceless = None

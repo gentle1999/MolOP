@@ -18,7 +18,10 @@ def _job_starts(file_content: str) -> list[int]:
         _line_start(file_content, matched.start()): int(matched.group("number"))
         for matched in orca_log_patterns.JOB_NUMBER_LINE.find_matches(file_content)
     }
-    banners = {match.start() for match in orca_log_patterns.BANNER.find_matches(file_content)}
+    banners = {
+        _line_start(file_content, match.start())
+        for match in orca_log_patterns.BANNER.find_matches(file_content)
+    }
     starts = [0]
     seen_banner = False
     for start in sorted(numbered.keys() | banners):

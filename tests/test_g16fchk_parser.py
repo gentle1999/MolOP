@@ -344,12 +344,23 @@ def test_g16fchk_only_extract_structure_skips_property_arrays() -> None:
     assert frame.vibrations is None
 
 
-def test_g16fchk_autoparser_preserves_single_source_span() -> None:
+def test_g16fchk_autoparser_preserves_single_source_span(monkeypatch) -> None:
     fixture_path = FIXTURE_DIR / "dsgdb9nsd_000001-3.fchk"
     source = fixture_path.read_bytes().decode("utf-8")
+    assert len(source) > G16FchkFileParserDisk.probe_bytes
+    read_bytes = Path.read_bytes
+    reads = []
+
+    def track_read(path):
+        if path == fixture_path:
+            reads.append(path)
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", track_read)
     batch = AutoParser(str(fixture_path), capture_source_evidence=True)
     parsed = cast(G16FchkFileDisk, batch[0])
 
+    assert reads == [fixture_path]
     assert parsed.detected_format_id == "g16fchk"
     assert parsed.source_format == "g16fchk"
     assert parsed.source_segments[0].source_span.start_char == 0

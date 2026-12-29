@@ -224,6 +224,15 @@ def test_gxtb_standalone_stdout():
     assert f.sidecar_sources == []
 
 
+def test_gxtb_run_without_coord_starts_at_first_character_of_banner_line():
+    from molop.io.logic.xtb.output.parsers._gxtb_extractors import locate_gxtb_runs
+
+    first = " g-xTB version: 1.0\r\n"
+    second = "\t preliminary g-xTB(EEQ BC) version: 1.1\r\n"
+    source = first + second
+    assert [run.segment.text(source) for run in locate_gxtb_runs(source)] == [first, second]
+
+
 def test_gxtb_standalone_spin_and_concatenated_runs():
     first = (STANDALONE / "stdout.out").read_text(encoding="utf-8")
     second = """ coord file:ion.xyz

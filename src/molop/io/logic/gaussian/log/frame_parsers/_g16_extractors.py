@@ -181,9 +181,13 @@ def extract_energies_and_total_spin_from_state(
     # Gaussian can include all displaced calculations of a numerical
     # Hessian in one source frame. Keep the parent geometry's energies.
     focus_content = focus_content.partition("Re-enter D2Numr:")[0]
-    if matches := g16_log_patterns.SPIN_SPIN_SQUERE.find_matches(focus_content):
+    # Most closed-shell frames have no spin record. Skip the optional-column
+    # pattern entirely when its mandatory marker is absent.
+    if "S**2" in focus_content and (
+        spin := g16_log_patterns.SPIN_SPIN_SQUERE.search(focus_content)
+    ):
         for name in ("spin_square", "spin_quantum_number"):
-            raw_value = matches[0].group(name)
+            raw_value = spin.group(name)
             if raw_value is not None and (value := _finite_value(raw_value)) is not None:
                 total_spin_dict[name] = value
         if "spin_square" not in total_spin_dict:

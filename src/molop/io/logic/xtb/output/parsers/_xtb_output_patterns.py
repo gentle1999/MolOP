@@ -23,11 +23,22 @@ def scalar_record(label: str, suffix: str = "") -> MolOPPattern:
     )
 
 
+def _rows(*labels: str, suffix: str = r"[ \t]*\r?$") -> tuple[MolOPPattern, ...]:
+    # Independent literal labels let the engine skip large numeric tables.
+    # Select by source position across all layouts, including truncated rows.
+    return tuple(
+        MolOPPattern(content_pattern=_LINE + label + suffix, content_repeat=0) for label in labels
+    )
+
+
+_STATE_VALUE = r"[ \t]*(?P<value>[^ \t:\r\n]*)[ \t]*(?::|e)?[ \t]*\r?$"
+
+
 class XTBOutputPatterns:
     BANNER = MolOPPattern(content_pattern=r"(?i)\bx\s+T\s+B\b")
-    RUN_HEADER = MolOPPattern(
-        content_pattern=_LINE
-        + rf"(?:(?P<declaration>{_MODERN_LABEL})|(?:\|[ \t]*)?x[ \t]+T[ \t]+B[ \t]*\|?[ \t]*\r?$)",
+    VERSION_DECLARATION = MolOPPattern(content_pattern=_LINE + _MODERN_LABEL, content_repeat=0)
+    RUN_TITLE = MolOPPattern(
+        content_pattern=r"(?im)(?<=^[ \t]*(?:\|[ \t]*)?)x[ \t]+T[ \t]+B[ \t]*\|?[ \t]*\r?$",
         content_repeat=0,
     )
     MODERN_VERSION = MolOPPattern(
@@ -95,13 +106,11 @@ class XTBOutputPatterns:
         content_pattern=_LINE + r"Solvent\s+(?P<value>\S+)\s*$",
         content_repeat=0,
     )
-    ELECTRON_TEMPERATURE = MolOPPattern(
-        content_pattern=(
-            _LINE + r"(?::[ \t]*electronic temp\.[ \t]+|"
-            r"(?:electronic temp\.|T\(el\))[ \t]*:[ \t]*)(?P<value>\S*)"
-            r"(?:[ \t]+K)?[ \t]*:?[ \t]*\r?$"
-        ),
-        content_repeat=0,
+    ELECTRON_TEMPERATURE = _rows(
+        r":[ \t]*electronic temp\.[ \t]+",
+        r"electronic temp\.[ \t]*:[ \t]*",
+        r"T\(el\)[ \t]*:[ \t]*",
+        suffix=r"(?P<value>\S*)(?:[ \t]+K)?[ \t]*:?[ \t]*\r?$",
     )
     VIB_TEMPERATURE = MolOPPattern(
         content_pattern=r"(?im)(?<=^[ \t]*(?P<value>\S+)[ \t]+)VIB\b",
@@ -111,20 +120,14 @@ class XTBOutputPatterns:
         content_pattern=_LINE + r"Temperature[ \t]+(?P<value>\S+)[ \t]+K\b",
         content_repeat=0,
     )
-    SETUP_CHARGE = MolOPPattern(
-        content_pattern=(
-            _LINE + r"(?:charge[ \t]*:|:[ \t]*net charge\b|molecular charge\b)[ \t]*"
-            r"(?P<value>[^ \t:\r\n]*)[ \t]*(?::|e)?[ \t]*\r?$"
-        ),
-        content_repeat=0,
+    SETUP_CHARGE = _rows(
+        r"charge[ \t]*:", r":[ \t]*net charge\b", r"molecular charge\b", suffix=_STATE_VALUE
     )
-    SETUP_SPIN = MolOPPattern(
-        content_pattern=(
-            _LINE
-            + r"(?:spin[ \t]*:|:[ \t]*unpaired electrons\b|number of unpaired electrons\b)[ \t]*"
-            r"(?P<value>[^ \t:\r\n]*)[ \t]*(?::|e)?[ \t]*\r?$"
-        ),
-        content_repeat=0,
+    SETUP_SPIN = _rows(
+        r"spin[ \t]*:",
+        r":[ \t]*unpaired electrons\b",
+        r"number of unpaired electrons\b",
+        suffix=_STATE_VALUE,
     )
     TOTAL_CHARGE = MolOPPattern(
         content_pattern=r"(?im)total charge[ \t]+(?P<value>\S+)[ \t]+e\b",
@@ -197,8 +200,11 @@ class XTBOutputPatterns:
     GRADIENT_NORM = scalar_record(
         r"gradient norm[ \t]*:", rf"[ \t]+{_GRADIENT_UNIT}(?:[ \t]+[^\r\n]*)?"
     )
-    FINAL_GRADIENT_NORM = scalar_record(
-        r"(?:\||::)[ \t]*gradient norm\b", rf"[ \t]+{_GRADIENT_UNIT}(?:[ \t]*(?:\||::))?"
+    FINAL_GRADIENT_NORM = tuple(
+        scalar_record(
+            prefix + r"[ \t]*gradient norm\b", rf"[ \t]+{_GRADIENT_UNIT}(?:[ \t]*(?:\||::))?"
+        )
+        for prefix in (r"\|", "::")
     )
     INDEXED_VALUE = MolOPPattern(
         content_pattern=rf"(?<!\S)(?P<index>\d+)[ \t]*:[ \t]*(?P<value>{XTB_FLOAT_PATTERN})(?!\S)",
@@ -222,13 +228,10 @@ class XTBOutputPatterns:
         content_pattern=r"(?im)^[ \t]*Calculating vibrational intensities using (?P<method>\S+)[ \t]+\.\.\.[ \t]*$",
         content_repeat=0,
     )
-    WBO_HEADER = MolOPPattern(
-        content_pattern=(
-            _LINE
-            + rf"(?:largest[ \t]+\(>(?P<threshold>{XTB_FLOAT_PATTERN})\)[ \t]+Wiberg bond orders for each atom"
-            rf"|total WBO[ \t]+WBO to atom >[ \t]+(?P<threshold>{XTB_FLOAT_PATTERN})[ \t]+\.\.\.)[ \t]*$"
-        ),
-        content_repeat=0,
+    WBO_HEADERS = _rows(
+        rf"largest[ \t]+\(>(?P<threshold>{XTB_FLOAT_PATTERN})\)[ \t]+Wiberg bond orders for each atom",
+        rf"total WBO[ \t]+WBO to atom >[ \t]+(?P<threshold>{XTB_FLOAT_PATTERN})[ \t]+\.\.\.",
+        suffix=r"[ \t]*$",
     )
     WBO_MODERN_ROW = MolOPPattern(
         content_pattern=rf"^[ \t]*(?P<atom>\d+)[ \t]+(?P<atomic_number>\d+)[ \t]+"
@@ -362,12 +365,11 @@ class XTBOutputPatterns:
     LEGACY_ORBITAL_VALUES = MolOPPattern(
         content_pattern=rf"^{XTB_FLOAT_PATTERN}(?:[ \t]+{XTB_FLOAT_PATTERN})*$"
     )
-    DIPOLE_HEADER = MolOPPattern(
-        content_pattern=(
-            _LINE + r"(?:molecular dipole:|dipole moment from electron density \(au\)|"
-            r"Atomic dipole moments \(in atomic units\):|molecular dipole moment \(a\.u\.\))[ \t]*\r?$"
-        ),
-        content_repeat=0,
+    DIPOLE_HEADERS = _rows(
+        r"molecular dipole:",
+        r"dipole moment from electron density \(au\)",
+        r"Atomic dipole moments \(in atomic units\):",
+        r"molecular dipole moment \(a\.u\.\)",
     )
     TBLITE_DIPOLE = MolOPPattern(content_pattern=r"(?im)^[ \t]*total[ \t]+(?P<values>[^\r\n]+)$")
     QUADRUPOLE_HEADER = MolOPPattern(content_pattern=r"(?im)^[ \t]*molecular quadrupole\b")

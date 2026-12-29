@@ -11,18 +11,18 @@ STANDARD_ORIENTATION_MARKER = "Standard orientation:"
 def locate_g16_sections(file_content: str) -> tuple[LocatedTextBlock, ...]:
     """Locate Gaussian Link1 sections without rebuilding their source text."""
 
-    matches = g16_log_patterns.LINK1_SECTION.find_matches(file_content)
-    if not matches:
-        return (LocatedTextBlock(0, len(file_content)),)
-
+    matches = (
+        match
+        for header in g16_log_patterns.SECTION_HEADERS
+        for match in header.find_matches(file_content)
+    )
     starts = [0]
-    for matched in matches:
-        label = matched.group().strip()
+    for matched in sorted(matches, key=lambda match: match.start()):
         start = matched.start("leading")
         # A run can print several banners before the first orientation. A
         # banner after a calculation also starts a job in a concatenated log
         # whose first run was copied without its Entering Link 1 line.
-        if not label.startswith("Link1:") and not (
+        if not matched.group().startswith("Link1:") and not (
             g16_log_patterns.ORIENTATION_HEADER.search(file_content, starts[-1], start)
             or g16_log_patterns.ORIENTATION_RESULT.search(file_content, starts[-1], start)
         ):

@@ -26,11 +26,18 @@ def locate_xtb_runs(file_content: str) -> tuple[LocatedSourceSegment, ...]:
     # Count independent program banners as well. A damaged version line in a
     # second run must not let its results replace those of the first.
     versions = [marker.start() for marker in version_matches]
+    headers = [
+        (m.start(), True)
+        for m in xtb_output_patterns.VERSION_DECLARATION.find_matches(file_content)
+    ]
+    headers.extend(
+        (m.start(), False) for m in xtb_output_patterns.RUN_TITLE.find_matches(file_content)
+    )
     previous_title = -1
-    for header in xtb_output_patterns.RUN_HEADER.find_iter(file_content) or ():
-        index = bisect_left(versions, header.start())
-        if header["declaration"]:
-            if index == len(versions) or versions[index] != header.start():
+    for position, declaration in sorted(headers):
+        index = bisect_left(versions, position)
+        if declaration:
+            if index == len(versions) or versions[index] != position:
                 raise ParseError("Invalid xTB version declaration")
             continue
         if index == len(versions) or index == previous_title:

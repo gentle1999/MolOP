@@ -39,7 +39,7 @@ def _rows(pattern: str) -> MolOPPattern:
 
 # Both 1.0 and 1.1 identify themselves with a build date, not a release number.
 _VERSION = _rows(
-    r"^[ \t]*(?:preliminary[ \t]+)?g-?xtb(?:\(EEQ BC\))?[ \t]+version\b"
+    r"(?<=(?P<leading>^[ \t]*(?:preliminary[ \t]+)?))g-?xtb(?:\(EEQ BC\))?[ \t]+version\b"
     r"(?:[ \t]*:[ \t]*(?P<value>[^\r\n]*))?"
 )
 _COORD = _rows(r"^[ \t]*coord file:[ \t]*(?P<value>[^\r\n]+)")
@@ -78,7 +78,7 @@ def locate_gxtb_runs(text: str) -> tuple[LocatedSourceSegment, ...]:
         raise ParseError("Missing g-xTB version in run banner")
     starts = [0]
     for index, version in enumerate(versions):
-        following = versions[index + 1].start() if index + 1 < len(versions) else len(text)
+        following = versions[index + 1].start("leading") if index + 1 < len(versions) else len(text)
         # The coordinate name belongs to the following run and precedes its banner.
         coord = _COORD.search(text, version.end(), following)
         if (

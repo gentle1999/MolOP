@@ -15,7 +15,7 @@ VERSION = MolOPPattern(
     content_repeat=0,
 )
 COUNTS = MolOPPattern(
-    content_pattern=r"(?i)^[ \t]*ions[ \t]+per[ \t]+type[ \t]*=(?P<counts>[^\n]*)",
+    content_pattern=r"(?i)(?<=^[ \t]*)ions[ \t]+per[ \t]+type[ \t]*=(?P<counts>[^\n]*)",
     content_repeat=0,
 )
 POSITION = MolOPPattern(

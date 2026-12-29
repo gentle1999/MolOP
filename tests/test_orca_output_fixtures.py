@@ -444,6 +444,11 @@ def test_orca_frame_source_metadata_is_opt_in() -> None:
     [
         ("****ORCA TERMINATED NORMALLY****", True, None),
         ("SCF CONVERGED AFTER 8 CYCLES\n****ORCA TERMINATED NORMALLY****", True, True),
+        (
+            "\t*** scf\tconverged AFTER 1 CYCLE ***  \r\n****ORCA TERMINATED NORMALLY****",
+            True,
+            True,
+        ),
         ("SCF NOT CONVERGED AFTER 125 CYCLES\nORCA TERMINATED ABNORMALLY", False, False),
         (
             "SCF CONVERGED AFTER 8 CYCLES\nSCF DID NOT CONVERGE\nORCA TERMINATED ABNORMALLY",
@@ -485,13 +490,13 @@ def test_orca_input_echo_and_prose_cannot_supply_a_status(line):
 @pytest.mark.parametrize(
     ("preamble", "marker"),
     [
-        ("", "* O R C A *"),
+        ("", "  \t* O R C A *\r"),
         ("* O R C A *\n", "*** JOB NUMBER 1 ***"),
         ("", "* O R C A *\n*** JOB NUMBER 1 ***"),
     ],
 )
 def test_orca_first_banner_after_completed_geometry_resets_job_status(preamble, marker):
-    header = "----\nCARTESIAN COORDINATES (ANGSTROEM)\n----\n"
+    header = "  ----\r\n\tCARTESIAN COORDINATES (ANGSTROEM)\r\n  ----\r\n"
     first = preamble + header + "He 0 0 1\n\n****ORCA TERMINATED NORMALLY****\n"
     second = marker + "\nProgram Version 6.0.1\n" + header + "H 0 0 0\n"
     source = first + second

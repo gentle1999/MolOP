@@ -62,9 +62,13 @@ class CheckpointReader:
     describe: Callable[[FCHKHeader], dict[str, Any]]
     spatial_orbitals: Callable[[FCHKHeader, Wavefunction], MolecularOrbitals | None] | None = None
 
-    def check(self, text: str) -> None:
-        ensure_fchk_content(text)
-        if fchk_producer(text) != self.program:
+    def check(self, text: str, *, partial: bool = False) -> None:
+        ensure_fchk_content(text, partial=partial)
+        producer = fchk_producer(text, partial=partial)
+        if partial and not producer:
+            # The distinguishing records can follow a very large MO matrix.
+            return
+        if producer != self.program:
             raise FormatMismatchError(f"Missing {self.program} formatted checkpoint records")
 
     def header(self, text: str) -> dict[str, Any]:
@@ -171,8 +175,7 @@ class CheckpointFileParserMixin:
 
     @classmethod
     def _quick_check_file_prefix(cls, prefix: str) -> None:
-        # The distinguishing records can follow a very large MO matrix.
-        ensure_fchk_content(prefix, partial=True)
+        cls.checkpoint.check(prefix, partial=True)
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
         return locate_fchk_content(file_content)

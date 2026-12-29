@@ -25,10 +25,10 @@ from molop.io.logic.wavefunction.parsers._tables import (
 
 _BASIS = "BASIS SET IN INPUT FORMAT"
 _SCF_WIDTH = MolOPPattern(
-    content_pattern=r"(?i)^[ \t]*Basis Dimension\s+Dim\s+\.{3,}\s+(?P<count>\d+)"
+    content_pattern=r"(?i)(?<=^[ \t]*)Basis Dimension\s+Dim\s+\.{3,}\s+(?P<count>\d+)"
 )
 _WIDTH = MolOPPattern(
-    content_pattern=r"(?i)^[ \t]*Number of basis functions\s+\.{3,}\s+(?P<count>\d+)"
+    content_pattern=r"(?i)(?<=^[ \t]*)Number of basis functions\s+\.{3,}\s+(?P<count>\d+)"
 )
 _MO = "MOLECULAR ORBITALS"
 _Templates = dict[int, list[tuple[str, list[list[float]]]]]

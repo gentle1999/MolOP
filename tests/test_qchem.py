@@ -225,7 +225,12 @@ def test_raman_excludes_displaced_calculations():
     assert len(AutoMemoryParser(partial)[0].vibrations.raman_activities) == 0
 
 
-def test_qchem_checkpoint_is_a_wavefunction_snapshot():
+def test_qchem_checkpoint_is_a_wavefunction_snapshot(monkeypatch):
+    from molop.io.base_models.FileParser import BaseFileParserDisk
+
+    # Distinguishing records follow the matrix, beyond this probe window.
+    monkeypatch.setattr(BaseFileParserDisk, "probe_bytes", 2000)
+    assert CHECKPOINT.read_text().index("Pure Switching") > 2000
     disk = AutoFileParser(CHECKPOINT)
     for job in (
         disk,
