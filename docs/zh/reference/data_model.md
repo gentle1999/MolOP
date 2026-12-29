@@ -46,6 +46,22 @@ MolOP 将不同程序的输入和输出映射到公共数据容器。读取 Gaus
 | `MultireferenceRequest` | `multireference_requests` 中的记录 | 多参考方法、态区块、阈值和请求修正。 |
 | `ExplicitSolventRequest` | ORCA 输入的 `explicit_solvent_requests` | 显式溶剂放置数量、液滴/团簇设置和溶剂文件等请求。 |
 
+### 周期结构与拓扑
+
+[CP2K](formats/cp2kinp.md) 和 [VASP](formats/poscar.md) 的每一帧用 `frame.cell` 的三行存放三个晶格矢量。`frame.cell` 和笛卡尔坐标 `frame.coords` 的单位均为 Å。`frame.pbc` 的三个布尔值依次记录各方向的周期性。缺少晶胞或无法确定周期性时，对应字段为 `None`。晶胞随计算变化时，请逐帧取值。
+
+[CP2K 输出](formats/cp2kout.md) 中的某次能量计算可能没有对应的坐标。使用几何结构前，请检查 `frame.atoms`。用 `frame.check_export("xyz")` 可查看导出到分子格式时会丢失哪些周期性信息。
+
+以下类型也可以从 `molop` 直接导入。坐标转换、成键和存档示例见[周期结构与跨晶胞成键](periodic.md)。
+
+| 容器 | 入口或关系 | 用途 |
+| ---- | ---------- | ---- |
+| `PeriodicCell` | `frame.periodic_cell` | 晶格矢量、周期方向、晶胞参数、倒格矢与最短像。 |
+| `PeriodicStructure` | `frame.periodic_structure` | 保持原子顺序的独立结构，包含晶胞、坐标、逐原子属性及周期键。 |
+| `PeriodicBond` | `frame.periodic_bonds` | 两个原子的索引、终点所在晶胞的整数平移和键级。 |
+| `PeriodicTopology` | `frame.periodic_topology` | 按目标原子和晶胞像区分近邻，计算配位数和连通分量。 |
+| `PeriodicComponent` | `structure.topology.components` | 连通分量中的原子索引和跨晶胞延展的维度。 |
+
 ### 坐标与注释
 
 | 容器或类型 | 入口或关系 | 用途 |
@@ -331,8 +347,14 @@ K、J 及 FC/SD/PSO/DSO 分量独立保留。FCHK 缺少同位素依据时，不
 列表首项或 root 为零都不能单独证明基态。只保存激发态的集合仍可导出跃迁；
 未保存基态记录时，跃迁内部初态编号可为空，来源标签仍随跃迁保留。
 
-程序正常终止、SCF 收敛、几何优化完成分别记录。缺少状态证据时使用 `None`，不能当成 `False`，
-也不能从单个能量或正常终止行推断所有任务成功。
+`job.status.normal_terminated` 记录程序是否正常终止。计算帧的 `is_normal` 和 `is_error`
+只根据该帧的 SCF 收敛及终止标记判断。文件正常结束时，个别帧的 `is_normal` 仍可能为 `None`。
+[科学字段索引](model_fields.md)展示了两种情况。
+
+- `is_TS` 要求帧没有明确的失败记录，且频率表中恰有一个虚频。
+  `vibrations.imaginary_idxs` 包含负频率，也包含原文明确标为虚频但数值舍入为零的模式。
+- `is_optimized` 要求 `geometry_optimization_status.geometry_optimized` 为真。
+  超过一个虚频时，检查不通过。缺少频率数据的帧仍可能通过，筛选极小值时须单独核对频率表。
 
 未知轨道能量、键级与耦合矩阵项在数值数组中使用 `np.nan`，未知占据数和标签使用 `None`。
 允许缺失的字段在 JSON 导出时将缺项表示为 `null`；`array_mode="ndarray"` 可保留数组 NaN。

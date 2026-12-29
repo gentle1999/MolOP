@@ -6,25 +6,28 @@
 的标准输出。`xtbaux` 只提供读取。文件仅包含性质时，`frame.atoms` 为空。
 若能从数组推断原子数，可查看 `source_atom_count`。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `xtb/` 目录运行示例。
+
 ```python
 from molop import AutoFileParser
 
-h = AutoFileParser("hessian")[0]
+h = AutoFileParser("calc/hessian")[0]
 print(h.source_atom_count, h.hessian.shape)
 print(h.hessian.m_as("hartree / bohr**2")[0, 0])
 
-frame = AutoFileParser("xtb.out", sidecars=True, capture_source_evidence=True)[-1]
-for source in frame.sidecar_sources:
-    print(source.kind, source.path, source.sha256)
+frame = AutoFileParser("calc/xtb.out", sidecars=True, capture_source_evidence=True)[-1]
+print(sorted(source.kind for source in frame.sidecar_sources))
 ```
 
 ??? example "输出示例"
 
-    水分子的 Hessian 有 9 行。后面逐行打印使用的文件种类、路径和哈希值。
+    水分子的 Hessian 有 9 行。最后一行取决于同一目录下的附加文件。
+    `frame.sidecar_sources` 的每一项还提供文件路径 `path` 和哈希值 `sha256`。
 
     ```text
     3 (9, 9)
     0.4862668064
+    ['charges', 'g98', 'hessian', 'molden', 'vibspectrum', 'wbo', 'xyz']
     ```
 
 ## 指定附加文件
@@ -35,6 +38,8 @@ for source in frame.sidecar_sources:
 建议列出具体文件。相对路径从日志所在目录开始解析，也可使用绝对路径。
 
 ```python
+from molop import AutoFileParser
+
 frame = AutoFileParser("calc/xtb.out", sidecars=["vibspectrum", "g98.out", "hessian"])[-1]
 print(frame.vibrations.frequencies, frame.hessian.shape)
 ```
@@ -57,7 +62,8 @@ molop parse calc/xtb.out --sidecar hessian --sidecar g98.out --report
 
 ??? example "输出示例"
 
-    两条命令都将合并结果计为一份输入文件。报告中的路径为绝对路径。
+    报告的前三行将合并结果计为一份输入文件，并显示绝对路径。
+    后续行列出计算阶段、附加文件以及各文件补充和核对的字段。
 
     ```text
     total=1  succeeded=1  failed=0
@@ -84,6 +90,7 @@ molop parse calc/xtb.out --sidecar hessian --sidecar g98.out --report
 | `xtblmoinfo`、`lmocent.coord` | 用于 xTB-IFF 的局域轨道中心。前者还含中心类型、前线能级和原子布居。 |
 | `gfnff_charges`、`gfnff_lists.json` | GFN-FF 的 EEQ 电荷。JSON 中还可读取总能量和梯度范数。 |
 | `molden.input`、`*.molden`、`*.wfn` | 自动查找时优先选取一份 [Molden](molden.md) 文件。找不到时再读取与日志同名或带指定命名空间的 [WFN](wfn.md) 文件，提取基组与轨道系数。 |
+| `*.cube`、`*.cub` | 附加一份与日志同名或带指定命名空间的 [Cube 网格](cube.md)。单独读取网格时用 `cube`。 |
 
 若波函数文件只包含占据轨道，`frame.wavefunction.coefficients` 只保存这些轨道的系数。
 日志里的虚轨道能级仍可从 `frame.molecular_orbitals` 读取。读取器会逐个核对两份文件
@@ -95,8 +102,13 @@ molop parse calc/xtb.out --sidecar hessian --sidecar g98.out --report
 使用 `--lmo` 时，`frame.localized_orbitals` 保存日志中的类型、Fock 矩阵对角元、
 中心坐标和原子贡献（索引从 0 开始）。`frame.lmo_info` 保存附加文件中的中心。
 [xTB 对孤对中心的显示位置做了调整](https://github.com/grimme-lab/xtb/blob/v6.7.1/src/local.f90#L572-L612)，
-两处坐标可能不同。单独读取 `lmocent.coord` 时，末尾连续的 `He` 行视为中心标记。
-真实原子列表以氦结尾时，请使用标有原子数的 `xtblmoinfo`。
+两处坐标可能不同。
+
+用 `AutoFileParser("lmocent.coord")` 读取时，MolOP 根据文件名将末尾连续的 `He` 行
+识别为轨道中心。相同的内容也符合普通 `$coord` 坐标格式。没有文件名时，
+`AutoTextParser` 和 `AutoBytesParser` 会将所有 `He` 行保留为氦原子。
+如果真实原子列表以氦结尾，可直接读取 `xtblmoinfo`，或在读取主日志时同时指定
+`xtblmoinfo` 和 `lmocent.coord`。前者提供的原子数可以确定轨道中心的起始行。
 
 若 `xtbout.json` 含有原子多极矩，可从 `frame.atomic_dipole_moments` 读取
 `x, y, z` 三个分量（e·bohr），从 `frame.atomic_quadrupole_moments` 读取

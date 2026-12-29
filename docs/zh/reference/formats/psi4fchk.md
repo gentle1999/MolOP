@@ -30,6 +30,9 @@ print([s.kind for s in calc.sources_for("wavefunction.coefficients")])
 
 `frame.model_chemistry.options["fchk_method"]` 保存原始标签。单凭 `RHF` 或 `UHF` 无法确定是否使用了密度泛函，`CCSD` 也可能来自 CCSD(T) 计算。单个检查点只记录一个结构，无法据此判断程序是否正常结束。波函数完整时可用 `frame.format_transform("molden")` 或 `frame.format_transform("wfn")` 写出。
 
+文件含有 Gaussian 布局的 `NBond` 和 `IBond` 时，`frame.gaussian_connectivity`
+可保留邻接对和已有键级。直接使用和伴随文件合并遵循同一套[连接表规则](g16fchk.md#connectivity)。
+
 ## 解析依据
 
 <!-- parsing-basis:start -->

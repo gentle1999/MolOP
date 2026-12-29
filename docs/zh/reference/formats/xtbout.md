@@ -5,29 +5,40 @@
 | 项目 | 值 |
 | ---- | -- |
 | 格式 ID | `xtbout` |
-| 扩展名 | `.out`, `.log`, `.xtbout` |
+| 扩展名 | `.out`, `.log`, `.xtbout`, `.gxtbout` |
 | 读取 | 是 |
 | 写入 | 否 |
-| Registry 角色 | Reader |
-| 数据层级 | QM 结果；仅在输出实际打印坐标时提供坐标 |
+| 注册角色 | 读取 |
+| 数据层级 | 量化结果，以及来自日志或所指定附加文件的坐标 |
 
 ## 快速读取
+
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `xtb/` 目录运行示例。
 
 ```python
 from molop import AutoParser
 
 frame = AutoParser("xtb.out", parser_detection="xtbout")[0][-1]
-print(frame.qm_software_version, frame.is_normal)
+print(frame.qm_software_version, frame.status.normal_terminated)
 print(frame.energies.total_energy.m_as("hartree"))
 print(len(frame.atoms), frame.coords.shape)
 ```
 
-??? example "输出约定"
+??? example "输出示例"
 
-    输出版本、终止状态、总能量和几何规模。如果 xTB 单点 stdout 只引用外部坐标而没有打印
-    几何，最后一行可能是 `0 (0, 3)`。
+    用 `xtb water.xyz --ptb --ohess --raman` 优化水分子时，日志中给出了最终几何结构。
 
-MolOP 不会隐式读取相邻坐标文件。
+    ```text
+    6.7.1 True
+    -5.070543944136
+    3 (3, 3)
+    ```
+
+如果单点计算日志只记录了坐标文件名，最后一行可能是 `0 (0, 3)`。
+默认只从日志中读取坐标。传入 `sidecars=True` 可查找[附加文件](xtbaux.md)，
+也可用 `sidecars=[...]` 指定路径。`.gxtbout` 文件若包含 xTB 程序标识，
+即使运行的是 `xtb --gxtb`，也由 `xtbout` 读取。独立程序 `gxtb` 的输出由
+[`gxtbout`](gxtbout.md) 读取。
 
 若命令行未指定电荷或未配对电子数，解析器会读取设置表中的 `net charge` 和
 `unpaired electrons`，也兼容旧版的 `charge` 和 `spin`。未配对电子数必须是非负整数。
@@ -135,6 +146,11 @@ xTB 单点任务通常只打印坐标文件路径。MolOP 不会静默读取这�
 以 Bohr 为单位的初始坐标。设置 `capture_source_evidence=True` 后，可通过
 `coordinate_provenance` 区分坐标来源。最终结构的 `$coord` 块默认使用 Bohr，
 显式标注 `angs` 时按 Å 读取。
+
+若日志只列出了原子编号和元素，`frame.source_atom_count` 保存可确认的原子数，
+`frame.source_atomic_numbers` 按源顺序保存完整元素表。缺坐标时 `frame.atoms` 和
+`frame.coords` 仍为空。确认附加文件来自同一次计算后，可用 `sidecars=True` 补充坐标。
+配套几何的原子数和顺序必须与日志中可核对的信息相符。
 
 ## 版本边界
 

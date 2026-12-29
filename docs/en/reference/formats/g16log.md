@@ -13,19 +13,30 @@
 
 ## Quick read
 
+Download the [Gaussian water example](../../../assets/examples/water_opt_freq.log)
+and run the following code in the same directory.
+
 ```python
 from molop import AutoParser
 
-frame = AutoParser("calculation.log", parser_detection="g16log")[0][-1]
-print(frame.is_normal)
+job = AutoParser("water_opt_freq.log", parser_detection="g16log", n_jobs=1)[0]
+frame = job[-1]
+print(job.status.normal_terminated, frame.status.scf_converged)
 if frame.energies and frame.energies.total_energy is not None:
     print(frame.energies.total_energy.m_as("hartree"))
 ```
 
-??? example "Output contract"
+??? example "Output"
 
-    Output is termination status and final total energy, for example `True` and `-317.592366596`;
-    the value depends on the file.
+    ```text
+    True True
+    -76.4155847281
+    ```
+
+The first line shows the file's termination status and the last frame's SCF
+convergence. Gaussian reports termination for a job segment. A frame may have
+`frame.is_normal == True` from SCF convergence while `frame.status.normal_terminated`
+is still `None`. Check `job.status.normal_terminated` for the file.
 
 See [Find fields by scientific property](../model_fields.md) for other results.
 
@@ -105,16 +116,24 @@ A missing, duplicate or overflowing component invalidates only the affected tabl
 | <!-- feature-area:Termination status -->Termination and SCF status | Partial | Gaussian termination evidence is segment-scoped and contributes to the file-level aggregate without being copied into frames. | Frame status retains frame-local SCF evidence; detailed failure taxonomy outside structured parse diagnostics is not inferred. |
 | <!-- feature-area:CPU and elapsed time -->Calculation time | Partial | Job CPU and elapsed-time style records accumulated into the running-time value. | Per-link timing rows are not exposed as separate timing records. |
 | <!-- feature-area:Link1 multi-step jobs -->Link1 multi-step jobs | Partial | Link1 section metadata is propagated to later frames so multi-step Gaussian jobs keep the expected per-frame context. | Low-level link boundary rows are not exposed as user-facing records. |
-| <!-- feature-area:Registry conversion -->Format conversion | Supported | Parsed Gaussian output can be converted to coordinate and graph formats through the registry. | Conversion quality depends on successful structure and graph recovery. |
+| <!-- feature-area:Registry conversion -->Format conversion | Supported | Elements and positions can supply a coordinate writer. | For molecular formats, check the [graph input requirements](cml.md#graph-inputs). |
 
 ## Supplement a log with a companion file
 
-`AutoFileParser("job.log", sidecars=True)` prefers a matching [FCHK](g16fchk.md).
+`AutoFileParser("job.log", sidecars=True)` searches for one wavefunction with
+the same stem, preferring [FCHK](g16fchk.md), then [Molden](molden.md), then
+[WFN](wfn.md). It can load one [Cube grid](cube.md) alongside that file.
 You can also specify `sidecars="job.wfn"` or `sidecars="job.molden"`.
 Companion coordinates must match the final frame in its input or standard
 orientation. Check `frame.wavefunction.orientation` for the basis axes.
 The reader retains natural orbitals and existing virtual levels from the log.
 See the [companion selection rules](../../guides/parsing.md).
+
+A matching FCHK can also supply the last frame's [connectivity](g16fchk.md#connectivity).
+MolOP checks elements, coordinates, charge and multiplicity before setting
+`frame.gaussian_connectivity`. It keeps existing graphs and skips companions
+in structure-only mode. Calculated bond indices such as Wiberg values remain
+in `bond_orders` and do not define graph edges.
 
 ## Gaussian Output Capability Matrix
 
@@ -133,30 +152,30 @@ matrix, fakeG indicates whether the field can participate in the
 | Input orientation | Partial | `atoms`, `coords` | Supported | Unsupported | Coordinates are normalized without preserving table whitespace or center numbers. |
 | Standard orientation | Partial | `standard_coords`, transformation matrix | Supported | Unsupported | The input/standard rigid transform can be computed; standard orientation may backfill coordinates when input orientation is absent. |
 | Structure-only fast parsing | Supported | Atoms, coordinates, and basic frame data | Not applicable | Not applicable | `only_extract_structure` stops after orientation and skips energies, frequencies, thermochemistry, and other expensive fields. |
-| Rotational constants | Partial | `rotation_constants` | Raw/limited | Unsupported | Exposed as a GHz array; fakeG has no complete canonical rotational-constant renderer. |
+| Rotational constants | Partial | `rotation_constants`, `thermal_informations.rotational_constants` | Partial | Unsupported | Both use GHz. The writer includes the thermochemistry values when present. It omits the separate orientation-table values. |
 | SCF/reference energy | Supported | `energies.reference_energy`, energy observations | Supported | Unsupported | Extracted from `SCF Done`, a successful Gaussian External energy result, or its `RExternal` archive record; fakeG emits `E(SCF)` without the original method label or cycle history. |
 | MP2, MP3, MP4, MP5 | Partial | `energies.mp*_energy` | Unsupported | Unsupported | Covered `EUMP*`/MP5 lines parse; all MP corrections and spin-component tables are not guaranteed. |
 | CCSD and CCSD(T) | Partial | `energies.ccsd_energy`, `ccsd_t_energy` | Unsupported | Unsupported | Covered total-energy lines parse; other coupled-cluster variants and correction tables are not guaranteed. |
 | Archive energy fallback | Partial | Merged `energies` | Indirect | Unsupported | Directly printed energies take priority. When a `Scan` archive lists energies for several points, MolOP uses the last value for the final geometry. It skips energy lists for other job types. |
 | Total spin | Partial | `total_spin.spin_square`, `spin_quantum_number` | Supported | Unsupported | Only standard `S**2` / `S` print forms are covered. |
-| MO energies, occupations, and symmetry | Partial | `molecular_orbitals` | Raw/unsupported | Unsupported | Supports alpha/beta, open-shell and concatenated numeric values. Printed coefficient rows are available in `wavefunction`. |
-| Mulliken charge / spin populations | Partial | `charge_spin_populations` | Raw/unsupported | Unsupported | Separate and combined open-shell charge/spin tables are structured; headings, sums, and source precision are not retained. |
-| APT / Lowdin populations | Partial | `charge_spin_populations` | Raw/unsupported | Unsupported | Coverage is limited to standard tables in maintained examples. |
-| Hirshfeld / CM5 | Partial | `populations["hirshfeld_charges"]`, `populations["hirshfeld_spins"]`, `populations["cm5_charges"]` | Raw/unsupported | Unsupported | Hirshfeld charge/spin and CM5 charge series parse. |
-| NPA / ESP atomic charges | Partial | `populations["npa_charges"]`, `populations["esp_charges"]` | Raw/unsupported | Unsupported | Total, alpha and beta NPA tables are read separately. NBO bond-order matrices are stored in `bond_orders`. |
-| Electronic spatial extent | Partial | `polarizability.electronic_spatial_extent` | Raw/unsupported | Unsupported | Only the standard scalar line in population output is covered. |
-| Dipole and higher multipoles | Partial | Dipole, quadrupole, traceless quadrupole, octapole, and hexadecapole fields | Raw/unsupported | Unsupported | Covered field-independent/response forms parse; all units and frequency-dependent variants are not guaranteed. |
-| Polarizability | Partial | Isotropic, anisotropic, and tensor fields | Raw/unsupported | Unsupported | Population, response, and archive sources merge; later explicit response data may replace an earlier approximation. |
+| MO energies, occupations, and symmetry | Partial | `molecular_orbitals` | Unsupported | Unsupported | Supports alpha/beta, open-shell and concatenated numeric values. Printed coefficient rows are available in `wavefunction`. |
+| Mulliken charge / spin populations | Partial | `charge_spin_populations` | Unsupported | Unsupported | Separate and combined open-shell charge/spin tables are structured; headings, sums, and source precision are not retained. |
+| APT / Lowdin populations | Partial | `charge_spin_populations` | Unsupported | Unsupported | Coverage is limited to standard tables in maintained examples. |
+| Hirshfeld / CM5 | Partial | `populations["hirshfeld_charges"]`, `populations["hirshfeld_spins"]`, `populations["cm5_charges"]` | Unsupported | Unsupported | Hirshfeld charge/spin and CM5 charge series parse. |
+| NPA / ESP atomic charges | Partial | `populations["npa_charges"]`, `populations["esp_charges"]` | Unsupported | Unsupported | Total, alpha and beta NPA tables are read separately. NBO bond-order matrices are stored in `bond_orders`. |
+| Electronic spatial extent | Partial | `polarizability.electronic_spatial_extent` | Unsupported | Unsupported | Only the standard scalar line in population output is covered. |
+| Dipole and higher multipoles | Partial | Dipole, quadrupole, traceless quadrupole, octapole, and hexadecapole fields | Unsupported | Unsupported | Covered field-independent/response forms parse; all units and frequency-dependent variants are not guaranteed. |
+| Polarizability | Partial | Isotropic, anisotropic, and tensor fields | Unsupported | Unsupported | Population, response, and archive sources merge; later explicit response data may replace an earlier approximation. |
 | Harmonic frequencies | Partial | `vibrations.frequencies`, imaginary-mode flags | Supported | Unsupported | Concatenated numeric output is handled; anharmonic/VPT2 result tables are not parsed. |
 | Reduced mass, force constant, and IR | Partial | Corresponding `vibrations` arrays | Supported | Unsupported | Values align by mode, including one-mode linear molecules; VCD/ROA remain unmapped. |
 | Normal-mode displacement | Partial | `vibrations.vibration_modes` and axis metadata | Supported | Unsupported | Normalized to mode/atom/Cartesian; normalization and mass weighting remain `unknown`. |
 | Temperature and pressure | Partial | Frame `temperature`, `pressure` | Supported | Unsupported | Read from standard frequency/thermochemistry lines; archive data does not invent absent temperature or pressure. |
 | Molecular mass, inertia, and rotational data | Partial | `thermal_informations` | Supported | Unsupported | Covers mass, moments, symmetry number, rotational temperatures, and rotational constants. |
-| Vibrational temperatures | Partial | `vibrational_temperatures` and mode indices | Supported | Unsupported | Positive-frequency modes are mapped first; only demonstrable array relations are retained when counts disagree. |
+| Vibrational temperatures | Partial | `thermal_informations.vibrational_temperatures` and mode indices | Supported | Unsupported | Positive-frequency modes are mapped first; only demonstrable array relations are retained when counts disagree. |
 | ZPVE and thermal corrections | Partial | ZPVE/TCE/TCH/TCG in `thermal_informations` | Supported | Unsupported | The log uses Hartree per particle. The default model unit is kcal/mol. |
 | U0, UT, H, G, entropy, and Cv | Partial | `thermal_informations` | Supported | Unsupported | Standard Gaussian thermochemistry summaries parse; source pretty-print layout is not modeled. |
-| Cartesian forces | Partial | `forces` plus axis/order/orientation metadata | Raw/unsupported | Unsupported | Shape is `(N, 3)` in source atom order; orientation is normally `unknown`. |
-| Cartesian Hessian | Partial | `hessian` plus axis/order/orientation metadata | Raw/unsupported | Unsupported | Main second-derivative data take priority and archive can backfill; shape must be `(3N, 3N)`. |
+| Cartesian forces | Partial | `forces` plus axis/order/orientation metadata | Unsupported | Unsupported | Shape is `(N, 3)` in source atom order; orientation is normally `unknown`. |
+| Cartesian Hessian | Partial | `hessian` plus axis/order/orientation metadata | Unsupported | Unsupported | Main second-derivative data take priority and archive can backfill; shape must be `(3N, 3N)`. |
 | Berny convergence | Partial | `geometry_optimization_status` | Supported | Unsupported | Force/displacement values, thresholds, energy change, and optimized state are covered; other optimizers may remain unstructured. |
 | SCF and termination status | Partial | Frame-local `status`, segment/file aggregate status | Synthetic | Unsupported | SCF evidence is frame-local; normal/error termination is segment/file scoped. fakeG termination is not source-status reproduction. |
 | CPU / elapsed time | Partial | Independent `cpu_time` / `wall_time`; `running_time` aliases wall time | Partial | Unsupported | File totals aggregate selected segments separately by quantity; frames prefer local Link timing. Multiframe fakeG removes frame runtime lines. |
@@ -166,7 +185,7 @@ matrix, fakeG indicates whether the field can participate in the
 | NMR spin-spin coupling | Partial | `spin_spin_coupling_k`, `spin_spin_coupling_j`, `spin_spin_coupling_k_components`, `spin_spin_coupling_j_components`, and `coupling_atom_indices` | Unsupported | Unsupported | Expands blockwise lower-triangle total and FC/SD/PSO/DSO K/J tables into symmetric Hz matrices; coupling matrices remain frame-level atom-pair data. |
 | EPR, referenced chemical shifts, and other specialized results | Unsupported | No stable public result contract | Unsupported | Unsupported | A route request does not imply result coverage; these specialized properties are not currently mapped. |
 | Coordinate/graph conversion | Supported | Frame structure / recovered graph | Not applicable | Not applicable | Coordinate conversion requires extracted structure; graph conversion also depends on bond-order and charge-state recovery. |
-| Lossless source-log rewriting | Unsupported | Component raw snippets are inspection/fallback only | Unsupported | Unsupported | The parser is a field extractor, not a complete Gaussian-output CST, and has no byte-for-byte writer. |
+| Lossless source-log rewriting | Unsupported | Original file | Unsupported | Unsupported | Keep the original file for a verbatim record. The frame and its component tree contain parsed fields. |
 
 `capture_source_evidence=True` retains source evidence for energies, SCF status, and
 optimization convergence for audit-oriented workflows. Default parsing focuses on result

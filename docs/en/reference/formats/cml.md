@@ -1,61 +1,184 @@
-# CML Writer
+# CML structures
 
 <!-- format-support:cml -->
 
 | Item | Value |
 | ---- | ----- |
 | Format ID | `cml` |
-| Extensions | `.cml` |
-| Read | No |
+| Extensions | `.cml`, `.xml` |
+| Read | Yes |
 | Write | Yes |
-| Registry role | File writer, frame writer |
-| Data level | Graph |
+| Registry role | Reader, file writer, frame writer |
+| Data level | Molecular graph or geometry on input, molecular graph required on output |
 
-Chemical Markup Language writer backed by RDKit or OpenBabel molecule rendering.
+A Chemical Markup Language (CML) document can supply the molecular graph directly.
+When a bond table is present, MolOP matches atom IDs and reads the declared bonds
+and orders. The frame reports `topology_reconstruction_status == "provided"`.
+Graph writers reuse that graph.
 
-Download the [shared ORCA example](../../../assets/examples/water_mp2.out), then run:
+## Read a molecule
+
+Use `AutoFileParser(path)` for a file, `AutoTextParser(text)` for a string or
+`AutoBytesParser(data)` for bytes. All three default to `parser_detection="auto"`.
+MolOP recognizes `cml` and `molecule` as XML root elements. Automatic detection
+reserves the filename `vasprun.xml` for [VASP](vasprun.md). Set
+`parser_detection="cml"` to select the CML reader explicitly.
+
+A read returns one frame, available at `[0]`. It selects the first outer
+`molecule` by default or the last with `only_last_frame=True`. Separate
+components within the same outer molecule belong to the same frame.
+Conflicting integer overrides for `total_charge` or `total_multiplicity` raise
+a parse error when the frame has a supplied graph.
+
+| Source | Information in the frame |
+| ------ | ------------------------ |
+| `atomArray`, `atom` | Atoms follow document order. `atomRefs2` uses IDs and `frame.bonds` uses zero-based indices. |
+| `bondArray`, `bond` | Single, double, triple, aromatic and dative bonds retain their orders. Explicit alternating orders remain distinct. Duplicate bonds, self-bonds and unresolved references raise errors. |
+| `formalCharge`, `spinMultiplicity` | `formal_charges` follows atom order. `charge` and `multiplicity` refer to the whole molecule. |
+| `hydrogenCount` | Standard CML includes bonded hydrogen atoms in this count. MolOP subtracts them to avoid double counting. Marvin XML counts only hydrogens without atom entries. |
+| `atomParity`, `bondStereo` | Tetrahedral and alkene configurations follow the ordered references. Explicit assignments take precedence over coordinates. `frame.rdmol` also retains isotopes and hydrogen counts. |
+| `x2`, `y2` or `x3`, `y3`, `z3` | Coordinates are in ångströms. A 2D drawing has a zero third component. Without coordinates, `coords.shape` is `(0, 3)`. |
+
+For an element and coordinate table alone, a graph writer can request inference
+when needed. An explicit empty `<bondArray/>` declares disconnected atoms.
+Implicit hydrogens have no separate indices or positions. Check the original
+3D coordinates before using the frame for a calculation.
+
+For a [wedge or hatch](https://www.xml-cml.org/convention/molecular), the
+first atom in `bondStereo` is the sharp end even if the parent `bond` lists
+the atoms in reverse order. Without coordinates or `atomParity`, MolOP
+retains the direction and leaves the absolute configuration unassigned.
+
+## Check a double bond and its hydrogen counts
+
+This ethene record has no coordinates. `check_export` selects the `graph`
+path. The reread graph contains two carbons connected by a double bond, each
+with two implicit hydrogens.
 
 ```python
-from molop import AutoParser
+from molop import AutoTextParser
 
-frame = AutoParser("water_mp2.out", n_jobs=1)[0][-1]
-cml_text = frame.format_transform("cml")
-print(cml_text.splitlines()[0])
+xml = """<molecule>
+  <atomArray>
+    <atom id="b" elementType="C" hydrogenCount="2"/>
+    <atom id="a" elementType="C" hydrogenCount="2"/>
+  </atomArray>
+  <bondArray><bond atomRefs2="b a" order="D"/></bondArray>
+</molecule>"""
+
+frame = AutoTextParser(xml)[0]
+plan = frame.check_export("cml")
+again = AutoTextParser(frame.format_transform(plan))[0]
+print(frame.topology_reconstruction_status, plan.writer_modes)
+print(again.to_SMILES(), again.bonds)
+assert again.formal_charges == [0, 0]
+assert [a.GetNumImplicitHs() for a in again.rdmol.GetAtoms()] == [2, 2]
 ```
 
 ??? example "Output"
 
     ```text
-    <?xml version="1.0" encoding="utf-8"?>
+    provided ('graph',)
+    C=C [(0, 1, 2, 0)]
     ```
 
-For multiple frames, the default output is one XML document with one molecule per
-selection. Each molecule has distinct atom and bond identifiers, including when
-the same frame is selected twice. Use `embed_in_one_file=False` for a standalone
-document per frame. No CML reader is currently registered.
+## What a graph writer needs {#graph-inputs}
+
+CML, [SDF](sdf.md) and [SMILES](smi.md) can use either of two sets of frame data.
+Check `plan.writer_modes` to see which one applies.
+
+- `graph` uses a supplied `rdmol`, `omol` or a complete set of `atoms` (or
+  `atom_symbols`), `bonds`, `formal_charges` and `formal_num_radicals`.
+  This path does not require coordinates.
+- `infer` needs elements, Cartesian `coords`, `charge` and `multiplicity` on the frame.
+  Set the electronic state on the frame before calling `check_export`. These writers
+  do not accept `charge=` or `multiplicity=`. Preflight checks the inputs.
+  Reconstruction, if needed, runs during `format_transform` and may fail.
+
+For a periodic system, check that the graph represents a complete finite molecule.
+Without such a graph, known cross-cell bonds cause preflight to report a missing
+`graph`. If the frame has only geometry and periodic axes, the search for periodic
+contacts runs at execution. Use [periodic structure JSON](../periodic.md) to keep
+the image shifts.
+
+## Read back an export
+
+Download the [ORCA water example](../../../assets/examples/water_mp2.out) and
+run this code in the same directory.
+
+```python
+from molop import AutoParser, AutoTextParser
+
+frame = AutoParser("water_mp2.out", n_jobs=1)[0][-1]
+cml_text = frame.format_transform("cml")
+print(frame.atom_symbols)
+
+restored = AutoTextParser(cml_text, parser_detection="cml")[0]
+print(restored.topology_reconstruction_status, len(restored.bonds), restored.charge, restored.multiplicity)
+```
+
+??? example "Output without the progress bar"
+
+    ```text
+    ['O', 'H', 'H']
+    provided 2 0 1
+    ```
+
+## Write one or more frames
+
+File export defaults to the last frame (`frame=-1`). Use `frame="all"` or a
+list of indices to select multiple frames. By default, one XML document contains
+the molecules in selection order. Atom and bond identifiers stay distinct even
+if you select a frame twice. To read each molecule back separately, use
+`embed_in_one_file=False` and parse each returned document.
 
 The default `engine="rdkit"` writes Marvin XML. For standard CML, use
-`engine="openbabel"`. If the installed Open Babel build lacks its CML writer,
-MolOP emits a `RuntimeWarning` and uses RDKit's `MolToCMLBlock` on the same
-graph. Errors from an available Open Babel writer still propagate.
+`engine="openbabel"`. If Open Babel lacks the CML writer, MolOP issues a
+`RuntimeWarning` and uses RDKit's `MolToCMLBlock` when available. Errors from
+an installed Open Babel writer still propagate.
+
+RDKit may draw a 2D structure for a graph with no coordinates when writing
+Marvin XML. MolOP marks the drawing with `MolOP_GENERATED_2D`. Reading the
+unchanged drawing restores a frame with no coordinates. MolOP keeps edited
+coordinates as new geometry.
+
+When a drawing or 3D coordinates could imply an unintended alkene assignment,
+a crossed bond suppresses the inference. `MolOP_STEREO_NONE` distinguishes
+this drawing hint from an explicitly unknown configuration in the source.
+
+For zero, quadruple or unspecified orders, MolOP warns and uses RDKit's
+standard CML writer. Additional `scalar` elements record coordination
+stereo (`MolOP_COORDINATION_STEREO`) and bracket hydrogens
+(`MolOP_EXPLICIT_H_COUNT`). Other applications may ignore those annotations
+or change dative bonds and spin coupling.
+
+When all selected graphs are available, `check_export("cml")` can report
+`cml_coordination` and `cml_spin` during preflight. If graph inference is
+needed, inspect `warnings` on `format_transform(plan, return_report=True)`.
+[SDF](sdf.md) is another option for exchanging coordination structures.
 
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
-| <!-- feature-area:File and frame writer -->File and frame writing | Supported | Selected-frame file rendering, negative frame index selection, separate selected-frame blocks, and single-frame rendering through the registry. | No CML reader is registered. |
-| <!-- feature-area:Rendering engines and validation -->Rendering backends and format differences | Supported | RDKit-backed default rendering, OpenBabel-backed rendering, frame-less file rejection, and unsupported-engine diagnostics. | Requires a recoverable RDKit or OpenBabel molecule; arbitrary XML/CML source preservation is not covered. |
+| <!-- feature-area:Reader -->Reading | Partial | Reads elements, coordinates, bonds, formal charges, hydrogen counts and stereo from files, text and bytes. | Returns one outer molecule. Arbitrary custom XML metadata is outside the supported fields. |
+| <!-- feature-area:File and frame writer -->File and frame writing | Supported | Single frames, negative indices and combined or separate documents. | Writing requires a supplied or recoverable molecular graph. |
+| <!-- feature-area:Rendering engines and validation -->Rendering and validation | Supported | RDKit and Open Babel. MolOP checks the engine and frame selection. | The two engines use different XML structures. |
 
-## Data sources and writing conventions
+## Data sources and conventions
 
 <!-- parsing-basis:start -->
 
-The table maps file contents to MolOP data. See [data containers and cross-QM
-semantics](../data_model.md) for shared units, indices and missing values.
-
-References: [RDKit file API](https://www.rdkit.org/docs/source/rdkit.Chem.rdmolfiles.html); [Open Babel formats](https://openbabel.org/docs/FileFormats/Overview.html).
+The [CML molecular convention](https://www.xml-cml.org/convention/molecular)
+describes atom and bond references. The CML schema defines
+[hydrogen counts](https://intenz.sourceforge.net/intenz-xml/xsdocs/schemas/cmlreact_xsd/attributeGroups/hydrogenCount.html)
+and [tetrahedral parity](https://intenz.sourceforge.net/intenz-xml/xsdocs/schemas/cmlreact_xsd/elements/atomParity.html).
+See the [Open Babel CML format](https://openbabel.org/docs/FileFormats/Chemical_Markup_Language.html)
+and the [RDKit file API](https://www.rdkit.org/docs/source/rdkit.Chem.rdmolfiles.html).
+The [data model](../data_model.md) describes units, indices and missing values.
 
 | Property | File marker or data source | Reading or writing convention |
 | -------- | -------------------------- | ----------------------------- |
-| <!-- parsing-basis:File and frame writer -->File and frame writing | `Selected graph-capable frame`; `atom/bond/charge/coordinate fields`; `engine XML serializer` | Writer only: graph/coordinates are existing or reconstructed model fields, not read observations. The writer groups selected molecules under one root or emits one document per frame. |
-| <!-- parsing-basis:Rendering engines and validation -->Rendering backends and format differences | `RDKit MolToMrvBlock`, `Open Babel omol.write("cml")`, `RDKit MolToCMLBlock` | Validate the engine and graph. Marvin XML and standard CML have different document structures. |
+| <!-- parsing-basis:Reader -->Reading | `molecule`, `atomArray`, `bondArray`, `atomParity`, `bondStereo` | Open Babel provides elements and coordinates. XML atom IDs and bonds define the graph with its charges, hydrogen counts and stereo. |
+| <!-- parsing-basis:File and frame writer -->File and frame writing | Selected frames and their molecular graphs | MolOP uses supplied or reconstructed graphs and writes one molecule per selection. |
+| <!-- parsing-basis:Rendering engines and validation -->Rendering and validation | `MolToMrvBlock`, `omol.write("cml")`, `MolToCMLBlock` | RDKit produces Marvin XML by default. Open Babel and the RDKit fallback produce standard CML. |
 
 <!-- parsing-basis:end -->

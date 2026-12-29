@@ -8,13 +8,15 @@
 | 扩展名 | `.gjf`, `.gif`, `.com`, `.gau`, `.gjc` |
 | 读取 | 是 |
 | 写入 | 是 |
-| Registry 角色 | Reader、文件 writer、帧 writer |
-| 数据层级 | 坐标和 QM 输入语义 |
+| 注册角色 | 读取、文件写出、单帧写出 |
+| 数据层级 | 坐标和计算设置 |
 
-Gaussian 输入解析和规范化渲染，覆盖 Link0、route、标题、分子规格、Link1 和附加区段。
-writer 可以从已有 GJF frame 渲染，也可以从带坐标的其他格式构建 Gaussian 输入：
+MolOP 可以读写 Link0、计算路线、标题、分子规格、Link1 任务和附加区段。
+从已有帧创建计算输入时，需要元素、坐标、电荷和自旋多重度。
+缺少电荷或多重度时，可以在写出时传入 `charge=` 或 `multiplicity=`。
 
-下载[共享 ORCA 样例](../../../assets/examples/water_mp2.out)后运行：
+下载 [ORCA 水分子示例](../../../assets/examples/water_mp2.out)，在同一目录中运行以下代码，
+查看 Gaussian 输入文件的前四行。
 
 ```python
 from molop import AutoParser
@@ -28,9 +30,8 @@ rendered = frame.format_transform(
     coords_type="cartesian",
     chk=True,
 )
+print("\n".join(rendered.splitlines()[:4]))
 ```
-
-`rendered` 是字符串，开头类似：
 
 ??? example "渲染结果前缀"
 
@@ -41,25 +42,51 @@ rendered = frame.format_transform(
     #p wb97xd/def2tzvp opt freq
     ```
 
-跨格式转换时应显式提供 Gaussian `route_section`。writer 不会验证计算方法、基组、
-任务与 Gaussian 版本之间的兼容性。
+## 选择计算路线和几何来源
 
-从含坐标的 Gaussian 日志或 FCHK 生成 GJF 时，MolOP 会移除继承的
-`Geom=AllCheck` 等检查点几何选项，以写入所选帧的坐标。`Guess=Read` 等其他选项仍可能
-需要检查点文件。直接转换 GJF 或显式传入 `route_section` 时，保留指定的检查点行为。
+- 可以传入原生 `route_section`，也可同时指定 `method` 和 `basis_set` 新建任务。
+  新任务的 `task` 默认为 `"sp"`。新任务会清除继承的检查点指令和附加区段，
+  需要的 Link0 设置请重新指定。
+- 没有传入新设置时，写出器可复用帧中的 Gaussian 计算路线。缺少路线或只含 `#p`
+  等标记时，写出模式为 `template`。可用 `frame.check_export("gjf").writer_modes`
+  查看模式，提交计算前请补全路线。写出器不检查具体 Gaussian 版本的兼容性。
+- `molecule_specifications=` 可提供含电荷和多重度的 Gaussian 分子规格。
+  显式指定 `Geom=Check` 或 `Geom=Checkpoint` 时，坐标来自检查点，仍需提供电荷和多重度。
+  `Geom=AllCheck` 还会从检查点获取标题和电子态。这几种路线不能与
+  `molecule_specifications` 中的显式坐标或 `add_gjf_connectivity=True` 同用。
+
+用显式坐标替换分子规格时，写出器会移除继承的检查点几何选项。
+如果用帧中的笛卡尔坐标新建分子规格，从 `keywords` 提取的路线也会移除这一选项。
+当 `qm_software` 为 Gaussian，或者程序名为空且 `keywords` 以 `#` 开头时，才会提取路线。
+`Guess=Read` 等其他指令仍可能需要检查点。
 
 | 特性 | 支持程度 | 支持范围 | 明确边界 |
 | ---- | -------- | -------- | -------- |
 | <!-- feature-area:Fixture parse/render inventory -->输入结构与写出 | 部分支持 | 读取和规范化写出 Link0、Route、标题、分子规格及附加区段。 | 未识别的选项可保留原文，但不保证所有 Gaussian 输入语法及版本兼容性。 |
-| <!-- feature-area:Route semantics -->Route 计算设置 | 部分支持 | 模型化学、任务类型、色散、溶剂化、布居请求和 HF 处理会解析到共享语义容器。 | `functional` 只为 DFT/hybrid/double-hybrid 语义填充；未识别的 Gaussian 方法关键字可能保留为 raw 或非结构化。 |
+| <!-- feature-area:Route semantics -->Route 计算设置 | 部分支持 | `model_chemistry` 记录模型化学，其他共享字段记录任务类型、色散、溶剂化、布居请求和 HF 处理。 | `functional` 只为 DFT/hybrid/double-hybrid 语义填充；未识别的 Gaussian 方法关键字可能保留为 raw 或非结构化。 |
 | <!-- feature-area:Molecule specification -->分子规格 | 部分支持 | Cartesian、整数 Cartesian、Z-matrix 变量、free delimiters、fragments 和非法 domain 诊断。 | 只支持下表列出的分子规格语法；未覆盖所有 ONIOM/MM 扩展。 |
-| <!-- feature-area:Additional sections -->附加输入区段 | 部分支持 | ModRedundant、GIC、NBO、结构化渲染和混合区段诊断。 | 混合 GIC/ModRedundant 区段按设计回退到 unknown，并保留诊断。 |
+| <!-- feature-area:Additional sections -->附加输入区段 | 部分支持 | 连接表、ModRedundant、GIC、NBO、结构化渲染和混合区段诊断。 | 混合 GIC/ModRedundant 区段按设计回退到 unknown，并保留诊断。 |
 | <!-- feature-area:Link1, includes, and writer options -->Link1、外部引用与写出选项 | 部分支持 | Link1 使用原文精确 span，并校验空行；支持 Geom=AllCheck 和转换时 checkpoint 传播。 | `@include` 涉及多个 source artifact，当前单 artifact `SourceSpan` 无法无歧义表达，因此 parser 以 `MOL.PARSE.GJF_INCLUDE_PROVENANCE_UNSUPPORTED` 明确拒绝；并非所有 Gaussian writer 选项都已覆盖。 |
 
 新建任务可传入 `method`、`basis_set` 和 `task`，详见[通用计算设置](../../guides/conversion.md)。
 例如 `method="PBE0", basis_set="def2-TZVP", task="gradient"` 会生成
 `#p PBE1PBE/Def2TZVP Force`。读取 `Force` 时，公共任务类型为 `gradient`，
 原关键词仍在 `source_keywords` 中。显式的 `charge` 和 `multiplicity` 只影响这次输出。
+
+## 连接表
+
+`Geom=Connectivity` 指定的连接表保存在 `frame.gaussian_connectivity` 中。
+`atoms` 记录原子的元素顺序，`bonds` 是从零开始的 `(i, j, order)` 元组序列。
+原文件的编号从 1 开始，每对原子只需在一端列出一次。
+
+在电荷、自旋和原子价态足以确定完整图时，`topology_reconstruction_status`
+为 `"provided"`。分数键级、未确定的原子电荷或不完整的价态只保留在原连接表中。
+例如 `1.5` 不会自动解释为芳香键。
+
+`add_gjf_connectivity=False` 是默认值，已有的原生连接段会保留。设为 `True`
+时，写出器优先使用显式连接段或键级完整的已存表，统一写出一个路由选项和一份表。
+没有可用表时才尝试从分子图生成。替换分子规格时请同时提供匹配的连接表，
+或提供能生成连接表的结构。连接表本身无法表达配位方向、氢数或立体构型。
 
 ## Gaussian 输入能力覆盖矩阵
 
@@ -87,8 +114,8 @@ rendered = frame.format_transform(
 | free-format 坐标分隔符 | 部分 | 部分 | 支持 | 不支持 | 已覆盖逗号、tab 和 `/` 等形式；输出统一为空格分隔。 |
 | 笛卡尔坐标与内坐标互转 | 不适用 | 支持 | 部分 | 不适用 | 转换含虚原子或幽灵原子的结构会抛出 `ValueError`。生成 Z 矩阵时，若坐标被冻结或参考原子共线，请保留笛卡尔坐标。 |
 | 多片段分子 | 部分 | 支持 | 支持 | 不支持 | 每个原子须声明 `Fragment=n`，片段编号从 1 开始且连续。片段交错时保留原子顺序，Z 矩阵可以跨片段引用原子。 |
-| [检查点几何](https://thiele.ruc.dk/~spanget/help/k_geom.htm) | 支持 | 部分 | 部分 | 不支持 | `Geom=AllCheck` 省略标题、电荷、多重度和坐标。`Geom=Check` 或 `Geom=Checkpoint` 保留标题、电荷和多重度，省略坐标。MolOP 不读取外部二进制检查点。 |
-| connectivity section | 部分 | 不支持 | 部分 | 不支持 | `add_gjf_connectivity=True` 会按输出几何结构重新生成连接表。分子图缺失或有疑问时，写入前会抛出 `ValueError`。仅导出坐标时不需要分子图。 |
+| [检查点几何](https://gaussian.com/geom/) | 支持 | 部分 | 部分 | 不支持 | `Geom=AllCheck` 省略标题、电荷、多重度和坐标。`Geom=Check` 或 `Geom=Checkpoint` 保留标题、电荷和多重度，省略坐标。MolOP 不读取外部二进制检查点。 |
+| `Geom=Connectivity` | 支持 | 部分 | 支持 | 不支持 | 保留原子对和键级。写出时规范化编号、顺序和数字格式。 |
 | ModRedundant | 部分 | 部分 | 支持 | 不支持 | 支持已识别的行结构；复杂或未知命令可能作为 unknown/raw additional section。 |
 | GIC | 部分 | 部分 | 支持 | 不支持 | 解析 label、options、function、arguments 和 standalone action；不声明完整 Gaussian GIC grammar。 |
 | `$NBO ... $END` | 部分 | 部分 | 支持 | 不支持 | 保存 header、commands 和 footer；NBO 命令内容不做进一步语义验证。 |
@@ -118,7 +145,7 @@ rendered = frame.format_transform(
 | <!-- parsing-basis:Fixture parse/render inventory -->输入结构与写出 | `%Link0`; `# route`; `title`; `charge/multiplicity`; `molecule and trailing sections` | 读取 Link0、Route、标题、电荷、多重度、分子规格和附加区段；写出时规范化空白与坐标格式，不检查 Gaussian 版本兼容性。 |
 | <!-- parsing-basis:Route semantics -->Route 计算设置 | `HF/DFT/post-HF method/basis tokens`; `Opt/Freq/TD/SCRF/Pop` | 按有限词表生成方法、任务、资源、激发态、布居和溶剂请求；请求不等于结果，未知选项保留原文。 |
 | <!-- parsing-basis:Molecule specification -->分子规格 | `Cartesian or Z-matrix records`; `variables`; `fragment charge/spin pairs` | 保留分子规格、片段、标签、dummy/ghost、冻结标记；仅在支持的内坐标情形生成笛卡尔坐标，长度 Å、角度为度。 |
-| <!-- parsing-basis:Additional sections -->附加输入区段 | `ModRedundant/GIC records`; `$NBO ... $END`; `trailing blocks` | 将支持的附加节归入类型化输入对象；混合或未识别语法保留为未知并给出诊断，不补造输出属性。 |
+| <!-- parsing-basis:Additional sections -->附加输入区段 | `Geom=Connectivity`、`ModRedundant/GIC records`、 `$NBO ... $END`、 `trailing blocks` | 将支持的附加节归入类型化输入对象；混合或未识别语法保留为未知并给出诊断，不补造输出属性。 |
 | <!-- parsing-basis:Link1, includes, and writer options -->Link1、外部引用与写出选项 | `--Link1--`; `blank-line boundaries`; `%chk/%oldchk`; `@include`; `Geom=AllCheck` | 按原文区间划分步骤；检查点链和输出路径由写出策略决定；不自动展开外部文件；遇到 @include 会报告不支持。 |
 
 <!-- parsing-basis:end -->

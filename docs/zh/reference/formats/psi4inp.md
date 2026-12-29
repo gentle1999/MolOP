@@ -44,7 +44,8 @@ print(text.splitlines()[-2:])
 
 <!-- feature-area:Writing Psi4 input -->
 
-同时指定 `method` 和 `basis_set` 会新建计算。用 `options` 设置全局或模块参数，用 `memory` 指定总内存，用 `nprocs` 指定线程数。
+从笛卡尔坐标出发，帧中需有元素和坐标。缺少电荷或自旋多重度时，可用 `charge` 和 `multiplicity` 补齐。
+同时指定 `method` 和 `basis_set` 会新建计算，默认为单点能任务（`task="sp"`）。用 `options` 设置全局或模块参数，用 `memory` 指定总内存，用 `nprocs` 指定线程数。
 
 ```python
 from molop import AutoFileParser

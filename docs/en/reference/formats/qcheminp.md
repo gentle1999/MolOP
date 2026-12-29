@@ -42,7 +42,9 @@ Each job separated by `@@@` becomes one frame. The default selection writes only
 
 <!-- feature-area:Writing Q-Chem input -->
 
-Supply both `method` and `basis_set` to start a fresh request. This example uses the initial geometry from the first frame for a gradient. Supply any desired memory, solvent or constraint settings again.
+For a new request from Cartesian coordinates, supply a frame with elements and positions.
+Pass `charge` and `multiplicity` if the frame lacks them. Specifying both `method` and
+`basis_set` starts a fresh request with `task="sp"` (single point) by default. This example uses the initial geometry from the first frame for a gradient. Supply any desired memory, solvent or constraint settings again.
 
 ```python
 from molop import AutoFileParser

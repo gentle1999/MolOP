@@ -18,8 +18,9 @@ Download the [shared ORCA example](../../../assets/examples/water_mp2.out), then
 ```python
 from molop import AutoParser
 
-frame = AutoParser("water_mp2.out", parser_detection="orcaout", n_jobs=1)[0][-1]
-print(frame.qm_software, frame.method, frame.is_normal)
+job = AutoParser("water_mp2.out", parser_detection="orcaout", n_jobs=1)[0]
+frame = job[-1]
+print(frame.qm_software, frame.method, job.status.normal_terminated)
 print(frame.energies.total_energy.m_as("hartree"))
 ```
 
@@ -42,7 +43,9 @@ With `only_extract_structure=True`, the reader keeps coordinates and atomic mass
 skips results such as energies, gradients and vibrations. During full parsing, `frame.solvent`
 uses the frame's printed CPCM dielectric constant and fills missing solvent settings from the input echo.
 An interrupted output can still be identified by the `* O   R   C   A *` banner and the
-`Program Version` record. Check `frame.is_normal` separately for termination status.
+`Program Version` record. Check `job.status.normal_terminated` for the program's
+termination and `frame.status.scf_converged` for an individual SCF step. SCF convergence
+alone can make `frame.is_normal` true even when there is no termination marker.
 
 MolOP counts a mode as imaginary if its frequency is negative or ORCA prints
 `***imaginary mode***`. When any marker is present, `frame.vibrations.reported_imaginary`
@@ -95,8 +98,10 @@ table and preserves its original precision. It also converts the zero-based
 rows in `CARTESIAN GRADIENT (ANALYTIC)` to forces.
 
 `AutoFileParser("job.out", sidecars=True)` looks for a [Hessian](orcahess.md),
-[gradient](engrad.md) and [molecular JSON export](orcajson.md) with the same
-stem. You can also select `sidecars="job.molden.input"`.
+a [gradient](engrad.md) and a [Cube grid](cube.md) with the same stem.
+For the wavefunction, it looks for a [molecular JSON export](orcajson.md),
+then a [Molden](molden.md) or [WFN](wfn.md) file, and uses the first match.
+You can also select `sidecars="job.molden.input"`.
 See [reading logs and companion files together](../../guides/parsing.md).
 
 ## Property sources and reading conventions

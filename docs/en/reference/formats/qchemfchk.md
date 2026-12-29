@@ -6,6 +6,8 @@ Use `AutoFileParser("job.fchk")[0].wavefunction` to read a standalone checkpoint
 To combine the [output log](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem6.0/water_hf_solvent_pcm_cpcm.out) and [checkpoint](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem6.0/water_hf_solvent_pcm_cpcm.fchk)
 for the same calculation, save both files together and pass `sidecars=True`.
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `qchem/`.
+
 ```python
 from molop import AutoFileParser
 
@@ -34,6 +36,10 @@ identified as [Gaussian](g16fchk.md) can now have `source_format="qchemfchk"`.
 If the source lacks program-specific records, `qm_software` stays empty.
 A checkpoint can omit energy and termination data. Read the [Q-Chem log](qchemout.md)
 for those fields.
+
+For Gaussian-style `NBond` and `IBond` blocks, `frame.gaussian_connectivity`
+retains neighbor pairs and available orders. The same [connectivity rules](g16fchk.md#connectivity)
+apply to standalone checkpoints and sidecars.
 
 ## Parsing basis
 

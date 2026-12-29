@@ -6,6 +6,8 @@
 可以单独读取，也可以用 `AutoFileParser("water.out", sidecars=True)`
 把同目录的 `water.hess` 合并到 [ORCA 输出](orcaout.md)的最后一帧。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `orca/` 目录运行示例。
+
 ```python
 from molop import AutoFileParser
 

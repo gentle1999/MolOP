@@ -8,8 +8,8 @@
 | 扩展名 | `.out`, `.log`, `.orcaout` |
 | 读取 | 是 |
 | 写入 | 否 |
-| Registry 角色 | Reader |
-| 数据层级 | 坐标和 QM 结果 |
+| 注册角色 | 读取 |
+| 数据层级 | 坐标和计算结果 |
 
 ## 快速读取
 
@@ -18,8 +18,9 @@
 ```python
 from molop import AutoParser
 
-frame = AutoParser("water_mp2.out", parser_detection="orcaout", n_jobs=1)[0][-1]
-print(frame.qm_software, frame.method, frame.is_normal)
+job = AutoParser("water_mp2.out", parser_detection="orcaout", n_jobs=1)[0]
+frame = job[-1]
+print(frame.qm_software, frame.method, job.status.normal_terminated)
 print(frame.energies.total_energy.m_as("hartree"))
 ```
 
@@ -39,7 +40,8 @@ print(frame.energies.total_energy.m_as("hartree"))
 设为 `only_extract_structure=True` 时，解析器保留坐标和原子质量，跳过能量、梯度和振动等结果。
 完整解析时，`frame.solvent` 优先使用本帧输出的 CPCM 介电常数，缺少的溶剂信息由输入回显补充。
 中断的输出只要保留了 `* O   R   C   A *` 标题和 `Program Version` 记录，仍可识别文件格式。
-文件是否正常结束请另查 `frame.is_normal`。
+文件是否正常结束请查 `job.status.normal_terminated`，逐帧的 SCF 收敛情况请查
+`frame.status.scf_converged`。即使缺少终止标记，SCF 收敛也可能让 `frame.is_normal` 为 `True`。
 
 频率小于零或带 `***imaginary mode***` 标记的模式都计为虚频。
 如果有标记，`frame.vibrations.reported_imaginary` 会按模式记录标记是否出现。
@@ -84,8 +86,9 @@ ORCA 6 的 `ORBITAL ENERGIES` 有时只列出部分虚轨道。如果 `MOLECULAR
 `CARTESIAN GRADIENT (ANALYTIC)` 中从 0 开始的梯度行也会转换为力。
 
 `AutoFileParser("job.out", sidecars=True)` 会查找同名的 [Hessian](orcahess.md)、
-[梯度](engrad.md)和[波函数 JSON](orcajson.md)。也可指定
-`sidecars="job.molden.input"`。各文件的匹配规则见[一起读取日志和附加文件](../../guides/parsing.md)。
+[梯度](engrad.md)和 [Cube 网格](cube.md)。波函数按[分子 JSON](orcajson.md)、
+[Molden](molden.md)、[WFN](wfn.md) 的顺序查找，选用第一个匹配的文件。
+也可指定 `sidecars="job.molden.input"`。各文件的匹配规则见[一起读取日志和附加文件](../../guides/parsing.md)。
 
 ## 属性来源与读取约定
 

@@ -6,6 +6,10 @@ Use `AutoFileParser` for Q-Chem single points, optimizations, frequencies, IRC, 
 The reader recognizes Q-Chem headers in `.out`, `.log`, `.qcout`, `.qout` and `.qchemout` files.
 The [water example](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem5.4/water_mp2.out) reports an SCF energy before the MP2 result.
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `qchem/`.
+Use the bundled excerpts to reproduce the results below. The upstream logs include additional
+steps. The archive's `qchem/README.md` lists which records each excerpt retains.
+
 ```python
 from molop import AutoFileParser
 
@@ -40,7 +44,7 @@ Use `job.path_frames` for the reported path points. Each is a regular frame with
 coordinates, energy, forces when printed, and a `path_point` record. An unfinished
 trial may be the last frame, so read the entire job to obtain a path.
 
-In the [IRC example](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.3/ts_30_irc.out), each branch starts at the transition state.
+In `ts_30_irc.out`, excerpted from the [full IRC log](https://github.com/cclib/cclib-data/blob/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/QChem/QChem5.3/ts_30_irc.out), each branch starts at the transition state.
 The [RPATH settings](https://manual.q-chem.com/6.3/Ch9.S7.SS1.html) choose the initial sign. The sign alone cannot
 tell you which branch leads to the product.
 
@@ -96,7 +100,8 @@ there is no optimization.
 
 ## Inspect excited states
 
-The [TDDFT example](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.2/qchem_tddft_rpa.out) requests five roots in each spin sector.
+The [full TDDFT log](https://github.com/cclib/cclib-data/blob/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/QChem/QChem5.2/qchem_tddft_rpa.out) reports five roots in each spin sector.
+The `qchem_tddft_rpa.out` excerpt includes all ten.
 `frame.excited_state_requests[0].nroots` records the request. The [CIS controls](https://manual.q-chem.com/6.3/sec_CIS-jobcontrol.html)
 and [TDDFT controls](https://manual.q-chem.com/6.3/subsec_TDDFT-Control.html) determine the solver and spin sectors.
 Use `len(states)` for the number of states that the final solver printed.
@@ -142,6 +147,7 @@ leave those properties unset.
   with verified s, p or sp shells also enables Molden and WFN export. For missing
   contractions or higher angular momentum, use `sidecars=True` with a matching
   [formatted checkpoint](qchemfchk.md). See the [companion file guide](../../guides/parsing.md).
+  A matched checkpoint can also supply [connectivity](g16fchk.md#connectivity) in `frame.gaussian_connectivity`.
 - Read ground-state [atomic populations](https://manual.q-chem.com/6.3/subsec_pop_anal.html) from
   `frame.charge_spin_populations` and the ground-state dipole from `frame.polarizability.dipole`.
   For [SM12](https://manual.q-chem.com/6.3/ex_SMx-User-Solvent.html), MolOP uses the last

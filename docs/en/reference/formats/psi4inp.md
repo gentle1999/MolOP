@@ -44,7 +44,9 @@ The reader accepts statically known declarations and calls, including `psi4.geom
 
 <!-- feature-area:Writing Psi4 input -->
 
-Supply both `method` and `basis_set` to start a fresh request. Use `options` for global and module settings, `memory` for total memory and `nprocs` for threads.
+For a new request from Cartesian coordinates, supply a frame with elements and positions.
+Pass `charge` and `multiplicity` if the frame lacks them. Specifying both `method` and
+`basis_set` starts a fresh request with `task="sp"` (single point) by default. Use `options` for global and module settings, `memory` for total memory and `nprocs` for threads.
 
 ```python
 from molop import AutoFileParser

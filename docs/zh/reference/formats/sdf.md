@@ -8,25 +8,41 @@
 | 扩展名 | `.sdf`, `.sd`, `.mol` |
 | 读取 | 是 |
 | 写入 | 是 |
-| Registry 角色 | Reader、文件 writer、帧 writer |
-| 数据层级 | 读取为坐标；写出要求 graph |
+| 注册角色 | 读取、文件写出、单帧写出 |
+| 数据层级 | 分子图和坐标 |
 
-基于 RDKit graph 提取和 strict graph writer 语义的 SDF/MOL 结构读写。
+MolOP 直接读取 SDF/MOL 的原子表和键表。`M  CHG`、`M  RAD` 及对应的
+V3000 字段提供形式电荷和局部自旋。单重态 `RAD=1` 与三重态 `RAD=3`
+保留不同的多重度。显式零价态会阻止读取器自动补氢。
 
-MolOP 用 `MolOP_EXPLICIT_H_COUNT` 数据组记录 `[nH]` 和 `[13CH3]` 等原子上的显式氢数，
-保持原子编号不变。回读时先核对元素、同位素、形式电荷和相邻原子编号，再恢复显式氢数
-和隐式氢设置。其他软件可能会忽略这项标注。
+当共线或重合的坐标无法表示手性和双键构型时，MolOP 会用附加记录保存明确指定的构型。
+V2000 原子映射编号超出列宽时，解析会报错。较长编号请使用 V3000。
+
+`MolOP_AROMATIC_BONDS` 按从 1 开始的原子编号记录芳香键两端。连接表可以使用
+交替单双键，让其他软件也能读出吡咯氮上的氢。MolOP 会检查当前连接表的芳香性，
+仅在记录仍与环结构一致时恢复芳香键。源文件直接写出的单双键仍按原键级读取。
+
+`MolOP_EXPLICIT_H_COUNT` 记录 `[nH]` 和 `[13CH3]` 等原子上的括号氢数，
+保持原子编号不变。RDKit 把计数写进连接表的数据组，Open Babel 使用同名 SD 字段，
+每行以从 1 开始的原子编号开头。回读时，MolOP 核对元素、同位素、形式电荷、相邻原子
+和当前价态，再恢复括号氢数与隐式氢设置。其他软件可能会忽略这项标注。
+
+用 `AutoFileParser("molecule.sdf")[0]` 可以读取文件中的第一条记录。
+下面在内存中生成一条乙醇的 SDF 记录，读回后核对分子图。
 
 ```python
-from molop import AutoParser
+from molop import AutoTextParser
 
-frame = AutoParser("molecule.sdf")[0][0]
+ethanol = AutoTextParser("CCO ethanol\n", parser_detection="smi")[0]
+frame = AutoTextParser(ethanol.format_transform("sdf"))[0]
 print(frame.rdmol.GetNumAtoms(), frame.rdmol.GetNumBonds())
 ```
 
-??? example "输出"
+??? example "输出示例"
 
-    输出原子数和键数，例如水分子为 `3 2`。
+    ```text
+    3 2
+    ```
 
 直接转换时，MolOP 沿用读取到的 RDKit 分子图，保留同位素和立体化学信息。
 RDKit 写出时会携带分子标题和常规 SD 数据字段。修改结构后重建分子图或切换后端时，
@@ -34,8 +50,26 @@ RDKit 写出时会携带分子标题和常规 SD 数据字段。修改结构后�
 单个 MOL 区块可以省略分隔符。多个 MOL 区块连写时如果缺少分隔符，
 读取器会报告格式错误，以免漏掉后续结构。
 
-用 `frame.to_population_embedded_SDF_block()` 嵌入布居、键级或 NMR 屏蔽数据时，
-MolOP 会先核实分子图的原子顺序。顺序无法确认时，方法会抛出 `ValueError`。
+V2000 和 V3000 的键类型、原子编号必须是完整的整数。键类型 `+2` 表示双键，
+`2x` 会触发格式错误。RDKit 写出含氢键的结构时使用 V3000。
+如果键型在 SDF 中无法保留，例如 `[Mo]$[Mo]` 中的四重键，`check_export("sdf")`
+会指出键编号和类型，写出也会失败。
+
+## 写出分子图和指定属性
+
+帧中已有[完整的分子图](cml.md#graph-inputs)时，写出不要求坐标。
+需要推断成键时，帧中必须提供元素、笛卡尔坐标、电荷和自旋多重度。
+
+`frame.format_transform("sdf")` 默认写出分子图及图中已有的 SD 属性。使用 RDKit 时，可按需传入
+`embed_populations=True`、`embed_bond_orders=True` 或 `embed_nmr=True`，分别附加帧中已有的
+布居、键级或 NMR 屏蔽数据。缺少某项数据时会跳过该项。`to_population_embedded_SDF_block()` 和
+`to_population_embedded_SDF_file()` 保留原有用法，默认开启这三项。
+
+如果单个晶胞缺少完整的有限分子图，`check_export("sdf")` 会根据已有的跨胞键报告缺少 `graph`。
+若只有坐标和晶胞，`format_transform(check, return_report=True)` 才会搜索周期性接触并报告成图问题。
+此时 `to_population_embedded_SDF_block()` 返回空字符串，`to_population_embedded_SDF_file()` 抛出 `ValueError` 并保留目标文件原有的内容。
+
+写入属性前，MolOP 会核对 `source_to_topology_atom_permutation`。无法确认原子顺序时会抛出 `ValueError`。
 键级按图中已有化学键的顺序写入 `bond.dprop.*` 字段。实测零值写作 `0`，
 缺失值写作 `n/a`。读回后可用 RDKit 的 `bond.HasProp(name)` 判断该键是否有观测值。
 
@@ -59,9 +93,12 @@ Open Babel 写出时直接抛出的异常仍会传给调用方。
 用 RDKit 导出 MolGR 重建的分子图时，MolOP 会保留原始键级。
 `atom.prop.MolOP_ATOM_STEREO` 记录重建的立体中心、输入图中的配位立体中心，以及
 三维分子图中明确标记的四面体中心。回读时，配体顺序一致才会采用该记录。
-对于三维分子图，`MolOP_DOUBLE_BOND_STEREO` 还会记录已标记的双键构型和参考原子。
+`MolOP_DOUBLE_BOND_STEREO` 记录已标记的双键构型和参考原子。
+对于可能出现顺反异构但未指定构型的双键，连接表用交叉双键避免读者依据图形误判。
+附加字段区分原图未指定构型（`NONE`）和明确标为未知（`ANY`）的情况。
+例如，`CC=C/C=C/C` 中只有第二条双键指定了构型。
 采用相对顺反标记时，即使没有三维坐标，SDF 和 V3000 拓扑也会记录所选的两个参考原子。
-读取时，MolOP 会先核对双键两端的原子和局部配体列表。
+读取时，MolOP 按双键两端的原子及各自的配体核对记录，允许连接表中的键行重新排序。
 如果三维构象与显式标记不一致，MolOP 会同时保留标记与原始坐标。
 再次导出 SDF 或 V3000 拓扑时，MolOP 会根据当前分子图更新配位构型和未配对电子数。
 其他软件可能忽略这些 SD 字段，仅按坐标判定立体构型。
@@ -75,25 +112,17 @@ MolOP 将这些数值写入 `atom.iprop.MOLGR_UNPAIRED_ELECTRON_COUNT`。
 `M` 必须是正整数，且与 `N + 1` 同奇偶。单独导出的 V3000 拓扑块用同名数据组保存这两个数。
 其他软件若丢弃这些属性，回读时立体化学或多重度可能改变。
 
-| 特性 | 支持程度 | 支持范围 | 明确边界 |
-| ---- | -------- | -------- | -------- |
-| <!-- feature-area:Reader -->读取 | 已支持 | SDF/MOL block 解析为原子、坐标、键、形式电荷、自由基、总电荷和自旋多重度字段。 | 任意 SD 属性不保证往返保留。 |
-| <!-- feature-area:Writer graph policy -->分子图与写出 | 已支持 | SDF 文件/帧 writer 要求 graph-capable 输入，默认 strict graph 语义，并支持 RDKit/OpenBabel 渲染后端。 | 当不存在 coords-only SDF writer 时，coords-only override 会被拒绝。 |
-| <!-- feature-area:Registry conversion -->格式转换 | 已支持 | 已解析结构可以通过 codec registry 转换为 SDF。 | 转换质量取决于已恢复或已转换的 graph 数据。 |
-
 ## 属性来源与读取约定
 
 <!-- parsing-basis:start -->
 
-下表说明文件中的信息如何对应 MolOP 数据。公共单位、编号和缺失值说明见
-[数据容器与跨 QM 语义](../data_model.md)。
-
-参考资料：[RDKit 文件接口](https://www.rdkit.org/docs/source/rdkit.Chem.rdmolfiles.html)。
+字段、单位和索引规则见[公共数据模型](../data_model.md)，文件接口见
+[RDKit 文档](https://www.rdkit.org/docs/source/rdkit.Chem.rdmolfiles.html)。
 
 | 属性 | 文件标记或数据来源 | 读取或写出约定 |
 | ---- | ------------------ | -------------- |
-| <!-- parsing-basis:Reader -->读取 | MOL 计数、原子与键区块；`M CHG`、`M RAD`；`$$$$` 分隔符 | 提取原子、Å 坐标、键、形式电荷/自由基及标题；总电荷求和、多重度=自由基数+1 属于 MolOP 投影，不是自旋观测值；不映射任意 SD 属性。 |
-| <!-- parsing-basis:Writer graph policy -->分子图与写出 | 已有或恢复的分子图；RDKit `SDWriter.GetText` / Open Babel SDF 写出接口 | 从带图结构的分子生成，原子/键编码由 RDKit/Open Babel 后端决定；仅坐标输入的拓扑恢复是另一项 MolOP 操作。 |
-| <!-- parsing-basis:Registry conversion -->格式转换 | `选定帧的分子图、坐标与写出参数` | 转换依据现有图、坐标及写出参数，不产生新的 QM 属性观测依据。 |
+| <!-- feature-area:Reader --><!-- parsing-basis:Reader -->读取 | 原子表、键表、`M  CHG`、`M  RAD` 和 SD 属性 | 读取时汇总形式电荷，按已有的自旋记录确定多重度。普通 SD 属性可用 `frame.rdmol.GetProp(name)` 读取。 |
+| <!-- feature-area:Writer graph policy --><!-- parsing-basis:Writer graph policy -->写出 | RDKit 或 Open Babel | 每个分子有一张连接表和一个 `$$$$` 分隔符。用 RDKit 可以附加布居、键级或 NMR 数据。 |
+| <!-- feature-area:Registry conversion --><!-- parsing-basis:Registry conversion -->格式转换 | 已有分子图，或帧中的几何结构与电子态 | `check_export` 选择 `graph` 或 `infer`。需要重建时，请检查 `format_transform(check, return_report=True)` 返回的结果。 |
 
 <!-- parsing-basis:end -->

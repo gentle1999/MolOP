@@ -5,30 +5,40 @@
 | Item | Value |
 | ---- | ----- |
 | Format ID | `xtbout` |
-| Extensions | `.out`, `.log`, `.xtbout` |
+| Extensions | `.out`, `.log`, `.xtbout`, `.gxtbout` |
 | Read | Yes |
 | Write | No |
 | Registry role | Reader |
-| Data level | QM results; coordinates when printed in the output |
+| Data level | QM results and coordinates from the log or requested companions |
 
 ## Quick read
+
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `xtb/`.
 
 ```python
 from molop import AutoParser
 
 frame = AutoParser("xtb.out", parser_detection="xtbout")[0][-1]
-print(frame.qm_software_version, frame.is_normal)
+print(frame.qm_software_version, frame.status.normal_terminated)
 print(frame.energies.total_energy.m_as("hartree"))
 print(len(frame.atoms), frame.coords.shape)
 ```
 
-??? example "Output contract"
+??? example "Example output"
 
-    Output reports version, termination status, total energy, and geometry size. If an xTB
-    single-point stdout only references an external coordinate file without printing geometry, the
-    final line can be `0 (0, 3)`.
+    The water optimization with `xtb water.xyz --ptb --ohess --raman` prints its final geometry.
 
-MolOP does not implicitly read adjacent coordinate files.
+    ```text
+    6.7.1 True
+    -5.070543944136
+    3 (3, 3)
+    ```
+
+A single-point log that only names a coordinate file can give `0 (0, 3)` on the last line.
+By default, only the log contributes coordinates. Use `sidecars=True` to discover
+[companion files](xtbaux.md) or provide their paths with `sidecars=[...]`.
+A `.gxtbout` log with the xTB banner uses `xtbout` even for `xtb --gxtb`.
+A standalone `gxtb` banner selects [`gxtbout`](gxtbout.md).
 
 When the command omits the charge or unpaired electron count, MolOP reads `net charge`
 and `unpaired electrons` from the setup table or the legacy `charge` and `spin` fields.
@@ -144,6 +154,12 @@ the reader can use the complete xTB 5/6.1 `Cart. coordinates` table from setup.
 These are starting coordinates in Bohr. With `capture_source_evidence=True`,
 `coordinate_provenance` identifies the source. A final `$coord` block uses Bohr
 by default and accepts an explicit `angs` unit for Å.
+
+For logs that identify atoms without coordinates, `frame.source_atom_count` records
+a known count and `frame.source_atomic_numbers` holds a complete element sequence
+in source order when available. The geometry fields `frame.atoms` and `frame.coords`
+remain empty. Use `sidecars=True` with geometry from the same calculation.
+Its atom count and order must match the information available in the log.
 
 ## Version Boundary
 

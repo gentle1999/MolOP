@@ -15,7 +15,7 @@ job = AutoFileParser("water_optfreq.out", capture_source_evidence=True)
 print([stage.frame_count for stage in job.calculation.stages])
 frame = job.calculation.results
 print(frame.vibrations.frequencies.m_as("1/cm"))
-print(frame.thermal_informations.G_T.m_as("hartree/particle"))
+print(round(frame.thermal_informations.G_T.m_as("hartree/particle"), 8))
 ```
 
 ??? example "Example output"
@@ -39,6 +39,8 @@ For an IRC, `job.path_frames` selects accepted points. Iterating over `job` also
 ## Read additional properties
 
 `frame.molecular_orbitals` can contain levels without coefficients. Use `sidecars=True` to load a matching [Psi4 FCHK](psi4fchk.md), [Molden](molden.md) or [WFN](wfn.md) file. Printed coefficients retain Psi4's shell normalization. Export to Molden or WFN converts Cartesian factors when the basis is complete.
+
+A matching FCHK can supply [connectivity](g16fchk.md#connectivity). MolOP stores the table in `frame.gaussian_connectivity` after checking the atoms, coordinates, charge and multiplicity.
 
 `frame.electronic_states` also reads the final [EOM-CCSD](https://psicode.org/psi4manual/master/cc.html) summaries and their printed single and double excitations. The ground-state CCSD total stays in `energies`. To find the state returned by the driver, match `state.root` to `frame.task_requests[0].target_state` when the latter is present. MolOP checks `CURRENT ENERGY` against the preceding state total. The target stays empty if the output does not confirm it. The [CCEOM options](https://psicode.org/psi4manual/master/autodir_options_c/module__cceom.html) `prop_root` and `prop_sym` remain in `frame.excited_state_requests[0].options`. The root within a symmetry sector can differ from the number printed in the final summary.
 

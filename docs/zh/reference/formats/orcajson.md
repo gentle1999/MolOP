@@ -6,6 +6,8 @@
 可以用 `AutoFileParser("ion.out", sidecars=True)` 同时读取同目录的 `ion.json`。
 也可以直接读取导出文件。二进制 `.gbw` 和仅有性质汇总的 JSON 不在支持范围内。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `orca/` 目录运行示例。
+
 ```python
 from molop import AutoFileParser
 

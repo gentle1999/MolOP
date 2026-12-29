@@ -7,25 +7,28 @@ Read a companion on its own or combine it with [xTB](xtbout.md) or
 A property file can have an empty `frame.atoms` list. When an array implies an
 atom count, `source_atom_count` records it.
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `xtb/`.
+
 ```python
 from molop import AutoFileParser
 
-h = AutoFileParser("hessian")[0]
+h = AutoFileParser("calc/hessian")[0]
 print(h.source_atom_count, h.hessian.shape)
 print(h.hessian.m_as("hartree / bohr**2")[0, 0])
 
-frame = AutoFileParser("xtb.out", sidecars=True, capture_source_evidence=True)[-1]
-for source in frame.sidecar_sources:
-    print(source.kind, source.path, source.sha256)
+frame = AutoFileParser("calc/xtb.out", sidecars=True, capture_source_evidence=True)[-1]
+print(sorted(source.kind for source in frame.sidecar_sources))
 ```
 
 ??? example "Example output"
 
-    The water Hessian has nine rows. The example then lists each companion kind, path and hash.
+    The water Hessian has nine rows. The last line depends on the files present in
+    your directory. Each entry in `frame.sidecar_sources` also exposes `path` and `sha256`.
 
     ```text
     3 (9, 9)
     0.4862668064
+    ['charges', 'g98', 'hessian', 'molden', 'vibspectrum', 'wbo', 'xyz']
     ```
 
 ## Selecting companions
@@ -38,6 +41,8 @@ List the paths explicitly for a directory shared by several calculations.
 Relative paths start at the log directory. Absolute paths are also accepted.
 
 ```python
+from molop import AutoFileParser
+
 frame = AutoFileParser("calc/xtb.out", sidecars=["vibspectrum", "g98.out", "hessian"])[-1]
 print(frame.vibrations.frequencies, frame.hessian.shape)
 ```
@@ -60,7 +65,9 @@ molop parse calc/xtb.out --sidecar hessian --sidecar g98.out --report
 
 ??? example "Example output"
 
-    Both commands count the merged result as one input file. The report prints its absolute path.
+    The first three report lines count the merged result as one input file and show
+    its absolute path. The following lines list stages and companions, including
+    which fields were added or checked.
 
     ```text
     total=1  succeeded=1  failed=0
@@ -89,6 +96,7 @@ records SHA-256 for each companion used.
 | `xtblmoinfo`, `lmocent.coord` | Localized centers for xTB-IFF. The former includes center types, frontier levels and atomic populations. |
 | `gfnff_charges`, `gfnff_lists.json` | GFN-FF EEQ charges. JSON can also supply total energy and gradient norm. |
 | `molden.input`, `*.molden`, `*.wfn` | Automatic discovery prefers one [Molden](molden.md) file, then looks for a [WFN](wfn.md) file matching the log stem or namespace. Both formats supply basis and orbital coefficients. |
+| `*.cube`, `*.cub` | Attach one [Cube grid](cube.md) matching the log stem or namespace. Use `cube` to read the grid on its own. |
 
 For occupied-only exports, `frame.wavefunction.coefficients` contains the
 occupied orbitals. Virtual orbital energies from the log remain available
@@ -102,9 +110,14 @@ With `--lmo`, `frame.localized_orbitals` holds the types, diagonal Fock matrix
 elements, centers and atomic contributions (zero-based) from stdout.
 `frame.lmo_info` holds the centers from the companion file.
 [xTB shifts the displayed lone-pair positions](https://github.com/grimme-lab/xtb/blob/v6.7.1/src/local.f90#L572-L612),
-so these coordinates may differ. A standalone `lmocent.coord` uses trailing
-`He` rows as center markers. If the real atom list ends in helium, use
-`xtblmoinfo` for an explicit atom count.
+so these coordinates may differ.
+
+Use `AutoFileParser("lmocent.coord")` to read the center markers. The filename
+identifies the trailing `He` rows as orbital centers. The same bytes also form a
+valid `$coord` geometry. Without a filename, `AutoTextParser` and
+`AutoBytesParser` keep all `He` rows as helium atoms. If the real atom list
+ends in helium, use `xtblmoinfo` or supply it alongside `lmocent.coord`
+when reading the log. Its atom count identifies where the centers begin.
 
 When `xtbout.json` contains atomic multipoles, `frame.atomic_dipole_moments`
 holds `x, y, z` components in e·bohr. The six components of
