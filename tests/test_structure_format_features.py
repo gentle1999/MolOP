@@ -149,11 +149,12 @@ def test_openbabel_fallback_materializes_atoms_only_for_the_selected_molecule(
 
     from molop.io.codec_exceptions import ParseError
     from molop.io.codecs import openbabel_reader
+    from molop.io.logic.coords.parsers import OpenBabelFileParser
 
     path = tmp_path / "atoms.foo"
     path.write_text("1\nfirst\nHe 0 0 0\n1\nlast\nNe 0 0 2\n", encoding="utf-8")
     formats = ["empty", "xyz"]
-    monkeypatch.setattr(openbabel_reader, "_candidate_formats", lambda _: formats)
+    monkeypatch.setattr(OpenBabelFileParser, "_candidate_formats", lambda _: formats)
     readfile = pybel.readfile
     monkeypatch.setattr(
         pybel, "readfile", lambda fmt, name: iter(()) if fmt == "empty" else readfile(fmt, name)
@@ -199,12 +200,13 @@ def test_stereochemistry_survives_conversion_after_lazy_reconstruction(smiles) -
     mol = Chem.AddHs(raw)
     assert AllChem.EmbedMolecule(mol, randomSeed=10) == 0
     model = AutoTextParser(Chem.MolToXYZBlock(mol), parser_detection="xyz")
-    assert model.format_transform("smi") == expected
+    assert model.format_transform("smi", keep_hydrogens=False) == expected
     frame = model[0]
     assert frame.canonical_smiles == expected
     assert frame.topology_reconstruction_status == "succeeded"
     for source in (model, frame):
-        assert source.format_transform("smi") == expected
+        restored = AutoTextParser(source.format_transform("smi"), parser_detection="smi")[0]
+        assert Chem.MolToSmiles(restored.rdmol) == Chem.MolToSmiles(mol)
         exported = Chem.MolFromMolBlock(source.format_transform("sdf"))
         assert Chem.MolToSmiles(exported) == expected
     assert frame.topology_reconstruction_status == "succeeded"
@@ -262,6 +264,9 @@ def test_openbabel_draws_graph_only_stereo_for_sdf_without_creating_a_conformer(
         ("C=O", "CO"),
         ("[NH3]->[Cu+2]", "empty-v3000"),
         ("[CH3]", "C"),
+        ("[CH3:72]C", "CC"),
+        ("F[C@@](Cl)(Br)I", "F[C@](Cl)(Br)I"),
+        ("C/C=C/C", r"C/C=C\C"),
     ],
 )
 def test_inconsistent_openbabel_sdf_preserves_original_graph(monkeypatch, smiles, replacement):
@@ -296,3 +301,37 @@ def test_openbabel_sdf_writer_errors_propagate(monkeypatch):
     monkeypatch.setattr(type(frame.omol), "write", broken_writer)
     with pytest.raises(ValueError, match="explicit writer failure"):
         frame.format_transform("sdf", engine="openbabel")
+
+
+def test_unknown_extension_xyz_uses_full_numeric_token_and_state(tmp_path):
+    from molop import AutoFileParser
+
+    path = tmp_path / "selected.foo"
+    path.write_text("1\nfirst\nHe 0 0 0\n1\ncharge -1 multiplicity 2\nO 1.2D+03 0 1\n")
+    last = AutoFileParser(path, only_last_frame=True)[0]
+    assert last.coords.m_as("angstrom")[0, 0] == pytest.approx(1200)
+    assert (last.charge, last.multiplicity) == (-1, 2)
+
+
+def test_unknown_extension_xyz_first_record_is_independent_of_incomplete_tail(tmp_path):
+    from molop import AutoFileParser
+
+    path = tmp_path / "incomplete.foo"
+    path.write_text(
+        "1\nProperties=species:S:1:forces:R:3:pos:R:3\nHe 99 99 99 1 2 3\n2\nincomplete\nHe 0 0 0\n"
+    )
+    first = AutoFileParser(path)[0]
+    assert first.atoms == [2]
+    assert first.coords.m_as("angstrom")[0].tolist() == [1, 2, 3]
+    with pytest.raises(ValueError):
+        AutoFileParser(path, only_last_frame=True)
+
+
+@pytest.mark.parametrize("end", ["He 0 0 0bad\n", "He 0 0 0\n2\ntruncated\nHe 1 2 3\n"])
+def test_unknown_extension_xyz_cannot_silently_accept_bad_last_record(tmp_path, end):
+    from molop import AutoFileParser
+
+    path = tmp_path / "damaged.foo"
+    path.write_text("1\nfirst\n" + end)
+    with pytest.raises(ValueError):
+        AutoFileParser(path, only_last_frame=True)

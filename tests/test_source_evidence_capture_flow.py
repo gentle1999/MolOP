@@ -420,14 +420,15 @@ def test_batch_parser_keeps_streamed_task_window_bounded(
     assert submitted_batch_sizes == [32] * 31 + [8]
 
 
-def test_parser_disk_reader_configures_parser_capture_flag() -> None:
-    captured: dict[str, Any] = {}
+@pytest.mark.parametrize("use_options", [False, True], ids=["keyword", "parse-options"])
+def test_parser_disk_reader_configures_parser_capture_flag(use_options):
+    captured = {}
 
     class Parser:
-        def __init__(self, **kwargs: Any) -> None:
+        def __init__(self, **kwargs):
             captured["init"] = kwargs
 
-        def parse(self, path: str, **kwargs: Any) -> object:
+        def parse(self, path, **kwargs):
             captured["parse"] = {"path": path, **kwargs}
             return object()
 
@@ -438,43 +439,22 @@ def test_parser_disk_reader_configures_parser_capture_flag() -> None:
         parser_cls=cast(Any, Parser),
         priority=1,
     )
-
-    reader.read("/tmp/source.xyz", capture_source_evidence=True)
+    if use_options:
+        options = ParseOptions(
+            total_charge=2,
+            total_multiplicity=3,
+            capture_source_evidence=True,
+            release_file_content=False,
+        )
+        reader.read("/tmp/source.xyz", parse_options=options)
+        assert captured["init"]["forced_charge"] == 2
+        assert captured["init"]["forced_multiplicity"] == 3
+        assert captured["parse"]["release_file_content"] is False
+    else:
+        reader.read("/tmp/source.xyz", capture_source_evidence=True)
 
     assert captured["init"]["capture_source_evidence"] is True
-
-
-def test_parser_disk_reader_accepts_immutable_parse_options() -> None:
-    captured: dict[str, Any] = {}
-
-    class Parser:
-        def __init__(self, **kwargs: Any) -> None:
-            captured["init"] = kwargs
-
-        def parse(self, path: str, **kwargs: Any) -> object:
-            captured["parse"] = {"path": path, **kwargs}
-            return object()
-
-    reader = ParserDiskReader(
-        format_id="xyz",
-        extensions=frozenset({".xyz"}),
-        level=StructureLevel.COORDS,
-        parser_cls=cast(Any, Parser),
-        priority=1,
-    )
-    options = ParseOptions(
-        total_charge=2,
-        total_multiplicity=3,
-        capture_source_evidence=True,
-        release_file_content=False,
-    )
-
-    reader.read("/tmp/source.xyz", parse_options=options)
-
-    assert captured["init"]["forced_charge"] == 2
-    assert captured["init"]["forced_multiplicity"] == 3
-    assert captured["init"]["capture_source_evidence"] is True
-    assert captured["parse"]["release_file_content"] is False
+    assert captured["parse"]["path"] == "/tmp/source.xyz"
 
 
 def test_autoparser_passes_capture_flag_to_batch_parser(

@@ -15,6 +15,7 @@ from molop.io.base_models._format_transform import FrameFormatTransformMixin
 from molop.io.codec_exceptions import ConversionError, FormatMismatchError, UnsupportedFormatError
 from molop.io.codec_registry import Registry
 from molop.io.codec_types import ParseResult, ParseWarning, StructureLevel
+from molop.io.codecs.catalog import load_builtin_codecs
 from molop.io.FileBatchModelDisk import FileBatchModelDisk
 from molop.io.FileBatchParserDisk import FileBatchParserDisk
 from molop.io.parse_outcomes import BatchParseError, BatchParseResult, FileParseOutcome
@@ -52,23 +53,6 @@ class DummyReader:
 
 
 @dataclass
-class ProbingReader:
-    format_id: str
-    probe_result: bool
-
-    def probe_file_format(self, path: str | Path) -> bool:
-        _ = path
-        return self.probe_result
-
-    def read(self, path: str | Path, **_kwargs: Any) -> ParseResult[object]:
-        return ParseResult(
-            value=FakeDiskFile(str(path), Path(path).suffix.lstrip("."), self.format_id),
-            level=StructureLevel.COORDS,
-            detected_format=self.format_id,
-        )
-
-
-@dataclass
 class FailingReader:
     format_id: str
     error: Exception
@@ -87,6 +71,15 @@ class FakeDiskFileReader:
             level=StructureLevel.COORDS,
             detected_format=self.format_id,
         )
+
+
+@dataclass
+class ProbingReader(FakeDiskFileReader):
+    probe_result: bool
+
+    def probe_file_format(self, path: str | Path) -> bool:
+        _ = path
+        return self.probe_result
 
 
 class FakeDiskFile:
@@ -213,7 +206,7 @@ class DummyWriter:
     priority: int = 100
 
     def write(self, value: object, **_kwargs: Any) -> str:
-        return f"{self.format_id}:{type(value).__name__}"
+        return f"{self.required_level.value}:{type(value).__name__}"
 
 
 _MISSING = object()
@@ -266,146 +259,53 @@ def test_registry_normalizes_format_id_and_extensions_via_public_api() -> None:
     assert selected[0].extensions == frozenset({".xyz"})
 
 
-def test_registry_uses_writer_default_graph_policy_when_unspecified() -> None:
+@pytest.mark.parametrize("domain", ["file", "frame"])
+def test_registry_default_graph_policy_and_manual_override(domain):
     reg = Registry(autoload_defaults=False)
+    for level, priority, policy in [
+        (StructureLevel.GRAPH, 100, "prefer"),
+        (StructureLevel.COORDS, 10, "coords"),
+    ]:
+        reg.register_writer_factory(
+            lambda level=level, priority=priority: DummyWriter("dual", level, priority),
+            format_id="dual",
+            required_level=level,
+            domain=domain,
+            default_graph_policy=policy,
+            priority=priority,
+        )
 
-    class GraphWriter:
-        format_id = "dual"
-        required_level = StructureLevel.GRAPH
-        priority = 100
-
-        def write(self, value: object, **_kwargs: Any) -> str:
-            return f"graph:{type(value).__name__}"
-
-    class CoordsWriter:
-        format_id = "dual"
-        required_level = StructureLevel.COORDS
-        priority = 10
-
-        def write(self, value: object, **_kwargs: Any) -> str:
-            return f"coords:{type(value).__name__}"
-
-    reg.register_writer_factory(
-        lambda: GraphWriter(),
-        format_id="dual",
-        required_level=StructureLevel.GRAPH,
-        domain="file",
-        default_graph_policy="prefer",
-        priority=100,
-    )
-    reg.register_writer_factory(
-        lambda: CoordsWriter(),
-        format_id="dual",
-        required_level=StructureLevel.COORDS,
-        domain="file",
-        default_graph_policy="coords",
-        priority=10,
-    )
-
-    rendered = reg.write("dual", DummyStructuredFile())
-
-    assert rendered == "graph:DummyStructuredFile"
-
-
-def test_registry_allows_manual_graph_policy_override() -> None:
-    reg = Registry(autoload_defaults=False)
-
-    class GraphWriter:
-        format_id = "dual"
-        required_level = StructureLevel.GRAPH
-        priority = 100
-
-        def write(self, value: object, **_kwargs: Any) -> str:
-            return f"graph:{type(value).__name__}"
-
-    class CoordsWriter:
-        format_id = "dual"
-        required_level = StructureLevel.COORDS
-        priority = 10
-
-        def write(self, value: object, **_kwargs: Any) -> str:
-            return f"coords:{type(value).__name__}"
-
-    reg.register_writer_factory(
-        lambda: GraphWriter(),
-        format_id="dual",
-        required_level=StructureLevel.GRAPH,
-        domain="frame",
-        default_graph_policy="prefer",
-        priority=100,
-    )
-    reg.register_writer_factory(
-        lambda: CoordsWriter(),
-        format_id="dual",
-        required_level=StructureLevel.COORDS,
-        domain="frame",
-        default_graph_policy="coords",
-        priority=10,
-    )
-
-    frame_value = DummyFrameTransform()
-
-    assert reg.write_frame("dual", frame_value) == "graph:DummyFrameTransform"
-    assert (
-        reg.write_frame("dual", frame_value, graph_policy="coords") == "coords:DummyFrameTransform"
-    )
+    if domain == "frame":
+        write, value = reg.write_frame, DummyFrameTransform()
+    else:
+        write, value = reg.write, DummyStructuredFile()
+    assert write("dual", value) == f"graph:{type(value).__name__}"
+    assert write("dual", value, graph_policy="coords") == f"coords:{type(value).__name__}"
 
 
 def test_registry_raises_when_coords_override_has_no_coords_writer() -> None:
     reg = Registry(autoload_defaults=False)
-
-    class GraphWriter:
-        format_id = "sdf"
-        required_level = StructureLevel.GRAPH
-        priority = 100
-
-        def write(self, value: object, **_kwargs: Any) -> str:
-            return f"graph:{type(value).__name__}"
-
     reg.register_writer_factory(
-        lambda: GraphWriter(),
+        lambda: DummyWriter("sdf", StructureLevel.GRAPH),
         format_id="sdf",
         required_level=StructureLevel.GRAPH,
         domain="file",
         default_graph_policy="prefer",
         priority=100,
     )
-
     with pytest.raises(ConversionError, match="No coords-level writers registered"):
         reg.write("sdf", DummyStructuredFile(), graph_policy="coords")
 
 
 def test_registry_builtin_default_graph_policies_match_format_semantics() -> None:
     reg = Registry(autoload_defaults=False)
-
-    reg.register_writer_factory(
-        lambda: DummyWriter("sdf", StructureLevel.GRAPH),
-        format_id="sdf",
-        required_level=StructureLevel.GRAPH,
-        domain="file",
-        default_graph_policy="strict",
-        priority=100,
-    )
-    reg.register_writer_factory(
-        lambda: DummyWriter("smi", StructureLevel.GRAPH),
-        format_id="smi",
-        required_level=StructureLevel.GRAPH,
-        domain="file",
-        default_graph_policy="strict",
-        priority=100,
-    )
-    reg.register_writer_factory(
-        lambda: DummyWriter("gjf", StructureLevel.COORDS),
-        format_id="gjf",
-        required_level=StructureLevel.COORDS,
-        domain="file",
-        default_graph_policy="prefer",
-        priority=100,
-    )
-
-    assert reg._writers_by_format["sdf"][0].default_graph_policy == "strict"
-    assert reg._writers_by_format["smi"][0].default_graph_policy == "strict"
-    assert reg._writers_by_format["gjf"][0].default_graph_policy == "prefer"
+    load_builtin_codecs(reg)
+    for fmt, expected in {"sdf": "strict", "smi": "strict", "gjf": "prefer"}.items():
+        specs = reg._writers_by_format[fmt]
+        assert {spec.domain: spec.default_graph_policy for spec in specs} == {
+            "file": expected,
+            "frame": expected,
+        }, fmt
 
 
 def test_filebatch_filter_by_codec_id_missing_metadata_keep_drop_and_error() -> None:
@@ -721,13 +621,14 @@ def test_filter_custom_caps_user_callback_parallelism_for_molgr(
 
 
 @pytest.mark.parametrize("requested", [-1, 0, -4, 2])
+@pytest.mark.parametrize("supplied", [True, False])
 def test_batch_automatic_parallelism_tracks_file_tasks_not_native_frame_count(
-    tmp_path, monkeypatch, requested
+    tmp_path, monkeypatch, requested, supplied
 ):
     monkeypatch.setattr(config_module, "available_cpu_count", lambda: 12)
     monkeypatch.setattr(molopconfig, "prewarm_topologies", True)
-    path = tmp_path / "single.smi"
-    path.write_text("C\nO\nN\n")
+    path = tmp_path / ("single.smi" if supplied else "single.xyz")
+    path.write_text("C\nO\nN\n" if supplied else "2\nH2\nH 0 0 0\nH 0 0 .74\n" * 3)
     batch = io_module.AutoParser(path, n_jobs=1)
     assert len(batch) == 1 and len(batch[0]) == 3
     module = importlib.import_module("molop.io.FileBatchModelDisk")
@@ -744,6 +645,7 @@ def test_batch_automatic_parallelism_tracks_file_tasks_not_native_frame_count(
         return []
 
     monkeypatch.setattr(module, "parallel_map", record)
+    monkeypatch.setattr("molop.io.codecs._export.prepared.parallel_map", record)
     monkeypatch.setattr(batch, "_prewarm_topologies", prewarm)
     monkeypatch.setattr(
         importlib.import_module("molop.io.base_models.Molecule"),
@@ -751,6 +653,10 @@ def test_batch_automatic_parallelism_tracks_file_tasks_not_native_frame_count(
         prewarm,
     )
     args = {"n_jobs": requested}
+    # Test conversions before summaries have a chance to populate the graph caches.
+    for target in ("smi", "xyz"):
+        assert batch.format_transform(target, frame="all", **args)[str(path)]
+    assert prewarm_limits == ([] if supplied else [8 if requested <= 0 else 2])
     batch.filter_state("normal", **args)
     batch.filter_value("charge", 0, **args)
     batch.filter_custom(lambda f: True, **args)
@@ -758,12 +664,11 @@ def test_batch_automatic_parallelism_tracks_file_tasks_not_native_frame_count(
     batch.groupby(lambda f: f.file_format, **args)
     batch.to_summary_df(mode="file", **args)
     assert len(batch.to_summary_df(frame="all", **args)) == 3
-    for target in ("smi", "xyz"):
-        assert batch.format_transform(target, frame="all", **args)[str(path)]
     batch.copy_to(tmp_path / "copy", **args)
     batch.move_to(tmp_path / "move", **args)
     assert worker_counts == ([1] if requested <= 0 else [2]) * 11
-    assert prewarm_limits == ([8] if requested <= 0 else [2]) * 4
+    # An export only prewarms the selected graphs still needing inference.
+    assert prewarm_limits == ([8] if requested <= 0 else [2]) * (3 if supplied else 4)
 
 
 def test_batch_automatic_parallelism_uses_empty_or_selected_snapshot(monkeypatch):
@@ -1059,7 +964,7 @@ def test_filter_state_no_img_requires_frequency_frames() -> None:
                     FakeStateDiskFile("/tmp/no-freq.log", [FakeFrame(None)]),
                     FakeStateDiskFile("/tmp/no-img.log", [FakeFrame(None), FakeFrame(0)]),
                     FakeStateDiskFile("/tmp/empty-freq.log", [FakeFrame(0, num_frequencies=0)]),
-                    FakeStateDiskFile("/tmp/imaginary.log", [FakeFrame(1)]),
+                    FakeStateDiskFile("/tmp/mixed.log", [FakeFrame(1), FakeFrame(0)]),
                 ],
             )
         ),
@@ -1068,54 +973,56 @@ def test_filter_state_no_img_requires_frequency_frames() -> None:
     filtered = batch.filter_state("no-img")
 
     assert filtered.file_paths == ["/tmp/no-img.log"]
+    assert batch.filter_state("no-img", mode="frame") == [
+        batch["/tmp/mixed.log"][1],
+        batch["/tmp/no-img.log"][1],
+    ]
 
 
-def test_filebatchparser_parallel_generator_path_filters_results_safely(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parser = FileBatchParserDisk(n_jobs=2)
-    file_paths = ["/tmp/b.xyz", "/tmp/a.xyz", "/tmp/c.xyz"]
-
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "isfile", lambda path: True)
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "abspath", lambda path: cast(str, path))
+@pytest.fixture
+def xyz_files(monkeypatch):
+    module = filebatchparserdisk_module
+    monkeypatch.setattr(module.os.path, "isfile", lambda path: True)
+    monkeypatch.setattr(module.os.path, "abspath", lambda path: path)
     monkeypatch.setattr(
-        filebatchparserdisk_module.os.path,
-        "getsize",
-        lambda path: {"/tmp/b.xyz": 30, "/tmp/a.xyz": 20, "/tmp/c.xyz": 10}[cast(str, path)],
-    )
-    monkeypatch.setattr(
-        filebatchparserdisk_module.codec_registry,
+        module.codec_registry,
         "select_reader",
         lambda _path, hint_format=None: (DummyReader("xyz", frozenset({".xyz"}), 1),),
     )
-
-    parsed_by_path = {
-        "/tmp/b.xyz": FakeDiskFile("/tmp/b.xyz", "xyz", "xyz"),
-        "/tmp/a.xyz": None,
-        "/tmp/c.xyz": FakeDiskFile("/tmp/c.xyz", "xyz", "xyz"),
-    }
-
     monkeypatch.setattr(
-        filebatchparserdisk_module,
-        "single_file_parser",
-        lambda **task: parsed_by_path[task["file_path"]],
+        module, "single_file_parser", lambda **task: FakeDiskFile(task["file_path"], "xyz", "xyz")
     )
+    return module
 
-    monkeypatch.setattr(
-        filebatchparserdisk_module, "delayed", lambda func: lambda **task: lambda: func(**task)
-    )
+
+@pytest.fixture
+def parallel_xyz(monkeypatch, xyz_files):
+    options = {}
 
     class StubParallel:
-        def __init__(self, **_kwargs: Any) -> None:
-            pass
+        def __init__(self, **kwargs):
+            options.update(kwargs)
 
-        def __call__(self, iterable: Any) -> Any:
-            return (callable_obj() for callable_obj in iterable)
+        def __call__(self, tasks):
+            return (task() for task in tasks)
 
-    monkeypatch.setattr(filebatchparserdisk_module, "Parallel", StubParallel)
+    monkeypatch.setattr(xyz_files, "delayed", lambda func: lambda **task: lambda: func(**task))
+    monkeypatch.setattr(xyz_files, "Parallel", StubParallel)
+    return options
 
-    batch = parser.parse(file_paths)
 
+def test_filebatchparser_parallel_generator_path_filters_results_safely(
+    monkeypatch, xyz_files, parallel_xyz
+):
+    sizes = {"/tmp/b.xyz": 30, "/tmp/a.xyz": 20, "/tmp/c.xyz": 10}
+    monkeypatch.setattr(xyz_files.os.path, "getsize", sizes.__getitem__)
+    parse = xyz_files.single_file_parser
+    monkeypatch.setattr(
+        xyz_files,
+        "single_file_parser",
+        lambda **task: None if task["file_path"] == "/tmp/a.xyz" else parse(**task),
+    )
+    batch = FileBatchParserDisk(n_jobs=2).parse(list(sizes))
     assert batch.file_paths == ["/tmp/b.xyz", "/tmp/c.xyz"]
 
 
@@ -1370,135 +1277,45 @@ def test_autoparser_invalid_iterable_member_reports_its_index(
 
 
 def test_filebatchparser_parallel_orders_dispatch_buffer_by_file_size(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parser = FileBatchParserDisk(n_jobs=2)
-    file_paths = [
-        "/tmp/tiny.xyz",
-        "/tmp/large.xyz",
-        "/tmp/small.xyz",
-        "/tmp/medium.xyz",
-        "/tmp/larger.xyz",
-    ]
-    file_sizes = {
+    monkeypatch, xyz_files, parallel_xyz
+):
+    sizes = {
         "/tmp/tiny.xyz": 1,
         "/tmp/large.xyz": 100,
         "/tmp/small.xyz": 10,
         "/tmp/medium.xyz": 50,
         "/tmp/larger.xyz": 80,
     }
-    parsed_order: list[str] = []
+    parsed_order = []
+    parse = xyz_files.single_file_parser
 
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "isfile", lambda path: True)
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "abspath", lambda path: cast(str, path))
-    monkeypatch.setattr(
-        filebatchparserdisk_module.os.path,
-        "getsize",
-        lambda path: file_sizes[cast(str, path)],
-    )
-    monkeypatch.setattr(
-        filebatchparserdisk_module.codec_registry,
-        "select_reader",
-        lambda _path, hint_format=None: (DummyReader("xyz", frozenset({".xyz"}), 1),),
-    )
-
-    def fake_parse(**task: Any) -> FakeDiskFile:
+    def record(**task):
         parsed_order.append(task["file_path"])
-        return FakeDiskFile(task["file_path"], "xyz", "xyz")
+        return parse(**task)
 
-    monkeypatch.setattr(filebatchparserdisk_module, "single_file_parser", fake_parse)
-    monkeypatch.setattr(
-        filebatchparserdisk_module, "delayed", lambda func: lambda **task: lambda: func(**task)
-    )
-
-    class StubParallel:
-        def __init__(self, **_kwargs: Any) -> None:
-            pass
-
-        def __call__(self, iterable: Any) -> Any:
-            return (callable_obj() for callable_obj in iterable)
-
-    monkeypatch.setattr(filebatchparserdisk_module, "Parallel", StubParallel)
-
-    batch = parser.parse(file_paths)
-
-    assert parsed_order == [
-        "/tmp/large.xyz",
-        "/tmp/larger.xyz",
-        "/tmp/medium.xyz",
-        "/tmp/small.xyz",
-        "/tmp/tiny.xyz",
-    ]
+    monkeypatch.setattr(xyz_files.os.path, "getsize", sizes.__getitem__)
+    monkeypatch.setattr(xyz_files, "single_file_parser", record)
+    batch = FileBatchParserDisk(n_jobs=2).parse(list(sizes))
+    assert parsed_order == sorted(sizes, key=sizes.__getitem__, reverse=True)
     assert batch.file_paths == parsed_order
 
 
-def test_filebatchparser_tunes_parallel_jobs_when_task_count_matches_requested_jobs(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parser = FileBatchParserDisk(n_jobs=3)
-    file_paths = ["/tmp/a.xyz", "/tmp/b.xyz", "/tmp/c.xyz"]
-    captured: dict[str, Any] = {}
+def test_filebatchparser_tunes_parallel_jobs_when_task_count_matches_requested_jobs(parallel_xyz):
+    paths = ["/tmp/a.xyz", "/tmp/b.xyz", "/tmp/c.xyz"]
+    batch = FileBatchParserDisk(n_jobs=3).parse(paths)
+    assert parallel_xyz["n_jobs"] == 2
+    assert parallel_xyz["backend"] == "loky"
+    assert batch.file_paths == paths
 
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "isfile", lambda path: True)
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "abspath", lambda path: cast(str, path))
+
+def test_filebatchparser_does_not_stat_file_sizes_during_scheduling(monkeypatch, xyz_files):
+    paths = ["/tmp/good.xyz", "/tmp/no-size-scan.xyz"]
     monkeypatch.setattr(
-        filebatchparserdisk_module.codec_registry,
-        "select_reader",
-        lambda _path, hint_format=None: (DummyReader("xyz", frozenset({".xyz"}), 1),),
-    )
-    monkeypatch.setattr(
-        filebatchparserdisk_module,
-        "single_file_parser",
-        lambda **task: FakeDiskFile(task["file_path"], "xyz", "xyz"),
-    )
-    monkeypatch.setattr(
-        filebatchparserdisk_module, "delayed", lambda func: lambda **task: lambda: func(**task)
-    )
-
-    class StubParallel:
-        def __init__(self, **kwargs: Any) -> None:
-            captured.update(kwargs)
-
-        def __call__(self, iterable: Any) -> Any:
-            return (callable_obj() for callable_obj in iterable)
-
-    monkeypatch.setattr(filebatchparserdisk_module, "Parallel", StubParallel)
-
-    batch = parser.parse(file_paths)
-
-    assert captured["n_jobs"] == 2
-    assert captured["backend"] == "loky"
-    assert batch.file_paths == ["/tmp/a.xyz", "/tmp/b.xyz", "/tmp/c.xyz"]
-
-
-def test_filebatchparser_does_not_stat_file_sizes_during_scheduling(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parser = FileBatchParserDisk(n_jobs=1)
-    file_paths = ["/tmp/good.xyz", "/tmp/no-size-scan.xyz"]
-
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "isfile", lambda path: True)
-    monkeypatch.setattr(filebatchparserdisk_module.os.path, "abspath", lambda path: cast(str, path))
-    monkeypatch.setattr(
-        filebatchparserdisk_module.os.path,
+        xyz_files.os.path,
         "getsize",
         lambda _path: pytest.fail("FileBatchParserDisk should not stat file sizes"),
     )
-    monkeypatch.setattr(
-        filebatchparserdisk_module.codec_registry,
-        "select_reader",
-        lambda _path, hint_format=None: (DummyReader("xyz", frozenset({".xyz"}), 1),),
-    )
-
-    monkeypatch.setattr(
-        filebatchparserdisk_module,
-        "single_file_parser",
-        lambda **task: FakeDiskFile(task["file_path"], "xyz", "xyz"),
-    )
-
-    batch = parser.parse(file_paths)
-
-    assert batch.file_paths == ["/tmp/good.xyz", "/tmp/no-size-scan.xyz"]
+    assert FileBatchParserDisk(n_jobs=1).parse(paths).file_paths == paths
 
 
 def test_filebatchparser_auto_detection_filters_candidates_with_reader_probe(
@@ -1558,102 +1375,59 @@ def test_base_file_parser_finalizes_file_charge_and_multiplicity_from_first_fram
     assert parsed.multiplicity == 2
 
 
-def test_g16_file_parser_finalizes_temperature_from_later_frame() -> None:
+def _finalize_gaussian_metadata(*frames, **metadata):
     from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameMemory
     from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParserMemory
 
     parser = G16LogFileParserMemory()
-    frame_data = {
+    parsed = parser._chem_file.model_validate({"qm_software": "Gaussian", **metadata})
+    base = {
         "atoms": [1],
         "coords": [[0.0, 0.0, 0.0]] * atom_ureg.angstrom,
         "charge": 0,
         "multiplicity": 1,
     }
-    first = G16LogFileFrameMemory.model_validate(frame_data)
-    second = G16LogFileFrameMemory.model_validate(frame_data | {"temperature": 350 * atom_ureg.K})
-    parsed = parser._chem_file.model_validate({"qm_software": "Gaussian"})
-    parsed.append(first)
-    parsed.append(second)
+    for frame in frames:
+        parsed.append(G16LogFileFrameMemory.model_validate(base | frame))
 
-    parser._update_file_metadata_from_frames(parsed, {})
+    parser._update_file_metadata_from_frames(parsed, metadata)
+    return parsed
 
-    assert parsed.temperature is not None
-    assert parsed.temperature.to("K").m == 350
+
+def test_g16_file_parser_finalizes_temperature_from_later_frame() -> None:
+    parsed = _finalize_gaussian_metadata({}, {"temperature": 350 * atom_ureg.K})
+    assert parsed.temperature.m_as("K") == 350
 
 
 def test_g16_file_parser_preserves_segment_status_over_frame_status() -> None:
     from molop.io.base_models.DataClasses import Status
-    from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameMemory
-    from molop.io.logic.gaussian.log.parsers.G16LogFileParser import G16LogFileParserMemory
 
-    parser = G16LogFileParserMemory()
-    frame_data = {
-        "atoms": [1],
-        "coords": [[0.0, 0.0, 0.0]] * atom_ureg.angstrom,
-        "charge": 0,
-        "multiplicity": 1,
-    }
-    first = G16LogFileFrameMemory.model_validate(
-        frame_data | {"status": Status(normal_terminated=True)}
+    parsed = _finalize_gaussian_metadata(
+        {"status": Status(normal_terminated=True)},
+        {"status": Status(normal_terminated=False)},
+        status=Status(normal_terminated=True),
     )
-    second = G16LogFileFrameMemory.model_validate(
-        frame_data | {"status": Status(normal_terminated=False)}
-    )
-    parsed = parser._chem_file.model_validate(
-        {"qm_software": "Gaussian", "status": Status(normal_terminated=True)}
-    )
-    parsed.append(first)
-    parsed.append(second)
-
-    parser._update_file_metadata_from_frames(parsed, {"status": Status(normal_terminated=True)})
-
     assert parsed.status.normal_terminated is True
 
 
+@pytest.mark.parametrize(
+    "target,options",
+    [("xyz", {"graph_policy": "coords"}), ("xyz", {}), ("cml", {"engine": "openbabel"})],
+    ids=["explicit-policy", "default-policy", "cml-engine"],
+)
 def test_frame_format_transform_routes_single_frame_through_codec_registry(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+    monkeypatch, target, options
+):
     frame = DummyFrameTransform()
-    captured: dict[str, Any] = {}
 
-    def fake_write(format_id: str, value: object, **kwargs: Any) -> str:
-        captured["format_id"] = format_id
-        captured["value"] = value
-        captured["kwargs"] = kwargs
+    def fake_write(format_id, value, **kwargs):
+        assert format_id == target and value is frame
+        assert kwargs["graph_policy"] == options.get("graph_policy")
+        assert options.items() <= kwargs.items()
         return "rendered-block"
 
-    monkeypatch.setattr(
-        "molop.io.base_models._format_transform.codec_registry.write_frame", fake_write
-    )
-
-    rendered = frame.format_transform("xyz", graph_policy="coords")
-
-    assert rendered == "rendered-block"
-    assert captured["format_id"] == "xyz"
-    assert captured["kwargs"]["graph_policy"] == "coords"
-    assert captured["value"] is frame
-
-
-def test_frame_format_transform_defers_default_graph_policy_to_registry(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    frame = DummyFrameTransform()
-    captured: dict[str, Any] = {}
-
-    def fake_write(format_id: str, value: object, **kwargs: Any) -> str:
-        captured["format_id"] = format_id
-        captured["value"] = value
-        captured["kwargs"] = kwargs
-        return "rendered-block"
-
-    monkeypatch.setattr(
-        "molop.io.base_models._format_transform.codec_registry.write_frame", fake_write
-    )
-
-    rendered = frame.format_transform("xyz")
-
-    assert rendered == "rendered-block"
-    assert captured["kwargs"]["graph_policy"] is None
+    monkeypatch.setattr(codec_registry_module, "write_frame", fake_write)
+    assert frame.format_transform(target, **options) == "rendered-block"
 
 
 def test_frame_format_transform_writes_requested_output_file(
@@ -1671,24 +1445,3 @@ def test_frame_format_transform_writes_requested_output_file(
 
     assert rendered == "xyz-block"
     assert (tmp_path / "frame.xyz").read_text(encoding="utf-8") == "xyz-block"
-
-
-def test_frame_format_transform_cml_routes_through_codec_registry(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    frame = DummyFrameTransform()
-    captured: dict[str, Any] = {}
-
-    def fake_write(format_id: str, value: object, **kwargs: Any) -> str:
-        captured["format_id"] = format_id
-        captured["value"] = value
-        captured["kwargs"] = kwargs
-        return "<cml />"
-
-    monkeypatch.setattr(
-        "molop.io.base_models._format_transform.codec_registry.write_frame", fake_write
-    )
-
-    assert frame.format_transform("cml", engine="openbabel") == "<cml />"
-    assert captured["format_id"] == "cml"
-    assert captured["value"] is frame
