@@ -30,6 +30,7 @@ MolOP 根据 XML 根元素 `cml` 或 `molecule` 识别 CML。自动识别时，�
 | 原文 | 帧中的信息 |
 | ---- | ---------- |
 | `atomArray`、`atom` | 按文档顺序保存原子。`atomRefs2` 按 ID 引用原子，`frame.bonds` 使用从零开始的下标。 |
+| `x3`、`xyz3`、`x2`、`xy2` | 优先读取三维笛卡尔坐标。只有二维坐标时，第三列补零。只有分数坐标时，需先用晶胞参数换算为笛卡尔坐标。 |
 | `bondArray`、`bond` | 保留单键、双键、三键、芳香键和配位键。显式交替的单双键保留原键级。重复、自连和悬空引用会报错。 |
 | `formalCharge`、`spinMultiplicity` | `formal_charges` 按原子排列。`charge` 和 `multiplicity` 表示整个分子的电荷和自旋多重度。 |
 | `hydrogenCount` | 标准 CML 的计数包含已成键的氢原子。MolOP 扣除这些氢，避免重复添加。Marvin XML 按未单列的氢计数。 |
@@ -161,7 +162,7 @@ CML 写出接口。MolOP 通过额外的 `scalar` 元素记录配位构型
 
 | 属性 | 文件标记或数据来源 | 读取或写出约定 |
 | ---- | ------------------ | -------------- |
-| <!-- parsing-basis:Reader -->读取 | `molecule`、`atomArray`、`bondArray`、`atomParity`、`bondStereo` | Open Babel 提供元素和坐标。MolOP 按 XML 原子标识和键表建立分子图，保留形式电荷、氢数及构型。 |
+| <!-- parsing-basis:Reader -->读取 | `molecule`、`atomArray`、`bondArray`、`atomParity`、`bondStereo` | MolOP 从 XML 原子表读取元素和坐标，按原子 ID 和键表构建 RDKit 分子图，保留形式电荷、氢数和构型。读取无需 Open Babel 的 CML 插件。 |
 | <!-- parsing-basis:File and frame writer -->文件与帧写出 | 所选帧及其分子图 | MolOP 使用已有或重建的分子图，将每个选定帧写成一个分子节点。 |
 | <!-- parsing-basis:Rendering engines and validation -->写出后端与校验 | `MolToMrvBlock`、`omol.write("cml")`、`MolToCMLBlock` | RDKit 默认写出 Marvin XML。Open Babel 和备用的 RDKit 接口写出标准 CML。 |
 

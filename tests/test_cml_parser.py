@@ -141,12 +141,52 @@ def test_cml_explicit_overrides_and_reserved_xml_filename(tmp_path, filename):
         AutoTextParser("<root>" + DOCUMENT.partition("?>")[2] + "</root>", parser_detection="cml")
 
 
-def test_cml_reports_an_unavailable_input_plugin(monkeypatch):
+@pytest.mark.parametrize("detection", ["cml", "openbabel", "auto"])
+def test_cml_does_not_require_xml_plugins(tmp_path, monkeypatch, detection):
     from openbabel import openbabel as ob
+    from openbabel import pybel
 
-    monkeypatch.setattr(ob.OBConversion, "SetInFormat", lambda self, fmt: False)
-    with pytest.raises(ParseError, match="input plugin 'cml' is unavailable"):
-        AutoTextParser(DOCUMENT, parser_detection="cml")
+    monkeypatch.delitem(pybel.informats, "cml", raising=False)
+    original = ob.OBConversion.SetInFormat
+
+    def without_cml(conversion, fmt, *args):
+        assert fmt != "cml"
+        return original(conversion, fmt, *args)
+
+    monkeypatch.setattr(ob.OBConversion, "SetInFormat", without_cml)
+    document = (
+        '<molecule><atomArray><atom id="d" elementType="D" xyz3="1 2 3" x2="4" y2="5"/>'
+        '<atom id="t" elementType="T" xyz3="0 1 2"/></atomArray>'
+        '<bondArray><bond atomRefs2="d t" order="S"/></bondArray></molecule>'
+    )
+    path = tmp_path / ("record.cml" if detection == "cml" else "record.unknown")
+    path.write_text(document, encoding="utf-8")
+    parsed = AutoFileParser(path, parser_detection=detection)
+    assert parsed.source_format == "cml"
+    frame = parsed[0]
+    assert frame.atoms == [1, 1] and frame.bonds == [(0, 1, 1, 0)]
+    assert [a.GetIsotope() for a in frame.rdmol.GetAtoms()] == [2, 3]
+    np.testing.assert_array_equal(frame.coords.m, [[1, 2, 3], [0, 1, 2]])
+
+
+def test_cml_coordinate_only_atom_uses_electron_parity():
+    frame = AutoTextParser('<molecule><atom elementType="Cl" xy2="-1 2"/></molecule>')[0]
+    np.testing.assert_array_equal(frame.coords.m, [[-1, 2, 0]])
+    assert (frame.charge, frame.multiplicity) == (0, 2)
+    assert frame.topology_reconstruction_status is None
+
+
+@pytest.mark.parametrize(
+    ("row", "issue"),
+    [
+        ("", "without atoms"),
+        ('<atom elementType="Xx"/>', "Invalid CML element"),
+        ('<atom elementType="O" xFract=".5" yFract=".2" zFract=".3"/>', "Fractional"),
+    ],
+)
+def test_cml_incomplete_geometry_is_not_silently_replaced(row, issue):
+    with pytest.raises(ParseError, match=issue):
+        AutoTextParser(f"<molecule>{row}</molecule>", parser_detection="cml")
 
 
 @pytest.mark.parametrize("text", ["<cml", '<?xml version="1.0"?>\n<molecule id="a"'])

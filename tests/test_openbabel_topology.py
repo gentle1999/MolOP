@@ -315,13 +315,24 @@ def test_three_dimensional_bond_tables_keep_stereochemistry(smiles, tmp_path):
             assert Chem.MolToSmiles(Chem.RemoveHs(file[0].rdmol)) == expected
 
 
-def test_inchi_filename_keeps_the_selected_plugin_graph(tmp_path):
+@pytest.mark.parametrize("without_plugin", [False, True])
+def test_inchi_filename_keeps_the_selected_plugin_graph(tmp_path, monkeypatch, without_plugin):
+    from openbabel import pybel
+
+    if without_plugin:
+        monkeypatch.delitem(pybel.informats, "inchi", raising=False)
     path = tmp_path / "sample.inchi"
-    path.write_text("InChI=1S/C2H4ClF/c1-2(3)4/h2H,1H3/t2-/m0/s1\n")
-    file = AutoFileParser(path)
+    path.write_text(
+        "InChI=1S/CH4/h1H4\nInChI=1S/C2H4ClF/c1-2(3)4/h2H,1H3/t2-/m0/s1\n",
+        encoding="utf-8",
+    )
+    assert AutoFileParser(path)[0].format_transform("smi").strip() == "C"
+    file = AutoFileParser(path, only_last_frame=True)
     assert file.source_format == "inchi"
     assert file[0].topology_reconstruction_status == "provided"
-    assert file[0].format_transform("smi").strip() == "C[C@H](F)Cl"
+    assert file[0].format_transform("smi", keep_hydrogens=False).strip() == "C[C@H](F)Cl"
+    if without_plugin:
+        assert "[H]" in file[0].format_transform("smi")
 
 
 def test_non_graph_plugin_must_not_mark_distance_bonds_as_supplied(tmp_path, monkeypatch):

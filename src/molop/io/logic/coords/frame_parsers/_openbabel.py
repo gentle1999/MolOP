@@ -107,12 +107,16 @@ def extract_openbabel_frame(
     return result
 
 
-def extract_inchi_frame(molecule: pybel.Molecule) -> ModelParseResult:
-    """Use the InChI plugin's connectivity and depict its coordinate-free graph."""
+def extract_inchi_frame(molecule: pybel.Molecule | str) -> ModelParseResult:
+    """Depict the selected InChI graph, using RDKit when the plugin is absent."""
     from rdkit.Chem.rdDepictor import Compute2DCoords
 
-    graph = omol_to_rdmol_by_graph(molecule)
-    if graph is None:
+    graph = (
+        Chem.MolFromInchi(molecule, removeHs=False)
+        if isinstance(molecule, str)
+        else omol_to_rdmol_by_graph(molecule)
+    )
+    if graph is None or not graph.GetNumAtoms():
         raise ParseError("Cannot represent the InChI graph")
     Compute2DCoords(graph)
     return ModelParseResult(_topology_payload(graph))

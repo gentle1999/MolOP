@@ -14,14 +14,10 @@ from molop.io.logic.coords._cml import GENERATED_DRAWING, CMLLayout, drawing_che
 from molop.io.logic.coords.frame_models.CMLFileFrame import CMLFileFrameDisk, CMLFileFrameMemory
 from molop.io.logic.coords.frame_parsers._cml_graph import cml_graph_fields
 from molop.io.logic.coords.frame_parsers._cml_tables import one_molecule
-from molop.io.logic.coords.frame_parsers._openbabel import (
-    extract_openbabel_frame,
-    plugin_molecules,
-)
+from molop.io.logic.coords.frame_parsers._coords_extractors import _parse_coordinate_record
 
 
-def extract_cml_frame(layout: CMLLayout) -> ModelParseResult:
-    """Project one outer molecule and retain its explicitly supplied graph."""
+def _read_cml_record(layout: CMLLayout) -> ET.Element:
     if layout.molecule is None:
         raise ParseError("Missing selected CML molecule")
     record = one_molecule(layout.molecule)
@@ -31,16 +27,15 @@ def extract_cml_frame(layout: CMLLayout) -> ModelParseResult:
         if generated.text == drawing_checksum(atoms):
             for row in atoms:
                 del row.attrib["x2"], row.attrib["y2"]
-    # A plugin may enumerate the components of a salt as separate frames.
-    # Select at the XML level first and pass only that record if necessary.
-    payload = ET.tostring(record, encoding="unicode")
-    text = f"<cml>{payload}</cml>"
-    molecule = next(plugin_molecules("cml", text), None)
-    if molecule is None:
-        raise ParseError("Cannot read selected CML molecule")
-    result = extract_openbabel_frame(molecule)
-    cml_graph_fields(record, result.fields, mrv=payload if layout.marvin else None)
-    return result
+    return record
+
+
+def extract_cml_frame(layout: CMLLayout) -> ModelParseResult:
+    """Project one outer molecule and retain its explicitly supplied graph."""
+    fields = _parse_coordinate_record(
+        layout, _read_cml_record, lambda record: cml_graph_fields(record, marvin=layout.marvin)
+    )
+    return ModelParseResult(fields)
 
 
 class CMLFileFrameParserMixin:

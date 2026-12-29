@@ -33,6 +33,7 @@ a parse error when the frame has a supplied graph.
 | Source | Information in the frame |
 | ------ | ------------------------ |
 | `atomArray`, `atom` | Atoms follow document order. `atomRefs2` uses IDs and `frame.bonds` uses zero-based indices. |
+| `x3`, `xyz3`, `x2`, `xy2` | MolOP prefers 3-D Cartesian coordinates and sets the third column to zero for 2-D drawings. If the file has only fractional coordinates, convert them to Cartesian coordinates using the cell before reading. |
 | `bondArray`, `bond` | Single, double, triple, aromatic and dative bonds retain their orders. Explicit alternating orders remain distinct. Duplicate bonds, self-bonds and unresolved references raise errors. |
 | `formalCharge`, `spinMultiplicity` | `formal_charges` follows atom order. `charge` and `multiplicity` refer to the whole molecule. |
 | `hydrogenCount` | Standard CML includes bonded hydrogen atoms in this count. MolOP subtracts them to avoid double counting. Marvin XML counts only hydrogens without atom entries. |
@@ -177,7 +178,7 @@ The [data model](../data_model.md) describes units, indices and missing values.
 
 | Property | File marker or data source | Reading or writing convention |
 | -------- | -------------------------- | ----------------------------- |
-| <!-- parsing-basis:Reader -->Reading | `molecule`, `atomArray`, `bondArray`, `atomParity`, `bondStereo` | Open Babel provides elements and coordinates. XML atom IDs and bonds define the graph with its charges, hydrogen counts and stereo. |
+| <!-- parsing-basis:Reader -->Reading | `molecule`, `atomArray`, `bondArray`, `atomParity`, `bondStereo` | MolOP reads elements and coordinates from the XML atom table. Atom IDs and bonds define the RDKit graph with its charges, hydrogen counts and stereo. Reading requires no Open Babel CML plugin. |
 | <!-- parsing-basis:File and frame writer -->File and frame writing | Selected frames and their molecular graphs | MolOP uses supplied or reconstructed graphs and writes one molecule per selection. |
 | <!-- parsing-basis:Rendering engines and validation -->Rendering and validation | `MolToMrvBlock`, `omol.write("cml")`, `MolToCMLBlock` | RDKit produces Marvin XML by default. Open Babel and the RDKit fallback produce standard CML. |
 

@@ -472,7 +472,7 @@ def test_registered_readers_reach_file_and_frame_state_machines() -> None:
     # Follow the thin model adapters to the same decoder used for sidecars.
     delegated = {
         "xyz": ("extract_xyz_frame_payload", "_parse_coordinate_record"),
-        "cml": ("extract_cml_frame", "extract_openbabel_frame"),
+        "cml": ("extract_cml_frame", "_parse_coordinate_record"),
         "openbabel": ("extract_openbabel_frame",),
         "smi": ("extract_smi_frame_payload", "_parse_coordinate_record"),
         "sdf": ("extract_sdf_frame_payload", "_parse_coordinate_record"),

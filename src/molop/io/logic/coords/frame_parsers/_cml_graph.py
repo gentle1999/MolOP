@@ -1,8 +1,4 @@
-"""Read the molecular graph declared by the selected CML record.
-
-The plugin provides the atom order and coordinates. It can infer missing
-connections or change stereo from a drawing, so the XML owns those decisions.
-"""
+"""Read geometry and declared connectivity from the same ordered CML atom table."""
 
 from __future__ import annotations
 
@@ -10,6 +6,7 @@ from math import isfinite
 from typing import Any
 from xml.etree import ElementTree as ET
 
+import numpy as np
 from rdkit import Chem
 
 from molop.io.codec_exceptions import ParseError
@@ -26,6 +23,8 @@ from molop.structure.serialization import (
     stereo_record,
 )
 from molop.structure.topology import record_coupled_spin
+from molop.structure.utils import atomic_number
+from molop.unit import atom_ureg
 
 
 _WEDGES = {"W": Chem.BondDir.BEGINWEDGE, "H": Chem.BondDir.BEGINDASH}
@@ -226,23 +225,20 @@ def _apply_stereo(
                 graph.GetBondBetweenAtoms(a, b).SetBondDir(_WEDGES[tag])
 
 
-def _graph_atoms(
-    rows: list[ET.Element], numbers: list[int], charge: int | None
-) -> tuple[Chem.RWMol, dict[str, int]]:
+def _graph_atoms(rows: list[ET.Element], charge: int | None) -> tuple[Chem.RWMol, dict[str, int]]:
     ids: dict[str, int] = {}
     graph = Chem.RWMol()
-    if len(rows) != len(numbers):
-        raise ParseError("CML plugin changed the number of atoms")
-    for i, (row, z) in enumerate(zip(rows, numbers, strict=True)):
-        atom = Chem.Atom(z)
+    for i, row in enumerate(rows):
+        element = row.get("elementType")
+        try:
+            atom = Chem.Atom(1 if element in {"D", "T"} else atomic_number(element))
+        except ValueError as exc:
+            raise ParseError(f"Invalid CML element {element!r} at atom {i + 1}") from exc
         key = row.get("id") or row.get("atomID") or row.get("atomId")
         if key:
             if key in ids or len(key.split()) != 1:
                 raise ParseError(f"Duplicate or invalid CML atom id {key!r}")
             ids[key] = i
-        element = row.get("elementType")
-        if element and element != atom.GetSymbol() and not (z == 1 and element in {"D", "T"}):
-            raise ParseError(f"Inconsistent CML element {element!r} at atom {i + 1}")
         if "formalCharge" in row.attrib:
             atom.SetFormalCharge(_integer(row.attrib["formalCharge"], "formalCharge", -128, 127))
         elif len(rows) == 1 and charge is not None:
@@ -287,38 +283,57 @@ def _hydrogens(graph: Chem.Mol, rows: list[ET.Element], *, marvin: bool) -> None
             restore_explicit_hydrogens(atom, annotation.text or "")
 
 
-def cml_graph_fields(record: ET.Element, fields: dict[str, Any], *, mrv: str | None) -> None:
+def _positions(rows: list[ET.Element]) -> np.ndarray:
+    """Project validated Cartesian coordinates, preferring 3-D over a 2-D drawing."""
+    points = []
+    for row in rows:
+        attrs = row.attrib
+        if "x3" in attrs:
+            points.append((attrs["x3"], attrs["y3"], attrs["z3"]))
+        elif "xyz3" in attrs:
+            x, y, z = attrs["xyz3"].split()
+            points.append((x, y, z))
+        elif "x2" in attrs:
+            points.append((attrs["x2"], attrs["y2"], "0"))
+        elif "xy2" in attrs:
+            x, y = attrs["xy2"].split()
+            points.append((x, y, "0"))
+        elif "xFract" in attrs:
+            raise ParseError("Fractional CML coordinates require a cell and Cartesian conversion")
+    if points and len(points) != len(rows):
+        raise ParseError("CML coordinates do not cover every atom")
+    return np.asarray(points, dtype=float).reshape(-1, 3)
+
+
+def cml_graph_fields(record: ET.Element, *, marvin: bool) -> dict[str, Any]:
     """Keep XML-provided topology distinct from a coordinate-only molecule."""
-    marvin = mrv is not None
     rows = entries(record, "atom")
     bonds = entries(record, "bond")
     total = record.get("formalCharge")
     charge = _integer(total, "formalCharge", -(2**31), 2**31 - 1) if total is not None else None
     spin = record.get("spinMultiplicity")
-    if spin is not None:
-        fields["multiplicity"] = _integer(spin, "spinMultiplicity", 1, 2**31 - 1)
-    if charge is not None:
-        fields["charge"] = charge
     if not rows:
         if bonds or record.find("bondArray") is not None:
             raise ParseError("CML bond table has no identifiable atoms")
-        return
-    positioned = sum(
-        any(key in row.attrib for key in ("x2", "x3", "xy2", "xyz3", "xFract")) for row in rows
-    )
-    if 0 < positioned < len(rows):
-        raise ParseError("CML coordinates do not cover every atom")
-    has_coords = bool(positioned)
-    if not has_coords:
-        # The plugin fills absent coordinates with zeroes. A graph without a
-        # conformer is valid and must not become an all-zero geometry.
-        fields["coords"] = fields["coords"][:0].copy()
-    graph, ids = _graph_atoms(rows, fields["atoms"], charge)
+        raise ParseError("Cannot read selected CML molecule without atoms")
+    positions = _positions(rows)
+    has_coords = bool(len(positions))
+    graph, ids = _graph_atoms(rows, charge)
+    numbers = [a.GetAtomicNum() for a in graph.GetAtoms()]
     charges = [a.GetFormalCharge() for a in graph.GetAtoms()]
+    total_charge = charge if charge is not None else sum(charges)
+    fields: dict[str, Any] = {
+        "atoms": numbers,
+        "coords": positions * atom_ureg.angstrom,
+        "charge": total_charge,
+        "multiplicity": (
+            _integer(spin, "spinMultiplicity", 1, 2**31 - 1)
+            if spin is not None
+            else 1 + (sum(numbers) - total_charge) % 2
+        ),
+    }
     if any("formalCharge" in row.attrib for row in rows):
         fields["formal_charges"] = charges
-        if charge is None:
-            fields["charge"] = sum(charges)
     if not (
         bonds
         or record.find("bondArray") is not None
@@ -332,17 +347,17 @@ def cml_graph_fields(record: ET.Element, fields: dict[str, Any], *, mrv: str | N
             or any(k in rows[0].attrib for k in ("isotope", "isotopeNumber", "spinMultiplicity"))
         )
     ):
-        return
+        return fields
     if charge is not None and sum(charges) != charge:
         raise ParseError("CML molecular charge disagrees with the atom formal charges")
     annotations = _add_bonds(graph, bonds, ids)
     try:
-        if mrv is not None:
+        if marvin:
             # RDKit's own dialect can encode non-standard valence, radical
             # and atom map information without explicit CML hydrogen counts.
             native = Chem.MolFromMrvBlock(
                 '<cml xmlns="http://www.chemaxon.com"><MDocument><MChemicalStruct>'
-                + mrv
+                + ET.tostring(record, encoding="unicode")
                 + "</MChemicalStruct></MDocument></cml>",
                 removeHs=False,
                 sanitize=False,
@@ -377,7 +392,7 @@ def cml_graph_fields(record: ET.Element, fields: dict[str, Any], *, mrv: str | N
         if not marvin and has_coords:
             conf = Chem.Conformer(len(rows))
             conf.Set3D(any("x3" in row.attrib or "xyz3" in row.attrib for row in rows))
-            for i, position in enumerate(fields["coords"].m_as("angstrom")):
+            for i, position in enumerate(positions):
                 conf.SetAtomPosition(i, position)
             graph.AddConformer(conf)
         rdkit_cml = (
@@ -403,3 +418,4 @@ def cml_graph_fields(record: ET.Element, fields: dict[str, Any], *, mrv: str | N
         data["multiplicity"] = fields["multiplicity"]
         record_coupled_spin(graph, data["multiplicity"], sum(data["formal_num_radicals"]))
     fields.update(data)
+    return fields

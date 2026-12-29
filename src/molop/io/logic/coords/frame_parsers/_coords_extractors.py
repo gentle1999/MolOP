@@ -36,6 +36,7 @@ _DECLARED_GRAPH_OPS = (
     | Chem.SanitizeFlags.SANITIZE_SETHYBRIDIZATION
 )
 
+_Block = TypeVar("_Block")
 _Record = TypeVar("_Record")
 
 
@@ -69,8 +70,8 @@ def topology_fields(mol: Chem.Mol) -> dict[str, Any]:
 
 
 def _parse_coordinate_record(
-    block: str,
-    read: Callable[[str], _Record],
+    block: _Block,
+    read: Callable[[_Block], _Record],
     project: Callable[[_Record], dict[str, Any]],
 ) -> dict[str, Any]:
     phase = CoordinateParsePhase.READ

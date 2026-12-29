@@ -73,10 +73,11 @@ _FALLBACK_FORMATS = ("mol2", "sdf", "mol", "pdb", "xyz", "smi", "cml")
 def _candidate_formats(path: str | Path) -> list[str]:
     suffix = Path(path).suffix.lower().lstrip(".")
     candidates: list[str] = []
-    if suffix and suffix in pybel.informats:
+    # CML and InChI also work with wheels that omit these two plugins.
+    if suffix in {"cml", "inchi"} or suffix in pybel.informats:
         candidates.append(suffix)
     for infmt in _FALLBACK_FORMATS:
-        if infmt in pybel.informats and infmt not in candidates:
+        if (infmt == "cml" or infmt in pybel.informats) and infmt not in candidates:
             candidates.append(infmt)
     return candidates
 
@@ -186,7 +187,7 @@ def _pdb_record(lines: Iterator[str], *, last: bool, locate: bool) -> dict[str, 
 
 def _text_records(lines: Iterator[str], infmt: str) -> Iterator[str]:
     """Find record boundaries without trusting Open Babel's silent end-of-stream."""
-    if infmt in _SMILES:
+    if infmt in _SMILES or infmt == "inchi":
         return iter_smiles_records(lines)
     if infmt in _MOL2:
         return _mol2_records(lines)
@@ -211,7 +212,7 @@ def _read_text_record(
             # An arbitrary file ending in "C ..." is not a SMILES table.
             # Require the first token to be readable even in last-frame mode.
             if not index and infmt in _SMILES and text.startswith("<"):
-                return None  # Leave XML to the CML plugin.
+                return None  # Leave XML to the CML reader.
             if index == 1 and infmt in _SMILES and selected is not None:
                 checked_smiles_graph(selected[1])
             selected = index, text
@@ -225,6 +226,8 @@ def _read_text_record(
         return {"index": index, "mol2": text}
     if infmt in _MOL:
         return {"index": index, "mol": text}
+    if infmt == "inchi":
+        return {"index": index, "molecule": text.split(maxsplit=1)[0]}
     if infmt in _SMILES:
         checked_smiles_token(text)
         return {"index": index, "smiles": text}
@@ -241,7 +244,7 @@ def _read_molecule(
 ) -> dict[str, Any] | None:
     selected = None
     try:
-        if infmt in _TEXT_FORMATS:
+        if infmt in _TEXT_FORMATS or (infmt == "inchi" and infmt not in pybel.informats):
             return _read_text_record(path, infmt, options, document)
         molecules = (
             cast(Iterator[pybel.Molecule], pybel.readfile(infmt, path))
@@ -429,7 +432,7 @@ class OpenBabelFileParserDisk(
         )
         self.parse_options = options
         path = Path(file_path)
-        if "cml" in pybel.informats and (source := load_cml_source(path, options)) is not None:
+        if (source := load_cml_source(path, options)) is not None:
             return self.parse_decoded_source(
                 source,
                 file_path=file_path,

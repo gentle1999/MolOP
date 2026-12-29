@@ -42,7 +42,7 @@ automatically. Set `parser_detection="openbabel"` in `AutoTextParser` or
 | SDF/MOL, SMILES and CML | The corresponding readers preserve supplied bonds, formal charges and stereochemistry. |
 | MOL2 | Atom IDs and `BOND` records specify connectivity. `UNITY_ATOM_ATTR` can provide formal charges. Partial charges in atom rows are not used as formal charges. Parsing fails if missing hydrogens or charges prevent preservation of aromatic rings. |
 | PDB | `CONECT` records use atom serial numbers. The reader combines model-local and shared tables. An absent table leaves geometry and available formal charges. A partial table contributes only its listed bonds. |
-| Disk files with the `.inchi` extension | The installed InChI plugin supplies the graph. |
+| Disk files with the `.inchi` extension | Open Babel supplies the graph when its InChI plugin is installed. Otherwise RDKit reads the selected InChI and keeps explicit hydrogen atoms. |
 | XYZ and other geometry records | Elements, coordinates and available electronic state are retained. Plugin guesses based on distances do not count as supplied bonds. |
 
 Explicit alternating single and double bonds in PDB and MOL2 keep their
