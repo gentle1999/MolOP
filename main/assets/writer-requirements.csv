@@ -1,0 +1,31 @@
+target,mode,label_zh,label_en,atoms,coords,state,graph,cell,pbc,settings,sampling,additional_settings,orbitals,occupations,vibrations,grid,energies,selective_dynamics,properties,metadata,required_args,optional_args,profile,example_options
+xyz,geometry,坐标,Positions,required,required,optional,,optional,optional,,,,,,,,,,,optional+,,comment blank_comment,geometry,"comment=""Water"""
+sdf,graph,已有图,Use graph,,optional,optional,required,,,,,,,,,,,,optional,optional,,engine embed_populations embed_bond_orders embed_nmr,graph,
+sdf,infer,重建图,Infer graph,required,required,required,,,,,,,,,,,,,optional,optional,,engine embed_populations embed_bond_orders embed_nmr,state,
+smi,graph,已有图,Use graph,,,optional,required,,,,,,,,,,,,,,,keep_hydrogens,graph,
+smi,infer,重建图,Infer graph,required,required,required,,,,,,,,,,,,,,,,keep_hydrogens,state,
+cml,graph,已有图,Use graph,,optional,optional,required,,,,,,,,,,,,,,,engine,graph,
+cml,infer,重建图,Infer graph,required,required,required,,,,,,,,,,,,,,,,engine,state,
+poscar,cell,单构型,Structure,required,required,,,required+,,,,,,,,,,optional,,optional+,,cell coordinate_mode title,geometry,"cell=[[12, 0, 0], [0, 12, 0], [0, 0, 12]]"
+incar,settings,计算参数,Control tags,,,,,,,required+,,,,,,,,,,,,incar,empty,"incar={""SYSTEM"": ""Example"", ""NSW"": 0}"
+kpoints,settings,k 点采样,K-point sampling,,,,,,,,required+,,,,,,,,,,,kpoints title,empty,"kpoints=(3, 3, 3)"
+vaspinp,mesh,单独写出 KPOINTS,Separate KPOINTS,required,required,,,required+,,required+,required+,,,,,,,optional,,optional+,,cell incar kpoints coordinate_mode title kpoints_title potcar potential_dir potentials require_potcar overwrite,cell,"incar={""NSW"": 0}, kpoints=(3, 3, 3)"
+vaspinp,spacing,在 INCAR 指定 KSPACING,KSPACING in INCAR,required,required,,,required+,,required+,,,,,,,,optional,,optional+,,cell incar coordinate_mode title potcar potential_dir potentials require_potcar overwrite,cell,"incar={""NSW"": 0, ""KSPACING"": 0.3}"
+xdatcar,cell,轨迹,Trajectory,required,required,,,required+,,,,,,,,,,optional,,optional+,,cell coordinate_mode title include_selective_dynamics,geometry,"cell=[[12, 0, 0], [0, 12, 0], [0, 0, 12]]"
+gjf,job,计算任务,Job,required+,required+,required+,optional,,,required+,,optional+,,,,,,,,optional+,,molecule_specifications charge multiplicity method basis_set route_section link0_commands additional_sections parsed_additional_sections title_card task chk old_chk coords_type add_gjf_connectivity,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+gjf,template,空路由,Empty route,required+,required+,required+,optional,,,,,optional+,,,,,,,,optional+,,molecule_specifications charge multiplicity link0_commands additional_sections parsed_additional_sections title_card route_section chk old_chk coords_type add_gjf_connectivity,state,
+orcainp,job,计算任务,Job,required,required,required+,,,,required+,,optional+,,,,,,,,optional,,charge multiplicity method basis_set keywords blocks task nprocs maxcore coordinate_decimal_places,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+qcheminp,job,计算任务,Job,required,required,required+,,,,required+,,optional+,,,,,,,,,,charge multiplicity method basis_set rem sections task coordinate_decimal_places,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+psi4inp,job,计算任务,Job,required,required,required+,,,,required+,,optional+,,,,,,,,optional,,charge multiplicity method basis_set options memory nprocs task coordinate_decimal_places,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+cp2kinp,quickstep,新建任务,Quickstep,required,required,optional+,,required+,required+,required+,,optional+,,,,,,,,optional,method basis_set potential,cell pbc charge multiplicity project_name run_type basis_set_file potential_file,geometry,"method=""PBE"", basis_set=""DZVP-MOLOPT-SR-GTH"", potential={""O"": ""GTH-PBE-q6"", ""H"": ""GTH-PBE-q1""}, cell=[[12, 0, 0], [0, 12, 0], [0, 0, 12]], pbc=(False, False, False), charge=0, multiplicity=1, run_type=""ENERGY"""
+cp2kinp,reuse,沿用输入,Saved sections,required,required,optional+,,optional+,optional+,required,,optional+,,,,,,,,optional,,cell pbc charge multiplicity project_name run_type method basis_set potential basis_set_file potential_file,sections,"run_type=""ENERGY"""
+cp2kinp,template,几何模板,Template,required,required,optional+,,optional+,optional+,,,optional+,,,,,,,,optional,structure_only,cell pbc charge multiplicity project_name run_type,geometry,structure_only=True
+fakeg,log,模拟日志,Synthetic log,required,required,required,,,,optional,,optional,,,optional,,optional,,,optional,,,energy,
+molden,orbitals,分子轨道,Orbitals,required,required,optional,,,,,,,required,required,,,optional,,,optional,,occupied_only,wavefunction,occupied_only=True
+molden,modes,振动,Vibrations,required,required,optional,,,,,,,,,required,,,,,optional,,,modes,
+molden,geometry,仅几何,Geometry only,required,required,optional,,,,,,,,,,,,,,,structure_only,,geometry,structure_only=True
+wfn,orbitals,分子轨道,Orbitals,required,required,optional,,,,,,,required,required,,,optional,,,optional,,occupied_only,wavefunction,occupied_only=True
+cube,grid,已有网格,Stored grid,required,required,,,,,,,,,,,required+,,,,optional,,grid,grid,
+cube,orbital,分子轨道,Orbital,required,required,,,,,,,,required,,,,,,,optional,field orbitals,spacing padding origin axes shape max_values,coefficients,"field=""orbital"", orbitals=0, spacing=0.5"
+cube,density,电子密度,Density,required,required,,,,,,,,required,required,,,,,,optional,field,spacing padding origin axes shape max_values,wavefunction,"field=""electron_density"", spacing=0.5"
+cube,spin,自旋密度,Spin density,required,required,,,,,,,,required,required,,,,,,optional,field,spacing padding origin axes shape max_values,wavefunction,"field=""spin_density"", spacing=0.5"

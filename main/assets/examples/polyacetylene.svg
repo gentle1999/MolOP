@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="476" viewBox="0 0 960 476" role="img" aria-labelledby="title desc">
+<title id="title">Polyacetylene · C₂H₂</title>
+<desc id="desc">A double bond in the central repeat and single bonds to the adjacent images along a.</desc>
+<rect width="100%" height="100%" fill="#f8fbfc" rx="16"/>
+<g font-family="system-ui,sans-serif" text-anchor="middle" font-weight="600" stroke-linecap="round" stroke-linejoin="round">
+<polygon points="327.00,46.00 633.00,46.00 633.00,458.00 327.00,458.00" fill="#e0f4f0" stroke="#00796f" stroke-width="2.5" stroke-dasharray="7 7"/>
+<path d="M52.54,296.06 L-109.20,207.94" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M55.41,300.75 L199.67,212.63" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M49.67,291.37 L193.93,203.25" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M52.54,296.06 L55.92,432.89" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M196.80,207.94 L193.42,71.11" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M358.54,296.06 L196.80,207.94" stroke="#c54c0c" stroke-width="7.25" />
+<path d="M361.41,300.75 L505.67,212.63" stroke="#45677c" stroke-width="5" />
+<path d="M355.67,291.37 L499.93,203.25" stroke="#45677c" stroke-width="5" />
+<path d="M358.54,296.06 L361.92,432.89" stroke="#45677c" stroke-width="5" />
+<path d="M502.80,207.94 L499.42,71.11" stroke="#45677c" stroke-width="5" />
+<path d="M664.54,296.06 L502.80,207.94" stroke="#c54c0c" stroke-width="7.25" />
+<path d="M667.41,300.75 L811.67,212.63" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M661.67,291.37 L805.93,203.25" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M664.54,296.06 L667.92,432.89" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M808.80,207.94 L805.42,71.11" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M970.54,296.06 L808.80,207.94" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M973.41,300.75 L1117.67,212.63" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M967.67,291.37 L1111.93,203.25" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M970.54,296.06 L973.92,432.89" stroke="#b2c2cf" stroke-width="4.1" />
+<path d="M1114.80,207.94 L1111.42,71.11" stroke="#b2c2cf" stroke-width="4.1" />
+<text x="174.00" y="25.00" fill="#00796f" font-size="22" dy=".34em">−a</text>
+<circle cx="52.54" cy="296.06" r="22" fill="#687f91" stroke="#687f91" stroke-width="1.5"/>
+<text x="52.54" y="296.06" fill="white" font-size="20" dy=".34em">C₀</text>
+<circle cx="196.80" cy="207.94" r="22" fill="#687f91" stroke="#687f91" stroke-width="1.5"/>
+<text x="196.80" y="207.94" fill="white" font-size="20" dy=".34em">C₁</text>
+<circle cx="55.92" cy="432.89" r="16" fill="white" stroke="#687f91" stroke-width="1.5"/>
+<text x="55.92" y="432.89" fill="#687f91" font-size="17" dy=".34em">H</text>
+<circle cx="193.42" cy="71.11" r="16" fill="white" stroke="#687f91" stroke-width="1.5"/>
+<text x="193.42" y="71.11" fill="#687f91" font-size="17" dy=".34em">H</text>
+<text x="480.00" y="25.00" fill="#00796f" font-size="22" dy=".34em">0</text>
+<circle cx="358.54" cy="296.06" r="22" fill="#193a50" stroke="#193a50" stroke-width="1.5"/>
+<text x="358.54" y="296.06" fill="white" font-size="20" dy=".34em">C₀</text>
+<circle cx="502.80" cy="207.94" r="22" fill="#193a50" stroke="#193a50" stroke-width="1.5"/>
+<text x="502.80" y="207.94" fill="white" font-size="20" dy=".34em">C₁</text>
+<circle cx="361.92" cy="432.89" r="16" fill="white" stroke="#193a50" stroke-width="1.5"/>
+<text x="361.92" y="432.89" fill="#193a50" font-size="17" dy=".34em">H</text>
+<circle cx="499.42" cy="71.11" r="16" fill="white" stroke="#193a50" stroke-width="1.5"/>
+<text x="499.42" y="71.11" fill="#193a50" font-size="17" dy=".34em">H</text>
+<text x="786.00" y="25.00" fill="#00796f" font-size="22" dy=".34em">+a</text>
+<circle cx="664.54" cy="296.06" r="22" fill="#687f91" stroke="#687f91" stroke-width="1.5"/>
+<text x="664.54" y="296.06" fill="white" font-size="20" dy=".34em">C₀</text>
+<circle cx="808.80" cy="207.94" r="22" fill="#687f91" stroke="#687f91" stroke-width="1.5"/>
+<text x="808.80" y="207.94" fill="white" font-size="20" dy=".34em">C₁</text>
+<circle cx="667.92" cy="432.89" r="16" fill="white" stroke="#687f91" stroke-width="1.5"/>
+<text x="667.92" y="432.89" fill="#687f91" font-size="17" dy=".34em">H</text>
+<circle cx="805.42" cy="71.11" r="16" fill="white" stroke="#687f91" stroke-width="1.5"/>
+<text x="805.42" y="71.11" fill="#687f91" font-size="17" dy=".34em">H</text>
+<text x="276.00" y="181.00" fill="#c54c0c" font-size="21" dy=".34em">1.46 Å</text>
+<text x="276.00" y="153.00" fill="#c54c0c" font-size="21" dy=".34em">−a</text>
+<text x="479.00" y="292.00" fill="#193a50" font-size="21" dy=".34em">1.34 Å</text>
+<text x="479.00" y="321.00" fill="#193a50" font-size="21" dy=".34em">0</text>
+</g>
+</svg>
