@@ -58,7 +58,7 @@ def register(monkeypatch):
 
                 def record(item):
                     return FileBundle(
-                        {"index.txt": item.name, "data.bin": b"\xff\x00private"},
+                        {"index.txt": item.name, "data.bin": b"\xff\x00bundle-private-bytes"},
                         input_paths=getattr(item, "inputs", ()),
                         overwrite=overwrite,
                     )
@@ -84,8 +84,8 @@ def test_directory_plugin_uses_registry_preflight_and_staging(register, tmp_path
     register()
     frame = _Frame(name="α")
     bundle = frame.format_transform("example")
-    assert dict(bundle) == {"index.txt": "α", "data.bin": b"\xff\x00private"}
-    assert "private" not in repr(bundle)
+    assert dict(bundle) == {"index.txt": "α", "data.bin": b"\xff\x00bundle-private-bytes"}
+    assert "bundle-private-bytes" not in repr(bundle)
     path = tmp_path / "user.folder"
     check = frame.check_export("example", file_path=path)
     assert check.ok and check.value is None and not path.exists()
@@ -93,7 +93,9 @@ def test_directory_plugin_uses_registry_preflight_and_staging(register, tmp_path
     assert check.output_paths == tuple(str(path / p) for p in bundle)
     result = frame.format_transform("example", path, True, return_report=True)
     assert result.output_paths == check.output_paths
-    assert result.value == bundle and "private" not in str(result.to_dict())
+    assert result.value == bundle
+    report = result.to_dict()
+    assert "value" not in report and "bundle-private-bytes" not in str(report)
     assert (path / "index.txt").read_bytes() == "α".encode()
     assert (path / "data.bin").read_bytes() == bundle["data.bin"]
     assert not (path / "optional").exists()

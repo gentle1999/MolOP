@@ -57,7 +57,9 @@ def test_compound_molden_suffix_priority_and_independent_cube_group(tmp_path):
     for suffix in (".wfn", ".molden.inp", ".molden", ".molden.input"):
         candidate = log.with_suffix(suffix)
         candidate.write_text("found")
-        assert handler.discover(log) == [candidate, cube]
+        wavefunction, grid = handler.discover(log)
+        assert wavefunction == candidate
+        assert grid.samefile(cube)
 
 
 def test_wavefunction_frame_uses_the_decoder_selected_by_the_file_reader():
