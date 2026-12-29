@@ -1,50 +1,48 @@
 # Batch summaries
 
-Turn a batch of calculation outputs into a pandas DataFrame and export CSV or JSON.
+Extract the [quickstart archive](../../assets/examples/quickstart.zip) and start Python in the directory
+containing `jobs/`. Save the last frame from each of the eight files, then compare frame selections.
 
-## Shortest example
+## Build a full table of final frames
 
 ```python
 from molop import AutoParser
 
-batch = AutoParser("water_mp2.out", n_jobs=1)
+batch = AutoParser("jobs/*", n_jobs=1)
 summary = batch.to_summary_df(
-    frame=-1,
-    brief=False,
-    flatten_columns=True,
+    frame=-1, brief=False, flatten_columns=True, n_jobs=1
 )
-summary.to_csv("summary.csv", index=False)
+summary.to_csv("batch-final.csv", index=False)
 print(summary.shape)
 ```
 
-??? example "Output"
+??? example "Row and column counts"
 
     ```text
-    (1, 23)
+    (8, 70)
     ```
 
-Replace `water_mp2.out` with `results/*.out` to process a batch. Each successfully parsed file
-produces one row; inputs that do not parse produce no row.
+Each row in `batch-final.csv` represents a file. The columns cover the fields available across the
+batch. Missing values remain empty. Check the [parse report](parsing.md#outcomes) for skipped files.
 
-## Parallel batch operations
+## Parallel batch operations {#parallel}
 
-Parsing and batch operations default to automatic parallelism with `n_jobs=-1`:
+Parsing and batch operations default to `n_jobs=-1` for automatic parallelism. Here we set a limit of two workers.
 
 ```python
-from molop import AutoParser
-
-batch = AutoParser("results/*.out")
-normal = batch.filter_state("normal", n_jobs=-1)
-summary = normal.to_summary_df(
-    frame=-1,
-    brief=False,
-    flatten_columns=True,
-    n_jobs=-1,
+normal = batch.filter_state("normal", n_jobs=2)
+normal_rows = normal.to_summary_df(
+    frame=-1, brief=False, flatten_columns=True, n_jobs=2
 )
-summary.to_csv("normal.csv", index=False)
+normal_rows.to_csv("normal.csv", index=False)
+print(len(batch), len(normal_rows))
 ```
 
-<!-- notebook-output: summary dataframe written to normal.csv -->
+??? example "Input and normally terminated file counts"
+
+    ```text
+    8 7
+    ```
 
 Automatic parallelism (`n_jobs <= 0`) limits the worker count to the files in the operation.
 For one file, filtering, summaries, and conversions run in the calling process, including custom
@@ -57,6 +55,10 @@ MolGR limit of `max(1, floor(2 * available_cpu_count / 3))`. These caps apply to
 values too. Use `n_jobs=1` when diagnosing a parser or native-library failure. CLI parsing and
 subsequent operations each default to `-1`.
 
+When [filtering by frame](filtering.md#ts-frames), `filter_state(..., mode="frame")` schedules one
+task per file. Parallel workers share memory and return the original frame objects, so coordinates
+and grids stay in the calling process.
+
 `filter_value` compares the final frame's charge or multiplicity with a finite number.
 For example, `batch.filter_value("charge", "0")` selects the same files as
 `batch.filter_value("charge", 0)`. The `format` target compares the filename extension
@@ -65,11 +67,12 @@ as text, including its leading dot.
 For a custom per-file operation, use `parallel_execute` and return explicit values:
 
 ```python
-def file_format(parsed_file):
-    return parsed_file.filename, parsed_file.detected_format_id
+def file_format(job):
+    return job.filename, job.detected_format_id
 
-rows = batch.parallel_execute(file_format, n_jobs=-1, return_results=True)
-print(list(rows))
+rows = batch.parallel_execute(file_format, n_jobs=2, return_results=True)
+for name, fmt in rows:
+    print(name, fmt)
 ```
 
 For the bundled sample, the result is:
@@ -77,43 +80,37 @@ For the bundled sample, the result is:
 ??? example "Output"
 
     ```text
-    [('water_mp2.out', 'orcaout')]
+    OUTCAR vaspout
+    cp2k_water.out cp2kout
+    cu_ts.log g16log
+    mn_complex_sp.log g16log
+    psi4_water.out psi4out
+    pyscf_water.out pyscfout
+    water_mp2.out orcaout
+    xtb_opt.out xtbout
     ```
 
-## Check the shared example
+## Full table output
 
-```python
-import pandas as pd
-from IPython.display import display
-from molop import AutoParser
-
-batch = AutoParser("water_mp2.out", n_jobs=1)
-summary = batch.to_summary_df(brief=False, flatten_columns=True)
-with pd.option_context("display.max_columns", None, "display.max_rows", None, "display.width", 240):
-    display(summary)
-```
-
-### Complete table output
+[Notebook 02](../examples/02-batch-summary-filter-select.ipynb) reads the same files and uses
+`display(summary)` to show all 70 columns. The notebook uses filenames in both the displayed table and its CSV files.
+The Python example on this page keeps the full paths in `batch-final.csv`.
 
 <!-- notebook-output: examples/02-batch-summary-filter-select.ipynb#batch-summary -->
-
-The table comes from the executed output of [Notebook 02](../examples/02-batch-summary-filter-select.ipynb)
-and contains all 23 columns from `summary` without a temporary slice. CI executes the notebook
-before MkDocs embeds the saved HTML.
 
 ## Final and all frames
 
 ```python
-final_rows = batch.to_summary_df(frame=-1)
-all_rows = batch.to_summary_df(frame="all")
-selected_rows = batch.to_summary_df(frame=[0, -1])
+final_rows = batch.to_summary_df(frame=-1, n_jobs=1)
+all_rows = batch.to_summary_df(frame="all", n_jobs=1)
+selected_rows = batch.to_summary_df(frame=[0, -1], n_jobs=1)
 print(final_rows.shape, all_rows.shape, selected_rows.shape)
 ```
 
 ??? example "Output"
 
     ```text
-    (1, 19) (1, 19) (2, 19)
+    (8, 24) (32, 24) (16, 24)
     ```
 
 The default `on_missing_frame="skip"` omits unavailable indices. Frame summaries send only the
@@ -124,20 +121,16 @@ selection are preserved, so `[0, -1]` returns two rows for a one-frame file. Use
 ## Brief and full fields
 
 ```python
-brief = batch.to_summary_df(brief=True, flatten_columns=True)
-full = batch.to_summary_df(brief=False, flatten_columns=True)
-print(brief.columns[:7].tolist())
+brief = batch.to_summary_df(brief=True, flatten_columns=True, n_jobs=1)
+print(brief.shape, summary.shape)
+print("Energy.total_energy.hartree" in summary.columns)
 ```
 
-The brief summary includes stable file, molecule, calculation, and status columns. The first seven
-columns for the shared sample are:
-
-??? example "Columns"
+??? example "Table sizes and presence of the total energy column"
 
     ```text
-    ['DiskStorage.FilePath', 'DiskStorage.FileFormat', 'General.Charge',
-     'General.Multiplicity', 'General.CanonicalSMILES', 'General.NumAtoms',
-     'General.FrameID']
+    (8, 24) (8, 70)
+    True
     ```
 
 The full summary adds available `Energy.*`, `Thermal.*`, and `Vibration.*` columns.
@@ -148,18 +141,18 @@ records. Each record stores its value under `value (hartree)` so the unit surviv
 ## Flat and MultiIndex columns
 
 ```python
-flat = batch.to_summary_df(flatten_columns=True)
+flat = batch.to_summary_df(flatten_columns=True, n_jobs=1)
 print(flat["General.Charge"].tolist())
 
-multi = batch.to_summary_df(flatten_columns=False)
+multi = batch.to_summary_df(flatten_columns=False, n_jobs=1)
 print(multi[("General", "Charge", "")].tolist())
 ```
 
 ??? example "Output"
 
     ```text
-    [0]
-    [0]
+    [0, 0, 0, 1, 0, 0, 0, 0]
+    [0, 0, 0, 1, 0, 0, 0, 0]
     ```
 
 Flat columns are easier for CSV, JSON, and general analysis. Keep MultiIndex columns when the
@@ -172,13 +165,11 @@ These operations keep the batch model and are useful before committing to a full
 ```python
 from xml.etree import ElementTree
 
-groups = batch.groupby(lambda parsed_file: parsed_file.detected_format_id, n_jobs=-1)
-print({key: len(group) for key, group in groups.items()})
-
-sample = batch.sample(n=1, seed=1)
+groups = batch.groupby(lambda job: job.detected_format_id, n_jobs=1)
+print(len(groups), groups["g16log"].file_names)
+sample = batch.sample(n=2, seed=1)
 print(sample.file_names)
-
-grid = batch.draw_grid_image(maxMols=16, useSVG=True, n_jobs=1)
+grid = groups["g16log"].draw_grid_image(useSVG=True, n_jobs=1)
 print(type(grid).__name__, ElementTree.fromstring(grid).tag.rsplit("}", 1)[-1])
 ```
 
@@ -187,8 +178,8 @@ For the bundled sample, the textual output is:
 ??? example "Output"
 
     ```text
-    {'orcaout': 1}
-    ['water_mp2.out']
+    7 ['cu_ts.log', 'mn_complex_sp.log']
+    ['cu_ts.log', 'psi4_water.out']
     str svg
     ```
 
@@ -229,8 +220,9 @@ rules. On POSIX, `link/../file.xyz` uses the parent of the linked directory.
 Windows normally resolves `..` before following the link. For portable batches,
 use the intended directory directly.
 
-MolOP uses `rdkit-dof` by default. Pass `render_mode="publication"` and `hydrogen_mode="polar"`
-to `draw_grid_image()` to style a single grid without changing the defaults.
+MolOP uses `rdkit-dof` by default. Pass `render_mode="publication"` and `hydrogen_mode="compact"`
+to `draw_grid_image()` for smaller labels on all explicit hydrogens in this grid. The default
+settings stay unchanged.
 The grid uses the final frame's RDKit graph and preserves its conformer and atom order.
 Supply `legends`, `highlightAtomLists` and `highlightBondLists` in batch order.
 MolOP applies `maxMols` first, then skips files with no usable graph and the corresponding
@@ -256,20 +248,20 @@ print("summary.json")
 - Start with 5-20 representative files and `n_jobs=1` to inspect fields.
 - Increase `n_jobs` after confirming the format; disks and large files may limit scaling.
 - Use `only_last_frame=True` only when optimization trajectories are unnecessary.
-- Compare input paths with `batch.file_paths` to record omitted files.
+- Set `return_report=True` on `AutoParser` to [inspect failed inputs](parsing.md#outcomes).
 - Group calculations by theory level before comparing `total_energy`.
 
 ## CLI equivalent
 
 ```bash
-molop -q parse "results/*.out" \
-  to-summary-df --full --flatten-columns --out summary.csv
+molop -q --max-jobs 1 parse "jobs/*" \
+  to-summary-df --full --flatten-columns --out cli-batch-final.csv
 ```
 
-??? example "Terminal output"
+??? example "Created file"
 
     ```text
-    Summary written to summary.csv
+    cli-batch-final.csv
     ```
 
 ## Next steps

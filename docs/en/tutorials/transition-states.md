@@ -6,52 +6,40 @@ not optimize those structures or certify a reaction path.
 
 ## Select candidate frames
 
-Download [ts_endpoint_additional_sampling.log](../../assets/examples/ts_endpoint_additional_sampling.log) and run from the same directory:
+Download [ts_endpoint_additional_sampling.log](../../assets/examples/ts_endpoint_additional_sampling.log) and run the example in the same directory.
+Use `mode="frame"` to retrieve [all candidate frames](../guides/filtering.md#ts-frames).
+This tutorial analyzes the first match and uses its `file_path` to retrieve the full trajectory.
 
 ```python
 from molop import AutoParser
 
 batch = AutoParser("ts_endpoint_additional_sampling.log", n_jobs=1)
-ts_batch = batch.filter_state("ts")
-print(len(batch), len(ts_batch))
-```
+ts_frames = batch.filter_state("ts", mode="frame", n_jobs=1)
+if not ts_frames:
+    raise ValueError("No transition-state frame was found in the input")
 
-??? example "Output"
-
-    ```text
-    1 1
-    ```
-
-Frame 12 is the candidate. Another frame in the same file has unknown termination status.
-Apply `filter_state("normal")` first only if every frame in the file must have a known normal status.
-Locate the candidate within each selected file:
-
-```python
-for parsed_file in ts_batch:
-    for frame in parsed_file:
-        if frame.is_TS:
-            imaginary = frame.vibrations.num_imaginary if frame.vibrations else None
-            print(parsed_file.filename, frame.frame_id, imaginary)
+ts_frame = ts_frames[0]
+trajectory = batch[ts_frame.file_path]
+print(trajectory.filename, ts_frame.frame_id)
 ```
 
 ??? example "Candidate frame"
 
     ```text
-    ts_endpoint_additional_sampling.log 12 1
+    ts_endpoint_additional_sampling.log 12
     ```
 
-`is_TS` is a programmatic candidate decision. `None` means that the source did not provide enough
-evidence and is different from `False`.
+Frame 12 is the candidate. Frame 11 has unknown status. The file still passes
+`filter_state("normal")` because the job terminated normally and no frame reported failure.
+If every frame must have positive evidence, also require `all(f.is_normal is True for f in trajectory)`.
+
+On a calculation frame, `is_TS` requires exactly one imaginary mode and no explicit
+failure. An absent frequency table gives `False`. Check `frame.is_normal` separately
+if you need to exclude frames with unknown status.
 
 ## Inspect the imaginary mode
 
 ```python
-ts_frame = next(
-    (frame for parsed_file in ts_batch for frame in parsed_file if frame.is_TS),
-    None,
-)
-if ts_frame is None:
-    raise ValueError("No transition-state frame was found in the input")
 vibrations = ts_frame.vibrations
 
 if vibrations is None:
@@ -59,7 +47,7 @@ if vibrations is None:
 
 print("imaginary modes:", vibrations.num_imaginary)
 frequencies = vibrations.frequencies.m_as("cm^-1")
-print("imaginary frequencies (cm^-1):", frequencies[frequencies < 0])
+print("imaginary frequencies (cm^-1):", frequencies[vibrations.imaginary_idxs])
 ```
 
 ??? example "Imaginary mode"
@@ -69,8 +57,9 @@ print("imaginary frequencies (cm^-1):", frequencies[frequencies < 0])
     imaginary frequencies (cm^-1): [-246.2736]
     ```
 
-Review the frequency sign, displacement direction, and chemical interpretation. The number of
-imaginary modes alone is not a reaction-path validation.
+`imaginary_idxs` includes negative frequencies and explicit imaginary-mode labels.
+The latter can survive rounding to zero in the printed table. Inspect the displacement
+direction and the reaction path before confirming a transition state.
 
 ## Generate structures along the mode
 
@@ -92,19 +81,21 @@ coincide or either fails the crowding check.
 
     ![Structures generated and reconstructed along an imaginary mode](../../assets/examples/ts_imaginary_mode.svg)
 
-    The image is generated from a real parsed frame with one imaginary mode. Each panel is a
-    `ts_vibration(...)` candidate for which graph reconstruction succeeded. The two-dimensional
-    layout compares connectivity; it is not an optimized reaction path.
+    ```text
+    candidate geometries: 7
+    ```
+
+    Each panel shows a `ts_vibration(...)` candidate for which graph reconstruction
+    succeeded. All panels use the same projection of the 3D coordinates and show every hydrogen.
 
 ## Render animations
 
-Use `draw_animation(...)` on any parsed file to render its valid frames as a GIF or animated SVG.
-This covers optimization, IRC, and scan trajectories. Frames that cannot reconstruct an RDKit graph
-are skipped; rendering fails only when no frame is drawable. The default legend retains the original
+Use `draw_animation(...)` on a file with drawable frames to render an optimization,
+intrinsic reaction coordinate (IRC) or scan trajectory as a GIF or animated SVG.
+MolOP skips frames without usable RDKit graphs and requires at least one drawable frame. The default legend retains the original
 frame ID, adds `TS` for transition-state frames, and includes total energy when available.
 
 ```python
-trajectory = ts_batch[0]
 trajectory.draw_animation(file_path="trajectory.gif", duration=120, size=(640, 480))
 trajectory.draw_animation(
     image_format="svg",
@@ -126,15 +117,17 @@ ts_frame.draw_ts_vibration_animation(file_path="ts-imaginary-mode.gif", steps=9)
 ## Infer endpoint candidates and bond changes
 
 ```python
-try:
-    mapped_rxn = ts_frame.to_mapped_rxn_smiles()
-    print(mapped_rxn)
-except ValueError as exc:
-    print("endpoint inference failed:", exc)
+from rdkit import Chem
 
+mapped_rxn = ts_frame.to_mapped_rxn_smiles()
 difference = ts_frame.to_diff_rdmol()
 if difference is not None:
-    print("difference graph bonds:", difference.GetNumBonds())
+    changed_pairs = [
+        tuple(sorted((bond.GetBeginAtomIdx() + 1, bond.GetEndAtomIdx() + 1)))
+        for bond in difference.GetBonds()
+        if bond.GetBondType() == Chem.BondType.ZERO
+    ]
+    print(sorted(changed_pairs))
 ```
 
 `to_reaction` obtains its endpoints from `possible_pre_post_ts`, assigns each
@@ -145,11 +138,26 @@ additional endpoint sampling, call `ts_frame.to_mapped_rxn_smiles(additional=Tru
 
 ??? example "Endpoint candidates and virtual-bond difference (image output)"
 
+    The changed pairs use the same one-based atom numbers as `mapped_rxn`.
+
+    ```text
+    [(20, 43), (30, 31), (30, 37), (31, 43)]
+    ```
+
     ![Reactant candidate, virtual-bond difference graph, and product candidate](../../assets/examples/ts_endpoints_difference.svg)
 
-    Red highlights identify bonds that change between the endpoint candidates. The center panel
-    comes from `to_diff_rdmol()`. Its zero-order bonds are MolOP's machine-readable difference
-    markers; the generator promotes them to visible lines only in the drawing copy.
+    The numbers label the five atoms involved. Read the red bonds from the left candidate
+    to the right candidate. The middle panel shows all four changes together.
+
+    | Atom pair | Left candidate | Right candidate |
+    | --- | --- | --- |
+    | Cu20–C43 | No bond | Dative bond from C43 to Cu20 |
+    | C30–C31 | Single | Double |
+    | C30–O37 | Double | Single |
+    | C31–C43 | Single | No bond |
+
+    The dotted red lines in the middle panel are `ZERO` bonds from `to_diff_rdmol()`.
+    They mark changed atom pairs. Read the bond orders from the endpoint panels.
 
 `possible_pre_post_ts` generates endpoint candidates from displaced geometries.
 `to_diff_rdmol` compares bonds by source atom index. A zero-order bond marks a change
@@ -178,10 +186,8 @@ reactant, product = ts_frame.possible_pre_post_ts(
 The harmonic-potential method uses `a_i = sqrt(a_min**2 + i * (a_max**2 - a_min**2) / (steps - 1))`,
 which spaces `a**2` and therefore the harmonic potential evenly. For an imaginary mode,
 this corresponds to evenly spacing the magnitude of the potential-energy decrease away from
-the saddle. The `"amplitude"` method preserves the original linear-amplitude sampling.
-The default `"harmonic_potential"` method spaces potential energy evenly, while `"amplitude"`
-preserves the original linear-amplitude behavior. The same option is available on `additional_pre_post_ts`, `save_pre_post_ts`, and
-`to_diff_rdmol`.
+the saddle. `additional_pre_post_ts`, `save_pre_post_ts` and `to_diff_rdmol`
+also accept `sampling_method`.
 
 The standard endpoint pair remains the primary result. For an additional representation, retain
 the endpoint conformers and resample the atoms not incident to changed bonds while fixing the
@@ -194,17 +200,16 @@ additional_pre, additional_post = ts_frame.additional_pre_post_ts(standard_pre, 
 
 When no bonds change between the standard endpoints, the additional sampling returns that same pair.
 
-The following Notebook image compares the standard and additional-sampling results on a real TS frame.
-Because the additional sampling fixes only atoms incident to changed bonds, rescanning the remaining atoms can recover
-a different fragment topology in some cases:
+For this log, both scans give the same bonds and bond orders for the precursor. They also
+agree for the product. Each endpoint has two fragments. For a different system, compare the
+bonds between specific atom pairs because fragment counts alone cannot establish agreement.
 
-??? example "Standard and additional-sampling endpoint representations (Notebook image output)"
+??? example "Compare the endpoints from both scans"
 
     ![Comparison of standard and additional-sampling endpoint representations](../../assets/examples/ts_endpoints_additional_sampling.svg)
 
-    The top row contains the standard precursor and product; the bottom row contains the additional-sampling
-    precursor and product. Each legend reports the fragment count. This pair is an additional representation
-    and does not replace the standard endpoints.
+    The top row shows the standard precursor and product. The bottom row shows the pair from
+    additional sampling. The caption under each panel gives its fragment count.
 
 Write the pair as XYZ (the default) or SDF files with `save_pre_post_ts(...)`. SDF retains the
 reconstructed graph and the inferred three-dimensional conformer:
@@ -236,7 +241,7 @@ the same stem, MolOP adds a stable source-path digest to keep their output direc
 
 ```python
 file_endpoints = trajectory.save_pre_post_ts("ts-endpoints", format="sdf")
-batch_endpoints = ts_batch.save_pre_post_ts("ts-endpoints-batch", format="sdf", n_jobs=4)
+batch_endpoints = batch.save_pre_post_ts("ts-endpoints-batch", format="sdf", n_jobs=4)
 ```
 
 Both mappings are keyed by original frame ID; the batch mapping adds the source path as its outer key.

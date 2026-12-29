@@ -1,6 +1,6 @@
 # CLI command reference
 
-MolOP's business entry point is:
+Start a command with `molop parse`. Put global options before `parse`.
 
 ```text
 molop [global options] parse PATTERN [parse options] operation [operation options] ...
@@ -9,9 +9,8 @@ molop [global options] parse PATTERN [parse options] operation [operation option
 Start with [CLI first steps](../getting_started/cli.md) or
 [CLI task recipes](../guides/cli-recipes.md). Use this page for options and chaining rules.
 
-The commands below use the [shared ORCA water example](../../assets/examples/water_mp2.out). Download
-it into the current directory before running them; replace `water_mp2.out` with your own input when
-needed.
+Extract the [quickstart archive](../../assets/examples/quickstart.zip) and work in the directory containing `jobs/`.
+All examples use this set of eight calculations, including the extensionless VASP file `jobs/OUTCAR`.
 
 ## Global options
 
@@ -37,7 +36,7 @@ needed.
 | `--only-extract-structure` | off | Skip energies, frequencies, and other non-structural results |
 | `--only-last-frame` | off | Retain only the final frame from each file |
 | `--capture-source-evidence` | off | Capture supported source spans, hashes, and parser provenance |
-| `--sidecars` | off | Find [companion files](../guides/parsing.md) beside Gaussian, ORCA, Psi4, PySCF, Q-Chem, xTB and g-xTB logs |
+| `--sidecars` | off | Find [companion files](../guides/parsing.md) beside CP2K, Gaussian, ORCA, Psi4, PySCF, Q-Chem, xTB and g-xTB logs |
 | `--sidecar PATH` | none | Select one file per option, relative to each log directory or by absolute path. Excludes automatic discovery |
 | `--source-encoding` | `utf-8` | Text decoding and source-offset encoding |
 | `--source-decode-errors` | `strict` | `strict` fails on invalid bytes; `surrogateescape` preserves them and continues parsing |
@@ -49,10 +48,10 @@ needed.
 | `--make-stereochemistry / --no-make-stereochemistry` | configured value | Override stereochemistry assignment during topology reconstruction |
 | `--report` | off | Report one outcome per distinct expanded path |
 
-`--n-jobs -1` is the default automatic setting. MolOP uses the process-aware CPU limit and the
-optional `molopconfig.max_jobs` ceiling; pass `--n-jobs 1` when diagnosing a parser or native-library
-issue. Every parse and operation command defaults independently to `-1`. Use global `--max-jobs N` to
-cap the entire command, or pass a positive `--n-jobs` on one operation when it needs a lower limit.
+For `parse` and operations that accept `--n-jobs`, the default `-1` uses the CPU limit
+available to the process, capped by `molopconfig.max_jobs` if set. Each command has its own
+setting. Use `molop --max-jobs N parse …` to cap the chain, or set `--n-jobs 1` on a single
+command to diagnose a problem. `sample` runs without a worker pool.
 
 Parsing keeps the full process-aware limit. Operations that may enter MolGR, including custom graph
 callbacks, automatically use the separate two-thirds CPU budget.
@@ -62,29 +61,28 @@ separate commands. `--only-extract-structure` is a fast path and deliberately om
 scientific results. The unit and topology options are immutable per-command overrides; when omitted,
 they inherit `molopconfig` without changing process-global configuration.
 
-Add multiple input specifications without relying on one broad glob:
+Combine three input patterns to read the five `.out` files, two `.log` files and `OUTCAR`, keeping only the final frame of each.
 
 ```bash
-molop -q parse "gaussian/*.log" \
-  --input "orca/*.out" \
-  --input selected.xyz \
+molop -q --max-jobs 1 parse "jobs/*.out" \
+  --input "jobs/*.log" --input jobs/OUTCAR \
   --only-last-frame \
-  to-summary-df --full --out summary.csv
+  to-summary-df --full --out cli-summary.csv
 ```
 
 ??? example "Created file"
 
     ```text
-    Summary written to summary.csv
+    cli-summary.csv
     ```
 
 ## Parse outcome report
 
-Use `--report` to audit successful, missing, unsupported, empty, and failed inputs. It is a terminal
+Here `required.out` is intentionally missing. Use `--report` to audit successful, missing, unsupported, empty, and failed inputs. It is a terminal
 parse mode and cannot be combined with operation commands.
 
 ```bash
-molop -q parse "results/*.log" \
+molop -q --max-jobs 1 parse "jobs/*" \
   --input required.out \
   --report --output-format json > parse-report.json
 ```
@@ -94,6 +92,9 @@ molop -q parse "results/*.log" \
     ```text
     parse-report.json
     ```
+
+The `summary` reports `total=9`, `succeeded=8` and `failed=1`. Even with `required.out` missing,
+`parse --report` exits with code 0. In scripts, check the JSON field `summary.failed`.
 
 The report expands globs, deduplicates absolute paths, and sorts them. An unmatched glob contributes zero rows.
 A missing literal path contributes one `missing` row. The `summary` counts and `input_index` refer to this normalized list. Each outcome includes the
@@ -110,28 +111,35 @@ With `parse --sidecars --report`, JSON also includes `calculations` with the
 
 ## Chainable operations
 
-| Operation | Required options | Result state |
+| Operation | Options | Result state |
 | --- | --- | --- |
-| `filter-state` | `--state ts|error|opt|normal|thermal|no-img` | New batch |
-| `filter-value` | `--target charge|multiplicity|format --value VALUE` | New batch |
-| `filter-by-codec` | `--codec-id FORMAT_ID` | New batch |
-| `sample` | `--n N [--seed SEED]` | New batch |
+| `filter-state` | `--state STATE [--mode file] [--negate]` | New batch |
+| `filter-value` | `--target charge|multiplicity|format --value VALUE [--compare OP]` | New batch |
+| `filter-by-codec` | `--codec-id FORMAT_ID [--negate] [--on-missing drop|keep|error]` | New batch |
+| `sample` | `[--n N] [--seed SEED]` | New batch |
 
-Another filter or one terminal operation can follow these operations.
+Another filter or one terminal operation can follow. Brackets mark optional arguments.
+`filter-state` defaults to whole files. Set `--state` to `ts`, `error`, `opt`, `normal`, `thermal` or `no-img`.
+See the [file and frame selection rules](../guides/filtering.md) for each state.
+`sample` defaults to 10 files. `--negate` inverts a filter. `--on-missing` defaults to `drop`.
+`--compare` defaults to `==` and also accepts `!=`, `>`, `<`, `>=` and `<=`. Quote shell operators.
 For `filter-value`, `charge` and `multiplicity` require a finite number. `format` compares text.
 
 ## Terminal operations
 
 | Operation | Main options | Output |
 | --- | --- | --- |
+| `filter-state` | `--state STATE --mode frame [--negate]` | File path and frame ID for each match |
 | `to-summary-df` | `--frame`, `--full`, `--out`, `--format` | CSV/JSON or terminal table |
-| `format-transform` | `--format`, `--output-dir`, `--frame`, `--write/--no-write`, `--check`, `--report` | Rendered text, files or a report |
+| `format-transform` | `--format`, `--output-dir`, `--frame`, `--embed/--no-embed`, `--write/--no-write`, `--check`, `--report` | Rendered text, files or a report |
 | `draw-grid-image` | `--out` | PNG/SVG image |
-| `groupby` | grouping options | Grouped paths |
-| `copy-to` | destination | Copied source files |
-| `move-to` | destination | Moved source files |
+| `groupby` | `--key detected_format_id|file_format|state` | Grouped paths |
+| `copy-to` | `--output-dir DIR` | Copied source files |
+| `move-to` | `--output-dir DIR` | Moved source files |
 
-A terminal operation must end the operation chain.
+A terminal operation must end the operation chain. `filter-state --mode frame` prints one tab-separated
+path and frame ID per line. With `parse --output-format json` the result is an array of objects
+with `file_path` and `frame_id`, or `[]` when no frames match.
 
 `draw-grid-image` selects SVG for `.svg` paths and raster output for `.png` paths.
 If supplied, `--use-svg` or `--no-use-svg` must agree with the extension.
@@ -141,7 +149,7 @@ and leaves an existing output file unchanged.
 ## Summary options
 
 ```bash
-molop parse "water_mp2.out" to-summary-df --help
+molop parse "jobs/*" to-summary-df --help
 ```
 
 ??? example "Help summary"
@@ -167,20 +175,25 @@ Common options:
 Run:
 
 ```bash
-molop -q parse "water_mp2.out" --parser-detection orcaout --n-jobs 1 \
+molop -q --max-jobs 1 parse "jobs/*" \
   to-summary-df --full --format json --out summary.json
 ```
 
-The file contains an array with one object per summary row. Three fields of the first record are shown below.
+Each of the eight records in `summary.json` describes the final frame of one file. Here are three fields from the VASP and xTB records, with energies rounded to ten decimal places.
 
 ??? example "JSON output"
 
     ```json
     [
       {
-        "Calc Parameter.Software": "ORCA",
+        "Calc Parameter.Software": "VASP",
         "Status.IsNormal": true,
-        "Energy.total_energy.hartree": -74.999374598107
+        "Energy.total_energy.hartree": -0.7077919451
+      },
+      {
+        "Calc Parameter.Software": "xTB",
+        "Status.IsNormal": true,
+        "Energy.total_energy.hartree": -25.3244566123
       }
     ]
     ```
@@ -190,7 +203,7 @@ The file contains an array with one object per summary row. Three fields of the 
 ## Transform options
 
 ```bash
-molop parse "input.out" format-transform --help
+molop parse "jobs/*" format-transform --help
 ```
 
 ??? example "Help summary"
@@ -209,19 +222,25 @@ molop parse "input.out" format-transform --help
 - `--output-dir DIR` selects a directory and enables writing by default.
 - `--write` writes beside the source when no output directory is given.
 - `--no-write` disables writing and prints rendered output by default.
-- `--check` checks the selected frames and planned paths without creating files or directories, even with `--write`.
+- `--check` validates the selected frames, options and planned paths. It skips graph reconstruction,
+  sampling, rendering and file creation, even with `--write`. A `ready` result means preflight passed.
+  Use `--report` to review errors discovered during execution.
 - `format-transform --report` converts with the usual write options and prints just the conversion report.
 
-For example, `molop -q parse job.out --sidecars --output-format json format-transform --format wfn --check`
-checks whether the input can produce a WFN file. Replace `--check` with `--report --output-dir orbitals`
-to write files and get a report. Both reports include conversion failures, known data losses and
-paths that failed to parse. Any failure sets exit code 1. Put `--output-format json` before
-`format-transform` and the conversion flag `--report` after it.
+`molop -q --max-jobs 1 parse "jobs/*.log" --output-format json format-transform --format xyz --check`
+reports `ready`. Replace `--check` with `--report --output-dir geometry` to write
+`geometry/cu_ts.xyz` and `geometry/mn_complex_sp.xyz`. If both flags are present, `--check` takes precedence.
 
-Writer-specific options follow static options and accept both `--key value` and `--key=value`.
+Both conversion reports include failed input paths and known data losses. Any failed item sets
+exit code 1. Put `--output-format json` before `format-transform` and the conversion flag
+`--report` after it.
+
+`--help` lists the shared flags. See the [conversion matrix](conversion_matrix.md) for each
+writer's inputs and options. Replace underscores with hyphens in option names (`basis_set`
+becomes `--basis-set`). Use `--key value` or `--key=value`.
 
 ```bash
-molop parse "input.out" \
+molop -q --max-jobs 1 parse "jobs/*.log" \
   format-transform --format orcainp --output-dir next \
   --keywords "B3LYP def2-SVP Opt" --nprocs 8 --maxcore 2000
 ```
@@ -229,23 +248,65 @@ molop parse "input.out" \
 ??? example "Created file"
 
     ```text
-    next/input.inp
+    next/cu_ts.inp
+    next/mn_complex_sp.inp
     ```
 
 For [Q-Chem](formats/qcheminp.md) and [Psi4](formats/psi4inp.md) inputs, pass JSON objects to `--rem`, `--sections` and `--options`.
 
 ```bash
-molop parse "input.out" format-transform --format qcheminp --output-dir next \
-  --method HF --basis-set cc-pVDZ --task opt+freq --rem '{"mem_total":2000}'
-molop parse "input.out" format-transform --format psi4inp --output-dir next \
-  --method HF --basis-set cc-pVDZ --task opt+freq --options '{"scf_type":"df"}'
+molop -q --max-jobs 1 parse jobs/xtb_opt.out format-transform --format qcheminp --output-dir next \
+  --method UHF --basis-set cc-pVDZ --task opt+freq --rem '{"mem_total":2000}'
+molop -q --max-jobs 1 parse jobs/xtb_opt.out format-transform --format psi4inp --output-dir next \
+  --method UHF --basis-set cc-pVDZ --task opt+freq --options '{"scf_type":"df"}'
 ```
 
 ??? example "Created files"
 
     ```text
-    next/input.in
-    next/input.dat
+    next/xtb_opt.in
+    next/xtb_opt.dat
+    ```
+
+For [periodic structures](periodic.md), `--cell` accepts a JSON array of three row vectors in Å.
+For [CP2K](formats/cp2kinp.md), `--pbc` accepts three booleans. Use a 20 Å nonperiodic box for the xTB-optimized molecule. Both `--basis-set` and `--potential`
+accept a name or a JSON object keyed by element. For a geometry template, replace the electronic settings with `--structure-only`.
+The second command takes the cell from `OUTCAR` and writes a two-frame trajectory.
+
+```bash
+molop -q --max-jobs 1 parse jobs/xtb_opt.out format-transform --format cp2kinp --output-dir cp2k \
+  --cell '[[20,0,0],[0,20,0],[0,0,20]]' --pbc '[false,false,false]' \
+  --method PBE --basis-set DZVP-MOLOPT-SR-GTH \
+  --potential '{"H":"GTH-PBE-q1","C":"GTH-PBE-q4","N":"GTH-PBE-q5","O":"GTH-PBE-q6"}'
+molop -q --max-jobs 1 parse jobs/OUTCAR format-transform --format xdatcar --frame all --output-dir next
+```
+
+??? example "Created files"
+
+    ```text
+    cp2k/xtb_opt.inp
+    next/OUTCAR.xdatcar
+    ```
+
+For individual VASP controls, `--incar` accepts a JSON object and `--kpoints` accepts a mesh array
+or a sampling object. Both also accept full file text. The first two commands write individual files.
+The third creates a [`vaspinp` directory](formats/vaspinp.md). Add `--check` to review paths and
+missing inputs first. Supply a local POTCAR before running this example in VASP.
+
+```bash
+molop -q --max-jobs 1 parse jobs/OUTCAR format-transform --format incar --incar '{"NSW":0,"LWAVE":false}' --output-dir next
+molop -q --max-jobs 1 parse jobs/OUTCAR format-transform --format kpoints --kpoints '[2,2,1]' --output-dir next
+molop -q --max-jobs 1 parse jobs/OUTCAR format-transform --format vaspinp --incar '{"NSW":0}' --kpoints '[2,2,1]' --output-dir next
+```
+
+??? example "Created files"
+
+    ```text
+    next/OUTCAR.incar
+    next/OUTCAR.kpoints
+    next/OUTCAR.vaspinp/POSCAR
+    next/OUTCAR.vaspinp/INCAR
+    next/OUTCAR.vaspinp/KPOINTS
     ```
 
 ## Inspect exact help
@@ -258,10 +319,10 @@ molop parse PATTERN to-summary-df --help
 molop parse PATTERN format-transform --help
 ```
 
-??? example "Common help shape"
+??? example "First line of `molop parse --help`"
 
     ```text
-    molop [OPTIONS] parse PATTERN OPERATION [OPTIONS]
+    Usage: molop parse [OPTIONS] PATTERN COMMAND1 [ARGS]... [COMMAND2 [ARGS]...]...
     ```
 
 See the [Advanced CLI contract](../developer/contracts/cli.md) for internal plan validation, terminal

@@ -1,7 +1,7 @@
 # 快速开始
 
-本区只覆盖第一次使用 MolOP 所需的内容。推荐先验证安装，再用一个真实文件跑通 Python 或 CLI
-流程，最后阅读对象模型和常见边界。
+验证安装后，下载一次[上手示例包](../../assets/examples/quickstart.zip)即可运行本区的所有示例。
+Python 和 CLI 使用同一批 8 份文件，可以直接比较两种方式的输出。
 
 <div class="grid cards" markdown>
 
@@ -13,19 +13,19 @@
 
 -   :material-timer-outline: **5 分钟上手**
 
-    从一个计算输出生成摘要并导出结构。
+    混合读取 7 种程序的 8 份输出，按虚频筛选并分组导出结构。
 
     [打开快速示例](quickstart.md){ .md-button }
 
 -   :material-language-python: **Python API**
 
-    学习 `AutoParser`、batch 和结果容器。
+    核对优化帧与末帧，导出 3 份收敛任务的全部 9 帧。
 
     [打开 Python API 初体验](python-api.md){ .md-button }
 
 -   :material-console: **CLI**
 
-    从 shell 串联解析、筛选和导出。
+    复现 Python 汇总表，导出过渡态候选的 13 帧轨迹。
 
     [打开 CLI 初体验](cli.md){ .md-button }
 

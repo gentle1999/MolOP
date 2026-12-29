@@ -1,5 +1,7 @@
 # 安装
 
+MolOP 需要 Python 3.10 或更高版本。请先激活准备使用的 Python 环境，再用 pip 安装发布版。
+
 ```bash
 pip install molop
 ```
@@ -12,9 +14,8 @@ molop --version
 molop --help
 ```
 
-`molop --help` 应显示 `parse` 命令。直接从未标记的源码运行时，版本可能带有开发版本标识。
-
-验证输出的稳定形状为：
+请确认 `molop --help` 列出了 `parse` 命令。两条版本查询命令应输出相同的版本号。
+如果不一致，请检查 `python` 和 `molop` 是否来自同一环境。
 
 ??? example "验证输出"
 
@@ -26,7 +27,7 @@ molop --help
       parse       Parse files into a FileBatchModelDisk state, then run...
     ```
 
-两个 `<version>` 应一致；具体版本号和完整 help 文本随发布版本变化。
+帮助文本和可用参数随版本变化，阅读时请[选择与安装版本对应的文档](../developer/release/versioning.md)。
 
 ## 常见问题
 
@@ -53,4 +54,4 @@ MolOP 会在初始化 Open Babel 前先加载 RDKit，以避免原生库冲突�
 
 ## 下一步
 
-使用共享样例完成[5 分钟上手](quickstart.md)。
+用[5 分钟上手](quickstart.md)中的示例包批量处理不同格式的计算输出。

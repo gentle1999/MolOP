@@ -1,6 +1,7 @@
 # Export structures and next-step inputs
 
-Generate XYZ, Gaussian input, and ORCA input from normally terminated final frames.
+Download [water_mp2.out](../../assets/examples/water_mp2.out) to the working directory.
+Select normally terminated files and export the final frame of each as XYZ, Gaussian and ORCA inputs.
 
 ## Python
 
@@ -63,5 +64,6 @@ molop -q parse "results/*" \
     xyz/<source stem>.xyz
     ```
 
-Gaussian and ORCA writers have many dynamic options. Python calls with explicit arguments are often
-easier to audit in batch research workflows.
+See [Convert and export](../guides/conversion.md) for shared method and basis settings,
+[CP2K inputs](../reference/formats/cp2kinp.md) for calculation boxes and
+[VASP inputs](../reference/formats/vaspinp.md) for multi-file jobs.
