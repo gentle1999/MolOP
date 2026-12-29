@@ -20,6 +20,7 @@ from molop.io.codecs._shared.frame_data import (
     frame_atom_sequence,
     frame_fields,
 )
+from molop.io.logic.wavefunction._numeric_records import write_records
 from molop.io.logic.wavefunction._orbitals import missing_positions
 from molop.io.logic.wavefunction._positions import bohr, bohr_bounds
 from molop.io.logic.wavefunction._requirements import (
@@ -238,10 +239,7 @@ def render_cube(grid: _Cube) -> str:
         for start in range(0, len(identifiers), 10):
             out.write(" ".join(f"{i:5d}" for i in identifiers[start : start + 10]) + "\n")
     # Interleave channels inside the z loop. Restart records for each x/y pair.
-    # Reshaping a transposed or strided grid can materialize an entire volume.
-    for plane in values:
+    for plane in np.asarray(values):
         for line in plane:
-            row = line.flat
-            for start in range(0, line.size, 6):
-                out.write(" ".join(f"{v: .16E}" for v in row[start : start + 6]) + "\n")
+            write_records(out, line, "% .16E", 6, separator=" ")
     return out.getvalue()

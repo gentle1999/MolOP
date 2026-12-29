@@ -10,6 +10,7 @@ import numpy as np
 from molop.io.base_models.DataClasses import GaussianBasis
 from molop.io.codec_types import WriterPlan
 from molop.io.logic.wavefunction._gaussian import Powers
+from molop.io.logic.wavefunction._numeric_records import write_records
 from molop.io.logic.wavefunction._orbitals import OrbitalData, prepare_wavefunction
 from molop.io.logic.wavefunction._requirements import WFN
 from molop.io.logic.wavefunction._shells import BasisLayout, expand_primitives, plan_basis
@@ -25,13 +26,6 @@ _TYPES = {powers(label): code for code, label in enumerate(WFN_COMPONENTS, start
 @cache
 def _column_order(degree: int) -> tuple[Powers, ...]:
     return tuple(xyz for xyz in _TYPES if sum(xyz) == degree)
-
-
-def _records(out: StringIO, data: np.ndarray, prefix: str, spec: str, count: int) -> None:
-    for start in range(0, len(data), count):
-        out.write(prefix)
-        out.write("".join(format(v, spec) for v in data[start : start + count]))
-        out.write("\n")
 
 
 def _check_fixed(value: float, width: int, decimals: int) -> None:
@@ -100,14 +94,14 @@ def _wfn(data: OrbitalData) -> str:
         xyz = "".join(f"{v:12.8f}" for v in coordinates[i - 1])
         charge = f"{data.charges[i - 1]:5.1f}"
         out.write(f"  {symbol:<3}{i:3d}    (CENTRE{i:3d}) {xyz}  CHARGE ={charge}\n")
-    _records(out, centers + 1, "CENTRE ASSIGNMENTS  ", "3d", 20)
-    _records(out, types, "TYPE ASSIGNMENTS    ", "3d", 20)
-    _records(out, alpha, "EXPONENTS ", "14.7E", 5)
+    write_records(out, centers + 1, "%3d", 20, prefix="CENTRE ASSIGNMENTS  ")
+    write_records(out, types, "%3d", 20, prefix="TYPE ASSIGNMENTS    ")
+    write_records(out, alpha, "%14.7E", 5, prefix="EXPONENTS ")
     for i, row in enumerate(matrix):
         occ = f"{data.occupations[i]:13.7f}"
         energy = f"{data.energies[i]:12.6f}"
         out.write(f"MO{i + 1:5d}     MO 0.0        OCC NO ={occ}  ORB. ENERGY ={energy}\n")
-        _records(out, row, "", "16.8E", 5)
+        write_records(out, row, "%16.8E", 5)
     total = f"{data.total_energy or 0:20.12f}"
     ratio = f"{data.virial or 0:13.8f}"
     out.write(f"END DATA\n TOTAL ENERGY =  {total} THE VIRIAL(-V/T)={ratio}\n")
@@ -119,7 +113,7 @@ def _wfn(data: OrbitalData) -> str:
             if data.spins
             else np.broadcast_to(3, (nmo,))
         )
-        _records(out, codes, "", "2d", 40)
+        write_records(out, codes, "%2d", 40)
     return out.getvalue()
 
 

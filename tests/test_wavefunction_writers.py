@@ -348,6 +348,22 @@ def test_wavefunction_export_revalidates_edited_orbital_axes(tmp_path, target, c
     assert path.read_text() == "existing"
 
 
+def test_orbital_records_keep_column_numbers_and_partial_last_line_across_blocks():
+    # Cross both a Molden column block (512) and a WFN record block (640).
+    exponents = np.arange(1, 644)
+    values = np.linspace(-1, 1, len(exponents))
+    text = "[Molden Format]\n[Atoms] AU\nH 1 1 0 0 0\n[GTO]\n1 0\n"
+    text += "".join(f"s 1 1\n{alpha} 1.0\n" for alpha in exponents)
+    text += "[MO]\nEne= -0.5\nSpin= Alpha\nOccup= 1\n"
+    text += "".join(f"{i} {value:.16e}\n" for i, value in enumerate(values, 1))
+    frame = AutoMemoryParser(text)[0]
+    molden = AutoMemoryParser(frame.format_transform("molden"))[0].wavefunction
+    wfn = AutoMemoryParser(frame.format_transform("wfn"))[0].wavefunction
+    np.testing.assert_array_equal(molden.coefficients[0], values)
+    # WFN folds the normalized s primitive into the orbital coefficient.
+    np.testing.assert_allclose(wfn.coefficients[0], values * (2 * exponents / np.pi) ** 0.75)
+
+
 def test_empty_title_xtb_normalization_is_applied_once():
     source = AutoMemoryParser("""[Molden Format]
 [Title]

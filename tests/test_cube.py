@@ -74,6 +74,20 @@ def test_cube_units_skew_axes_and_effective_charges(label, kind, unit):
     assert frame.topology_reconstruction_status is None
 
 
+def test_strided_cube_records_restart_at_each_xy_pair_and_keep_float_precision():
+    values = np.linspace(-1, 1, 2 * 2 * 517 * 3).reshape(2, 2, 517, 3)[:, :, ::-1, :]
+    values[0, 0, 0] = [-0.0, 1e-300, 1e100]
+    grid = ScalarGrid(origin=np.zeros(3), axes=np.eye(3), values=values)
+    text = AutoMemoryParser(CUBE)[0].format_transform("cube", grid=grid)
+    expected = [
+        " ".join(f"{v: .16E}" for v in row[i : i + 6])
+        for row in values.reshape(4, -1)
+        for i in range(0, len(row), 6)
+    ]
+    assert text.splitlines()[7:] == expected
+    np.testing.assert_array_equal(AutoMemoryParser(text)[0].grid.values, values)
+
+
 def test_cube_channel_layout_and_permuted_loops():
     text = """Molecular orbital values
 OUTER LOOP: Z, MIDDLE LOOP: X, INNER LOOP: Y

@@ -427,6 +427,14 @@ def _molden(data: OrbitalData) -> str:
         out.writelines(cores)
     out.write("[MO]\n")
     matrix = np.hstack([shell.coefficients for shell in shells])
+    # All orbitals share the same column numbers. Reuse those labels and
+    # bound the temporary coefficient list even for very large bases.
+    step = 512
+    columns = matrix.shape[1]
+    blocks = [
+        (start, "".join(f" {j + 1:5d} % .16e\n" for j in range(start, min(start + step, columns))))
+        for start in range(0, columns, step)
+    ]
     # Spatial orbitals use Alpha and their full occupation. In a mixed
     # spin expansion a shared orbital contributes equally to both sets.
     resolved = any(spin != "alpha_beta" for spin in data.spins)
@@ -439,6 +447,6 @@ def _molden(data: OrbitalData) -> str:
             symmetry = (data.symmetries[i] if data.symmetries else None) or "A"
             out.write(f" Sym= {symmetry}\n Ene= {data.energies[i]:.16e}\n")
             out.write(f" Spin= {channel.title()}\n Occup= {occ:.16g}\n")
-            for j, coefficient in enumerate(matrix[i], 1):
-                out.write(f" {j:5d} {coefficient: .16e}\n")
+            for start, pattern in blocks:
+                out.write(pattern % tuple(matrix[i, start : start + step].tolist()))
     return out.getvalue()

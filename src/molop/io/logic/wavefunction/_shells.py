@@ -83,8 +83,10 @@ def plan_basis(
     expand: bool = False,
 ) -> BasisLayout:
     """Check each source column once, without normalizing or expanding coefficients."""
-    alpha = basis.exponents.m_as("bohr**-2")
-    weights = basis.contraction_coefficients
+    # These views are only read. Keep version tracking on the owning fields,
+    # not on the many temporary arrays created by shell normalization.
+    alpha = np.asarray(basis.exponents.m_as("bohr**-2"))
+    weights = np.asarray(basis.contraction_coefficients)
     if basis.normalization == "included_in_mo_coefficients":
         primitives = []
         for fn in basis.functions:
