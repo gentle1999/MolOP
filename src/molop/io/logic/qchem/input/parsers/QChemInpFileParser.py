@@ -11,6 +11,7 @@ from molop.io.base_models.FileParser import (
     _FileParseState,
 )
 from molop.io.base_models.source import LocatedSourceSegment
+from molop.io.codec_types import ReaderDetection
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.qchem.input.frame_models.QChemInpFileFrame import (
     QChemInpFileFrameDisk,
@@ -31,6 +32,18 @@ if TYPE_CHECKING:
 class QChemInpFileParserMixin:
     format_id: ClassVar[str] = "qcheminp"
     _quick_check_file_format = staticmethod(check_input)
+
+    @staticmethod
+    def confirms_header(prefix: str) -> bool:
+        """A leading $comment may quote another program's input or banner."""
+        fields = (
+            line.partition("!")[0].partition("#")[0].split(maxsplit=1)
+            for line in prefix.splitlines()
+        )
+        names = (parts[0].lower() for parts in fields if parts)
+        if next(names, None) != "$comment" or "$end" not in names:
+            return False
+        return any(name in {"$molecule", "$rem"} for name in names)
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
         return locate_jobs(file_content)
@@ -67,4 +80,10 @@ class QChemInpFileParserDisk(
 
 
 def register(registry: Registry) -> None:
-    register_parser_reader(registry, QChemInpFileParserDisk, QChemInpFileParserMemory, priority=135)
+    register_parser_reader(
+        registry,
+        QChemInpFileParserDisk,
+        QChemInpFileParserMemory,
+        priority=135,
+        detection=ReaderDetection(confirm_header=QChemInpFileParserMixin.confirms_header),
+    )

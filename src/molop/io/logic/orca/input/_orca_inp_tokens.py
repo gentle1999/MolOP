@@ -8,6 +8,8 @@ official manuals and tutorials. For field mappings and MolOP conventions, see
 
 from __future__ import annotations
 
+from molop.io.logic.qm.numeric import number
+
 
 CARTESIAN_TYPES = {"xyz", "cart", "cartesian"}
 INTERNAL_TYPES = {"int", "internal", "gzmt"}
@@ -23,18 +25,25 @@ def is_coords_open_line(line: str) -> bool:
     return bool(tokens) and tokens[0] in {"coords", "pardef"}
 
 
+def _numeric_token(token: str) -> str:
+    cleaned = token.strip().removesuffix(",")
+    if len(cleaned) >= 2 and cleaned[0] in {"'", '"'} and cleaned[-1] == cleaned[0]:
+        cleaned = cleaned[1:-1]
+    return "" if "_" in cleaned else cleaned
+
+
 def parse_orca_float(token: str) -> float | None:
-    cleaned = token.strip().strip('"').strip("'").rstrip(",")
+    cleaned = _numeric_token(token)
     if not cleaned:
         return None
     try:
-        return float(cleaned.replace("D", "E").replace("d", "e"))
+        return number(cleaned)
     except ValueError:
         return None
 
 
 def parse_orca_int(token: str) -> int | None:
-    cleaned = token.strip().strip('"').strip("'").rstrip(",")
+    cleaned = _numeric_token(token)
     if not cleaned:
         return None
     try:

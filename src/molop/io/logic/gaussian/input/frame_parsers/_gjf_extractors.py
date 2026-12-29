@@ -13,7 +13,13 @@ def strip_gjf_comment_content(line: str) -> str:
 
 
 def build_gjf_context_lines(block: str) -> list[str]:
-    return [strip_gjf_comment_content(line) for line in block.splitlines()]
+    # An entire comment line is not a blank section terminator. Retain real
+    # blank lines so the route, title and coordinate boundaries stay intact.
+    return [
+        strip_gjf_comment_content(line)
+        for line in block.splitlines()
+        if not line.lstrip().startswith("!")
+    ]
 
 
 def is_gjf_blank(line: str) -> bool:
@@ -58,7 +64,15 @@ def is_gjf_charge_multiplicity_line(line: str) -> bool:
 
 
 def find_first_gjf_charge_multiplicity_index(lines: list[str], start: int) -> int | None:
-    for idx in range(start, len(lines)):
+    # A numeric title can look exactly like a charge/spin line. Prefer the
+    # first record after the title over a match inside the title itself.
+    end = find_next_gjf_blank_index(lines, start)
+    if end is not None:
+        idx = skip_gjf_blank_indices(lines, end + 1)
+        if idx < len(lines) and is_gjf_charge_multiplicity_line(lines[idx]):
+            return idx
+    # Retain support for input without a blank between the title and state.
+    for idx in range(start, end if end is not None else len(lines)):
         if is_gjf_charge_multiplicity_line(lines[idx]):
             return idx
     return None

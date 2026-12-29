@@ -52,10 +52,6 @@ def ensure_orca_input_content(file_content: str) -> None:
         raise FormatMismatchError("Not an ORCA input file: missing coordinate section.")
 
 
-def is_orca_new_job_delimiter(line: str) -> bool:
-    return line.lower().split(maxsplit=1)[:1] == ["$new_job"]
-
-
 def locate_orca_input_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
     """Locate ORCA jobs while respecting geometry blocks containing delimiter-like text."""
 
@@ -69,33 +65,42 @@ def locate_orca_input_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
     in_star_geometry = False
     in_percent_coords = False
     nested_coords_depth = 0
+    has_content = False
+    has_geometry = False
 
     for line_index, line in enumerate(lines):
         # Keep offsets in the original source, even when a delimiter carries a comment.
         stripped = strip_orca_inline_comment(line).strip()
         lowered = stripped.lower()
-        if not in_star_geometry and not in_percent_coords and is_orca_new_job_delimiter(stripped):
+        if not in_star_geometry and not in_percent_coords and lowered.startswith("$new_job"):
             end_char = offsets[line_index]
-            if file_content[start_char:end_char].strip():
-                frames.append(LocatedTextBlock(start_char, end_char))
+            if not has_content or lowered != "$new_job":
+                raise ValueError("ORCA $new_job must separate non-empty jobs on its own line")
+            if not has_geometry:
+                raise ValueError("Each ORCA job requires a coordinate section")
+            frames.append(LocatedTextBlock(start_char, end_char))
             start_char = offsets[line_index + 1]
+            has_content = has_geometry = False
             continue
 
+        has_content = has_content or bool(stripped)
         if not in_percent_coords:
             if in_star_geometry:
                 if lowered in GEOMETRY_CLOSE_TOKENS:
                     in_star_geometry = False
-            elif stripped.startswith("*"):
-                header = stripped[1:].strip()
-                if header:
-                    ctype = header.split(maxsplit=1)[0].lower()
-                    if ctype in INLINE_TYPES:
-                        in_star_geometry = True
+            elif is_orca_star_geometry_header(stripped):
+                if has_geometry:
+                    raise ValueError("Multiple ORCA geometries require separate jobs")
+                has_geometry = True
+                in_star_geometry = stripped[1:].split(maxsplit=1)[0].lower() in INLINE_TYPES
 
         if not in_star_geometry:
             if not in_percent_coords:
                 percent = parse_percent_header(stripped)
                 if percent is not None and percent[0] == "coords":
+                    if has_geometry:
+                        raise ValueError("Multiple ORCA geometries require separate jobs")
+                    has_geometry = True
                     in_percent_coords = True
                     nested_coords_depth = int(is_coords_open_line(percent[1]))
             else:
@@ -107,8 +112,12 @@ def locate_orca_input_frames(file_content: str) -> tuple[LocatedTextBlock, ...]:
                     else:
                         in_percent_coords = False
 
-    if file_content[start_char:].strip():
+    if has_content:
+        if not has_geometry:
+            raise ValueError("Each ORCA job requires a coordinate section")
         frames.append(LocatedTextBlock(start_char, len(file_content)))
+    elif frames:
+        raise ValueError("ORCA $new_job must separate non-empty jobs")
     if not frames:
         raise FormatMismatchError("Not an ORCA input file: no non-empty jobs found.")
     return tuple(frames)

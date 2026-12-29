@@ -228,6 +228,13 @@ class GaussianGeomOptions(BaseDataClassWithUnit):
         default_factory=dict, description="Unmodeled Geom options"
     )
 
+    @property
+    def reads_connectivity_table(self) -> bool:
+        """Distinguish a complete atom table from edits or Z-matrix references."""
+        return self.connectivity and not (
+            self.mod_connectivity or self.gen_connectivity or self.zm_connectivity
+        )
+
 
 class GaussianRouteSemantic(BaseDataClassWithUnit):
     raw_route: str = Field(default="", description="Raw Gaussian route section")

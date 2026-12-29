@@ -11,6 +11,7 @@ from molop.io.base_models.FrameParser import BaseFrameParser, FrameParseContext,
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import ParseError
+from molop.io.logic.qchem.input._units import input_bohr
 from molop.io.logic.qchem.input.frame_models.QChemInpFileFrame import (
     QChemInpFileFrameDisk,
     QChemInpFileFrameMemory,
@@ -57,7 +58,7 @@ class QChemInpFileFrameParserMixin:
     ) -> QChemInpParsePhase:
         parser = cast(_HasParseMethod, self)
         rem = result.fields["rem"]
-        bohr = rem.get("input_bohr", "").lower() in {"true", ".true.", "yes", "1"}
+        bohr = input_bohr(rem)
         task = rem.get("jobtype", "sp").lower()
         separator = _ENDPOINT.search(body)
         first = body[: separator.start()] if separator else body

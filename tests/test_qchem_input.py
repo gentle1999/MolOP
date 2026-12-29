@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from molop import AutoFileParser, AutoMemoryParser
-from molop.io.codec_exceptions import ParseError
+from molop.io.codec_exceptions import FormatMismatchError, ParseError
 
 
 DATA = Path(__file__).parent / "test_files" / "qcheminp"
@@ -96,6 +96,21 @@ def test_qchem_batch_read_is_a_reference():
     assert len(tail) == 1 and not tail[0].atoms
     assert (tail[0].charge, tail[0].multiplicity) == (1, 2)
     assert first.charge == 0 and first.rem["method"] == "B3LYP"
+
+
+@pytest.mark.parametrize("banner", ["Welcome to Q-Chem", "Q-Chem, Inc.", "User input:"])
+def test_qchem_banner_in_comment_is_not_an_output_echo(banner):
+    text = f"$COMMENT\n{banner}\n$END\n" + _job()
+    source = AutoMemoryParser(text, parser_detection="qcheminp")
+    assert source[0].sections["comment"] == banner
+    assert (
+        AutoMemoryParser(source.format_transform("qcheminp"), parser_detection="qcheminp")[
+            0
+        ].sections["comment"]
+        == banner
+    )
+    with pytest.raises(FormatMismatchError):
+        AutoMemoryParser(banner + "\n" + text, parser_detection="qcheminp")
 
 
 def test_qchem_read_external_path_does_not_load_it(tmp_path):
@@ -284,3 +299,51 @@ $end
     copied = AutoMemoryParser(frame.format_transform("qcheminp"))[0]
     assert copied.model_chemistry.basis_sets == frame.model_chemistry.basis_sets
     assert copied.sections == frame.sections
+
+
+def test_qchem_input_bohr_values_are_validated_on_read_and_write():
+    text = _job("0 1\nHe 0 0 2", "BASIS sto-3g\nMETHOD hf\nINPUT_BOHR .TRUE.")
+    frame = AutoMemoryParser(text)[0]
+    assert frame.coords[0, 2].m_as("bohr") == pytest.approx(2)
+    changed = frame.format_transform("qcheminp", rem={"input_bohr": False})
+    np.testing.assert_allclose(AutoMemoryParser(changed)[0].coords.m, frame.coords.m)
+    with pytest.raises(ParseError, match="INPUT_BOHR"):
+        AutoMemoryParser(text.replace(".TRUE.", "invalid"))
+    assert not frame.check_export("qcheminp", rem={"input_bohr": 2}).ok
+
+
+def test_qchem_rem_trailing_comments_do_not_require_a_marker():
+    frame = AutoMemoryParser(_job(rem="method = hf closed shell\nbasis sto-3g small basis"))[0]
+    assert frame.rem == {"method": "hf", "basis": "sto-3g"}
+    assert AutoMemoryParser(frame.format_transform("qcheminp"))[0].rem == frame.rem
+
+
+def test_qchem_writer_requires_readable_section_names():
+    frame = AutoMemoryParser(_job())[0]
+    for name in ("_invalid", "-invalid", "123", "invalid-"):
+        assert not frame.check_export("qcheminp", sections={name: "unreadable"}).ok
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    ["$end@@@", "$end $molecule", "$END extra", "$end\n@@@more", "$end\n$basis-\n$end"],
+)
+def test_qchem_partial_section_and_job_boundaries_cannot_be_ignored(suffix):
+    with pytest.raises(ParseError):
+        AutoMemoryParser(_job().removesuffix("$end\n") + suffix, parser_detection="qcheminp")
+
+
+def test_qchem_section_comments_and_bare_read_chain_keep_charge_and_spin():
+    comment = "$comment\nliteral\n@@@ including text\n$molecule\n$end\n"
+    first = _job("-1 2\nHe 0 +1.0D-01 0")
+    read = _job("READ ! inherit")
+    text = (comment + first + "@@@ # first\n" + read + "@@@! second\n" + read).replace(
+        "$end", "$END\t! done"
+    )
+    source = AutoMemoryParser(text.replace("\n", "\r\n"))
+    assert "@@@ including text" in source[0].sections["comment"]
+    for job in (source, AutoMemoryParser(source.format_transform("qcheminp", frame="all"))):
+        assert [(f.charge, f.multiplicity) for f in job] == [(-1, 2)] * 3
+        assert [f.atoms for f in job] == [[2], [], []]
+    last = AutoMemoryParser(text, only_last_frame=True)[0]
+    assert last.input_geometry.read == "" and (last.charge, last.multiplicity) == (-1, 2)

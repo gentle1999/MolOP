@@ -45,6 +45,7 @@ from molop.io.logic.orca.input.frame_parsers._orca_inp_blocks import (
     build_line_spans,
 )
 from molop.io.logic.orca.input.frame_parsers._orca_inp_patterns import orca_inp_patterns
+from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
 
@@ -79,15 +80,16 @@ def _strip_balanced_braces(token: str) -> str:
 def _parameter_definitions(blocks: Sequence[ORCABlock]) -> Iterator[str]:
     """Read %paras and %coords pardef statements, including multiline scan lists."""
     for block in blocks:
-        if block.name not in {"paras", "coords"}:
+        name = block.name.lower()
+        if name not in {"paras", "coords"}:
             continue
-        active = block.name == "paras"
+        active = name == "paras"
         pending = ""
         for line in block.lines:
             text = strip_orca_inline_comment(line.text).strip()
             if not text:
                 continue
-            if block.name == "coords":
+            if name == "coords":
                 if text.lower() == "end":
                     active = False
                     continue
@@ -111,7 +113,7 @@ def parse_parameter_blocks(blocks: Sequence[ORCABlock]) -> CoordinateParameters:
     for statement in _parameter_definitions(blocks):
         key, value = split_orca_key_value(statement)
         if not key or not value:
-            continue
+            raise ValueError(f"Incomplete ORCA parameter definition {statement!r}")
         start: float | None
         stop: float | None
         steps: int | None
@@ -126,7 +128,18 @@ def parse_parameter_blocks(blocks: Sequence[ORCABlock]) -> CoordinateParameters:
             start = _resolve_float_expression(parts[0], values)
             stop = parse_orca_float(parts[1]) if len(parts) > 1 else None
             steps = parse_orca_int(parts[2]) if len(parts) > 2 else None
+            if len(parts) > 1 and (
+                len(parts) != 3
+                or start is None
+                or stop is None
+                or not math.isfinite(stop)
+                or steps is None
+                or steps <= 0
+            ):
+                raise ValueError(f"Invalid ORCA scan range for {key}")
         if start is not None:
+            if not math.isfinite(start):
+                raise ValueError(f"Non-finite ORCA parameter {key}")
             values[key] = start
         parameters.append(
             CoordinateParameter(name=key, raw_value=value, start=start, stop=stop, steps=steps)
@@ -181,6 +194,9 @@ def _resolve_float_expression(token: str, parameters: Mapping[str, float]) -> fl
 
     if len(expression) > 512 or (not token.startswith("{") and not parameters):
         return None
+    # Python's expression syntax also accepts digit separators in numbers.
+    if "_" in expression and orca_inp_patterns.NUMERIC_SEPARATOR.search(expression):
+        return None
     try:
         return _numeric_expression(ast.parse(expression, mode="eval").body, parameters)
     except (SyntaxError, ValueError, KeyError, ArithmeticError):
@@ -200,9 +216,9 @@ def _parse_symbol_token(token: str) -> tuple[str | None, int | None, bool, bool]
     if is_ghost:
         cleaned = cleaned[:-1]
 
-    if cleaned.isdigit():
+    if cleaned.isdecimal():
         atomic_number = int(cleaned)
-        if atomic_number > 0:
+        if 1 <= atomic_number <= 118:
             return pt.GetElementSymbol(atomic_number), None, is_ghost, False
         return None, None, is_ghost, False
 
@@ -224,6 +240,8 @@ def _parse_symbol_token(token: str) -> tuple[str | None, int | None, bool, bool]
     else:
         symbol = raw_symbol[0].upper() + raw_symbol[1:].lower()
 
+    if not is_dummy and symbol not in ATOMIC_NUMBERS:
+        return None, None, is_ghost, False
     fragment_id = int(fragment_text) if fragment_text is not None else None
     return symbol, fragment_id, is_ghost, is_dummy
 
@@ -248,38 +266,64 @@ def _resolve_coordinates(
 
 
 def _clean_quoted_token(token: str) -> str:
-    return token.strip().strip('"').strip("'")
+    text = token.strip()
+    if text and text[0] in {"'", '"'}:
+        if len(text) < 2 or text[-1] != text[0] or text[0] in text[1:-1]:
+            raise ValueError(f"Invalid quoted ORCA token {token!r}")
+        return text[1:-1]
+    if text.endswith(("'", '"')):
+        raise ValueError(f"Unmatched quote in ORCA token {token!r}")
+    return text
 
 
-def _parse_atom_basis_overrides(tokens: Sequence[str]) -> list[ORCAAtomBasisOverride]:
+def _parse_atom_options(
+    tokens: Sequence[str],
+) -> tuple[dict[str, str], list[ORCAAtomBasisOverride]]:
+    """Consume the entire row so a second atom or damaged suffix cannot disappear."""
     overrides: list[ORCAAtomBasisOverride] = []
+    attributes: dict[str, str] = {}
     idx = 0
     while idx < len(tokens):
         token_lower = tokens[idx].lower()
         if token_lower not in {"newgto", "newauxgto"}:
-            idx += 1
+            # M and Z assignments occupy one to three tokens depending on spaces.
+            assignment = orca_inp_patterns.ATOM_PROPERTY.match(" ".join(tokens[idx : idx + 3]))
+            if assignment is None:
+                raise ValueError(f"Invalid ORCA coordinate suffix {tokens[idx]!r}")
+            key = assignment["key"].upper()
+            value = assignment["value"]
+            parsed = parse_orca_float(value)
+            if key in attributes or parsed is None or not math.isfinite(parsed):
+                raise ValueError(f"Invalid or repeated ORCA atom property {key}={value}")
+            attributes[key] = value
+            idx += len(assignment[0].split())
             continue
 
         directive_tokens: list[str] = []
         scan_idx = idx + 1
         while scan_idx < len(tokens):
+            if tokens[scan_idx].lower() in {"newgto", "newauxgto"}:
+                raise ValueError(f"Unterminated ORCA {token_lower} directive")
             directive_tokens.append(tokens[scan_idx])
             if tokens[scan_idx].lower() == "end":
                 scan_idx += 1
                 break
             scan_idx += 1
+        else:
+            raise ValueError(f"Unterminated ORCA {token_lower} directive")
 
-        basis_tokens = [token for token in directive_tokens if token.lower() != "end"]
-        basis_set = _clean_quoted_token(basis_tokens[0]) if len(basis_tokens) == 1 else None
+        directive_tokens = [_clean_quoted_token(token) for token in directive_tokens]
+        if len(directive_tokens) < 2 or not directive_tokens[0].strip():
+            raise ValueError(f"Empty ORCA {token_lower} directive")
         overrides.append(
             ORCAAtomBasisOverride(
                 kind=cast(Literal["newgto", "newauxgto"], token_lower),
-                basis_set=basis_set,
-                tokens=[_clean_quoted_token(token) for token in directive_tokens],
+                basis_set=directive_tokens[0] if len(directive_tokens) == 2 else None,
+                tokens=directive_tokens,
             )
         )
         idx = scan_idx
-    return overrides
+    return attributes, overrides
 
 
 def _normalize_ctype(
@@ -342,13 +386,17 @@ def extract_star_geometry(block: str, *, printed: bool = False) -> ORCAGeometryS
             if ctype in EXTERNAL_TYPES and len(header_tokens) > 3
             else None
         )
-        units = (
-            None
-            if ctype in EXTERNAL_TYPES
-            else header_tokens[3].split(maxsplit=1)[0]
-            if len(header_tokens) > 3
-            else None
-        )
+        if (
+            ctype in EXTERNAL_TYPES
+            and not (external_path or "").strip()
+            and (ctype != "xyzfile" or len(header_tokens) > 3)
+        ):
+            raise ValueError(f"Missing ORCA {ctype} path")
+        units = None
+        if ctype not in EXTERNAL_TYPES and len(header_tokens) > 3:
+            units = _clean_quoted_token(header_tokens[3])
+            if not units:
+                raise ValueError("Empty ORCA coordinate units")
 
         end_idx = idx + 1
         coordinate_lines: list[str] = []
@@ -417,8 +465,11 @@ def extract_percent_coords_geometry(spans: Sequence[ORCABlockSpan]) -> ORCAGeome
 
         if nested or not span.closed:
             raise ValueError("Unterminated ORCA %coords block")
+        ctype = _normalize_ctype(options.get("ctyp"))
+        if ctype in EXTERNAL_TYPES:
+            raise ValueError("ORCA external coordinates require a star geometry header")
         return ORCAGeometrySection(
-            ctype=_normalize_ctype(options.get("ctyp")),
+            ctype=ctype,
             charge=_geometry_integer(options.get("charge", "0"), "charge"),
             multiplicity=_geometry_integer(options.get("mult", "1"), "multiplicity"),
             units=options.get("units"),
@@ -476,8 +527,8 @@ def _parse_cartesian_coordinate_lines(
             # Some manual examples contain a placeholder instead of a molecule.
             continue
         if tokens[0].upper() == "Q":
-            if len(tokens) < 5:
-                raise ValueError("Incomplete ORCA point charge")
+            if len(tokens) != 5:
+                raise ValueError("ORCA point charge requires one charge and three coordinates")
             (charge, x, y, z), expressions = _resolve_coordinates(
                 ("charge", "x", "y", "z"), tokens[1:5], parameters
             )
@@ -503,11 +554,7 @@ def _parse_cartesian_coordinate_lines(
         coord_triplet, expressions = _resolve_coordinates(("x", "y", "z"), fields[:3], parameters)
         tails = fields[3:]
         atomic_number = 0 if is_dummy else pt.GetAtomicNumber(symbol)
-        attributes = {
-            match.group("key").upper(): match.group("value")
-            for match in orca_inp_patterns.ATOM_PROPERTY.find_matches(" ".join(tails))
-        }
-        basis_overrides = _parse_atom_basis_overrides(tails)
+        attributes, basis_overrides = _parse_atom_options(tails)
         atom_basis_set = next(
             (
                 override.basis_set
@@ -624,6 +671,10 @@ def geometry_from_section(
 ) -> ORCAGeometry | None:
     if section is None:
         return None
+    if section.ctype not in EXTERNAL_TYPES and not any(
+        strip_orca_inline_comment(line).strip() for line in section.coordinate_lines
+    ):
+        raise ValueError("Empty ORCA coordinate section")
     units = section.units or simple_coordinate_unit(keywords)
     if (
         units

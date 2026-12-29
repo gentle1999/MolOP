@@ -75,6 +75,7 @@ def _molecule_name(arg: ast.expr) -> str:
 class _Program:
     active: str = ""
     molecules: dict[str, Molecule] = field(default_factory=dict)
+    declarations: list[Molecule] = field(default_factory=list)
     options: dict[str, Any] = field(default_factory=dict)
     blocks: dict[str, str] = field(default_factory=dict)
     memory: str | int = ""
@@ -91,6 +92,7 @@ class _Program:
             identifier(name)
         self.active = name
         self.molecules[name] = Molecule(name, body, start)
+        self.declarations.append(self.molecules[name])
 
     def _snapshot(self, molecule: Molecule, stop: int) -> Request:
         return Request(
@@ -110,7 +112,7 @@ class _Program:
         if node.args and "name" in kwargs:
             raise ParseError("Duplicate Psi4 driver method")
         method = literal(node.args[0]) if node.args else kwargs.pop("name", None)
-        if not isinstance(method, str) or not method:
+        if not isinstance(method, str) or not method.strip():
             raise ParseError("Missing literal Psi4 driver method")
         job = self._snapshot(self._lookup(molecule), stmt.stop)
         driver = Psi4Driver(name=name, method=method, targets=targets, keywords=kwargs)
@@ -247,8 +249,9 @@ def locate_jobs(text: str) -> tuple[Psi4InputJob, ...]:
     for statement in statements(text):
         state.consume(statement)
     if not state.requests:
-        # An input may intentionally stop at molecule and option declarations.
-        molecules = sorted(state.molecules.values(), key=lambda x: x.start)
+        # Geometry-only inputs can repeat a name or omit names altogether.
+        # The active-name lookup keeps only the latest declaration.
+        molecules = state.declarations
         for i, molecule in enumerate(molecules):
             stop = molecules[i + 1].start if i + 1 < len(molecules) else len(text)
             state.requests.append(state._snapshot(molecule, stop))

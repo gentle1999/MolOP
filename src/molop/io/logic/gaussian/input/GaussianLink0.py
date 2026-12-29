@@ -16,7 +16,13 @@ class GaussianLink0Command(BaseDataClassWithUnit):
     value: str | None = Field(description="Gaussian Link0 keyword value")
 
     def _render(self, **kwargs) -> str:
-        return f"%{self.key}={self.value}\n" if self.value is not None else f"%{self.key}\n"
+        return self.checked_line() + "\n"
+
+    def checked_line(self) -> str:
+        line = f"%{self.key}={self.value}" if self.value is not None else f"%{self.key}"
+        if "\0" in line or line.splitlines() != [line]:
+            raise ValueError("Each Gaussian Link0 command must fit on one line")
+        return line
 
     def memory_request(self) -> PlainQuantity | None:
         if self.key.lower() != "mem" or not self.value:
@@ -79,6 +85,29 @@ class GaussianLink0Commands(BaseDataClassWithUnit):
         )
 
         return parse_gjf_link0_commands(data)
+
+    @classmethod
+    def from_writer_value(cls, data: object) -> GaussianLink0Commands:
+        """Handle a native record, its serialized form or a mapping of directives."""
+        if isinstance(data, cls):
+            return data
+        if isinstance(data, str):
+            # The reader searches the whole input for directives. An explicit
+            # writer value must not drop a malformed line or part of a key.
+            for raw in data.splitlines():
+                line = raw.partition("!")[0].strip()
+                if line:
+                    match = g16_input_patterns.OPTIONS.match(line)
+                    if match is None or match.end() != len(line):
+                        raise ValueError("Expected Gaussian Link0 directives beginning with %")
+            return cls.from_str(data)
+        if isinstance(data, dict):
+            if "link0_keywords" in data:
+                if len(data) != 1:
+                    raise ValueError("Cannot mix link0_keywords with separate Link0 directives")
+                return cls.model_validate(data)
+            return cls.from_dict(data)
+        raise TypeError("Expected Gaussian Link0 commands, a mapping or a string")
 
     def _render(self, **kwargs) -> str:
         return "".join([link0._render() for link0 in self.link0_keywords])

@@ -12,10 +12,19 @@ GJF_INCLUDE_PROVENANCE_DIAGNOSTIC = "MOL.PARSE.GJF_INCLUDE_PROVENANCE_UNSUPPORTE
 
 
 def ensure_gjf_content(file_content: str) -> None:
-    stripped_lines = [line.strip() for line in file_content[:GJF_PROBE_CHARS].splitlines()]
+    stripped_lines = [
+        line.partition("!")[0].strip()
+        for line in file_content[:GJF_PROBE_CHARS].splitlines()
+        if not line.lstrip().startswith("!")
+    ]
     if not stripped_lines:
         raise FormatMismatchError("Not a Gaussian input file: empty file.")
-    if any(line.startswith("@") and len(line) > 1 for line in stripped_lines):
+    # Other programs also print records beginning with @ (e.g. Psi4 energies).
+    # An include can supply the route itself, or occur after a Gaussian route.
+    first = next((line for line in stripped_lines if line and not line.startswith("%")), "")
+    if first.startswith(("@", "#")) and any(
+        line.startswith("@") and len(line) > 1 for line in stripped_lines
+    ):
         return
     if not any(line.startswith("#") for line in stripped_lines):
         raise FormatMismatchError("Not a Gaussian input file: missing route section.")
@@ -25,7 +34,7 @@ def ensure_gjf_content(file_content: str) -> None:
             (i for i in range(start, len(stripped_lines)) if not stripped_lines[i]),
             len(stripped_lines),
         )
-        route = " ".join(line.split("!", 1)[0] for line in stripped_lines[start:stop])
+        route = " ".join(stripped_lines[start:stop])
         if parse_gaussian_route_semantic(route).geom_options.allcheck:
             return
         raise FormatMismatchError("Not a Gaussian input file: missing charge/multiplicity line.")
@@ -47,9 +56,13 @@ def find_gjf_link1_matches(file_content: str) -> list[MolOPMatch]:
 
 def validate_gjf_link1_boundaries(file_content: str, link1_matches: list[MolOPMatch]) -> None:
     for match in link1_matches:
+        # A malformed separator must not turn the following job into an
+        # opaque additional-input section of the preceding calculation.
+        if match["marker"].rstrip(" \t").lower() != "--link1--":
+            raise ValueError("Invalid Gaussian job separator, expected `--Link1--`")
         marker_start = match.start()
-        prefix_lines = file_content[:marker_start].rstrip(" \t\f\v").splitlines(keepends=True)
-        if not prefix_lines or prefix_lines[-1].strip():
+        previous = file_content.rfind("\n", 0, marker_start - 1) + 1
+        if not marker_start or file_content[previous:marker_start].strip():
             raise ValueError("`--Link1--` must be preceded by a blank line")
 
 

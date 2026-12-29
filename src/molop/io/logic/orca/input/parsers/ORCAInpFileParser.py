@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2026-02-10 00:00:00
-LastEditors: TMJ
-LastEditTime: 2026-02-10 00:00:00
-Description: ORCA input file parsers
-"""
+"""Locate and parse ORCAInp records from disk or memory."""
 
 from __future__ import annotations
 
@@ -14,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment
+from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.orca.input.frame_models.ORCAInpFileFrame import (
     ORCAInpFileFrameDisk,
     ORCAInpFileFrameMemory,
@@ -80,37 +75,4 @@ class ORCAInpFileParserDisk(
 
 
 def register(registry: Registry) -> None:
-    """Register this file parser as a reader codec.
-
-    Called by lazy activation via `molop.io.codecs.catalog`.
-    """
-
-    from typing import cast
-
-    from molop.io.codecs._shared.reader_helpers import (
-        ParserDiskReader,
-        ReaderCodec,
-        StructureLevel,
-        extensions_for_parser,
-    )
-
-    extensions = frozenset(extensions_for_parser(ORCAInpFileParserDisk))
-    priority = 100
-
-    @registry.reader_factory(
-        format_id=ORCAInpFileParserDisk.format_id,
-        extensions=extensions,
-        priority=priority,
-    )
-    def _factory() -> ReaderCodec:
-        return cast(
-            ReaderCodec,
-            ParserDiskReader(
-                format_id=ORCAInpFileParserDisk.format_id,
-                extensions=extensions,
-                level=StructureLevel.COORDS,
-                parser_cls=ORCAInpFileParserDisk,
-                priority=priority,
-                memory_parser_cls=ORCAInpFileParserMemory,
-            ),
-        )
+    register_parser_reader(registry, ORCAInpFileParserDisk, ORCAInpFileParserMemory, priority=100)

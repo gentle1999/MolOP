@@ -1,17 +1,18 @@
-"""Translate explicit, portable calculation settings to native input requests."""
+"""Common checks for a requested calculation and a transfer of molecular geometry."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple, cast, get_args
 
 from molop.io.codec_exceptions import MissingExportData
+from molop.io.codecs._shared.export_diagnostics import StoredFields
 from molop.io.frame_selection import FrameSelector, normalize_frame_selector
+from molop.io.logic.qm._writer_data import MODEL_CHEMISTRY
 
 
 InputTask = Literal["sp", "gradient", "opt", "freq", "opt+freq"]
-
-InputFormat = Literal["gjf", "orcainp", "qcheminp", "psi4inp"]
-INPUT_FORMATS = frozenset(get_args(InputFormat))
 
 
 class InputRequest(NamedTuple):
@@ -20,23 +21,22 @@ class InputRequest(NamedTuple):
     task: InputTask
 
 
-# Left and right columns are Gaussian and ORCA spellings. Native defaults
-# (notably the B3LYP correlation variant) still belong to the target program.
-_METHODS = {
-    "HF": ("HF", "HF"),
-    "RHF": ("RHF", "RHF"),
-    "UHF": ("UHF", "UHF"),
-    "B3LYP": ("B3LYP", "B3LYP"),
-    "B3LYP/G": ("B3LYP", "B3LYP/G"),
-    "BLYP": ("BLYP", "BLYP"),
-    "BP86": ("BP86", "BP86"),
-    "PBE": ("PBEPBE", "PBE"),
-    "PBE0": ("PBE1PBE", "PBE0"),
-    "M06": ("M06", "M06"),
-    "M06-2X": ("M062X", "M06-2X"),
-    "MP2": ("MP2", "MP2"),
-}
-_EXTRA_METHODS = {
+COMMON_METHODS = frozenset(
+    {
+        "HF",
+        "RHF",
+        "UHF",
+        "B3LYP",
+        "BLYP",
+        "BP86",
+        "PBE",
+        "PBE0",
+        "M06",
+        "M06-2X",
+        "MP2",
+    }
+)
+EXTENDED_METHODS = COMMON_METHODS | {
     "ROHF",
     "CCSD",
     "CCSD(T)",
@@ -48,18 +48,6 @@ _EXTRA_METHODS = {
     "WB97X-V",
     "WB97M-V",
     "M06-L",
-}
-_PROGRAM_METHODS = {
-    "qcheminp": _EXTRA_METHODS | {"RI-MP2", "SOS-MP2", "CIS", "TDHF"},
-    "psi4inp": _EXTRA_METHODS
-    | {"SCF", "DF-MP2", "TD-HF", "TD-B3LYP", "TD-PBE0", "TD-CAM-B3LYP", "EOM-CCSD"},
-}
-_TASKS = {
-    "sp": ("SP", "SP"),
-    "gradient": ("Force", "EnGrad"),
-    "opt": ("Opt", "Opt"),
-    "freq": ("Freq", "Freq"),
-    "opt+freq": ("Opt Freq", "Opt Freq"),
 }
 _POPLE = {
     f"{base}{diffuse}G{polarization}"
@@ -88,87 +76,92 @@ _DEF2 = ("SVP", "TZVP", "TZVPP", "QZVP", "QZVPP")
 def validate_request_geometry(
     source: Any, target: str, options: dict[str, Any], frame: FrameSelector = -1
 ) -> None:
-    """Check native centers before a cross-program adapter reduces them to atoms."""
-    if target not in INPUT_FORMATS:
+    """Reject a transfer that would lose centers before projecting a Cartesian geometry."""
+    from molop.io.codecs.input_sources import INPUT_SOURCES
+    from molop.io.logic.qm.input_geometry import InputGeometry
+
+    destination = next((item for item in INPUT_SOURCES if item.format_id == target), None)
+    if destination and not destination.uses_source_geometry(options):
         return
     frames = getattr(source, "frames", (source,))
     for i in normalize_frame_selector(frame, len(frames), validate_range=True):
         original = frames[i]
         molecule = getattr(original, "input_geometry", None)
+        if isinstance(molecule, Mapping):
+            molecule = InputGeometry.model_validate(molecule)
         if (
             molecule is not None
             and molecule.dialect != target
             and molecule.requires_native_geometry
         ):
             raise ValueError("Cross-program input cannot preserve special centers or fragments")
-        if options.get("method") is None and target in {"gjf", "orcainp"}:
+        if destination and not destination.uses_source_positions(options):
             continue
-        if target != "gjf":
-            spec = getattr(original, "molecule_specifications", None)
-            if spec is not None and (
-                len(spec.molecule_fragments) > 1
-                or any(
-                    atom.is_ghost
-                    or atom.is_dummy
-                    or atom.params
-                    or atom.frozen_tag == "-1"
-                    or atom.atom_type is not None
-                    or atom.charge is not None
-                    for part in spec.molecule_fragments
-                    for atom in part.atom_specifications
-                )
-            ):
-                raise ValueError(
-                    "Gaussian special centers, fragments or atom settings need explicit geometry"
-                )
-        if target != "orcainp":
-            geometry = getattr(original, "geometry", None)
-            if geometry is None:
-                continue
-            if geometry.point_charges or any(
-                atom.is_dummy
-                or atom.is_ghost
-                or atom.frozen
-                or atom.basis_overrides
-                or atom.isotope
-                or atom.nuclear_charge
-                or atom.fragment_id is not None
-                or atom.charge is not None
-                for atom in geometry
-            ):
-                raise ValueError("ORCA special centers or atom settings need explicit geometry")
+        for item in INPUT_SOURCES:
+            if item.format_id != target:
+                item.validate_cartesian_export(original)
+
+
+def request_geometry_paths(
+    target: str, options: Mapping[str, Any], *, source: StoredFields | None = None
+) -> frozenset[str]:
+    """Source records inspected by the transfer checks, including currently absent ones."""
+    from molop.io.codecs.input_sources import INPUT_SOURCES
+    from molop.io.logic.qm.input_geometry import InputGeometry
+
+    destination = next((item for item in INPUT_SOURCES if item.format_id == target), None)
+    if destination and not destination.uses_source_geometry(options):
+        return frozenset()
+    # InputGeometry.requires_native_geometry reads center flags and fragment
+    # counts. A raw mapping must first pass validation of the entire record.
+    if isinstance(getattr(source, "input_geometry", None), InputGeometry):
+        paths = frozenset(
+            {
+                "input_geometry.dialect",
+                "input_geometry.read",
+                "input_geometry.fragments.centers.atomic_number",
+                "input_geometry.fragments.centers.is_ghost",
+                "input_geometry.fragments.centers.label",
+            }
+        )
+    else:
+        paths = frozenset({"input_geometry"})
+    if destination and not destination.uses_source_positions(options, validating=False):
+        return paths
+    return paths.union(
+        *(item.cartesian_paths(source) for item in INPUT_SOURCES if item.format_id != target)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class InputVocabulary:
+    """Native spellings and accepted methods declared by a molecular input renderer."""
+
+    native_option: str
+    methods: frozenset[str]
+    spellings: Mapping[str, str] = field(default_factory=dict)
+    def2_prefix: str = "def2-"
 
 
 def input_request(
-    target: InputFormat,
+    vocabulary: InputVocabulary,
     *,
     method: str | None,
     basis_set: str | None,
     task: InputTask | None,
     **native: object,
 ) -> InputRequest | None:
-    """Start a fresh request only when a common option is present.
-
-    Avoid guessing a basis from a job that may use local overrides or carrying
-    over a previous job's solvent, constraints, or excited-state settings.
-    """
+    """Keep native directives distinct from a new, complete calculation request."""
     if method is None and basis_set is None and task is None:
-        if native and target in {"qcheminp", "psi4inp"}:
-            raise ValueError(f"Unsupported {target} options: {', '.join(native)}")
         return None
-    option = {
-        "gjf": "route_section",
-        "orcainp": "keywords",
-        "qcheminp": "rem",
-        "psi4inp": "a Psithon input",
-    }[target]
+    option = vocabulary.native_option
     for key, value in native.items():
         if value is not None:
             raise ValueError(
                 f"Cannot combine {key} with method, basis_set or task. "
                 f"Use {option} for a program-specific request."
             )
-    missing = [name for name, value in (("method", method), ("basis_set", basis_set)) if not value]
+    missing = MODEL_CHEMISTRY.missing({"method": method, "basis_set": basis_set})
     if missing:
         raise MissingExportData(
             "A common input request requires method and basis_set",
@@ -177,22 +170,19 @@ def input_request(
         )
     if not isinstance(method, str) or not isinstance(basis_set, str):
         raise TypeError("method and basis_set must be strings")
-    column = 0 if target == "gjf" else 1
+
+    from molop.io.codecs.input_sources import METHOD_ALIASES
+
     method_key = method.strip().upper()
-    method_key = {"PBE1PBE": "PBE0", "PBEPBE": "PBE", "M062X": "M06-2X"}.get(method_key, method_key)
-    if method_key in _PROGRAM_METHODS.get(target, set()):
-        model = method_key
-    elif method_key in _METHODS and not (
-        target in {"qcheminp", "psi4inp"} and method_key == "B3LYP/G"
-    ):
-        model = _METHODS[method_key][column]
-    else:
+    method_key = METHOD_ALIASES.get(method_key, method_key)
+    if method_key not in vocabulary.methods:
         raise ValueError(f"Unsupported common method {method!r}. Use {option} for native keywords.")
+    model = vocabulary.spellings.get(method_key, method_key)
     basis = basis_set.strip()
     if basis.lower().startswith("def2"):
         suffix = basis[4:].removeprefix("-").upper()
         if suffix in _DEF2:
-            basis = ("Def2" if target == "gjf" else "def2-") + suffix
+            basis = vocabulary.def2_prefix + suffix
         else:
             raise ValueError(
                 f"Unsupported def2 basis_set {basis!r}. Use {option} for native keywords."
@@ -204,24 +194,7 @@ def input_request(
             f"Unsupported common basis_set {basis!r}. Use {option} for native keywords."
         )
     task_key = task.strip().lower() if isinstance(task, str) else "sp" if task is None else ""
-    if task_key not in _TASKS:
-        raise ValueError(f"Unsupported task {task!r}. Choose {', '.join(_TASKS)} or use {option}.")
+    tasks = get_args(InputTask)
+    if task_key not in tasks:
+        raise ValueError(f"Unsupported task {task!r}. Choose {', '.join(tasks)} or use {option}.")
     return InputRequest(model, basis, cast(InputTask, task_key))
-
-
-def input_keywords(
-    target: Literal["gjf", "orcainp"],
-    *,
-    method: str | None,
-    basis_set: str | None,
-    task: InputTask | None,
-    **native: object,
-) -> str | None:
-    request = input_request(target, method=method, basis_set=basis_set, task=task, **native)
-    if request is None:
-        return None
-    model, basis, task_key = request
-    action = _TASKS[task_key][0 if target == "gjf" else 1]
-    if target == "gjf":
-        return f"#p {model}/{basis} {action}"
-    return f"{model} {basis} {action}"

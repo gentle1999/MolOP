@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-07-30 14:30:03
-LastEditors: TMJ
-LastEditTime: 2026-03-23 19:01:43
-Description: 请填写简介
-"""
+"""Locate and parse GJF records from disk or memory."""
 
 from __future__ import annotations
 
@@ -14,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment
+from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.gaussian.input.frame_models.GJFFileFrame import (
     GJFFileFrameDisk,
     GJFFileFrameMemory,
@@ -72,37 +67,4 @@ class GJFFileParserDisk(
 
 
 def register(registry: Registry) -> None:
-    """Register this file parser as a reader codec.
-
-    Called by lazy activation via `molop.io.codecs.catalog`.
-    """
-
-    from typing import cast
-
-    from molop.io.codecs._shared.reader_helpers import (
-        ParserDiskReader,
-        ReaderCodec,
-        StructureLevel,
-        extensions_for_parser,
-    )
-
-    extensions = frozenset(extensions_for_parser(GJFFileParserDisk))
-    priority = 100
-
-    @registry.reader_factory(
-        format_id=GJFFileParserDisk.format_id,
-        extensions=extensions,
-        priority=priority,
-    )
-    def _factory() -> ReaderCodec:
-        return cast(
-            ReaderCodec,
-            ParserDiskReader(
-                format_id=GJFFileParserDisk.format_id,
-                extensions=extensions,
-                level=StructureLevel.COORDS,
-                parser_cls=GJFFileParserDisk,
-                priority=priority,
-                memory_parser_cls=GJFFileParserMemory,
-            ),
-        )
+    register_parser_reader(registry, GJFFileParserDisk, GJFFileParserMemory, priority=100)

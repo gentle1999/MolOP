@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-07-29 17:00:29
-LastEditors: TMJ
-LastEditTime: 2026-03-23 18:58:35
-Description: 请填写简介
-"""
+"""Gaussian input containers and writer registration."""
 
 from __future__ import annotations
 
@@ -37,52 +31,14 @@ class GJFFileDisk(DiskStorageMixin, GJFFileMixin, BaseQMInputFile[GJFFileFrameDi
 
 
 def register(registry: Registry) -> None:
-    """Register this file model as a writer codec (renderer)."""
+    from molop.io.codecs._shared.writer_helpers import register_writer
+    from molop.io.logic.gaussian.input._diagnostics import discarded_gaussian_connectivity
 
-    from typing import cast
-
-    from molop.io.codecs._shared.writer_helpers import (
-        FileRendererWriter,
-        FrameRendererWriter,
-        StructureLevel,
-        WriterCodec,
-    )
-
-    priority = 100
-
-    @registry.writer_factory(
-        format_id="gjf",
-        required_level=StructureLevel.COORDS,
-        domain="file",
+    registry.register_export_metadata(discarded_gaussian_connectivity)
+    register_writer(
+        registry,
+        "gjf",
+        file_cls=GJFFileDisk,
+        frame_cls=GJFFileFrameDisk,
         default_graph_policy="prefer",
-        priority=priority,
     )
-    def _factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FileRendererWriter(
-                format_id="gjf",
-                required_level=StructureLevel.COORDS,
-                file_cls=GJFFileDisk,
-                frame_cls=GJFFileFrameDisk,
-                priority=priority,
-            ),
-        )
-
-    @registry.writer_factory(
-        format_id="gjf",
-        required_level=StructureLevel.COORDS,
-        domain="frame",
-        default_graph_policy="prefer",
-        priority=priority,
-    )
-    def _frame_factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FrameRendererWriter(
-                format_id="gjf",
-                required_level=StructureLevel.COORDS,
-                frame_cls=GJFFileFrameDisk,
-                priority=priority,
-            ),
-        )
