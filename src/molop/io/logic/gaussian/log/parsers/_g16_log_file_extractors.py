@@ -24,6 +24,7 @@ from molop.io.logic.gaussian.log.parsers._g16log_archive_tail import (
     extract_archive_tail_block,
     parse_archive_tail_energies,
 )
+from molop.io.logic.qm.numeric import number
 from molop.unit import atom_ureg
 from molop.utils.functions import find_rigid_transform
 
@@ -217,10 +218,18 @@ def extract_g16_charge_multiplicity(
     return None, None
 
 
+def extract_g16_atom_count(content: str) -> int | None:
+    """Read the atom count once for every orientation in this Link1 step."""
+    count = g16_log_patterns.ATOM_COUNT.search(content)
+    return int(count["count"]) if count else None
+
+
 def extract_g16_coordinates(
-    context: TextParseContext, pattern: MolOPPattern
+    context: TextParseContext, pattern: MolOPPattern, symbols: Sequence[str] | None = None
 ) -> np.ndarray[Any, Any] | None:
-    _, coords = extract_coords(context.split(pattern), pattern)
+    atoms, coords = extract_coords(context.split(pattern), pattern)
+    if symbols is not None and atoms != [_PERIODIC_TABLE.GetAtomicNumber(s) for s in symbols]:
+        return None
     return None if coords is None else np.asarray(coords.m)
 
 
@@ -229,19 +238,22 @@ def extract_g16_symbolic_coordinates(
 ) -> tuple[list[str], np.ndarray[Any, Any]] | tuple[None, None]:
     focus_content = context.split(g16_log_patterns.INITIAL_INPUT_COORDS)
     matches = g16_log_patterns.INITIAL_INPUT_COORDS.find_matches(focus_content)
-    if not matches:
+    # A symbolic Z-matrix may contain references instead of Cartesian
+    # positions. Only a complete Cartesian template can define a rotation.
+    rows = [
+        line
+        for line in focus_content.splitlines()[1:]
+        if line.strip() and not line.lstrip().startswith("Charge")
+    ]
+    if not matches or len(matches) != len(rows):
         return None, None
-    symbols = [normalize_g16_element_symbol(matched.group("symbol")) for matched in matches]
-    coords = np.array(
-        [
-            [
-                float(matched.group("x")),
-                float(matched.group("y")),
-                float(matched.group("z")),
-            ]
-            for matched in matches
-        ]
-    )
+    try:
+        symbols = [normalize_g16_element_symbol(matched.group("symbol")) for matched in matches]
+    except ValueError:
+        return None, None
+    coords = np.array([[number(row[axis]) for axis in "xyz"] for row in matches])
+    if not np.isfinite(coords).all():
+        return None, None
     return symbols, coords
 
 
@@ -251,7 +263,7 @@ def extract_g16_standard_orientation_transformation_matrix(
     symbols, coords = extract_g16_symbolic_coordinates(context)
     if symbols is None or coords is None:
         return None
-    standard_coords = extract_g16_coordinates(context, g16_log_patterns.STANDARD_COORDS)
+    standard_coords = extract_g16_coordinates(context, g16_log_patterns.STANDARD_COORDS, symbols)
     if standard_coords is None or coords.shape != standard_coords.shape:
         return None
     return find_rigid_transform(coords, standard_coords)
@@ -301,6 +313,7 @@ def extract_g16_termination_status(
         include_termination
         and " termination " in content
         and (match := g16_log_patterns.TERMINATION_STATUS.search(content))
+        and not g16_log_patterns.ORIENTATION_HEADER.search(content, match.end())
     ):
         status_dict["normal_terminated"] = match.group("status") == "Normal"
 

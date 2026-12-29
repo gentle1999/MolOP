@@ -1,133 +1,170 @@
 # Filter and select
 
-Select normally terminated, optimized, transition-state, or charge- and format-specific files from
-a batch.
+Extract the [quickstart archive](../../assets/examples/quickstart.zip) and run these examples on the
+eight files in `jobs/`. By default, `filter_state` returns a new batch of whole files.
+Pass `mode="frame"` to get a list of matching frames.
 
 ## Filter by status
 
 ```python
 from molop import AutoParser
 
-batch = AutoParser("water_mp2.out", n_jobs=1)
-normal = batch.filter_state("normal")
-optimized = normal.filter_state("opt")
-transition_states = batch.filter_state("ts")
+batch = AutoParser("jobs/*", n_jobs=1)
+normal = batch.filter_state("normal", n_jobs=1)
+optimized = normal.filter_state("opt", n_jobs=1)
 
-print(len(batch), len(normal), len(optimized), len(transition_states))
+print(len(batch), len(normal), len(optimized))
+print(optimized.file_names)
+```
+
+??? example "Batch sizes and converged optimizations"
+
+    ```text
+    8 7 3
+    ['OUTCAR', 'psi4_water.out', 'xtb_opt.out']
+    ```
+
+The default `mode="file"` keeps every frame of each selected file. For example, `psi4_water.out`
+still has all six frames in `optimized`. To get the converged structures directly, filter the
+original batch by frame.
+
+```python
+optimized_frames = batch.filter_state("opt", mode="frame", n_jobs=1)
+for frame in optimized_frames:
+    print(frame.filename, frame.frame_id)
+```
+
+??? example "Files and original IDs of converged frames"
+
+    ```text
+    OUTCAR 1
+    psi4_water.out 4
+    pyscf_water.out 5
+    xtb_opt.out 0
+    ```
+
+Frame 5 of `pyscf_water.out` converged, but the job has no recorded termination status.
+It only appears in the frame results. To also require normal job termination, call
+`normal.filter_state("opt", mode="frame")`.
+
+| State | File mode (default) | Frame mode |
+| --- | --- | --- |
+| `normal` | The job terminated normally and neither the file nor any selected frame reports failure | `is_normal` is true |
+| `error` | The file or any selected frame reports SCF failure or abnormal termination | `is_error` is true |
+| `opt` | The file matches `normal` and its `closest_optimized_frame` satisfies `is_optimized` | `is_optimized` is true |
+| `ts` | At least one frame satisfies `is_TS` | The frame has exactly one imaginary mode and no explicit failure |
+| `thermal` | At least one frame has thermochemistry | The frame has `thermal_informations` |
+| `no-img` | At least one frame has frequencies and all frames with frequencies have zero imaginary modes | The frame has frequencies and zero imaginary modes |
+
+`negate=True` inverts the selection at the chosen level. Frames with unknown status match
+neither `normal` nor `error`, so negating `normal` includes them. Missing energy alone does
+not indicate failure.
+
+## Distinguish unknown status from failure
+
+```python
+not_normal = batch.filter_state("normal", negate=True, n_jobs=1)
+failed = batch.filter_state("error", n_jobs=1)
+print(not_normal.file_names)
+print(failed.file_names)
+print(batch["jobs/pyscf_water.out"].is_error)
 ```
 
 ??? example "Output"
 
     ```text
-    1 1 0 0
+    ['pyscf_water.out']
+    []
+    None
     ```
 
-The four integers are total, normal, optimized, and transition-state file counts. Replace the input
-with your own glob for a real batch; filtering returns a new batch and does not mutate the original.
+The termination status of the PySCF file is unknown. It passes neither the `normal` nor the
+`error` filter. Use `error` when counting failures to avoid including jobs with unknown status.
 
-| State | Files retained |
-| --- | --- |
-| `normal` | The file reports normal termination and neither the file nor any selected frame reports failure |
-| `error` | The file or a selected frame reports SCF failure or abnormal termination |
-| `opt` | The file matches `normal` and its closest optimized frame satisfies `is_optimized`. This can include a TS or a frame without frequencies |
-| `ts` | At least one frame has a true `is_TS` value |
-| `thermal` | At least one frame has thermochemistry |
-| `no-img` | Frequency data exists and all relevant frames have zero imaginary modes |
-
-A missing energy alone does not indicate failure. Without termination evidence or an explicit
-failure, a calculation matches neither `normal` nor `error`. Negating `normal` includes these
-unknown cases. When ranking frames, a converged geometry takes precedence over an unconverged one.
-
-Invert a selection with:
+## Charge, multiplicity and format
 
 ```python
-not_normal = batch.filter_state("normal", negate=True)
-```
-
-## Check the shared example
-
-```python
-batch = AutoParser("water_mp2.out", n_jobs=1)
-print(len(batch), len(batch.filter_state("normal")))
+charged = batch.filter_value("charge", 0, compare="!=", n_jobs=1)
+doublets = batch.filter_value("multiplicity", 2, n_jobs=1)
+outputs = batch.filter_value("format", ".out", n_jobs=1)
+xtb = outputs.filter_by_codec_id("xtbout", n_jobs=1)
+print(charged.file_names, doublets.file_names)
+print(len(outputs), xtb.file_names)
 ```
 
 ??? example "Output"
 
     ```text
-    1 1
+    ['mn_complex_sp.log'] ['xtb_opt.out']
+    5 ['xtb_opt.out']
     ```
 
-## Charge, multiplicity, extension, and codec
+`filter_value("format", ".out")` checks the suffix. `filter_by_codec_id` uses the detected format.
+Charge and multiplicity comparisons use the last frame.
+
+## Custom conditions
+
+Find files whose last frame has both a cell and coordinates before exporting POSCAR.
 
 ```python
-neutral = batch.filter_value("charge", 0)
-doublets = batch.filter_value("multiplicity", 2)
-logs = batch.filter_value("format", ".log")
-print(len(neutral), len(doublets), len(logs))
-```
+def has_cell_and_positions(job):
+    return getattr(job[-1], "periodic_structure", None) is not None
 
-`format` compares the source extension. Select by the detected reader with a codec ID:
-
-```python
-orca_outputs = batch.filter_by_codec_id("orcaout")
-gaussian_logs = batch.filter_by_codec_id("g16log")
-print(len(orca_outputs), len(gaussian_logs))
-```
-
-??? example "Output"
-
-    ```text
-    1 0 0
-    1 0
-    ```
-
-## Custom scientific condition
-
-```python
-def has_one_imaginary_frequency(parsed_file):
-    frame = parsed_file[-1]
-    return bool(frame.vibrations and frame.vibrations.num_imaginary == 1)
-
-one_imaginary = batch.filter_custom(has_one_imaginary_frequency)
-print(len(one_imaginary))
+periodic = batch.filter_custom(has_cell_and_positions, n_jobs=1)
+print(periodic.file_names)
 ```
 
 ??? example "Output"
 
     ```text
-    0
+    ['OUTCAR', 'cp2k_water.out']
     ```
 
-## Inspect transition-state candidates
+## Locate candidate frames {#ts-frames}
 
-`filter_state("ts")` selects files with at least one frame whose `is_TS` value is true. Locate that
-frame explicitly before inspecting its imaginary modes; the final frame is not necessarily the TS
-frame in a multi-segment file:
+One call to `filter_state` on the original batch collects every transition-state candidate,
+including multiple matches in the same file.
 
 ```python
-ts_batch = batch.filter_state("ts", n_jobs=-1)
-
-for parsed_file in ts_batch:
-    ts_frames = [frame for frame in parsed_file if frame.is_TS]
-    for frame in ts_frames:
-        imaginary = frame.vibrations.num_imaginary if frame.vibrations else None
-        print(parsed_file.filename, frame.frame_id, imaginary)
+ts_frames = batch.filter_state("ts", mode="frame", n_jobs=1)
+for frame in ts_frames:
+    print(frame.filename, frame.frame_id, frame.vibrations.num_imaginary)
 ```
 
-??? example "Output shape (input-dependent)"
+??? example "Filename, frame ID and imaginary frequency count"
 
     ```text
-    <source filename> <frame_id> <imaginary-mode count or None>
+    cu_ts.log 12 1
     ```
 
-The printed count is data-dependent. A true `is_TS` value is a candidate decision; review the
-imaginary-mode displacement and the reaction endpoints before using it as a confirmed transition
-state.
+Results follow batch order and then frame order within each file. An empty list `[]` means
+no frames matched. The list holds the original frames, so edits also affect the batch.
+The filter only sees frames retained during parsing. With `only_last_frame=True`, it can miss
+candidates in the middle of a multistage job. Inspect the imaginary mode and endpoint
+structures to assess whether a candidate matches the intended reaction.
+
+If you already have a per-frame summary, [select rows by `Status.IsTS`](../tutorials/select-results.md).
 
 ## CLI equivalents
 
+End the command chain with `filter-state --mode frame` to print each matching path and frame ID.
+Text output separates the two columns with a tab. JSON records use `file_path` and `frame_id`.
+
 ```bash
-molop -q parse "results/*.log" \
+molop -q --max-jobs 1 parse "jobs/*" --output-format json \
+  filter-state --state ts --mode frame > candidate_frames.json
+```
+
+??? example "Created file"
+
+    ```text
+    candidate_frames.json
+    ```
+
+For the full trajectory of each candidate file, keep the default file mode and append a summary operation.
+
+```bash
+molop -q --max-jobs 1 parse "jobs/*" \
   filter-state --state ts \
   to-summary-df --frame all --full --flatten-columns --out candidate_files_frames.csv
 ```
@@ -141,16 +178,16 @@ molop -q parse "results/*.log" \
 This CSV contains every frame of the candidate files. Select the `Status.IsTS` rows as shown in the [frame export tutorial](../tutorials/select-results.md).
 
 ```bash
-molop -q parse "results/*" \
-  filter-by-codec --codec-id orcaout \
+molop -q --max-jobs 1 parse "jobs/*" \
+  filter-by-codec --codec-id g16log \
   filter-value --target charge --value 0 \
-  to-summary-df --out neutral_orca.csv
+  to-summary-df --out neutral_gaussian.csv
 ```
 
 ??? example "Created file"
 
     ```text
-    neutral_orca.csv
+    neutral_gaussian.csv
     ```
 
 ## Note

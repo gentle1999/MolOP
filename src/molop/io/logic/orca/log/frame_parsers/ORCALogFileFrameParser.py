@@ -271,6 +271,11 @@ class ORCALogFileFrameParserMixin:
         while phase is not ORCALogParsePhase.DONE:
             if phase is ORCALogParsePhase.STRUCTURE:
                 phase = self._run_structure_phase(text, result)
+                count = (context.source_records or {}).get("atom_count")
+                if count is not None and self._num_atoms_from_result(result) != count:
+                    raise ValueError(
+                        "ORCA Cartesian coordinate table does not match the atom count"
+                    )
             elif phase is ORCALogParsePhase.STRUCTURE_ONLY_CHECK:
                 phase = self._run_structure_only_check()
             elif phase is ORCALogParsePhase.ENERGY:

@@ -7,25 +7,54 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
-from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
-from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.base_models.source import (
+    DecodedSource,
+    LocatedSourceSegment,
+    LocatedTextBlock,
+    normalize_parser_line_endings,
+)
+from molop.io.codec_types import ParseOptions
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
+from molop.io.logic.qm.sidecars import CompanionReader
 from molop.io.logic.wavefunction.frame_models.WavefunctionFileFrame import (
     WavefunctionFileFrameDisk,
     WavefunctionFileFrameMemory,
 )
 from molop.io.logic.wavefunction.frame_parsers.WavefunctionFileFrameParser import (
+    CubeFileFrameParserDisk,
+    CubeFileFrameParserMemory,
+    MoldenFileFrameParserDisk,
+    MoldenFileFrameParserMemory,
+    ORCAJSONFileFrameParserDisk,
+    ORCAJSONFileFrameParserMemory,
     WavefunctionFileFrameParserDisk,
     WavefunctionFileFrameParserMemory,
+    WFNFileFrameParserDisk,
+    WFNFileFrameParserMemory,
 )
 from molop.io.logic.wavefunction.models.WavefunctionFile import (
+    CubeFileDisk,
+    CubeFileMemory,
+    MoldenFileDisk,
+    MoldenFileMemory,
     WavefunctionFileDisk,
     WavefunctionFileMemory,
+    WFNFileDisk,
+    WFNFileMemory,
 )
-from molop.io.logic.wavefunction.parsers._cube import check_cube
-from molop.io.logic.wavefunction.parsers._molden import check_molden, molden_blocks
-from molop.io.logic.wavefunction.parsers._orca_json import check_orca_json, read_orca_json
-from molop.io.logic.wavefunction.parsers._wfn import is_pyscf_wfn, wfn_header
+from molop.io.logic.wavefunction.parsers._cube import check_cube, extract_cube
+from molop.io.logic.wavefunction.parsers._molden import (
+    check_molden,
+    extract_molden,
+    molden_segments,
+)
+from molop.io.logic.wavefunction.parsers._orca_json import (
+    ORCA_MOLECULAR_KEYS,
+    check_orca_json,
+    extract_orca_json,
+    read_orca_json,
+)
+from molop.io.logic.wavefunction.parsers._wfn import extract_wfn, is_pyscf_wfn, wfn_header
 
 
 if TYPE_CHECKING:
@@ -40,12 +69,7 @@ class MoldenFileParserMixin:
         check_molden(file_content)
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
-        frames = molden_blocks(file_content)
-        return (
-            LocatedSourceSegment(
-                segment=LocatedTextBlock(frames[0].start_char, frames[-1].end_char), frames=frames
-            ),
-        )
+        return molden_segments(file_content)
 
 
 def _single_wavefunction(file_content: str) -> Sequence[LocatedSourceSegment]:
@@ -106,7 +130,6 @@ class _WavefunctionMemory(
     ]
 ):
     _chem_file = WavefunctionFileMemory
-    _frame_parser = WavefunctionFileFrameParserMemory
 
 
 class _WavefunctionDisk(
@@ -115,20 +138,33 @@ class _WavefunctionDisk(
     ]
 ):
     _chem_file = WavefunctionFileDisk
-    _frame_parser = WavefunctionFileFrameParserDisk
 
 
-class CubeFileParserMemory(CubeFileParserMixin, _WavefunctionMemory): ...
+class CubeFileParserMemory(CubeFileParserMixin, _WavefunctionMemory):
+    _chem_file = CubeFileMemory
+    _frame_parser = CubeFileFrameParserMemory
 
 
 class CubeFileParserDisk(CubeFileParserMixin, _WavefunctionDisk):
+    _chem_file = CubeFileDisk
+    _frame_parser = CubeFileFrameParserDisk
     allowed_formats = (".cube", ".cub")
 
+    @staticmethod
+    def read_sidecar(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
+        return extract_cube(
+            normalize_parser_line_endings(source.parser_text()), structure_only=False
+        )
 
-class MoldenFileParserMemory(MoldenFileParserMixin, _WavefunctionMemory): ...
+
+class MoldenFileParserMemory(MoldenFileParserMixin, _WavefunctionMemory):
+    _chem_file = MoldenFileMemory
+    _frame_parser = MoldenFileFrameParserMemory
 
 
 class MoldenFileParserDisk(MoldenFileParserMixin, _WavefunctionDisk):
+    _chem_file = MoldenFileDisk
+    _frame_parser = MoldenFileFrameParserDisk
     allowed_formats = (
         ".molden",
         ".moldeninput",
@@ -140,19 +176,44 @@ class MoldenFileParserDisk(MoldenFileParserMixin, _WavefunctionDisk):
     )
     allowed_filenames = ("molden", "molden.input", "molden.inp")
 
+    @staticmethod
+    def read_sidecar(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
+        return extract_molden(
+            normalize_parser_line_endings(source.parser_text()), structure_only=False
+        )
 
-class WFNFileParserMemory(WFNFileParserMixin, _WavefunctionMemory): ...
+
+class WFNFileParserMemory(WFNFileParserMixin, _WavefunctionMemory):
+    _chem_file = WFNFileMemory
+    _frame_parser = WFNFileFrameParserMemory
 
 
 class WFNFileParserDisk(WFNFileParserMixin, _WavefunctionDisk):
+    _chem_file = WFNFileDisk
+    _frame_parser = WFNFileFrameParserDisk
     allowed_formats = (".wfn",)
 
+    @staticmethod
+    def read_sidecar(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
+        return extract_wfn(
+            normalize_parser_line_endings(source.parser_text()),
+            structure_only=False,
+            evidence=options.capture_source_evidence,
+        )
 
-class ORCAJSONFileParserMemory(ORCAJSONFileParserMixin, _WavefunctionMemory): ...
+
+class ORCAJSONFileParserMemory(ORCAJSONFileParserMixin, _WavefunctionMemory):
+    _frame_parser = ORCAJSONFileFrameParserMemory
 
 
 class ORCAJSONFileParserDisk(ORCAJSONFileParserMixin, _WavefunctionDisk):
+    _frame_parser = ORCAJSONFileFrameParserDisk
     allowed_formats = (".json",)
+
+    @staticmethod
+    def read_sidecar(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
+        molecule, _ = read_orca_json(source.parser_text())
+        return extract_orca_json(molecule, structure_only=False)
 
     @classmethod
     def probe_file_format(cls, file_path: str | Path) -> bool:
@@ -160,19 +221,12 @@ class ORCAJSONFileParserDisk(ORCAJSONFileParserMixin, _WavefunctionDisk):
         # Require the molecular section before preferring it over a Molden file.
         with open(file_path, encoding="utf-8-sig", errors="ignore") as source:
             prefix = source.read(cls.probe_bytes)
-            try:
-                check_orca_json(prefix, partial=len(prefix) == cls.probe_bytes)
-            except FormatMismatchError:
+            if not prefix.lstrip().startswith("{"):
                 return False
-            if (
-                '"Molecule"' in prefix
-                and '"Atoms"' in prefix
-                and (
-                    '"ORCA Header"' in prefix or '"BasisFunctions"' in prefix or '"HFTyp"' in prefix
-                )
-            ):
-                return True
-            required = {'"Molecule"', '"Atoms"', '"HFTyp"'}
+            # JSON object order is arbitrary. A matrix may precede the atoms,
+            # and any one of the keys can straddle two probe windows.
+            required = set(ORCA_MOLECULAR_KEYS)
+            overlap = max(map(len, required)) - 1
             while prefix:
                 required = {key for key in required if key not in prefix}
                 if not required:
@@ -180,8 +234,29 @@ class ORCAJSONFileParserDisk(ORCAJSONFileParserMixin, _WavefunctionDisk):
                 chunk = source.read(cls.probe_bytes)
                 if not chunk:
                     break
-                prefix = prefix[-10:] + chunk
+                prefix = prefix[-overlap:] + chunk
         return False
+
+
+# A compound Molden extension conventionally identifies the same-stem
+# companion even when a separate standalone .molden artifact is present.
+CUBE = CompanionReader(
+    CubeFileParserDisk.format_id,
+    CubeFileParserDisk.allowed_formats,
+    CubeFileParserDisk.read_sidecar,
+)
+MOLDEN = CompanionReader(
+    MoldenFileParserDisk.format_id,
+    (
+        "molden.input",
+        *MoldenFileParserDisk.allowed_filenames,
+        *MoldenFileParserDisk.allowed_formats,
+    ),
+    MoldenFileParserDisk.read_sidecar,
+)
+WFN = CompanionReader(
+    WFNFileParserDisk.format_id, WFNFileParserDisk.allowed_formats, WFNFileParserDisk.read_sidecar
+)
 
 
 def register(registry: Registry) -> None:
@@ -192,6 +267,9 @@ def register(registry: Registry) -> None:
 
 
 __all__ = [
+    "CUBE",
+    "MOLDEN",
+    "WFN",
     "CubeFileParserDisk",
     "CubeFileParserMemory",
     "MoldenFileParserDisk",

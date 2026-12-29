@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2024-10-19 09:57:26
-LastEditors: TMJ
-LastEditTime: 2026-02-05 16:37:11
-Description: MolOP is a toolbox for molecule operations and QM information extraction.
-"""
+"""Read chemical data, inspect calculation results and export structures and inputs."""
 
 import importlib.metadata
 
@@ -27,15 +21,30 @@ from molop.io import (  # noqa: E402
     Calculation,
     ExportOutcome,
     ExportReport,
+    FileBundle,
     iter_parse_outcomes,
 )
-from molop.io.base_models.DataClasses import ScalarGrid  # noqa: E402
+from molop.io.base_models.DataClasses import (  # noqa: E402
+    PeriodicBond,
+    PeriodicCell,
+    PeriodicComponent,
+    PeriodicStructure,
+    PeriodicTopology,
+    ScalarGrid,
+)
 from molop.io.codec_types import ParseOptions  # noqa: E402
+from molop.io.logic.wavefunction.sampling import sample_wavefunction  # noqa: E402
 from molop.io.parse_outcomes import (  # noqa: E402
     BatchParseError,
     BatchParseResult,
     FileParseOutcome,
     ParseFailure,
+)
+from molop.structure.periodic_reconstruction import (  # noqa: E402
+    PeriodicReconstructionAttempt,
+    PeriodicReconstructionOptions,
+    PeriodicReconstructionResult,
+    reconstruct_periodic_bonds,
 )
 
 
@@ -47,6 +56,7 @@ except importlib.metadata.PackageNotFoundError:
 
 __all__ = [
     "__version__",
+    "FileBundle",
     "AutoFileParser",
     "AutoBytesParser",
     "AutoMemoryParser",
@@ -62,6 +72,16 @@ __all__ = [
     "FileParseOutcome",
     "ParseFailure",
     "ParseOptions",
+    "PeriodicBond",
+    "PeriodicCell",
+    "PeriodicComponent",
+    "PeriodicReconstructionAttempt",
+    "PeriodicReconstructionOptions",
+    "PeriodicReconstructionResult",
+    "PeriodicStructure",
+    "PeriodicTopology",
+    "reconstruct_periodic_bonds",
+    "sample_wavefunction",
     "ScalarGrid",
     "molopconfig",
     "moloplogger",

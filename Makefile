@@ -280,7 +280,8 @@ docs-lint:
 	uv run rumdl check --no-cache README.md README.zh.md $$(rg --files docs -g '*.md')
 
 docs-check: docs-lint docs-build-strict
-	uv run pytest --no-cov -q tests/test_documentation_examples.py tests/test_bilingual_documentation.py tests/format_feature_coverage
+	uv run pytest --no-cov -q tests/test_documentation_examples.py tests/test_bilingual_documentation.py \
+		tests/test_developer_format_example.py tests/format_feature_coverage
 
 check-science: test-science
 

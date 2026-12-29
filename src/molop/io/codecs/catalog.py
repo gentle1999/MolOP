@@ -11,8 +11,8 @@ Design goals:
   codec implementations nor enumerate entry points.
 
 Policies:
-- Builtin scan scope: public `*File.py` and `*FileParser.py` modules under
-  `molop.io.logic`, discovered recursively.
+- Only public `models/*File.py` and `parsers/*FileParser.py` modules under
+  `molop.io.logic` participate in builtin registration.
 - Exclusions: module basenames starting with '_' are skipped.
 - Ordering: deterministic sort by fully-qualified module name.
 - Builtin failures: fail hard (raise) if import/register fails.
@@ -35,17 +35,38 @@ class CodecPluginWarning(RuntimeWarning):
     pass
 
 
-def _discover_builtin_codec_module_names() -> list[str]:
-    """Return candidate builtin codec module names (unsorted).
+def builtin_declarations(module: str, attribute: str) -> tuple[Any, ...]:
+    """Collect opt-in data declarations without activating parsers or entry points.
 
-    Discovery is convention-based: concrete file models and file parsers live in
-    public modules ending with `File` or `FileParser`.
+    Inspect package resources first. A missing provider is normal, while an
+    import error inside a declared provider must surface to the caller.
     """
+    from importlib.resources import files
 
+    declarations = []
+    for package in sorted(files(_BUILTIN_SCAN_ROOT_PACKAGE_NAME).iterdir(), key=lambda p: p.name):
+        if not package.is_dir() or package.name.startswith("_"):
+            continue
+        # Python 3.10 Traversable.joinpath takes a single component.
+        resource = package
+        *parents, leaf = module.split(".")
+        for part in parents:
+            resource = resource.joinpath(part)
+        if resource.joinpath(leaf + ".py").is_file():
+            implementation = import_module(
+                f"{_BUILTIN_SCAN_ROOT_PACKAGE_NAME}.{package.name}.{module}"
+            )
+            declarations.append(getattr(implementation, attribute))
+    return tuple(declarations)
+
+
+def _discover_builtin_codec_module_names() -> list[str]:
+    """Discover file models and file parsers, never compatibility import paths."""
     import importlib
     import pkgutil
 
     discovered: list[str] = []
+
     root_pkg = importlib.import_module(_BUILTIN_SCAN_ROOT_PACKAGE_NAME)
     root_path = getattr(root_pkg, "__path__", None)
     if root_path is None:
@@ -59,7 +80,10 @@ def _discover_builtin_codec_module_names() -> list[str]:
         base = parts[-1]
         if any(part.startswith("_") for part in parts):
             continue
-        if not base.endswith(("File", "FileParser")):
+        if not (
+            (parts[-2] == "models" and base.endswith("File"))
+            or (parts[-2] == "parsers" and base.endswith("FileParser"))
+        ):
             continue
         discovered.append(mod.name)
     return discovered
@@ -76,18 +100,6 @@ def _register_module_codecs(module_name: str, registry: Any) -> None:
             f"Builtin module {module_name!r} has non-callable attribute 'register'."
         )
     register(registry)
-
-
-def _register_openbabel_fallback(registry: Any) -> None:
-    from molop.io.codecs.openbabel_reader import register_openbabel_fallback_reader
-
-    register_openbabel_fallback_reader(registry)
-
-
-def _register_cml_writer(registry: Any) -> None:
-    from molop.io.codecs.cml_codec import register as register_cml
-
-    register_cml(registry)
 
 
 def _iter_entry_points(group: str):
@@ -162,8 +174,6 @@ def load_builtin_codecs(registry) -> None:
         module_names = sorted(set(_discover_builtin_codec_module_names()))
         for module_name in module_names:
             _register_module_codecs(module_name, registry)
-        _register_cml_writer(registry)
-        _register_openbabel_fallback(registry)
 
 
 __all__ = [

@@ -14,14 +14,17 @@ from molop.io import AutoParser, codec_registry
 from molop.io._output_paths import (
     check_output_paths,
     check_transform_paths,
+    model_input_paths,
     protect_input_paths,
-    sidecar_input_paths,
     staged_output,
 )
-from molop.io.codec_types import ParseOptions
+from molop.io.codec_types import FileBundle, ParseOptions
+from molop.io.codecs._export.prepared import batch_export_context
 from molop.io.export_report import ExportFailure, ExportOutcome, ExportReport, export_failure
 from molop.io.FileBatchModelDisk import (
     FileBatchModelDisk,
+    FilterMode,
+    FilterState,
     calculation_error_state,
     normalize_filter_value,
 )
@@ -98,9 +101,10 @@ class OperationParams(CliModel):
 
 
 class FilterStateParams(OperationParams):
-    state: Literal["ts", "error", "opt", "normal", "thermal", "no-img"]
+    state: FilterState
     negate: bool = False
     n_jobs: int = -1
+    mode: FilterMode = "file"
 
 
 class FilterValueParams(OperationParams):
@@ -173,17 +177,22 @@ class FormatTransformParams(OperationParams):
             # Standalone callers can prepare an output directory without a
             # batch. The CLI also has the inputs, so validate them before mkdir.
             if batch is not None and not self.output_dir.exists():
-                codec_registry.writer_requires_graph(
+                layouts = codec_registry.default_registry.file_output_layouts(
                     self.format, graph_policy=kwargs.get("graph_policy")
                 )
                 check_transform_paths(
                     batch,
                     str(self.output_dir),
-                    codec_registry.get_writer_output_extension(self.format),
+                    layouts,
                     kwargs["frame"],
                     self.embed,
                     skip_missing_frames=self.return_report,
+                    options=self.format_options,
+                    capture_inputs=False,
                 )
+                if layouts[0].members:
+                    # Directory writers create their own tree after validation.
+                    return kwargs
             self.output_dir.mkdir(parents=True, exist_ok=True)
         return kwargs
 
@@ -270,6 +279,12 @@ class OperationCall(CliModel):
     spec: OperationSpec
     params: OperationParams
 
+    @property
+    def return_kind(self) -> ReturnKind:
+        if isinstance(self.params, FilterStateParams) and self.params.mode == "frame":
+            return "terminal"
+        return self.spec.return_kind
+
 
 class BatchPlan(CliModel):
     input: BatchInputConfig
@@ -298,7 +313,7 @@ def validate_plan(plan: BatchPlan) -> None:
         raise CliUsageError("--report cannot be combined with operation commands.")
     for index, operation in enumerate(plan.operations):
         is_last = index == len(plan.operations) - 1
-        if operation.spec.return_kind == "terminal" and not is_last:
+        if operation.return_kind == "terminal" and not is_last:
             raise CliUsageError(
                 f"{operation.spec.cli_name} returns non-FileBatchModelDisk "
                 "and must be the last operation."
@@ -350,7 +365,7 @@ def execute_plan(plan: BatchPlan) -> object:
         )
         if plan.input.sidecars:
             protected_paths += tuple(
-                path for file in state.batch for path in sidecar_input_paths(file)
+                path for file in state.batch for path in model_input_paths(file)
             )
         state = state.batch
     with protect_input_paths(protected_paths):
@@ -403,6 +418,8 @@ def render_result(result: object, plan: BatchPlan) -> None:
             }
             _render_json_or_text(groups, plan.input.output_format)
             return
+        if isinstance(params, FormatTransformParams):
+            result = {path: _display_output(data) for path, data in result.items()}
         _render_json_or_text(result, plan.input.output_format)
         return
 
@@ -415,6 +432,14 @@ def render_result(result: object, plan: BatchPlan) -> None:
         return
 
     if isinstance(result, list):
+        if isinstance(params, FilterStateParams) and params.mode == "frame":
+            if plan.input.output_format == "json":
+                rows = [{"file_path": f.file_path, "frame_id": f.frame_id} for f in result]
+                _render_json_or_text(rows, "json")
+            else:
+                for frame in result:
+                    click.echo(f"{frame.file_path}\t{frame.frame_id}")
+            return
         _render_json_or_text(result, plan.input.output_format)
         return
 
@@ -444,7 +469,11 @@ def _execute_operation(
     method = getattr(batch, operation.spec.method_name)
     if isinstance(operation.params, FormatTransformParams):
         if operation.params.check:
-            return batch.check_export(**operation.params.method_kwargs(input_config, batch=batch))
+            # CLI checks emit metadata and never consume a second-stage payload.
+            with batch_export_context(retain=False):
+                return batch.check_export(
+                    **operation.params.method_kwargs(input_config, batch=batch)
+                )
         if operation.params.return_report:
             try:
                 args = operation.params.method_kwargs(input_config, batch=batch)
@@ -480,7 +509,16 @@ def _execute_operation(
     return result
 
 
-def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
+def parse_dynamic_options(tokens: Sequence[str], *, format_id: str | None = None) -> dict[str, Any]:
+    """Decode CLI values using the same writer signatures as option completion."""
+    if not tokens:
+        return {}
+    formats = [format_id] if format_id else codec_registry.get_supported_writer_formats()
+    kinds: dict[str, set[str]] = {}
+    for target in formats:
+        for spec in codec_registry.get_writer_option_specs(target):
+            for name in (spec.name, *spec.aliases):
+                kinds.setdefault(name, set()).update(spec.value_kinds)
     options: dict[str, Any] = {}
     index = 0
     while index < len(tokens):
@@ -497,7 +535,7 @@ def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
         index += 1
 
         if separator:
-            options[key] = _coerce_dynamic_value(key, inline)
+            options[key] = _coerce_dynamic_value(key, inline, kinds.get(key, set()))
             continue
         if key.startswith("no_"):
             options[key[3:]] = False
@@ -507,32 +545,32 @@ def parse_dynamic_options(tokens: Sequence[str]) -> dict[str, Any]:
             options[key] = True
             continue
 
-        options[key] = _coerce_dynamic_value(key, tokens[index])
+        options[key] = _coerce_dynamic_value(key, tokens[index], kinds.get(key, set()))
         index += 1
 
     return options
 
 
-def _coerce_dynamic_value(key: str, value: str) -> object:
-    if key in {"rem", "sections", "options"} or (key == "grid" and value.lstrip().startswith("{")):
+def _coerce_dynamic_value(key: str, value: str, kinds: set[str]) -> object:
+    containers = kinds & {"array", "object"}
+    if containers and (
+        kinds == containers
+        or ("array" in containers and value.lstrip().startswith("["))
+        or ("object" in containers and value.lstrip().startswith("{"))
+    ):
+        name = key.replace("_", "-")
         try:
-            mapping = json.loads(value)
+            parsed = json.loads(value)
         except json.JSONDecodeError as exc:
-            raise CliUsageError(f"Invalid --{key} JSON. {exc.msg}") from exc
-        if not isinstance(mapping, dict):
-            raise CliUsageError(f"--{key} expects a JSON object.")
-        return mapping
-    if key in {
-        "method",
-        "basis_set",
-        "task",
-        "comment",
-        "title_card",
-        "keywords",
-        "route_section",
-        "additional_sections",
-        "suffix",
-    }:
+            if "text" in kinds and len(value.splitlines()) > 1:
+                return value  # A native document may start with a bracketed title.
+            raise CliUsageError(f"Invalid --{name} JSON. {exc.msg}") from exc
+        if ("array" in containers and isinstance(parsed, list)) or (
+            "object" in containers and isinstance(parsed, dict)
+        ):
+            return parsed
+        raise CliUsageError(f"--{name} expects a JSON {' or '.join(sorted(containers))}.")
+    if "text" in kinds and "scalar" not in kinds:
         return value
     lowered = value.lower()
     if lowered == "true":
@@ -564,6 +602,18 @@ def _render_paths(paths: list[str], *, output_format: OutputFormat) -> None:
         return
     for path in paths:
         click.echo(path)
+
+
+def _display_output(value: object) -> object:
+    """Expose text previews without printing binary dependencies or their repr."""
+    if isinstance(value, FileBundle):
+        return {
+            name: {"binary_bytes": len(data)} if isinstance(data, bytes) else data
+            for name, data in value.items()
+        }
+    if isinstance(value, list):
+        return [_display_output(item) for item in value]
+    return value
 
 
 def _render_json_or_text(value: object, output_format: OutputFormat) -> None:
@@ -769,7 +819,7 @@ def _spec(
 OPERATION_REGISTRY: dict[str, OperationSpec] = {
     spec.cli_name: spec
     for spec in (
-        _spec("filter-state", "filter_state", FilterStateParams),
+        _spec("filter-state", "filter_state", FilterStateParams, return_kind="batch"),
         _spec("filter-value", "filter_value", FilterValueParams),
         _spec("filter-by-codec", "filter_by_codec_id", FilterByCodecParams),
         _spec("sample", "sample", SampleParams),

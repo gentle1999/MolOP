@@ -7,6 +7,8 @@ the [ORCA output](orcaout.md), `AutoFileParser("ion.out", sidecars=True)`
 also reads the adjacent `ion.json`. You can read the export on its own.
 Binary `.gbw` files and JSON property summaries alone are unsupported.
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `orca/`.
+
 ```python
 from molop import AutoFileParser
 

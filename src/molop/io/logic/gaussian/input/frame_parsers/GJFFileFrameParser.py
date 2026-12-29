@@ -28,7 +28,9 @@ from molop.io.logic.gaussian.input.frame_parsers._gjf_extractors import (
     skip_gjf_blank_indices,
 )
 from molop.io.logic.gaussian.input.GaussianInputParsing import (
+    find_gjf_connectivity,
     parse_gjf_additional_sections,
+    parse_gjf_connectivity,
     parse_gjf_link0_commands,
     parse_gjf_molecule_specifications,
     parse_gjf_route_section,
@@ -76,8 +78,7 @@ class GJFFileFrameParserMixin:
     ) -> GJFParsePhase:
         context.route_start = find_first_gjf_route_index(context.lines)
         if context.route_start is None:
-            self._set_additional_sections(result, context.block.strip("\n"))
-            return GJFParsePhase.DONE
+            raise ValueError("Each GJF job requires a route section")
 
         link0_raw = join_gjf_lines(context.lines, 0, context.route_start)
         result.set("link0_commands", parse_gjf_link0_commands(link0_raw))
@@ -91,12 +92,10 @@ class GJFFileFrameParserMixin:
         result.set("route_section", route)
         context.has_allcheck, context.has_checkpoint = gjf_route_flags(route.semantic_route)
 
-        if context.route_blank_idx is None:
-            self._set_additional_sections(result, "")
-            return GJFParsePhase.DONE
-
-        context.section_start = skip_gjf_blank_indices(context.lines, context.route_blank_idx + 1)
+        context.section_start = skip_gjf_blank_indices(context.lines, route_end + 1)
         if context.section_start >= len(context.lines):
+            if not context.has_allcheck:
+                raise ValueError("GJF title card section is required and cannot be empty")
             self._set_additional_sections(result, "")
             return GJFParsePhase.DONE
 
@@ -133,10 +132,7 @@ class GJFFileFrameParserMixin:
                 )
                 return GJFParsePhase.DONE
 
-            title_raw = join_gjf_lines(context.lines, context.section_start, len(context.lines))
-            result.set("title_card", parse_gjf_title_card(title_raw))
-            self._set_additional_sections(result, "")
-            return GJFParsePhase.DONE
+            raise ValueError("Missing or invalid GJF charge and multiplicity")
 
         title_raw = join_gjf_lines(context.lines, context.section_start, context.charge_idx)
         if not title_raw.strip():
@@ -184,6 +180,38 @@ class GJFFileFrameParserMixin:
             result,
             join_gjf_lines(context.lines, context.additional_start, len(context.lines)),
         )
+        geom = result.fields["route_section"].semantic_route.geom_options
+        if geom.reads_connectivity_table and not (context.has_checkpoint or context.has_allcheck):
+            sections = result.fields["parsed_additional_sections"]
+            index = find_gjf_connectivity([section.raw for section in sections])
+            if index is None:
+                raise ValueError("Geom=Connectivity requires an explicit connectivity section")
+            section = sections[index]
+            spec = result.fields["molecule_specifications"]
+            centers = spec.connectivity_centers()
+            table = parse_gjf_connectivity(section.raw, centers)
+            section.section_type = "connectivity"
+            # Ghost and dummy records have their own center numbering. Preserve
+            # the source text, but do not map such rows onto a real-atom graph.
+            if 0 not in centers:
+                result.set("gaussian_connectivity", table)
+                if all(
+                    (
+                        len(spec.molecule_fragments) == 1
+                        or (frag.total_charge == 0 and frag.spin_multiplicity == 1)
+                    )
+                    and not any(atom.charge is not None for atom in frag.atom_specifications)
+                    for frag in spec.molecule_fragments
+                ):
+                    mol = table.topology(spec.coords(), spec.total_charge, spec.spin_multiplicity)
+                    if mol is not None:
+                        result.update(
+                            {
+                                "provided_topology": mol,
+                                "charge": spec.total_charge,
+                                "multiplicity": spec.spin_multiplicity,
+                            }
+                        )
         return GJFParsePhase.DONE
 
     def _parse_block_to_result(self, block: str) -> ModelParseResult:

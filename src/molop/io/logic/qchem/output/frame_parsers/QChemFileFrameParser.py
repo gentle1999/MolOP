@@ -25,6 +25,8 @@ from molop.io.logic.qchem.output.frame_parsers._sections import QChemSections
 from molop.io.logic.qchem.output.frame_parsers._vibrations import thermochemistry, vibrations
 from molop.io.logic.qchem.output.locators import principal_output
 from molop.io.logic.qchem.output.parsers._checkpoint import QCHEM_CHECKPOINT
+from molop.io.logic.qm.sidecars import QMSidecars
+from molop.io.logic.wavefunction.parsers.WavefunctionFileParser import CUBE, MOLDEN, WFN
 
 
 class QChemParsePhase(Enum):
@@ -56,7 +58,12 @@ _TABLE_PHASES = (
 
 
 class QChemFileFrameParserMixin:
-    sidecar_handler: ClassVar[SidecarHandler | None] = QCHEM_CHECKPOINT.sidecars
+    sidecar_handler: ClassVar[SidecarHandler | None] = QMSidecars(
+        ((QCHEM_CHECKPOINT.companion(), MOLDEN, WFN), (CUBE,)),
+        compare_spin=True,
+        # Symmetry-resolved levels are printed to three decimals in hartree.
+        orbital_atol=5.1e-4,
+    )
 
     def _run_orientation_phase(
         self, state: QChemSections, result: ModelParseResult
@@ -158,3 +165,11 @@ class QChemFileFrameParserMemory(QChemFileFrameParserMixin, BaseFrameParser[QChe
 
 class QChemFileFrameParserDisk(QChemFileFrameParserMixin, BaseFrameParser[QChemFileFrameDisk]):
     _file_frame_class_ = QChemFileFrameDisk
+
+
+class QChemFchkFileFrameParserMemory(QChemFileFrameParserMemory):
+    sidecar_handler: ClassVar[SidecarHandler | None] = None
+
+
+class QChemFchkFileFrameParserDisk(QChemFileFrameParserDisk):
+    sidecar_handler: ClassVar[SidecarHandler | None] = None

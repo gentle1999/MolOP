@@ -74,6 +74,20 @@ def test_cube_units_skew_axes_and_effective_charges(label, kind, unit):
     assert frame.topology_reconstruction_status is None
 
 
+def test_strided_cube_records_restart_at_each_xy_pair_and_keep_float_precision():
+    values = np.linspace(-1, 1, 2 * 2 * 517 * 3).reshape(2, 2, 517, 3)[:, :, ::-1, :]
+    values[0, 0, 0] = [-0.0, 1e-300, 1e100]
+    grid = ScalarGrid(origin=np.zeros(3), axes=np.eye(3), values=values)
+    text = AutoMemoryParser(CUBE)[0].format_transform("cube", grid=grid)
+    expected = [
+        " ".join(f"{v: .16E}" for v in row[i : i + 6])
+        for row in values.reshape(4, -1)
+        for i in range(0, len(row), 6)
+    ]
+    assert text.splitlines()[7:] == expected
+    np.testing.assert_array_equal(AutoMemoryParser(text)[0].grid.values, values)
+
+
 def test_cube_channel_layout_and_permuted_loops():
     text = """Molecular orbital values
 OUTER LOOP: Z, MIDDLE LOOP: X, INNER LOOP: Y
@@ -119,6 +133,20 @@ def test_negative_counts_and_structure_only():
     partial = AutoMemoryParser(legacy.split(" 1.75")[0], only_extract_structure=True)[0]
     assert partial.grid is None and partial.atoms == [8]
     assert partial.check_export("cube").missing == ("grid",)
+
+
+def test_loop_order_in_first_cube_comment_is_applied_once():
+    loops = "OUTER LOOP: Z, MIDDLE LOOP: X, INNER LOOP: Y"
+    raw = CUBE.replace("MolOP", loops)
+    frame = AutoMemoryParser(raw)[0]
+    np.testing.assert_equal(frame.grid.values.ravel(), [1.75, 3.0, 2.0, -4.0])
+    text = frame.format_transform("cube")
+    assert "OUTER LOOP: X" in text.splitlines()[0]
+    assert AutoMemoryParser(text)[0].grid == frame.grid
+    with pytest.raises(ParseError, match="Conflicting"):
+        AutoMemoryParser(
+            raw.replace("Electron density", text.splitlines()[0]), parser_detection="cube"
+        )
 
 
 def test_no_atoms_and_nonstandard_order_on_a_field_label():
@@ -199,6 +227,7 @@ def test_dataset_identifiers_cover_one_and_multiple_lines(channels):
         (" 1 0 0 -1", " -1 0 0 -1 2"),
         (" 1 0 0 -1", " -1 0 0 -1"),
         (" 1 0 0 -1", " 1 0 0 -1 0"),
+        (" 8 6.0 1", " 0_8 6.0 1"),
         (" 2 0 0 3", " -2 0 0 3"),
         (" 2 0 0 3", " 0 0 0 3"),
         (" 1 0.1 2 0", " 1 0.1 0 0"),

@@ -11,11 +11,13 @@
 | Registry role | Reader, file writer, frame writer |
 | Data level | Coordinates and QM input semantics |
 
-Gaussian input parsing and canonical rendering cover Link0, route, title,
-molecule specification, Link1, and additional sections. The writer can render an
-existing GJF frame or construct Gaussian input from another coordinate-bearing format:
+MolOP reads and writes Link0 commands, the route, title, molecular specification,
+Link1 jobs and additional sections. For a new calculation, start with a frame
+that has elements, coordinates, charge and multiplicity. You can supply a missing
+charge or multiplicity with `charge=` or `multiplicity=` when exporting.
 
-Download the [shared ORCA example](../../../assets/examples/water_mp2.out), then run:
+Download the [ORCA water example](../../../assets/examples/water_mp2.out) and run
+this code in the same directory. It prints the first four lines of the Gaussian input.
 
 ```python
 from molop import AutoParser
@@ -29,9 +31,8 @@ rendered = frame.format_transform(
     coords_type="cartesian",
     chk=True,
 )
+print("\n".join(rendered.splitlines()[:4]))
 ```
-
-`rendered` is a string beginning like:
 
 ??? example "Rendered prefix"
 
@@ -42,21 +43,34 @@ rendered = frame.format_transform(
     #p wb97xd/def2tzvp opt freq
     ```
 
-Provide an explicit Gaussian `route_section` for cross-format conversion. The writer
-does not validate compatibility among methods, basis sets, tasks, and Gaussian versions.
+## Choose the route and geometry
 
-When generating a GJF from a Gaussian log or FCHK with coordinates, MolOP removes
-inherited checkpoint geometry selectors such as `Geom=AllCheck` so the selected
-frame appears in the output. Other instructions such as `Guess=Read` may still
-require a checkpoint. An explicit `route_section` or a GJF source keeps the
-requested checkpoint behavior.
+- Supply a native `route_section` or start a new job with `method` and `basis_set`.
+  For a new job, `task` defaults to `"sp"`. Supply the Link0 controls you want to use.
+  A new request clears inherited checkpoint directives and additional sections.
+- Without new settings, the writer can reuse a stored Gaussian route. A missing
+  or bare route such as `#p` produces a `template`. Check `frame.check_export("gjf").writer_modes`
+  and complete the route before submitting the job. The writer does not verify compatibility
+  with a particular Gaussian version.
+- `molecule_specifications=` can supply a Gaussian molecule, including the state line.
+  An explicit `Geom=Check` or `Geom=Checkpoint` route reads positions from the checkpoint
+  and still needs charge and multiplicity. `Geom=AllCheck` also takes the title and
+  state from the checkpoint. These routes cannot be combined with explicit coordinates
+  in `molecule_specifications` or `add_gjf_connectivity=True`.
+
+If you replace a molecule with explicit coordinates, the writer removes the
+inherited checkpoint geometry selector. It does the same when building a new
+molecule from Cartesian positions and a route inferred from `keywords`.
+It recognizes the latter when `qm_software` is Gaussian or when the software
+is unspecified and the keywords start with `#`. Other instructions such as `Guess=Read` may still
+require a checkpoint.
 
 | Feature | Support | Scope | Limits |
 | ------- | ------- | ----- | ------ |
 | <!-- feature-area:Fixture parse/render inventory -->Input structure and writing | Partial | Reads and normalizes Link0, route, title, molecule specification and additional sections. | Unrecognized options can retain raw text; full Gaussian grammar and version compatibility are not guaranteed. |
 | <!-- feature-area:Route semantics -->Route settings | Partial | Model chemistry, job types, dispersion, solvation, population requests, and HF handling are parsed into shared semantic containers. | `functional` is populated only for DFT/hybrid/double-hybrid semantics; unrecognized Gaussian method keywords may remain raw or unstructured. |
 | <!-- feature-area:Molecule specification -->Molecule specification | Partial | Cartesian, integer Cartesian, Z-matrix variables, free delimiters, fragments, and invalid-domain diagnostics. | Only the molecule-specification forms listed below are supported; not every ONIOM/MM extension is covered. |
-| <!-- feature-area:Additional sections -->Additional input sections | Partial | ModRedundant, GIC, NBO, structured rendering, and mixed-section diagnostics. | Mixed GIC/ModRedundant sections intentionally fall back to unknown with diagnostics. |
+| <!-- feature-area:Additional sections -->Additional input sections | Partial | Connectivity, ModRedundant, GIC, NBO, structured rendering, and mixed-section diagnostics. | Mixed GIC/ModRedundant sections intentionally fall back to unknown with diagnostics. |
 | <!-- feature-area:Link1, includes, and writer options -->Link1, includes and writer options | Partial | Link1 uses exact source spans with blank-line validation; Geom=AllCheck and checkpoint propagation during transform are supported. | `@include` crosses source artifacts and cannot be represented by the current single-artifact `SourceSpan`, so parsing rejects it with `MOL.PARSE.GJF_INCLUDE_PROVENANCE_UNSUPPORTED`; not every Gaussian writer option is covered. |
 
 For a new job, pass `method`, `basis_set` and `task` as shown in the
@@ -65,6 +79,25 @@ For a new job, pass `method`, `basis_set` and `task` as shown in the
 `#p PBE1PBE/Def2TZVP Force`. The reader reports `Force` as a `gradient` task
 and retains the keyword in `source_keywords`. Explicit `charge` and
 `multiplicity` apply only to this output.
+
+## Connectivity
+
+The table requested by `Geom=Connectivity` is available as `frame.gaussian_connectivity`.
+Its `atoms` field records the element order. Its `bonds` field is a sequence of
+zero-based `(i, j, order)` tuples. Gaussian uses one-based indices and lists
+each pair once at either endpoint.
+
+When charge, spin and valences establish a complete graph, the frame reports
+`topology_reconstruction_status == "provided"`. Fractional orders, unresolved
+atomic charges or incomplete valences leave the original connection table
+available separately. In particular, `1.5` alone does not establish aromaticity.
+
+The default `add_gjf_connectivity=False` keeps an existing native section.
+With `True`, the writer uses an explicit section or a stored table with known
+orders first. It emits one route option and one table. It requests a graph
+only when no usable table is available. A replacement molecule needs its own
+table or a structure from which one can be generated. A connection table alone
+cannot express dative direction, hydrogen counts or stereo assignments.
 
 ## Gaussian Input Capability Matrix
 
@@ -93,8 +126,8 @@ same calculation meaning in structured fields.
 | Free-format coordinate delimiters | Partial | Partial | Supported | Unsupported | Covered comma, tab, and `/` forms parse; output is space-delimited. |
 | Cartesian/internal coordinate conversion | Not applicable | Supported | Partial | Not applicable | Conversion with dummy or ghost atoms raises `ValueError`. Keep Cartesian coordinates when atoms are frozen or the generated Z-matrix would use collinear references. |
 | Fragment molecule specification | Partial | Supported | Supported | Unsupported | Each atom declares `Fragment=n` with consecutive fragment IDs starting at 1. Interleaved fragments retain their atom order and Z-matrix references can span fragments. |
-| [Checkpoint geometry](https://thiele.ruc.dk/~spanget/help/k_geom.htm) | Supported | Partial | Partial | Unsupported | `Geom=AllCheck` omits the title, charge, multiplicity and coordinates. `Geom=Check` and `Geom=Checkpoint` retain the title, charge and multiplicity but omit coordinates. MolOP does not read external binary checkpoints. |
-| Connectivity section | Partial | Unsupported | Partial | Unsupported | `add_gjf_connectivity=True` regenerates bonds from the output geometry. Missing or unverified graphs raise `ValueError` before writing. Coordinate-only output remains available. |
+| [Checkpoint geometry](https://gaussian.com/geom/) | Supported | Partial | Partial | Unsupported | `Geom=AllCheck` omits the title, charge, multiplicity and coordinates. `Geom=Check` and `Geom=Checkpoint` retain the title, charge and multiplicity but omit coordinates. MolOP does not read external binary checkpoints. |
+| `Geom=Connectivity` | Supported | Partial | Supported | Unsupported | Preserves pairs and orders. Output normalizes indices, order of entries and numeric formatting. |
 | ModRedundant | Partial | Partial | Supported | Unsupported | Covered line forms are structured; complex or unknown commands may fall back to an unknown/raw additional section. |
 | GIC | Partial | Partial | Supported | Unsupported | Labels, options, functions, arguments, and standalone actions are parsed; complete Gaussian GIC grammar is not claimed. |
 | `$NBO ... $END` | Partial | Partial | Supported | Unsupported | Header, commands, and footer are stored; individual NBO commands are not semantically validated. |
@@ -124,7 +157,7 @@ References: [Gaussian input reference](https://gaussian.com/input/).
 | <!-- parsing-basis:Fixture parse/render inventory -->Input structure and writing | `%Link0`; `# route`; `title`; `charge/multiplicity`; `molecule and trailing sections` | Read Link0, route, title, charge, multiplicity, molecule specification and additional sections. Writing normalizes whitespace and coordinates without checking Gaussian-version compatibility. |
 | <!-- parsing-basis:Route semantics -->Route settings | `HF/DFT/post-HF method/basis tokens`; `Opt/Freq/TD/SCRF/Pop` | `model_chemistry`, task/resource/excited-state/population/solvation requests derive from bounded token mappings. A requested property is not an observed result; unknown options remain raw. |
 | <!-- parsing-basis:Molecule specification -->Molecule specification | `Cartesian or Z-matrix records`; `variables`; `fragment charge/spin pairs` | Retain molecule specification, fragments, labels, dummy/ghost and frozen markers; derive Cartesian coordinates only for supported internal-coordinate cases. Lengths use Å; angles use degrees. |
-| <!-- parsing-basis:Additional sections -->Additional input sections | `ModRedundant/GIC records`; `$NBO ... $END`; `trailing blocks` | Classify supported additional sections into typed input objects. Mixed or unrecognized grammar is retained as unknown with diagnostics, not invented output properties. |
+| <!-- parsing-basis:Additional sections -->Additional input sections | `Geom=Connectivity`, `ModRedundant/GIC records`, `$NBO ... $END`, `trailing blocks` | Classify supported additional sections into typed input objects. Mixed or unrecognized grammar is retained as unknown with diagnostics, not invented output properties. |
 | <!-- parsing-basis:Link1, includes, and writer options -->Link1, includes and writer options | `--Link1--`; `blank-line boundaries`; `%chk/%oldchk`; `@include`; `Geom=AllCheck` | Preserve source spans for steps; checkpoint chains and output paths follow writer policy. external files are not expanded; @include reports an unsupported-input error. |
 
 <!-- parsing-basis:end -->

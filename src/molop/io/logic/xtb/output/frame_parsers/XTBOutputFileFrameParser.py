@@ -21,8 +21,10 @@ from molop.io.logic.xtb.output.parsers._companions import supplement_xtb_result
 from molop.io.logic.xtb.output.parsers._gxtb_extractors import (
     extract_gxtb_electronic,
     extract_gxtb_energy,
+    gxtb_source_atoms,
 )
 from molop.io.logic.xtb.output.parsers._xtb_auxiliary import extract_auxiliary
+from molop.io.logic.xtb.output.parsers._xtb_derivatives import xyz_version
 from molop.io.logic.xtb.output.parsers._xtb_localized import extract_localized_orbitals
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     extract_xtb_bond_orders,
@@ -40,6 +42,7 @@ from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     extract_xtb_timings,
     extract_xtb_vibrations,
     split_xtb_vertical_sections,
+    xtb_source_atoms,
 )
 
 
@@ -60,6 +63,10 @@ class XTBOutputParsePhase(Enum):
     DONE = auto()
 
 
+def _observed_atoms(result: ModelParseResult) -> list[int]:
+    return result.fields.get("atoms") or result.fields.get("source_atomic_numbers", [])
+
+
 class XTBOutputFileFrameParserMixin:
     sidecar_handler: ClassVar[SidecarHandler | None] = supplement_xtb_result
 
@@ -67,16 +74,32 @@ class XTBOutputFileFrameParserMixin:
         self,
         text: str,
         result: ModelParseResult,
+        context: FrameParseContext,
+        *,
+        standalone: bool,
     ) -> XTBOutputParsePhase:
-        atoms, coords, precision, source_label = extract_xtb_coords(text)
-        if atoms is not None and coords is not None:
-            result.set("atoms", atoms)
-            result.set("coords", coords)
-            if cast(_HasParseMethod, self).capture_source_evidence:
-                result.set("coordinate_source", "observed")
-                result.set("coordinate_provenance", f"xTB {source_label} in source atom order")
-                if precision is not None:
-                    result.set("coordinate_decimal_places", precision)
+        if standalone:
+            numbers = gxtb_source_atoms(text)
+            count = len(numbers) or None
+        else:
+            atoms, coords, precision, source_label = extract_xtb_coords(text)
+            if atoms is not None and coords is not None:
+                result.set("atoms", atoms)
+                result.set("coords", coords)
+                if cast(_HasParseMethod, self).capture_source_evidence:
+                    result.set("coordinate_source", "observed")
+                    result.set("coordinate_provenance", f"xTB {source_label} in source atom order")
+                    if precision is not None:
+                        result.set("coordinate_decimal_places", precision)
+                return XTBOutputParsePhase.STRUCTURE_ONLY_CHECK
+            reference = (context.source_records or {}).get("vertical", (text, {}))[0]
+            numbers, count = xtb_source_atoms(reference)
+        # These are axes for atom-indexed properties and sidecar checks.
+        # They do not constitute an exportable geometry.
+        if numbers:
+            result.set("source_atomic_numbers", numbers)
+        if count:
+            result.set("source_atom_count", count)
         return XTBOutputParsePhase.STRUCTURE_ONLY_CHECK
 
     def _run_structure_only_check(self, *, standalone: bool) -> XTBOutputParsePhase:
@@ -105,7 +128,7 @@ class XTBOutputFileFrameParserMixin:
             result.set("energies", energies)
         if (gradient := extract_xtb_final_gradient_norm(text)) is not None:
             result.set("final_gradient_norm", gradient)
-        atoms = result.fields.get("atoms")
+        atoms = _observed_atoms(result)
         ions = {}
         for kind, section in ion_sections.items():
             properties = {
@@ -117,7 +140,9 @@ class XTBOutputFileFrameParserMixin:
                 "final_gradient_norm": extract_xtb_final_gradient_norm(section),
                 "molecular_orbitals": extract_xtb_orbitals(section),
                 "charge_spin_populations": extract_xtb_populations(section, atoms),
-                "bond_orders": extract_xtb_bond_orders(section, len(atoms or []), atoms=atoms),
+                "bond_orders": extract_xtb_bond_orders(
+                    section, len(result.fields.get("atoms", [])), atoms=atoms
+                ),
                 "polarizability": extract_xtb_dipole(section),
             }
             # A delta-SCC value alone is a transition property, not an observed
@@ -144,10 +169,12 @@ class XTBOutputFileFrameParserMixin:
 
     @staticmethod
     def _run_populations_phase(text: str, result: ModelParseResult) -> XTBOutputParsePhase:
-        if populations := extract_xtb_populations(text, result.fields.get("atoms")):
+        atoms = _observed_atoms(result)
+        if populations := extract_xtb_populations(text, atoms):
             result.set("charge_spin_populations", populations)
-        atoms = result.fields.get("atoms", [])
-        if bond_orders := extract_xtb_bond_orders(text, len(atoms), atoms=atoms):
+        if bond_orders := extract_xtb_bond_orders(
+            text, len(result.fields.get("atoms", [])), atoms=atoms
+        ):
             result.set("bond_orders", bond_orders)
         return XTBOutputParsePhase.RESPONSE
 
@@ -165,10 +192,16 @@ class XTBOutputFileFrameParserMixin:
         text: str, result: ModelParseResult, context: FrameParseContext, *, standalone: bool
     ) -> XTBOutputParsePhase:
         method = context.additional_data.get("method")
-        if vibrations := extract_xtb_vibrations(text, standalone=standalone, method=method):
-            atoms = result.fields.get("atoms")
-            if not atoms or compatible_mode_count(len(atoms), len(vibrations)):
-                result.set("vibrations", vibrations)
+        count = len(_observed_atoms(result)) or result.fields.get("source_atom_count", 0)
+        # Single-point stdout can omit coordinates while printing a complete
+        # indexed charge table, including standalone g-xTB's EEQ table.
+        if not count and (populations := result.fields.get("charge_spin_populations")):
+            count = len(next(iter(populations.populations.values())).values)
+        vibrations = extract_xtb_vibrations(
+            text, standalone=standalone, method=method, atom_count=count
+        )
+        if vibrations and (not count or compatible_mode_count(count, len(vibrations))):
+            result.set("vibrations", vibrations)
         if standalone:
             return XTBOutputParsePhase.STATUS
         return XTBOutputParsePhase.THERMOCHEMISTRY
@@ -219,15 +252,15 @@ class XTBOutputFileFrameParserMixin:
         result = ModelParseResult()
         if kind:
             phase = XTBOutputParsePhase.AUXILIARY
-        elif standalone:
-            result.set("qm_software", "g-xTB")
-            phase = XTBOutputParsePhase.STRUCTURE_ONLY_CHECK
         else:
-            result.set("qm_software", "xTB")
+            result.set("qm_software", "g-xTB" if standalone else "xTB")
             phase = XTBOutputParsePhase.STRUCTURE
         reference = text
         while phase is not XTBOutputParsePhase.DONE:
             if phase is XTBOutputParsePhase.AUXILIARY:
+                if kind == "xyz":
+                    # Concatenated optimization logs can span xTB builds.
+                    result.set("qm_software_version", xyz_version(text) or "")
                 result.update(
                     extract_auxiliary(
                         text,
@@ -240,7 +273,7 @@ class XTBOutputFileFrameParserMixin:
                 )
                 phase = XTBOutputParsePhase.DONE
             elif phase is XTBOutputParsePhase.STRUCTURE:
-                phase = self._run_structure_phase(text, result)
+                phase = self._run_structure_phase(text, result, context, standalone=standalone)
             elif phase is XTBOutputParsePhase.STRUCTURE_ONLY_CHECK:
                 phase = self._run_structure_only_check(standalone=standalone)
             elif phase is XTBOutputParsePhase.GXTB_ENERGY:
@@ -251,7 +284,7 @@ class XTBOutputFileFrameParserMixin:
                 )
                 phase = XTBOutputParsePhase.GXTB_ELECTRONIC
             elif phase is XTBOutputParsePhase.GXTB_ELECTRONIC:
-                result.update(extract_gxtb_electronic(text))
+                result.update(extract_gxtb_electronic(text, _observed_atoms(result)))
                 phase = XTBOutputParsePhase.VIBRATIONS
             elif phase is XTBOutputParsePhase.ENERGY:
                 if context.source_records is None:
@@ -263,9 +296,7 @@ class XTBOutputFileFrameParserMixin:
                 phase = self._run_orbitals_phase(reference, result, context)
             elif phase is XTBOutputParsePhase.POPULATIONS:
                 phase = self._run_populations_phase(reference, result)
-                if properties := extract_xtb_single_point_properties(
-                    text, result.fields.get("atoms")
-                ):
+                if properties := extract_xtb_single_point_properties(text, _observed_atoms(result)):
                     result.set("single_point_properties", properties)
             elif phase is XTBOutputParsePhase.RESPONSE:
                 phase = self._run_response_phase(reference, result)

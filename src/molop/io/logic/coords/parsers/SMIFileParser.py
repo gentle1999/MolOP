@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-12-14 23:30:46
-LastEditors: TMJ
-LastEditTime: 2025-12-14 23:41:30
-Description: 请填写简介
-"""
+"""Locate SMILES records in text from disk or memory."""
 
 from __future__ import annotations
 
@@ -13,6 +7,8 @@ from typing import TYPE_CHECKING, ClassVar
 
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
+from molop.io.codec_types import ReaderDetection
+from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.coords.frame_models.SMIFileFrame import SMIFileFrameDisk, SMIFileFrameMemory
 from molop.io.logic.coords.frame_parsers.SMIFileFrameParser import (
     SMIFileFrameParserDisk,
@@ -63,38 +59,11 @@ class SMIFileParserDisk(
 
 
 def register(registry: Registry) -> None:
-    """Register this file parser as a reader codec.
-
-    Called by lazy activation via `molop.io.codecs.catalog`.
-    """
-
-    from typing import cast
-
-    from molop.io.codecs._shared.reader_helpers import (
-        ParserDiskReader,
-        ReaderCodec,
-        StructureLevel,
-        extensions_for_parser,
+    # Single-token names in other documents can also be valid SMILES.
+    register_parser_reader(
+        registry,
+        SMIFileParserDisk,
+        SMIFileParserMemory,
+        priority=50,
+        detection=ReaderDetection(fallback_only=True),
     )
-
-    extensions = frozenset(extensions_for_parser(SMIFileParserDisk))
-    # Prefer readers with explicit document structure during memory detection.
-    priority = 50
-
-    @registry.reader_factory(
-        format_id=SMIFileParserDisk.format_id,
-        extensions=extensions,
-        priority=priority,
-    )
-    def _factory() -> ReaderCodec:
-        return cast(
-            ReaderCodec,
-            ParserDiskReader(
-                format_id=SMIFileParserDisk.format_id,
-                extensions=extensions,
-                level=StructureLevel.COORDS,
-                parser_cls=SMIFileParserDisk,
-                priority=priority,
-                memory_parser_cls=SMIFileParserMemory,
-            ),
-        )

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from shutil import copyfile
 
 import click
 import pytest
@@ -111,6 +112,136 @@ def test_dynamic_format_options_parse_generic_click_extras() -> None:
     }
 
 
+def test_cli_decodes_structured_options_and_preserves_literal_text_by_writer():
+    assert parse_dynamic_options(
+        ["--options", '{"nprocshared": 3}', "--suffix", "001", "--route", "#p HF/3-21g"],
+        format_id="gjf",
+    ) == {"options": {"nprocshared": 3}, "suffix": "001", "route": "#p HF/3-21g"}
+    assert parse_dynamic_options(["--comment", "[1, 2]"], format_id="xyz") == {"comment": "[1, 2]"}
+    assert parse_dynamic_options(["--kpoints", "[2, 3, 4]"], format_id="kpoints") == {
+        "kpoints": [2, 3, 4]
+    }
+    raw = "[mesh]\n0\nGamma\n2 3 4\n0 0 0\n"
+    assert parse_dynamic_options(["--kpoints", raw], format_id="kpoints") == {"kpoints": raw}
+
+
+@pytest.mark.parametrize(
+    ("target", "value", "expected"),
+    [
+        ("incar", '{"NSW":0,"LWAVE":false}', "NSW = 0\nLWAVE = .FALSE.\n"),
+        ("incar", "NSW = 1 ! ionic step\n", "NSW = 1 ! ionic step\n"),
+        ("kpoints", "[2,2,1]", "MolOP KPOINTS\n0\nGamma\n2 2 1\n0 0 0\n"),
+        (
+            "kpoints",
+            '{"mesh":[4,3,1],"scheme":"mp","title":"001"}',
+            "001\n0\nMonkhorst-Pack\n4 3 1\n0 0 0\n",
+        ),
+    ],
+)
+def test_cli_vasp_controls_check_and_write(tmp_path, target, value, expected):
+    source = tmp_path / "source.xyz"
+    source.write_text("1\nHe\nHe 0 0 0\n")
+    output = tmp_path / "next"
+    args = [
+        "-q",
+        "parse",
+        str(source),
+        "--output-format",
+        "json",
+        "format-transform",
+        "--format",
+        target,
+        "--output-dir",
+        str(output),
+        f"--{target}={value}",
+    ]
+    plan = runner.invoke(app, [*args, "--check"])
+    assert plan.exit_code == 0, plan.output
+    assert not output.exists()
+    written = runner.invoke(app, [*args, "--report"])
+    assert written.exit_code == 0, written.output
+    path = output / f"source.{target}"
+    for result, status in ((plan, "ready"), (written, "written")):
+        (item,) = json.loads(result.stdout)["outcomes"]
+        assert item["status"] == status
+        assert item["writer_modes"] == ["settings"]
+        assert item["output_paths"] == [str(path)]
+    assert path.read_text() == expected
+
+
+def test_cli_directory_writer_preview_and_disk_share_the_same_plan(tmp_path):
+    source = tmp_path / "POSCAR"
+    source.write_text("Hydrogen\n1\n8 0 0\n0 8 0\n0 0 8\nH\n1\nDirect\n0 0 0\n")
+    potential = tmp_path / "H.pot"
+    raw = b"PAW_PBE H synthetic\r\n\xff\x00\r\nEnd of Dataset\r\n"
+    potential.write_bytes(raw)
+    output = tmp_path / "next"
+    args = [
+        "-q",
+        "parse",
+        str(source),
+        "--output-format",
+        "json",
+        "format-transform",
+        "--format",
+        "vaspinp",
+        "--incar",
+        '{"NSW":0}',
+        "--kpoints",
+        "[2,2,1]",
+        "--potcar",
+        str(potential),
+        "--require-potcar",
+    ]
+    preview = runner.invoke(app, args)
+    assert preview.exit_code == 0, preview.output
+    data = json.loads(preview.stdout)[str(source)]
+    assert "synthetic" not in preview.stdout
+    assert data["POTCAR"] == {"binary_bytes": len(raw)}
+    assert data["INCAR"] == "NSW = 0\n" and "2 2 1" in data["KPOINTS"]
+    args.extend(["--output-dir", str(output)])
+    plan = runner.invoke(app, [*args, "--check"])
+    assert plan.exit_code == 0, plan.output
+    assert not output.exists()
+    written = runner.invoke(app, [*args, "--report"])
+    assert written.exit_code == 0, written.output
+    directory = output / "POSCAR.vaspinp"
+    for result, status in ((plan, "ready"), (written, "written")):
+        (item,) = json.loads(result.stdout)["outcomes"]
+        assert item["status"] == status
+        assert item["writer_modes"] == ["mesh"]
+        assert set(item["output_paths"]) == {str(directory / name) for name in data}
+        assert "synthetic" not in result.stdout
+    assert (directory / "POTCAR").read_bytes() == raw
+    for name in ("POSCAR", "INCAR", "KPOINTS"):
+        assert (directory / name).read_text() == data[name]
+
+
+def test_cli_directory_writer_does_not_create_a_partial_directory(tmp_path):
+    source = tmp_path / "source.xyz"
+    source.write_text("1\nHe\nHe 0 0 0\n")
+    output = tmp_path / "not-created"
+    args = [
+        "-q",
+        "parse",
+        str(source),
+        "--output-format",
+        "json",
+        "format-transform",
+        "--format",
+        "vaspinp",
+        "--incar",
+        '{"KSPACING":0.3}',
+        "--output-dir",
+        str(output),
+    ]
+    for mode in ("--check", "--report"):
+        result = runner.invoke(app, [*args, mode])
+        (item,) = json.loads(result.stdout)["outcomes"]
+        assert item["status"] == "failed" and "cell" in item["failure"]["missing"]
+        assert not output.exists()
+
+
 def test_format_transform_completes_writer_formats() -> None:
     command = app.commands["parse"].commands["format-transform"]
     format_option = next(param for param in command.params if param.name == "target_format")
@@ -121,45 +252,31 @@ def test_format_transform_completes_writer_formats() -> None:
     assert [item.value for item in completions] == ["gjf"]
 
 
-def test_format_transform_completes_dynamic_options_for_target_format() -> None:
+@pytest.mark.parametrize(
+    "target,options,prefix,expected,help_text",
+    [
+        (
+            "sdf",
+            [],
+            "--e",
+            ["--embed-bond-orders", "--embed-nmr", "--embed-populations", "--engine"],
+            "Rendering backend used to generate the target format. Default: 'rdkit'.",
+        ),
+        ("orcainp", [], "--max", ["--maxcore"], None),
+        ("sdf", ["--engine"], "o", ["openbabel"], "Use Open Babel for rendering."),
+    ],
+    ids=["sdf-options", "orca-options", "sdf-engine"],
+)
+def test_format_transform_dynamic_completions(target, options, prefix, expected, help_text):
     command = app.commands["parse"].commands["format-transform"]
     extra_arg = next(param for param in command.params if param.name == "extra_args")
     ctx = click.Context(command)
-    ctx.params["target_format"] = "sdf"
-    ctx.args = ["--format", "sdf"]
-
-    completions = extra_arg.shell_complete(ctx, "--e")
-
-    assert [item.value for item in completions] == ["--engine"]
-    assert (
-        completions[0].help
-        == "Rendering backend used to generate the target format. Default: 'rdkit'."
-    )
-
-
-def test_format_transform_completes_orcainp_writer_dynamic_options() -> None:
-    command = app.commands["parse"].commands["format-transform"]
-    extra_arg = next(param for param in command.params if param.name == "extra_args")
-    ctx = click.Context(command)
-    ctx.params["target_format"] = "orcainp"
-    ctx.args = ["--format", "orcainp"]
-
-    completions = extra_arg.shell_complete(ctx, "--max")
-
-    assert [item.value for item in completions] == ["--maxcore"]
-
-
-def test_format_transform_completes_dynamic_option_values() -> None:
-    command = app.commands["parse"].commands["format-transform"]
-    extra_arg = next(param for param in command.params if param.name == "extra_args")
-    ctx = click.Context(command)
-    ctx.params["target_format"] = "sdf"
-    ctx.args = ["--format", "sdf", "--engine"]
-
-    completions = extra_arg.shell_complete(ctx, "o")
-
-    assert [item.value for item in completions] == ["openbabel"]
-    assert completions[0].help == "Use Open Babel for rendering."
+    ctx.params["target_format"] = target
+    ctx.args = ["--format", target, *options]
+    completions = extra_arg.shell_complete(ctx, prefix)
+    assert [item.value for item in completions] == expected
+    if help_text is not None:
+        assert completions[-1].help == help_text
 
 
 def test_format_transform_dynamic_completion_protocol_includes_help() -> None:
@@ -266,34 +383,80 @@ def test_registry_marks_chainable_and_terminal_operations() -> None:
     assert OPERATION_REGISTRY["to-summary-df"].return_kind == "terminal"
 
 
-def test_terminal_operation_cannot_be_followed_by_batch_operation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    called = False
+def test_filter_state_frame_mode_reports_only_matching_frames() -> None:
+    path = Path("tests/test_files/orca/output_files/local/test_ts_reopt_optts_orca.out").resolve()
+    args = ["-q", "parse", str(path)]
+    filters = [
+        "filter-state",
+        "--state",
+        "normal",
+        "filter-state",
+        "--state",
+        "ts",
+        "--mode",
+        "frame",
+    ]
+    text = runner.invoke(app, [*args, *filters])
+    assert text.exit_code == 0, text.output
+    assert text.stdout.splitlines() == [f"{path}\t0", f"{path}\t2"]
 
-    def _fail_if_called(*_args, **_kwargs):
-        nonlocal called
-        called = True
-        raise AssertionError("AutoParser must not be called for invalid plans")
+    args.extend(["--output-format", "json"])
+    inverse = runner.invoke(app, [*args, *filters, "--negate"])
+    assert inverse.exit_code == 0, inverse.output
+    assert json.loads(inverse.stdout) == [{"file_path": str(path), "frame_id": 1}]
+    empty = runner.invoke(app, [*args, "filter-state", "--state", "error", "--mode", "frame"])
+    assert empty.exit_code == 0, empty.output
+    assert json.loads(empty.stdout) == []
 
-    monkeypatch.setattr(state_machine, "AutoParser", _fail_if_called)
 
-    with pytest.raises(CliUsageError, match="must be the last operation"):
-        build_plan(
+@pytest.mark.parametrize(
+    "config,operations,message",
+    [
+        (
             BatchInputConfig(pattern="tests/test_files/orca/single_point_inputs/h2_grad_orca.inp"),
             [
                 OperationCall(
-                    spec=OPERATION_REGISTRY["to-summary-df"],
-                    params=ToSummaryDfParams(mode="frame"),
+                    spec=OPERATION_REGISTRY["to-summary-df"], params=ToSummaryDfParams(mode="frame")
                 ),
                 OperationCall(
                     spec=OPERATION_REGISTRY["filter-state"],
                     params=FilterStateParams(state="normal"),
                 ),
             ],
-        )
+            "must be the last operation",
+        ),
+        (
+            BatchInputConfig(pattern="dummy.log"),
+            [
+                OperationCall(
+                    spec=OPERATION_REGISTRY["filter-state"],
+                    params=FilterStateParams(state="ts", mode="frame"),
+                ),
+                OperationCall(
+                    spec=OPERATION_REGISTRY["sample"], params=state_machine.SampleParams(n=1)
+                ),
+            ],
+            "must be the last operation",
+        ),
+        (
+            BatchInputConfig(pattern="dummy.log", report=True),
+            [
+                OperationCall(
+                    spec=OPERATION_REGISTRY["sample"], params=state_machine.SampleParams(n=1)
+                )
+            ],
+            "--report cannot be combined",
+        ),
+    ],
+    ids=["terminal-before-batch", "frames-before-batch", "report-with-operation"],
+)
+def test_invalid_plans_are_rejected_before_reading_files(monkeypatch, config, operations, message):
+    def fail_if_called(*args, **kwargs):
+        pytest.fail("AutoParser must not be called for invalid plans")
 
-    assert called is False
+    monkeypatch.setattr(state_machine, "AutoParser", fail_if_called)
+    with pytest.raises(CliUsageError, match=message):
+        build_plan(config, operations)
 
 
 def test_parse_options_are_forwarded_as_one_immutable_snapshot(
@@ -390,32 +553,6 @@ def test_source_decode_error_policy_is_available_from_cli(
     assert result.exit_code == 0, result.output
     options = captured["parse_options"]
     assert options.source_decode_errors == "surrogateescape"
-
-
-def test_parse_report_cannot_be_chained_before_reading_files(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    called = False
-
-    def _fail_if_called(*_args, **_kwargs):
-        nonlocal called
-        called = True
-        raise AssertionError("AutoParser must not be called for invalid plans")
-
-    monkeypatch.setattr(state_machine, "AutoParser", _fail_if_called)
-
-    with pytest.raises(CliUsageError, match="--report cannot be combined"):
-        build_plan(
-            BatchInputConfig(pattern="dummy.log", report=True),
-            [
-                OperationCall(
-                    spec=OPERATION_REGISTRY["sample"],
-                    params=state_machine.SampleParams(n=1),
-                )
-            ],
-        )
-
-    assert called is False
 
 
 def test_parse_report_renders_all_input_outcomes_as_json(
@@ -675,6 +812,70 @@ def test_parse_format_transform_write_without_output_dir_suppresses_stdout(
     assert result.exit_code == 0, result.output
     assert result.stdout == ""
     assert (tmp_path / "h2.gjf").exists()
+
+
+@pytest.mark.parametrize(
+    "source,suffixes,software,method,total,reference",
+    [
+        (
+            "qchem/water_mp2.out",
+            ("out", "log", "qout", "qcout", "qchemout"),
+            "Q-Chem",
+            "MP2",
+            -75.00228214,
+            -74.9643287618,
+        ),
+        (
+            "psi4/water_cp_cc.out",
+            ("out", "log", "dat", "psi4out"),
+            "Psi4",
+            "CCSD(T)",
+            pytest.approx(-75.01142088938248, abs=1e-11),
+            pytest.approx(-74.96242341322915, abs=1e-11),
+        ),
+        (
+            "pyscf/water_cc.out",
+            ("out", "log", "pyscfout", "stdout"),
+            "PySCF",
+            "CCSD(T)",
+            pytest.approx(-75.01310493756512, abs=1e-11),
+            pytest.approx(-74.9633190700913, abs=1e-11),
+        ),
+    ],
+    ids=["qchem", "psi4", "pyscf"],
+)
+def test_cli_summary_recognizes_output_suffixes(
+    tmp_path, source, suffixes, software, method, total, reference
+):
+    fixture = Path(__file__).parent / "test_files" / source
+    paths = [copyfile(fixture, tmp_path / f"job-{ext}.{ext}") for ext in suffixes]
+    summary = tmp_path / "summary.csv"
+    result = runner.invoke(
+        app,
+        [
+            "-q",
+            "parse",
+            str(tmp_path / "job-*"),
+            "--n-jobs",
+            "1",
+            "to-summary-df",
+            "--n-jobs",
+            "1",
+            "--full",
+            "--out",
+            str(summary),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    with summary.open(encoding="utf-8", newline="") as output:
+        rows = list(csv.DictReader(output))
+    assert sorted(Path(row["DiskStorage.FilePath"]) for row in rows) == sorted(paths)
+    for row in rows:
+        path = row["DiskStorage.FilePath"]
+        assert row["Calc Parameter.Software"] == software, path
+        assert row["Calc Parameter.Method"] == method, path
+        assert float(row["Energy.total_energy.hartree"]) == total, path
+        assert float(row["Energy.reference_energy.hartree"]) == reference, path
 
 
 def test_parse_summary_terminal_writes_csv(tmp_path: Path) -> None:
@@ -1008,6 +1209,35 @@ def test_cli_dynamic_argument_cannot_override_no_write(tmp_path):
     assert result.exit_code != 0
     assert "write_to_disk" in result.output
     assert not path.with_suffix(".gjf").exists()
+
+
+@pytest.mark.parametrize(
+    ("options", "lines"),
+    [([], ["[H]OC", "[H]O[H:42]"]), (["--no-keep-hydrogens"], ["CO", "O[H:42]"])],
+)
+def test_cli_smiles_keeps_hydrogen_atoms_unless_compaction_is_requested(tmp_path, options, lines):
+    path = tmp_path / "input.smi"
+    path.write_text("[H]OC\n[H:42]O[H]\n", encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    result = runner.invoke(
+        app,
+        [
+            "-q",
+            "parse",
+            str(path),
+            "format-transform",
+            "--format",
+            "smi",
+            "--frame",
+            "all",
+            "--output-dir",
+            str(out),
+            *options,
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert (out / path.name).read_text(encoding="utf-8").splitlines() == lines
 
 
 def test_cli_inline_format_option_preserves_literal_text(tmp_path):

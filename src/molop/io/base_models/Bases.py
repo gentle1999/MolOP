@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validat
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
+from molop.io.base_models._export_tracking import contains_array, track_field
 from molop.io.base_models.summary import SummaryDict, normalize_summary_series
 from molop.unit import atom_ureg, unit_transform
 from molop.utils.functions import integer_index
@@ -237,6 +238,37 @@ class BaseDataClassWithUnit(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     default_units: ClassVar[dict[str, UnitLike]] = {}
     set_default_units: ClassVar[bool] = False
+    _array_fields: ClassVar[frozenset[str]] = frozenset()
+
+    def model_post_init(self, __context: Any) -> None:
+        super().model_post_init(__context)
+        self._track_arrays()
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        super().__setstate__(state)
+        # Older pickles contain ordinary arrays and lists.
+        self._track_arrays()
+
+    def _track_arrays(self) -> None:
+        fields = self.__dict__
+        for name in type(self)._array_fields:
+            value = fields.get(name)
+            if value is not None:
+                object.__setattr__(self, name, track_field(value))
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        super().__setattr__(name, value)
+        # Assignment validators may convert units or replace the array.
+        if name in type(self)._array_fields:
+            object.__setattr__(self, name, track_field(self.__dict__[name]))
+
+    def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
+        if update:
+            update = {
+                key: track_field(value) if key in type(self)._array_fields else value
+                for key, value in update.items()
+            }
+        return super().model_copy(update=update, deep=deep)
 
     def model_dump(self, **kwargs: Any) -> dict[str, Any]:
         """Keep standard field selection for models containing Pint or NumPy arrays."""
@@ -401,6 +433,9 @@ class BaseDataClassWithUnit(BaseModel):
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs):
         super().__pydantic_init_subclass__(**kwargs)
+        cls._array_fields = frozenset(
+            name for name, field in cls.model_fields.items() if contains_array(field.annotation)
+        )
         final_default_units: dict[str, UnitLike] = {}
         for base in reversed(cls.__mro__):
             if hasattr(base, "default_units"):

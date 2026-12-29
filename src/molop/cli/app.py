@@ -5,7 +5,7 @@ import shlex
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, cast, get_args
 
 import click
 from click.shell_completion import CompletionItem
@@ -33,6 +33,7 @@ from molop.cli.state_machine import (
     render_result,
 )
 from molop.io.codec_registry import get_supported_writer_formats, get_writer_option_specs
+from molop.io.FileBatchModelDisk import FilterMode, FilterState
 
 
 def _version() -> str:
@@ -559,7 +560,7 @@ def completion_install(shell: Literal["auto", "bash", "zsh", "fish"] = "auto") -
 @click.option(
     "--sidecars",
     is_flag=True,
-    help="Find matching companion files beside each Gaussian, ORCA, Psi4, PySCF, Q-Chem, xTB or g-xTB log.",
+    help="Find matching companion files beside each CP2K, Gaussian, ORCA, Psi4, PySCF, Q-Chem, xTB or g-xTB log.",
 )
 @click.option(
     "--sidecar",
@@ -672,19 +673,27 @@ def _operation_call(name: str, params: object) -> OperationCall:
 @click.option(
     "--state",
     required=True,
-    type=click.Choice(["ts", "error", "opt", "normal", "thermal", "no-img"]),
+    type=click.Choice(get_args(FilterState)),
     help="Calculation state to keep.",
+)
+@click.option(
+    "--mode",
+    type=click.Choice(get_args(FilterMode)),
+    default="file",
+    show_default=True,
+    help="Keep whole files or end the chain with matching file paths and frame IDs.",
 )
 @click.option("--negate", is_flag=True, help="Invert the filter.")
 @click.option("--n-jobs", type=int, default=-1, show_default=True, help="Number of parallel jobs.")
 def filter_state(
-    state: Literal["ts", "error", "opt", "normal", "thermal", "no-img"],
+    state: FilterState,
     negate: bool = False,
     n_jobs: int = -1,
+    mode: FilterMode = "file",
 ) -> OperationCall:
     """Filter the current batch by calculation state."""
     return _operation_call(
-        "filter-state", FilterStateParams(state=state, negate=negate, n_jobs=n_jobs)
+        "filter-state", FilterStateParams(state=state, negate=negate, n_jobs=n_jobs, mode=mode)
     )
 
 
@@ -797,7 +806,7 @@ def sample(n: int = 10, seed: int | None = None) -> OperationCall:
 @click.option(
     "--check",
     is_flag=True,
-    help="Check selected frames and planned paths without creating files or directories.",
+    help="Check selected frames and paths without computing, rendering or writing output.",
 )
 @click.option(
     "--report",
@@ -820,7 +829,7 @@ def format_transform(
 ) -> OperationCall:
     """Transform the current batch to another file format."""
     try:
-        options = parse_dynamic_options(extra_args)
+        options = parse_dynamic_options(extra_args, format_id=target_format)
     except CliUsageError as exc:
         raise click.UsageError(str(exc)) from exc
     return _operation_call(

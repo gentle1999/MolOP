@@ -11,7 +11,3 @@ class PySCFFileMemory(MemoryStorageMixin, CommonQMFields, BaseCalcFile[PySCFFile
 
 
 class PySCFFileDisk(DiskStorageMixin, CommonQMFields, BaseCalcFile[PySCFFileFrameDisk]): ...
-
-
-PySCFFileMemory.model_rebuild()
-PySCFFileDisk.model_rebuild()

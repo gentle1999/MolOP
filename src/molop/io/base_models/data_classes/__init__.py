@@ -23,6 +23,9 @@ from .orbitals import (
     NaturalBondOrbital,
     NaturalBondOrbitals,
 )
+from .periodic_cell import PeriodicCell
+from .periodic_structure import PeriodicStructure
+from .periodic_topology import PeriodicBond, PeriodicComponent, PeriodicTopology
 from .populations import AtomicPopulationSeries, ChargeSpinPopulations, TotalSpin
 from .properties import (
     BondOrderMatrix,
@@ -86,6 +89,11 @@ __all__ = [
     "NaturalAtomicOrbitals",
     "NaturalBondOrbital",
     "NaturalBondOrbitals",
+    "PeriodicBond",
+    "PeriodicCell",
+    "PeriodicComponent",
+    "PeriodicStructure",
+    "PeriodicTopology",
     "Polarizability",
     "QMBasisSet",
     "QMModelChemistry",

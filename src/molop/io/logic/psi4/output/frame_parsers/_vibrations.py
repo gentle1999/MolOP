@@ -239,12 +239,13 @@ def thermochemistry(sections: QMSections, temperatures: list[float]) -> dict[str
         ):
             records.append(data)
             data = {}
-        if temperature := _TEMPERATURE.search(text):
-            data["temperature"] = number(temperature["value"]) * atom_ureg.kelvin
-        if pressure := _PRESSURE.search(text):
-            data["pressure"] = number(pressure["value"]) * atom_ureg.pascal
-        if mass := _WEIGHT.search(text):
-            data["molecular_mass"] = number(mass["value"]) * atom_ureg.amu
+        for key, pattern, unit in (
+            ("temperature", _TEMPERATURE, atom_ureg.kelvin),
+            ("pressure", _PRESSURE, atom_ureg.pascal),
+            ("molecular_mass", _WEIGHT, atom_ureg.amu),
+        ):
+            if (match := pattern.search(text)) and isfinite(value := number(match["value"])):
+                data[key] = value * unit
         if symmetry := _SYMMETRY.search(text):
             data["rotational_symmetry_number"] = int(symmetry["value"])
         for entry in _ENERGY.find_iter(text) or ():

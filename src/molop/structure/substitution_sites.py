@@ -10,6 +10,7 @@ from molop.utils.functions import integer_index
 from molop.utils.types import RdMol
 
 from .substitution_models import ReplacementAnchor, ReplacementSite, ReplacementSiteSet
+from .utils import read_smiles_graph
 
 
 GENERATED_ATOM_PROP = "_molop_generated_substituent"
@@ -42,7 +43,7 @@ def normalize_query(query: str | RdMol, *, require_connected: bool = True) -> Rd
 def normalize_replacement(replacement: str | RdMol) -> RdMol:
     """Return a copy of a replacement molecule parsed as SMILES when needed."""
     if isinstance(replacement, str):
-        replacement_mol = Chem.MolFromSmiles(replacement)
+        replacement_mol = read_smiles_graph(replacement)
     elif isinstance(replacement, (Chem.Mol, Chem.RWMol)):
         replacement_mol = Chem.Mol(replacement)
     else:

@@ -6,6 +6,8 @@
 Read the file directly or use `AutoFileParser("water.out", sidecars=True)` to
 attach the adjacent `water.hess` to the last frame of the [ORCA output](orcaout.md).
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `orca/`.
+
 ```python
 from molop import AutoFileParser
 

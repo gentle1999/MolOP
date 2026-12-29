@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import csv
 from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
 
 import numpy as np
 import pytest
-from click.testing import CliRunner
 
 from molop import AutoFileParser, AutoMemoryParser, AutoParser
-from molop.cli.app import app
 from molop.io.codec_exceptions import FormatMismatchError, ParseError
 from molop.io.logic.pyscf.output.frame_parsers._sections import PySCFSections
 from molop.io.logic.pyscf.output.locators import check_pyscf_output
@@ -297,31 +294,53 @@ def test_shared_extensions_in_mixed_batch(workers):
     assert report.batch[WATER][0].wavefunction.source_format == "molden"
 
 
-@pytest.mark.parametrize("suffix", [".out", ".log", ".pyscfout", ".stdout"])
-def test_cli_summary(tmp_path, suffix):
-    path = copyfile(DATA / "water_cc.out", tmp_path / ("job" + suffix))
-    summary = tmp_path / "summary.csv"
-    result = CliRunner().invoke(
-        app,
-        [
-            "-q",
-            "parse",
-            str(path),
-            "--n-jobs",
-            "1",
-            "to-summary-df",
-            "--n-jobs",
-            "1",
-            "--full",
-            "--out",
-            str(summary),
-        ],
-    )
-    assert result.exit_code == 0, result.output
-    with summary.open(encoding="utf-8", newline="") as output:
-        (row,) = csv.DictReader(output)
-    assert row["Calc Parameter.Software"] == "PySCF" and row["Calc Parameter.Method"] == "CCSD(T)"
-    assert float(row["Energy.total_energy.hartree"]) == pytest.approx(-75.01310493756512, abs=1e-11)
-    assert float(row["Energy.reference_energy.hartree"]) == pytest.approx(
-        -74.9633190700913, abs=1e-11
-    )
+def test_pyscf_new_geometry_trailing_spaces_keep_each_step():
+    text = _text("water_opt_freq")
+    padded = text.replace("New geometry\n", "New geometry \t\r\n")
+    job = AutoMemoryParser(padded)
+    reference = AutoMemoryParser(text)
+    assert len(job) == len(reference) > 2
+    for actual, expected in zip(job, reference, strict=True):
+        np.testing.assert_array_equal(actual.coords.m, expected.coords.m)
+        assert actual.energies == expected.energies
+
+
+@pytest.mark.parametrize("count", ["***", "3.5", "-1", "0", ""])
+def test_pyscf_bad_atom_count_cannot_turn_a_partial_geometry_into_a_quiet_log(count):
+    source = _text().replace("num. atoms = 3", f"num. atoms = {count}")
+    source = source.replace("[INPUT]  2 H", "[INPUT] ?? H")
+    with pytest.raises(ParseError, match="atom count"):
+        AutoMemoryParser(source)
+
+
+@pytest.mark.parametrize("line", ["charge =", "spin (= nelec alpha-beta = 2S) ="])
+@pytest.mark.parametrize("value", ["-1.2", "+3D2", "-2_0", "nan", "1bad", ""])
+def test_pyscf_damaged_state_does_not_become_a_different_integer(line, value):
+    source = _text().replace(f"[INPUT] {line} 0", f"[INPUT] {line}\t{value}")
+    with pytest.raises(ParseError, match="PySCF"):
+        AutoMemoryParser(source)
+
+
+def test_pyscf_signed_state_after_tab_separators():
+    source = _text().replace("[INPUT] charge = 0", "[INPUT] charge =\t-1")
+    source = source.replace("2S) = 0", "2S) =\t-1")
+    job = AutoMemoryParser(source)
+    assert (job[0].charge, job[0].multiplicity) == (-1, 2)
+
+
+@pytest.mark.parametrize("value", ["", "1e+", "1e999", "nan"])
+def test_pyscf_missing_quiet_energy_does_not_create_an_empty_frame(value):
+    source = _text("water_v3") + f"converged SCF energy = {value}\n"
+    job = AutoMemoryParser(source, capture_source_evidence=True)
+    assert len(job) == 1
+    assert [segment.frame_count for segment in job.source_segments] == [1, 0]
+    assert job[0].energies.total_energy.m == pytest.approx(-74.9633190700913)
+    assert job.calculation.results is None
+
+
+def test_pyscf_corrupt_resource_setting_preserves_results():
+    text = _text().replace("max_memory 4000 MB", "max_memory 1e999 MB")
+    frame = AutoMemoryParser(text)[0]
+    assert frame.resource_request.memory is None
+    assert frame.resource_request.num_cpu == 1
+    assert frame.energies.total_energy.m == pytest.approx(-74.9633190700913)

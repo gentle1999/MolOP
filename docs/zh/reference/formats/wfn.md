@@ -5,6 +5,8 @@
 `wfn` 读取扩展名为 `.wfn` 的 Gaussian 型 WFN 文本，也可通过 `AutoMemoryParser`
 读取字符串或字节。写出时使用固定列宽的 Gaussian WFN 格式。暂不支持 XML 格式的 WFX。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `wavefunction/` 目录运行示例。
+
 ```python
 from molop import AutoFileParser
 
@@ -41,7 +43,10 @@ WFN 可能只含占据轨道。`source_indices` 保存文件编号，缺失的�
 ## 写出 WFN 波函数
 
 默认写出所有已保存的轨道，包括虚轨道。下例用 `occupied_only=True` 只写出占据数为正的轨道，
-分数占据的自然轨道也会保留。需要完整的高斯壳层、轨道系数和占据数。
+分数占据的自然轨道也会保留。写出需要元素和与波函数取向一致的笛卡尔坐标。
+`wavefunction.orientation` 为 `"standard"` 时使用 `standard_coords`，其他情况使用 `coords`。
+`wavefunction` 必须提供高斯基组 `basis`、实数轨道系数 `coefficients`、占据数 `occupations`
+和每个中心的有效核电荷 `nuclear_charges`。
 Gaussian 日志中的轨道系数精度有限，有配套 FCHK 时建议优先使用。
 
 ```python
@@ -73,7 +78,9 @@ print(AutoMemoryParser(text)[0].wavefunction.coefficients.shape)
 
 <!-- parsing-basis:start -->
 
-字段和单位见[公共数据模型](../data_model.md)。记录顺序参照 [XAIM 手册](https://www.quimica.urv.es/XAIM/Xaim-1.0.pdf#page=12)，扩展记录参照 [PySCF](https://pyscf.org/_modules/pyscf/tools/wfn_format.html) 和 [IOData](https://iodata.readthedocs.io/en/latest/_modules/iodata/formats/wfn.html)。
+字段和单位见[公共数据模型](../data_model.md)。
+[IOData 读取器](https://iodata.qcdevs.org/_modules/iodata/formats/wfn.html)展示了记录顺序。
+轨道记录和末尾的能量占位值可对照 [PySCF 写出代码](https://pyscf.org/_modules/pyscf/tools/wfn_format.html)。
 
 | 数据 | 文件中的记录 | 读取规则 |
 | --- | --- | --- |

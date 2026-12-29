@@ -18,6 +18,7 @@ from molop.io.codec_exceptions import (
 )
 
 from .codec_types import (
+    PROBE_CHARS,
     MemoryReaderCodec,
     ParseOptions,
     ParseResult,
@@ -95,8 +96,13 @@ def _parse_with_readers(
     unsupported: UnsupportedFormatError | None = None
     mismatches: list[str] = []
     parse_failure: ParseError | UnsupportedVersionError | None = None
+    empty_failure: ParseError | None = None
+    deferred: BaseChemFile[Any] | None = None
     for reader in readers:
         reader_name = _reader_name(reader)
+        detection = codec_registry.reader_detection(reader)
+        if deferred is not None and detection.fallback_only:
+            continue
         read = getattr(reader, f"read_{source_kind}", None)
         if not callable(read):
             continue
@@ -158,13 +164,31 @@ def _parse_with_readers(
         if parse_failure is not None and not any(frame.atoms for frame in value):
             continue
         if len(value) == 0:
-            raise ParseError(f"Reader {reader_name} returned a file model with no frames.")
+            if empty_failure is None:
+                empty_failure = ParseError(
+                    f"Reader {reader_name} returned a file model with no frames."
+                )
+            if not allow_parse_fallback:
+                raise empty_failure
+            continue
         if getattr(value, "source_format", None) is None and result.detected_format:
             value.source_format = result.detected_format
+        if (
+            allow_parse_fallback
+            and detection.defer_result is not None
+            and detection.defer_result(value)
+        ):
+            if deferred is None:
+                deferred = value
+            continue
         return value
 
     if parse_failure is not None:
         raise parse_failure
+    if deferred is not None:
+        return deferred
+    if empty_failure is not None:
+        raise empty_failure
     if not mismatches:
         if unsupported is not None:
             raise unsupported
@@ -202,16 +226,21 @@ def _parse_loaded_source(
         )
         # Share a single normalized view across probes. Only the original
         # source is passed to readers for decoding, hashing and byte offsets.
-        readers = _filter_readers_by_text(
-            normalize_parser_line_endings(probe_text.removeprefix("\ufeff")), readers
+        probe_text = normalize_parser_line_endings(probe_text.removeprefix("\ufeff"))
+        readers = _filter_readers_by_text(probe_text, readers)
+        confirmed = codec_registry.default_registry.confirmed_memory_readers(
+            readers, lambda: probe_text[:PROBE_CHARS]
         )
+        if confirmed:
+            readers = confirmed
+            hint_format = _reader_name(confirmed[0])
         del probe_text
     return _parse_with_readers(
         source,
         source_kind=source_kind,
         readers=readers,
         options=options,
-        allow_parse_fallback=parser_detection == "auto",
+        allow_parse_fallback=hint_format is None,
     )
 
 
@@ -265,7 +294,7 @@ def AutoMemoryParser(
 ) -> BaseChemFile[Any]:
     """Parse already-loaded text or bytes with automatic format detection.
 
-    A string is treated as source text, never as a path. Use :func:`AutoFileParser`
+    A string is treated as source text, never as a path. Use `AutoFileParser`
     for path input. Binary and text streams are consumed from their current position.
     """
 

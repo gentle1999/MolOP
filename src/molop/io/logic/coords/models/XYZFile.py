@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-07-29 16:54:42
-LastEditors: TMJ
-LastEditTime: 2026-02-04 11:42:13
-Description: 请填写简介
-"""
+"""XYZ trajectory containers and writer registration."""
 
 from __future__ import annotations
 
@@ -16,7 +10,11 @@ from molop.io.base_models.Mixins import (
     FileMixin,
     MemoryStorageMixin,
 )
-from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameDisk, XYZFileFrameMemory
+from molop.io.logic.coords.frame_models.XYZFileFrame import (
+    ExtendedXYZFileFrameDisk,
+    XYZFileFrameDisk,
+    XYZFileFrameMemory,
+)
 
 
 if TYPE_CHECKING:
@@ -34,52 +32,6 @@ class XYZFileDisk(DiskStorageMixin, XYZFileMixin, BaseCoordsFile[XYZFileFrameDis
 
 
 def register(registry: Registry) -> None:
-    """Register this file model as a writer codec (renderer)."""
+    from molop.io.codecs._shared.writer_helpers import register_writer
 
-    from typing import cast
-
-    from molop.io.codecs._shared.writer_helpers import (
-        FileRendererWriter,
-        FrameRendererWriter,
-        StructureLevel,
-        WriterCodec,
-    )
-
-    priority = 100
-
-    @registry.writer_factory(
-        format_id="xyz",
-        required_level=StructureLevel.COORDS,
-        domain="file",
-        default_graph_policy="coords",
-        priority=priority,
-    )
-    def _factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FileRendererWriter(
-                format_id="xyz",
-                required_level=StructureLevel.COORDS,
-                file_cls=XYZFileDisk,
-                frame_cls=XYZFileFrameDisk,
-                priority=priority,
-            ),
-        )
-
-    @registry.writer_factory(
-        format_id="xyz",
-        required_level=StructureLevel.COORDS,
-        domain="frame",
-        default_graph_policy="coords",
-        priority=priority,
-    )
-    def _frame_factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FrameRendererWriter(
-                format_id="xyz",
-                required_level=StructureLevel.COORDS,
-                frame_cls=XYZFileFrameDisk,
-                priority=priority,
-            ),
-        )
+    register_writer(registry, "xyz", file_cls=XYZFileDisk, frame_cls=ExtendedXYZFileFrameDisk)

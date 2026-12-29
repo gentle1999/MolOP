@@ -8,9 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-_CATALOG_PATH = Path("src/molop/io/codecs/catalog.py")
-
-
 @dataclass(frozen=True)
 class _Param:
     name: str
@@ -26,6 +23,15 @@ class _RenderSpec:
     doc: str | None
     source: str
     imports: tuple[tuple[str, str], ...] = ()
+    bundle: bool = False
+
+    @property
+    def frame_result(self) -> str:
+        return "FileBundle" if self.bundle else "str"
+
+    @property
+    def file_result(self) -> str:
+        return f"{self.frame_result} | list[{self.frame_result}]"
 
 
 @dataclass(frozen=True)
@@ -33,8 +39,7 @@ class _WriterSpec:
     format_id: str
     writer_module: str
     domain: str
-    writer_cls_name: str | None
-    frame_cls_name: str | None
+    frame_cls_name: str
 
 
 def _iter_py_files(dir_path: Path) -> list[Path]:
@@ -66,125 +71,53 @@ def _extract_import_map(tree: ast.Module) -> dict[str, str]:
     return out
 
 
-def _parse_catalog_tree(repo_root: Path) -> ast.Module:
-    catalog_path = repo_root / _CATALOG_PATH
-    return ast.parse(catalog_path.read_text(encoding="utf-8"), filename=str(catalog_path))
-
-
-def _collect_function_defs(tree: ast.Module) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef]:
-    return {
-        node.name: node
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
-
-
-def _explicit_builtin_module_names(repo_root: Path) -> set[str]:
-    tree = _parse_catalog_tree(repo_root)
-    fn_defs = _collect_function_defs(tree)
-    load_builtin = fn_defs.get("load_builtin_codecs")
-    if load_builtin is None:
-        return set()
-
-    helper_fns: set[str] = set()
-    for node in ast.walk(load_builtin):
-        if not isinstance(node, ast.Call):
-            continue
-        if not isinstance(node.func, ast.Name):
-            continue
-        name = node.func.id
-        if name.startswith("_register_") and name != "_register_module_codecs":
-            helper_fns.add(name)
-
-    module_names: set[str] = set()
-    for helper_name in helper_fns:
-        helper_fn = fn_defs.get(helper_name)
-        if helper_fn is None:
-            continue
-        for node in ast.walk(helper_fn):
-            if isinstance(node, ast.ImportFrom) and node.module:
-                module_names.add(node.module)
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    module_names.add(alias.name)
-    return {m for m in module_names if m.startswith("molop.io")}
-
-
-def _discover_writer_modules(repo_root: Path, src_root: Path) -> list[str]:
-    module_names: set[str] = set()
-
-    logic_root = src_root / "molop" / "io" / "logic"
-    if logic_root.is_dir():
-        for py in _iter_py_files(logic_root):
-            module_names.add(_module_name(src_root, py))
-
-    for explicit_mod in _explicit_builtin_module_names(repo_root):
-        explicit_path = src_root / Path(*explicit_mod.split(".")).with_suffix(".py")
+def _discover_writer_modules(_repo_root: Path, src_root: Path) -> list[str]:
+    """Mirror runtime discovery without importing the chemistry backends."""
+    root = src_root / "molop" / "io"
+    return sorted(
+        _module_name(src_root, path)
+        for path in _iter_py_files(root / "logic")
         if (
-            explicit_path.is_file()
-            and explicit_path.name != "__init__.py"
-            and not explicit_path.stem.startswith("_")
-        ):
-            module_names.add(explicit_mod)
-
-    return sorted(module_names)
+            (path.parent.name == "models" and path.stem.endswith("File"))
+            or (path.parent.name == "parsers" and path.stem.endswith("FileParser"))
+        )
+        and not any(part.startswith("_") for part in path.relative_to(root).parts)
+    )
 
 
 def _extract_writer_specs(src_root: Path, writer_modules: list[str]) -> list[_WriterSpec]:
+    """Read each domain declared by the built-in registration adapters."""
     specs: list[_WriterSpec] = []
     for mod in writer_modules:
-        py = (src_root / Path(*mod.split(".")).with_suffix(".py")).resolve()
+        py = src_root / Path(*mod.split(".")).with_suffix(".py")
         tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
-
         for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "register_writer"
+            ):
                 continue
-
-            format_id: str | None = None
-            domain = "file"
-            for dec in node.decorator_list:
-                if not isinstance(dec, ast.Call):
-                    continue
-                if not isinstance(dec.func, ast.Attribute) or dec.func.attr != "writer_factory":
-                    continue
-                for kw in dec.keywords:
-                    if (
-                        kw.arg == "format_id"
-                        and isinstance(kw.value, ast.Constant)
-                        and isinstance(kw.value.value, str)
-                    ):
-                        format_id = kw.value.value
-                    elif (
-                        kw.arg == "domain"
-                        and isinstance(kw.value, ast.Constant)
-                        and isinstance(kw.value.value, str)
-                    ):
-                        domain = kw.value.value
-
-            if not format_id:
-                continue
-
-            frame_cls_name: str | None = None
-            writer_cls_name: str | None = None
-            for inner in ast.walk(node):
-                if not isinstance(inner, ast.Call):
-                    continue
-                if not isinstance(inner.func, ast.Name):
-                    continue
-                writer_cls_name = inner.func.id
-                for kw in inner.keywords:
-                    if kw.arg == "frame_cls" and isinstance(kw.value, ast.Name):
-                        frame_cls_name = kw.value.id
-
-            specs.append(
-                _WriterSpec(
-                    format_id=format_id,
-                    writer_module=mod,
-                    domain=domain,
-                    writer_cls_name=writer_cls_name,
-                    frame_cls_name=frame_cls_name,
-                )
-            )
+            options = {kw.arg: kw.value for kw in node.keywords}
+            target = node.args[1] if len(node.args) > 1 else options.get("format_id")
+            if not isinstance(target, ast.Constant) or not isinstance(target.value, str):
+                raise ValueError(f"{py}:{node.lineno}: expected a literal format_id")
+            frame = options.get("frame_cls")
+            declared = options.get("domain")
+            domains: tuple[str, ...] = ("file", "frame")
+            if declared is not None:
+                if not isinstance(declared, ast.Constant) or declared.value not in (
+                    "file",
+                    "frame",
+                    None,
+                ):
+                    raise ValueError(f"{py}:{node.lineno}: expected a literal writer domain")
+                if declared.value is not None:
+                    domains = (declared.value,)
+            if not isinstance(frame, ast.Name):
+                raise ValueError(f"{py}:{node.lineno}: expected a frame_cls container")
+            for domain in domains:
+                specs.append(_WriterSpec(target.value, mod, domain, frame.id))
     return specs
 
 
@@ -578,45 +511,7 @@ def _render_spec_from_writer(repo_root: Path, writer: _WriterSpec) -> _RenderSpe
     writer_path = _resolve_module_to_path(repo_root, writer.writer_module)
     writer_tree = ast.parse(writer_path.read_text(encoding="utf-8"), filename=str(writer_path))
     import_map = _extract_import_map(writer_tree)
-    writer_classes = _class_map(writer_tree)
-
-    rel_writer_path = writer_path.relative_to(repo_root).as_posix()
-
     frame_cls_name = writer.frame_cls_name
-    if not frame_cls_name:
-        writer_cls = writer_classes.get(writer.writer_cls_name or "")
-        write_def = None
-        if writer_cls is not None:
-            for stmt in writer_cls.body:
-                if (
-                    isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef))
-                    and stmt.name == "write"
-                ):
-                    write_def = stmt
-                    break
-        if write_def is None:
-            return _RenderSpec(
-                format_id=writer.format_id,
-                params=(),
-                doc=None,
-                source=f"{rel_writer_path}",
-            )
-
-        excluded = {"value", "frame", "embed_in_one_file", "file_path"}
-        params = tuple(param for param in _extract_params(write_def) if param.name not in excluded)
-        return _RenderSpec(
-            format_id=writer.format_id,
-            params=params,
-            doc=_normalize_doc(ast.get_docstring(write_def) or "") or None,
-            source=f"{rel_writer_path}:{write_def.lineno}",
-            imports=_collect_spec_imports(
-                params=params,
-                source_module=writer.writer_module,
-                import_map=import_map,
-                local_names=set(writer_classes),
-            ),
-        )
-
     frame_mod = import_map.get(frame_cls_name, writer.writer_module)
     frame_path = _resolve_module_to_path(repo_root, frame_mod)
     frame_tree = ast.parse(frame_path.read_text(encoding="utf-8"), filename=str(frame_path))
@@ -635,13 +530,15 @@ def _render_spec_from_writer(repo_root: Path, writer: _WriterSpec) -> _RenderSpe
         )
 
     doc = ast.get_docstring(render_def)
+    params = _extract_params(render_def)
     return _RenderSpec(
         format_id=writer.format_id,
-        params=_extract_params(render_def),
+        params=params,
         doc=_normalize_doc(doc) if doc else None,
         source=f"{rel_frame_path}:{render_def.lineno}",
+        bundle=isinstance(render_def.returns, ast.Name) and render_def.returns.id == "FileBundle",
         imports=_collect_spec_imports(
-            params=_extract_params(render_def),
+            params=params,
             source_module=frame_mod,
             import_map=frame_import_map,
             local_names=set(classes),
@@ -691,7 +588,7 @@ def _specs_use_annotation_name(specs: list[_RenderSpec], name: str) -> bool:
 
 
 def _report_methods(lines: list[str], domain: str, value_type: str) -> None:
-    """Keep report return types separate from the existing per-writer overloads."""
+    """Place the dynamic boolean after literal overloads to retain their precise return types."""
     batch = domain == "batch"
     result = "ExportReport" if batch else "ExportOutcome"
     frame = "frame: FrameSelector = -1, " if domain != "frame" else ""
@@ -702,16 +599,25 @@ def _report_methods(lines: list[str], domain: str, value_type: str) -> None:
     )
     embed = "embed_in_one_file: bool = True, " if frame else ""
     jobs = "n_jobs: int = -1, " if batch else ""
-    lines.append(
-        f"    def check_export(self, format: str, {frame}*, {path}{embed}"
-        f"write_to_disk: bool | None = None, {jobs}**kwargs: Any) -> {result}: ..."
-    )
     options = (
         (path + frame if batch else frame + path) + embed + "write_to_disk: bool = False, " + jobs
     )
     for flag, output in (
+        ("Literal[False] = False", value_type),
         ("Literal[True]", result),
-        ("Literal[False]", value_type),
+        ("bool", f"{value_type} | {result}"),
+    ):
+        lines.append("    @overload")
+        lines.append(
+            f"    def format_transform(self, format: {result}, *, "
+            f"write_to_disk: bool = False, {jobs}return_report: {flag}) -> {output}:"
+        )
+        lines.append(
+            '        """Execute a checked plan once and reuse its rendered output on subsequent calls."""'
+        )
+        lines.append("        ...")
+    for flag, output in (
+        ("Literal[True]", result),
         ("bool", f"{value_type} | {result}"),
     ):
         lines.append("    @overload")
@@ -720,9 +626,17 @@ def _report_methods(lines: list[str], domain: str, value_type: str) -> None:
             f"return_report: {flag}, **kwargs: Any) -> {output}:"
         )
         lines.append(
-            '        """Pass return_report=True to retain conversion diagnostics and rendered text."""'
+            '        """Preflight and render by name. Pass return_report=True for diagnostics and output."""'
         )
         lines.append("        ...")
+    lines.append(
+        f"    def check_export(self, format: str, {frame}*, {path}{embed}"
+        f"write_to_disk: bool | None = None, {jobs}strict: bool = False, **kwargs: Any) -> {result}:"
+    )
+    lines.append(
+        '        """Refresh changed records on reuse. Set strict=True to check array contents."""'
+    )
+    lines.append("        ...")
 
 
 def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_RenderSpec]) -> str:
@@ -730,21 +644,21 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     frame_specs = sorted(frame_specs, key=lambda s: s.format_id)
     file_base_args = _file_base_args()
     frame_base_args = _frame_base_args()
-    file_return_type = "str | list[str]"
+    file_return_type = "ExportValue"
     file_return_desc = "Rendered text for the selected frame set as a single string or a list of per-frame strings."
-    frame_return_type = "str"
+    frame_return_type = "str | FileBundle"
     frame_return_desc = "Rendered text for the selected frame."
     file_combined_doc = _render_combined_overload_doc(
         base_args=file_base_args,
         specs=file_specs,
         return_type=file_return_type,
-        return_desc=file_return_desc,
+        return_desc="Rendered text or file bundles for the selected frames.",
     )
     frame_combined_doc = _render_combined_overload_doc(
         base_args=frame_base_args,
         specs=frame_specs,
         return_type=frame_return_type,
-        return_desc=frame_return_desc,
+        return_desc="Rendered text or a file bundle for the selected frame.",
     )
 
     lines: list[str] = []
@@ -756,7 +670,7 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
         [
             "from typing import Any, Literal, overload",
             "",
-            "from molop.io.codec_types import GraphPolicy",
+            "from molop.io.codec_types import ExportValue, FileBundle, GraphPolicy",
             "from molop.io.export_report import ExportOutcome",
             "from molop.io.frame_selection import FrameSelector",
             *([""] + extra_imports if extra_imports else []),
@@ -769,7 +683,6 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     )
 
     lines.append("class FrameFormatTransformMixin:")
-    _report_methods(lines, "frame", frame_return_type)
     for s in frame_specs:
         lines.append("    @overload")
         lines.append("    def format_transform(")
@@ -783,15 +696,17 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
         for p in s.params:
             lines.append(f"        {_render_param_decl(p)}")
         lines.append("        **kwargs: Any,")
-        lines.append("    ) -> str:")
+        lines.append(f"    ) -> {s.frame_result}:")
         lines.extend(
             _render_doc_block(
                 _render_literal_overload_doc(
                     format_id=s.format_id,
                     spec=s,
                     base_args=frame_base_args,
-                    return_type=frame_return_type,
-                    return_desc=frame_return_desc,
+                    return_type=s.frame_result,
+                    return_desc="Files by name in one directory."
+                    if s.bundle
+                    else frame_return_desc,
                 )
             )
         )
@@ -806,13 +721,13 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     lines.append("        graph_policy: GraphPolicy | None = None,")
     lines.append("        return_report: Literal[False] = False,")
     lines.append("        **kwargs: Any,")
-    lines.append("    ) -> str:")
+    lines.append(f"    ) -> {frame_return_type}:")
     lines.extend(_render_doc_block(frame_combined_doc))
     lines.append("        ...")
+    _report_methods(lines, "frame", frame_return_type)
     lines.append("")
 
     lines.append("class FormatTransformMixin:")
-    _report_methods(lines, "file", file_return_type)
     for s in file_specs:
         lines.append("    @overload")
         lines.append("    def format_transform(")
@@ -828,15 +743,17 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
         for p in s.params:
             lines.append(f"        {_render_param_decl(p)}")
         lines.append("        **kwargs: Any,")
-        lines.append("    ) -> str | list[str]:")
+        lines.append(f"    ) -> {s.file_result}:")
         lines.extend(
             _render_doc_block(
                 _render_literal_overload_doc(
                     format_id=s.format_id,
                     spec=s,
                     base_args=file_base_args,
-                    return_type=file_return_type,
-                    return_desc=file_return_desc,
+                    return_type=s.file_result,
+                    return_desc="One file bundle per selected frame."
+                    if s.bundle
+                    else file_return_desc,
                 )
             )
         )
@@ -853,9 +770,10 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
     lines.append("        graph_policy: GraphPolicy | None = None,")
     lines.append("        return_report: Literal[False] = False,")
     lines.append("        **kwargs: Any,")
-    lines.append("    ) -> str | list[str]:")
+    lines.append(f"    ) -> {file_return_type}:")
     lines.extend(_render_doc_block(file_combined_doc))
     lines.append("        ...")
+    _report_methods(lines, "file", file_return_type)
     lines.append("")
     return "\n".join(lines)
 
@@ -863,13 +781,13 @@ def _render_base_model_stub(file_specs: list[_RenderSpec], frame_specs: list[_Re
 def _render_batch_stub(specs: list[_RenderSpec]) -> str:
     specs = sorted(specs, key=lambda s: s.format_id)
     base_args = _batch_base_args()
-    return_type = "dict[str, str | list[str]]"
+    return_type = "dict[str, str | list[str]] | dict[str, FileBundle | list[FileBundle]]"
     return_desc = "Mapping from source path to rendered text output(s)."
     combined_doc = _render_combined_overload_doc(
         base_args=base_args,
         specs=specs,
         return_type=return_type,
-        return_desc=return_desc,
+        return_desc="Mapping from source paths to text or file bundles.",
     )
     lines: list[str] = []
     extra_imports = _render_extra_import_lines(specs)
@@ -880,7 +798,7 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
         [
             "from typing import Any, Literal, overload",
             "",
-            "from molop.io.codec_types import GraphPolicy",
+            "from molop.io.codec_types import FileBundle, GraphPolicy",
             "from molop.io.export_report import ExportReport",
             "from molop.io.frame_selection import FrameSelector",
             *([""] + extra_imports if extra_imports else []),
@@ -892,7 +810,6 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
         prelude_imports,
     )
     lines.append("class BatchFormatTransformMixin:")
-    _report_methods(lines, "batch", return_type)
     for s in specs:
         lines.append("    @overload")
         lines.append("    def format_transform(")
@@ -909,15 +826,15 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
         for p in s.params:
             lines.append(f"        {_render_param_decl(p)}")
         lines.append("        **kwargs: Any,")
-        lines.append("    ) -> dict[str, str | list[str]]:")
+        lines.append(f"    ) -> dict[str, {s.file_result}]:")
         lines.extend(
             _render_doc_block(
                 _render_literal_overload_doc(
                     format_id=s.format_id,
                     spec=s,
                     base_args=base_args,
-                    return_type=return_type,
-                    return_desc=return_desc,
+                    return_type=f"dict[str, {s.file_result}]",
+                    return_desc="File bundles by source path." if s.bundle else return_desc,
                 )
             )
         )
@@ -935,9 +852,10 @@ def _render_batch_stub(specs: list[_RenderSpec]) -> str:
     lines.append("        graph_policy: GraphPolicy | None = None,")
     lines.append("        return_report: Literal[False] = False,")
     lines.append("        **kwargs: Any,")
-    lines.append("    ) -> dict[str, str | list[str]]:")
+    lines.append(f"    ) -> {return_type}:")
     lines.extend(_render_doc_block(combined_doc))
     lines.append("        ...")
+    _report_methods(lines, "batch", return_type)
     lines.append("")
     return "\n".join(lines)
 

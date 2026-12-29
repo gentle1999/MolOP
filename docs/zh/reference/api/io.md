@@ -9,6 +9,9 @@
 glob 或路径可迭代对象并返回 `FileBatchModelDisk`。需要显式控制批量解析或路径模式拆分时，再使用
 `FileBatchParserDisk` 和 `split_path_pattern` 等底层辅助 API。
 
+[转换矩阵](../conversion_matrix.md)列出已注册的写出器。可以在文件或帧上调用
+`check_export` 和 `format_transform`。各层级的返回类型见[转换行为](../behavior/transforms.md)。
+
 ::: molop.io
     options:
       members:
@@ -16,5 +19,10 @@ glob 或路径可迭代对象并返回 `FileBatchModelDisk`。需要显式控制
         - AutoMemoryParser
         - AutoTextParser
         - AutoBytesParser
-        - FileBatchParserDisk
         - split_path_pattern
+
+::: molop.io.FileBatchParserDisk.FileBatchParserDisk
+    options:
+      members: [parse, parse_with_report, iter_outcomes]
+      show_if_no_docstring: true
+      docstring_style: null

@@ -24,7 +24,8 @@ _FAILED = MolOPPattern(content_pattern=r"^TD-SCF states \[(?P<ids>[\d, ]+)\] not
 _DETAIL = MolOPPattern(
     content_pattern=rf"^Excited State +(?P<root>\d+): +(?:(?P<sym>\S+) +)?"
     rf"(?P<energy>{NUMBER}) +eV +(?P<nm>{NUMBER}|inf) +nm +f= *(?P<f>{NUMBER}) *$"
-    rf"|^ +(?P<left>\d+)(?P<spin>[ab]?) +-> +(?P<right>\d+)(?P=spin) +(?P<x>{NUMBER}) *$",
+    rf"|^ +(?P<left>\d+)(?P<spin>[ab]?) +-> +(?P<right>\d+)(?P=spin) +(?P<x>{NUMBER}) *$"
+    r"|^(?P<invalid>Excited State\b)",
     content_repeat=0,
 )
 _DIPOLE = MolOPPattern(
@@ -43,7 +44,10 @@ def _analyze(text: str, roots: dict[int, dict[str, Any]], mo_base: int) -> None:
     body, _, dipoles = text.partition("** Transition electric dipole moments (AU) **")
     current = None
     for row in _DETAIL.find_iter(body) or ():
-        if row["root"]:
+        if row["invalid"]:
+            # Even a damaged heading ends the preceding list of amplitudes.
+            current = None
+        elif row["root"]:
             root = int(row["root"])
             value, strength = number(row["energy"]), number(row["f"])
             if not isfinite(value) or not isfinite(strength):
@@ -110,7 +114,7 @@ def _td(header: str, block: str, mo_base: int) -> list[ElectronicState]:
             source="PySCF TD-SCF",
             **values,
         )
-        for root, values in roots.items()
+        for root, values in sorted(roots.items())
     ]
 
 

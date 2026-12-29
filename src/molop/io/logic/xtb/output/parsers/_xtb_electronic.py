@@ -18,7 +18,7 @@ from molop.io.base_models.DataClasses import (
 from molop.io.logic.xtb.output.parsers._xtb_derivatives import number
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     _command_tokens,
-    _state_integer,
+    _option_value,
     extract_xtb_charge,
     extract_xtb_multiplicity,
     extract_xtb_tasks,
@@ -63,7 +63,10 @@ def extract_wbo(text: str | list[Any], atom_count: int | None) -> dict[str, Any]
             tokens = line.split()
             if not tokens:
                 continue
-        if len(tokens) != 3 or not all(str(token).isdecimal() for token in tokens[:2]):
+        if len(tokens) != 3 or not all(
+            type(token) is int if from_json else token.isascii() and token.isdecimal()
+            for token in tokens[:2]
+        ):
             raise ValueError(f"Malformed xTB wbo row: {line!r}")
         i, j = sorted([int(token) - 1 for token in tokens[:2]])
         if i < 0 or i == j or (i, j) in pairs or (atom_count and j >= atom_count):
@@ -133,6 +136,13 @@ def read_xtb_json(text: str) -> dict[str, Any]:
     method = data.get("method")
     if not isinstance(call, str) or not isinstance(method, (str, type(None))):
         raise ValueError("Malformed xTB JSON metadata")
+    for label in (
+        "number of electrons",
+        "number of molecular orbitals",
+        "number of unpaired electrons",
+    ):
+        if label in data and (type(data[label]) is not int or data[label] < 0):
+            raise ValueError(f"Expected a non-negative integer for xTB JSON {label}")
     # Normalize once for metadata, companion checks and energy evidence.
     data["method"] = resolve_xtb_method(method, _command_tokens(call))
     return data
@@ -144,9 +154,10 @@ def xtb_json_metadata(data: dict[str, Any]) -> dict[str, Any]:
     tokens = _command_tokens(call)
     multiplicity = extract_xtb_multiplicity("", tokens)
     if "number of unpaired electrons" in data:
-        multiplicity = 1 + _state_integer(
-            str(data["number of unpaired electrons"]), "unpaired electrons"
-        )
+        reported = 1 + data["number of unpaired electrons"]
+        if _option_value(tokens, "--uhf", "-u") is not None and multiplicity != reported:
+            raise ValueError("Inconsistent multiplicity in xTB JSON and program call")
+        multiplicity = reported
     if multiplicity < 1:
         raise ValueError("xTB unpaired electron count cannot be negative")
     return {
@@ -165,9 +176,13 @@ def xtb_json_metadata(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _json_number(value: Any) -> float:
-    if type(value) not in (float, int) or not np.isfinite(float(value)):
-        raise ValueError(f"Expected finite number in xTB JSON, got {value!r}")
-    return float(value)
+    if type(value) in (float, int):
+        try:
+            if np.isfinite(result := float(value)):
+                return result
+        except OverflowError:
+            pass
+    raise ValueError(f"Expected finite number in xTB JSON, got {value!r}")
 
 
 def extract_json_properties(data: dict[str, Any], *, evidence: bool) -> dict[str, Any]:
@@ -195,10 +210,10 @@ def extract_json_properties(data: dict[str, Any], *, evidence: bool) -> dict[str
     source = "gfnff_lists.json" if method == "GFN-FF" else "xtbout.json"
     # Standalone PTB is a property calculation. Its JSON writer emits
     # zero placeholders for both the electronic and total energy.
-    if "total energy" in data and not (method == "PTB" and data["total energy"] == 0):
-        fields["energies"] = xtb_energy(
-            _json_number(data["total energy"]), f"{source} total energy", method, evidence
-        )
+    if "total energy" in data:
+        total = _json_number(data["total energy"])
+        if method != "PTB" or total != 0:
+            fields["energies"] = xtb_energy(total, f"{source} total energy", method, evidence)
     if "gradient norm" in data:
         fields["final_gradient_norm"] = (
             _json_number(data["gradient norm"]) * atom_ureg.hartree / atom_ureg.bohr
@@ -252,7 +267,7 @@ def extract_json_properties(data: dict[str, Any], *, evidence: bool) -> dict[str
             raise ValueError("Inconsistent xTB JSON orbital count")
         fields["source_orbital_count"] = declared
         if "number of electrons" in data:
-            electrons = _state_integer(str(data["number of electrons"]), "number of electrons")
+            electrons = data["number of electrons"]
             # Fractional occupations in native JSON are rounded to eight places.
             if abs(sum(occupations) - electrons) > max(1e-6, len(occupations) * 5.1e-9):
                 raise ValueError("xTB JSON orbital occupancies disagree with the electron count")

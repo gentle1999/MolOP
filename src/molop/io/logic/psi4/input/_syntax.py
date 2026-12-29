@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from dataclasses import dataclass
+from math import isfinite
 from typing import Any
 
 from molop.io.base_models.SearchPattern import MolOPPattern
@@ -70,13 +71,15 @@ def named_block(text: str) -> tuple[str, str, str] | None:
 def literal(node: ast.expr, *, symbols: bool = False) -> Any:
     """Only literal values are allowed. Do not resolve attributes or callables."""
     if isinstance(node, ast.Constant) and isinstance(node.value, (type(None), str, int, float)):
+        if isinstance(node.value, float) and not isfinite(node.value):
+            raise ParseError("Non-finite Psi4 literal")
         return node.value
     if (
         isinstance(node, ast.UnaryOp)
         and isinstance(node.op, (ast.UAdd, ast.USub))
         and isinstance(node.operand, ast.Constant)
     ):
-        value = node.operand.value
+        value = literal(node.operand)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return -value if isinstance(node.op, ast.USub) else value
     if isinstance(node, (ast.Tuple, ast.List)):
@@ -95,10 +98,19 @@ def literal(node: ast.expr, *, symbols: bool = False) -> Any:
 
 def _value(raw: str) -> Any:
     raw = raw.strip()
+    # Incomplete assignments may backtrack to the whitespace-only separator
+    # (or reinterpret the module as the key) in the single-line SET grammar.
+    if not raw or raw.startswith("=") or raw.endswith("="):
+        raise ParseError("Invalid Psi4 SET assignment")
     if raw.lower() in {"true", "false"}:
         return raw.lower() == "true"
     if _NUM.match(raw):
-        return int(raw) if raw.lstrip("+-").isdecimal() else number(raw)
+        if raw.lstrip("+-").isdecimal():
+            return int(raw)
+        value = number(raw)
+        if not isfinite(value):
+            raise ParseError("Non-finite Psi4 option")
+        return value
     # In an OptKing SET block, ("...") may span several rows of atom IDs.
     if raw.startswith('("') and raw.endswith('")') and "\n" in raw:
         return " ".join(raw[2:-2].split())

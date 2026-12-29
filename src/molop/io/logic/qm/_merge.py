@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, Literal
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -11,16 +11,25 @@ from molop.io.base_models.DataClasses import Energies, MolecularOrbitals, Vibrat
 from molop.io.sidecars import SidecarTrace
 
 
+if TYPE_CHECKING:
+    from molop.io.logic.qm.sidecars import CompanionReader, QMSidecars
+
+
 Orientation = Literal["input", "standard", "source"]
 
 
-def _check(a: Any, b: Any, name: str, atol: float) -> None:
+def check_property(a: Any, b: Any, name: str, atol: float) -> None:
     if np.shape(a) != np.shape(b) or not np.allclose(a, b, rtol=0, atol=atol):
         raise ValueError(f"inconsistent {name} between log and sidecar")
 
 
 def _match_geometry(
-    fields: dict[str, Any], extra: dict[str, Any], metadata: Mapping[str, Any], trace: SidecarTrace
+    fields: dict[str, Any],
+    extra: dict[str, Any],
+    metadata: Mapping[str, Any],
+    trace: SidecarTrace,
+    *,
+    coords_orientation: Orientation,
 ) -> Orientation:
     if not fields.get("atoms") or fields["atoms"] != extra["atoms"]:
         raise ValueError("inconsistent atom count or order between log and sidecar")
@@ -34,7 +43,7 @@ def _match_geometry(
             trace.checked.add(name)
     if fields.get("atomic_masses") is not None and extra.get("atomic_masses") is not None:
         trace.checked.add("atomic_masses")
-        _check(
+        check_property(
             fields["atomic_masses"].m_as("amu"),
             extra["atomic_masses"].m_as("amu"),
             "atomic masses",
@@ -49,15 +58,20 @@ def _match_geometry(
             trace.checked.add(key)
             if key == "standard_coords":
                 return "standard"
-            return "input" if metadata.get("source_format") == "g16log" else "source"
+            return coords_orientation
     raise ValueError("inconsistent coordinates between log and sidecar")
 
 
 def _check_electronic_state(
-    fields: dict[str, Any], extra: dict[str, Any], metadata: Mapping[str, Any], trace: SidecarTrace
+    fields: dict[str, Any],
+    extra: dict[str, Any],
+    metadata: Mapping[str, Any],
+    trace: SidecarTrace,
+    *,
+    compare_spin: bool,
 ) -> None:
     keys = ["method", "basis_set", "functional"]
-    if metadata.get("source_format") in {"qchemout", "psi4out"}:
+    if compare_spin:
         keys.append("spin_treatment")
     for name in keys:
         a = getattr(metadata.get("model_chemistry"), name, None)
@@ -73,11 +87,11 @@ def _check_electronic_state(
         if common or (main.total_energy is not None and other.total_energy is not None):
             trace.checked.add("energies")
         for name in common:
-            _check(
+            check_property(
                 main.energy[name].m_as("hartree"), other.energy[name].m_as("hartree"), name, 1e-6
             )
         if not common and main.total_energy is not None and other.total_energy is not None:
-            _check(
+            check_property(
                 main.total_energy.m_as("hartree"),
                 other.total_energy.m_as("hartree"),
                 "total energy",
@@ -96,7 +110,7 @@ def check_orbital_levels(
         observed = np.isfinite(old[:n]) & np.isfinite(new[:n])
         if observed.any():
             trace.checked.add(f"molecular_orbitals.{spin}_energies")
-        _check(old[:n][observed], new[:n][observed], "orbital energies", atol)
+        check_property(old[:n][observed], new[:n][observed], "orbital energies", atol)
     for channel in ("alpha", "beta", "total"):
         before = np.asarray(getattr(main, channel + "_occupancies"), dtype=float)
         after = np.asarray(getattr(other, channel + "_occupancies"), dtype=float)
@@ -104,17 +118,12 @@ def check_orbital_levels(
         observed = np.isfinite(before[:n]) & np.isfinite(after[:n])
         if observed.any():
             trace.checked.add(f"molecular_orbitals.{channel}_occupancies")
-        _check(before[:n][observed], after[:n][observed], "orbital occupancies", atol)
+        check_property(before[:n][observed], after[:n][observed], "orbital occupancies", atol)
 
 
 def _same_basis(first: Wavefunction, second: Wavefunction) -> bool:
     """AO matrices can cross native exports only on demonstrably identical axes."""
-    if (
-        first.orientation != second.orientation
-        or first.n_functions != second.n_functions
-        or {first.source_format, second.source_format}
-        not in ({"orcaout", "orcajson"}, {"g16log", "g16fchk"})
-    ):
+    if first.orientation != second.orientation or first.n_functions != second.n_functions:
         return False
     a, b = first.basis, second.basis
     if a is None or b is None:
@@ -197,6 +206,7 @@ def _merge_orbitals(
     trace: SidecarTrace,
     *,
     atol: float,
+    reader: CompanionReader,
 ) -> None:
     main = fields.get("molecular_orbitals")
     if main is not None:
@@ -208,7 +218,7 @@ def _merge_orbitals(
     incoming: Wavefunction | None = extra.get("wavefunction")
     if incoming is not None:
         incoming.orientation = orientation
-        # Keep an explicitly printed natural-orbital set. Canonical FCHK
+        # Keep an explicitly printed natural-orbital set. Canonical
         # orbitals can still supply the separate energy/occupation table.
         if previous is not None and (
             previous.orbital_kind == "natural"
@@ -216,25 +226,19 @@ def _merge_orbitals(
             or (
                 previous.n_orbitals == incoming.n_orbitals
                 and (previous.basis is not None or incoming.basis is None)
-                # The matching Psi4 checkpoint supplies a full-precision
-                # normalized basis. Replace the whole set, never individual AO
-                # arrays, as the program reorders and rescales components.
-                and not (
-                    previous.source_format == "psi4out"
-                    and incoming.source_format == "psi4fchk"
-                    and incoming.basis is not None
-                    and previous.n_functions == incoming.n_functions
-                    and previous.spin_resolved == incoming.spin_resolved
-                )
+                and not (reader.prefer_orbitals and reader.prefer_orbitals(previous, incoming))
             )
         ):
-            fields["wavefunction"] = _with_ao_data(previous, incoming, trace, use_incoming=False)
+            if reader.share_ao_data:
+                fields["wavefunction"] = _with_ao_data(
+                    previous, incoming, trace, use_incoming=False
+                )
             if main is None and other is not None:
                 fields["molecular_orbitals"] = other
                 trace.provided.add("molecular_orbitals")
             return
         trace.provided.add("wavefunction")
-        if previous is not None:
+        if previous is not None and reader.share_ao_data:
             incoming = _with_ao_data(incoming, previous, trace, use_incoming=True)
         fields["wavefunction"] = incoming
     if other is None:
@@ -258,41 +262,37 @@ def _merge_orbitals(
         trace.provided.add("molecular_orbitals.coefficients")
 
 
-def _merge_vibrations(
-    main: Vibrations | None,
-    other: Vibrations,
+def merge_vibrations(
+    fields: dict[str, Any],
+    extra: dict[str, Any],
     orientation: Orientation,
-    kind: str,
     trace: SidecarTrace,
-) -> Vibrations:
+    *,
+    prefer_incoming: bool = False,
+    validate_modes: Callable[[Vibrations, Vibrations, SidecarTrace], None] | None = None,
+) -> None:
+    """Fill absent mode data, preserving the axes and normalization of each displacement set."""
+    other = extra.get("vibrations")
+    if other is None:
+        return
+    main = fields.get("vibrations")
     other.orientation = orientation
     if main is None:
         trace.provided.add("vibrations")
-        return other
+        fields["vibrations"] = other
+        return
     main = Vibrations.model_validate(main)
-    _check(main.frequencies.m_as("cm^-1"), other.frequencies.m_as("cm^-1"), "frequencies", 0.0051)
+    check_property(
+        main.frequencies.m_as("cm^-1"), other.frequencies.m_as("cm^-1"), "frequencies", 0.0051
+    )
     trace.checked.add("vibrations.frequencies")
+    if validate_modes is not None:
+        validate_modes(main, other, trace)
     data = main.model_dump(round_trip=True)
-    if kind == "orcahess":
-        if main.source_mode_indices != other.source_mode_indices:
-            raise ValueError("inconsistent ORCA mode indices")
-        for name, tolerance in (
-            ("IR_intensities", 0.0051),
-            ("raman_activities", 5.1e-5),
-            ("raman_depolarization_ratios", 5.1e-5),
-        ):
-            printed, exported = getattr(main, name), getattr(other, name)
-            if len(printed) and len(exported):
-                _check(printed.magnitude, exported.m_as(printed.units), name, tolerance)
-                trace.checked.add("vibrations." + name)
-        # The file retains more digits than the stdout tables.
+    if prefer_incoming:
         data["frequencies"] = other.frequencies
         trace.provided.add("vibrations.frequencies")
-        if main.vibration_modes and other.vibration_modes:
-            trace.checked.add("vibrations.vibration_modes")
-            for a, b in zip(main.vibration_modes, other.vibration_modes, strict=True):
-                _check(a.m_as("angstrom"), b.m_as("angstrom"), "normal mode vectors", 5.1e-7)
-    if other.vibration_modes and (not main.vibration_modes or kind == "orcahess"):
+    if other.vibration_modes and (not main.vibration_modes or prefer_incoming):
         for key in (
             "vibration_modes",
             "axis_order",
@@ -307,63 +307,39 @@ def _merge_vibrations(
         if not len(getattr(main, key)) and len(getattr(other, key)):
             data[key] = getattr(other, key)
             trace.provided.add("vibrations." + key)
-    return Vibrations.model_validate(data)
+    fields["vibrations"] = Vibrations.model_validate(data)
 
 
 def merge_qm_properties(
     fields: dict[str, Any],
     extra: dict[str, Any],
     metadata: Mapping[str, Any],
-    kind: str,
     trace: SidecarTrace,
+    *,
+    log: QMSidecars,
+    reader: CompanionReader,
 ) -> None:
-    orientation = _match_geometry(fields, extra, metadata, trace)
+    orientation = _match_geometry(
+        fields, extra, metadata, trace, coords_orientation=log.coords_orientation
+    )
     if (grid := extra.get("grid")) is not None:
         if fields.get("grid") is not None:
-            raise ValueError("Choose one Cube sidecar per log")
+            raise ValueError(f"Choose one {reader.kind.capitalize()} sidecar per log")
         grid.orientation = orientation
         fields["grid"] = grid
         trace.provided.add("grid")
-    _check_electronic_state(fields, extra, metadata, trace)
-    # Symmetry-resolved Q-Chem tables print only three decimals in hartree.
-    orbital_atol = 5.1e-4 if metadata.get("source_format") == "qchemout" else 1e-5
-    _merge_orbitals(fields, extra, orientation, trace, atol=orbital_atol)
-    if kind == "orcahess" and (thermal := extra.get("thermal_informations")) is not None:
-        main = fields.get("thermal_informations")
-        if main is None:
-            fields["thermal_informations"] = thermal
-            trace.provided.add("thermal_informations")
-        elif main.frequency_scale_factor is None:
-            trace.provided.add("thermal_informations.frequency_scale_factor")
-            fields["thermal_informations"] = main.model_copy(
-                update={"frequency_scale_factor": thermal.frequency_scale_factor}
-            )
-        else:
-            trace.checked.add("thermal_informations.frequency_scale_factor")
-            _check(
-                main.frequency_scale_factor,
-                thermal.frequency_scale_factor,
-                "frequency scale factor",
-                5.1e-7,
-            )
-    if extra.get("vibrations") is not None:
-        fields["vibrations"] = _merge_vibrations(
-            fields.get("vibrations"), extra["vibrations"], orientation, kind, trace
-        )
+    _check_electronic_state(fields, extra, metadata, trace, compare_spin=log.compare_spin)
+    _merge_orbitals(fields, extra, orientation, trace, atol=log.orbital_atol, reader=reader)
+    reader.merge_vibrations(fields, extra, orientation, trace)
     for name, unit in (("forces", "hartree/bohr"), ("hessian", "hartree/bohr**2")):
         if extra.get(name) is None:
             continue
         if fields.get(name) is not None:
             a, b = fields[name].m_as(unit), extra[name].m_as(unit)
-            if metadata.get("source_format") == "g16log" and orientation == "standard":
-                # Gaussian may print derivatives in input axes and store them
-                # in standard axes. Compare norms of each atom or atom pair.
-                if name == "hessian":
-                    n = len(fields["atoms"])
-                    a, b = (v.reshape(n, 3, n, 3).swapaxes(1, 2) for v in (a, b))
-                axes = (-2, -1) if name == "hessian" else -1
-                a, b = np.linalg.norm(a, axis=axes), np.linalg.norm(b, axis=axes)
-            _check(a, b, name, 2e-6)
+            if log.derivative_components is not None:
+                a = log.derivative_components(name, a, orientation)
+                b = log.derivative_components(name, b, orientation)
+            check_property(a, b, name, 2e-6)
             trace.checked.add(name)
             continue
         fields[name] = extra[name]

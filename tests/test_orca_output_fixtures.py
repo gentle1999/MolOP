@@ -444,6 +444,11 @@ def test_orca_frame_source_metadata_is_opt_in() -> None:
     [
         ("****ORCA TERMINATED NORMALLY****", True, None),
         ("SCF CONVERGED AFTER 8 CYCLES\n****ORCA TERMINATED NORMALLY****", True, True),
+        (
+            "\t*** scf\tconverged AFTER 1 CYCLE ***  \r\n****ORCA TERMINATED NORMALLY****",
+            True,
+            True,
+        ),
         ("SCF NOT CONVERGED AFTER 125 CYCLES\nORCA TERMINATED ABNORMALLY", False, False),
         (
             "SCF CONVERGED AFTER 8 CYCLES\nSCF DID NOT CONVERGE\nORCA TERMINATED ABNORMALLY",
@@ -465,6 +470,61 @@ def test_orca_status_uses_explicit_scf_evidence(
     assert status is not None
     assert status.normal_terminated is expected_normal
     assert status.scf_converged is expected_scf
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "|  1> # ****ORCA TERMINATED NORMALLY****",
+        "|  2> # ORCA finished by error termination in SCF",
+        "|  3> # SCF NOT CONVERGED AFTER 12 CYCLES",
+        "|  4> # SCF CONVERGED AFTER 12 CYCLES",
+        "check for ****ORCA TERMINATED NORMALLY****",
+        "not yet SCF CONVERGED",
+    ],
+)
+def test_orca_input_echo_and_prose_cannot_supply_a_status(line):
+    assert extract_orca_status(line) is None
+
+
+@pytest.mark.parametrize(
+    ("preamble", "marker"),
+    [
+        ("", "  \t* O R C A *\r"),
+        ("* O R C A *\n", "*** JOB NUMBER 1 ***"),
+        ("", "* O R C A *\n*** JOB NUMBER 1 ***"),
+    ],
+)
+def test_orca_first_banner_after_completed_geometry_resets_job_status(preamble, marker):
+    header = "  ----\r\n\tCARTESIAN COORDINATES (ANGSTROEM)\r\n  ----\r\n"
+    first = preamble + header + "He 0 0 1\n\n****ORCA TERMINATED NORMALLY****\n"
+    second = marker + "\nProgram Version 6.0.1\n" + header + "H 0 0 0\n"
+    source = first + second
+    assert [j.text(source) for j in locate_orca_jobs(source)] == [first, second]
+    parsed = ORCALogFileParserMemory(capture_source_evidence=True).parse(source)
+    assert [f.segment_index for f in parsed] == [0, 1]
+    assert parsed.status.normal_terminated is None
+
+
+@pytest.mark.parametrize("last", [False, True])
+@pytest.mark.parametrize("has_geometry", [False, True])
+def test_orca_numbered_job_with_reprinted_banner_then_unfinished_independent_run(
+    last, has_geometry
+):
+    source = (ORCA_OUTPUT_FIXTURE_DIR / "local/H2_sp_orca.out").read_text()
+    # A title containing the banner must not become a spurious job.
+    source = source.replace("|  1>", "|  1> # * O   R   C   A *\n|  1>", 1)
+    third = source.split("CARTESIAN COORDINATES (ANGSTROEM)", 1)[0]
+    if has_geometry:
+        third += "CARTESIAN COORDINATES (ANGSTROEM)\n----\nHe 1 2 3\n"
+    text = source + "\n**** JOB NUMBER 2 ****\n" + source + "\n" + third
+    jobs = locate_orca_jobs(text)
+    assert len(jobs) == 3
+    assert "".join(j.text(text) for j in jobs) == text
+    parsed = ORCALogFileParserMemory(capture_source_evidence=True, only_last_frame=last).parse(text)
+    assert parsed.status.normal_terminated is None
+    assert parsed[-1].segment_index == (2 if has_geometry else 1)
+    assert parsed[-1].atoms == ([2] if has_geometry else [1, 1])
 
 
 @pytest.mark.parametrize(
@@ -608,3 +668,9 @@ def test_energy_records_do_not_read_across_lines_or_from_other_labels():
     assert [item.value.m_as("hartree") for item in result.observations] == pytest.approx(
         [-12, -0.2, 0.0003, -12.3]
     )
+
+
+@pytest.mark.parametrize("end", ["", "  ", "\n", "   \n -72.0"])
+def test_orca_empty_final_energy_does_not_reuse_an_earlier_value(end):
+    text = "FINAL SINGLE POINT ENERGY -73.0\nFINAL SINGLE POINT ENERGY" + end
+    assert extract_orca_energies(text, capture_source_evidence=True) is None

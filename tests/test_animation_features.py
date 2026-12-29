@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import importlib
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import cast
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -55,12 +57,18 @@ def _water_frame(z_shift: float) -> BaseCoordsFrame:
     )
 
 
-def test_chem_file_draw_animation_renders_all_frames(tmp_path: Path) -> None:
+@pytest.fixture
+def trajectory() -> BaseCoordsFile:
     trajectory = BaseCoordsFile()
     trajectory.append(_water_frame(0.0))
     trajectory.append(BaseCoordsFrame())
     trajectory.append(_water_frame(0.2))
+    return trajectory
 
+
+def test_chem_file_draw_animation_renders_all_frames(
+    tmp_path: Path, trajectory: BaseCoordsFile
+) -> None:
     gif_path = tmp_path / "trajectory.gif"
     gif_data = trajectory.draw_animation(
         file_path=gif_path,
@@ -83,62 +91,41 @@ def test_chem_file_draw_animation_renders_all_frames(tmp_path: Path) -> None:
     assert "<animate" in svg_text
 
 
-def test_chem_file_animation_default_legends_follow_renderable_frames(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import rdkit_dof
-
-    trajectory = BaseCoordsFile()
-    trajectory.append(_water_frame(0.0))
-    trajectory.append(BaseCoordsFrame())
-    trajectory.append(_water_frame(0.2))
-    captured: dict[str, object] = {}
-
-    def fake_drawer(mols: object, **kwargs: object) -> bytes:
-        captured["mols"] = mols
-        captured["legends"] = kwargs["legends"]
-        return b"GIF89a"
-
-    monkeypatch.setattr(rdkit_dof, "MolsToDofGif", fake_drawer)
-
-    assert trajectory.draw_animation(return_image=False) == b"GIF89a"
-    rendered_mols = captured["mols"]
-    assert isinstance(rendered_mols, list)
-    assert len(rendered_mols) == 2
-    assert captured["legends"] == ["Frame 0", "Frame 2"]
-
-
+@pytest.mark.parametrize(
+    "options,expected",
+    [
+        ({}, {"legends": ["Frame 0", "Frame 2"]}),
+        (
+            {
+                "duration": [60, 70, 80],
+                "legends": ["first", "skipped", "last"],
+                "highlightAtomLists": [[0], [1], [2]],
+                "highlightBondLists": [[0], [1], []],
+            },
+            {
+                "duration": [60, 80],
+                "legends": ["first", "last"],
+                "highlightAtomLists": [[0], [2]],
+                "highlightBondLists": [[0], []],
+            },
+        ),
+    ],
+    ids=["default-legends", "custom-options"],
+)
 def test_chem_file_animation_filters_all_frame_aligned_options(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+    monkeypatch, trajectory, options, expected
+):
     import rdkit_dof
 
-    trajectory = BaseCoordsFile()
-    trajectory.append(_water_frame(0.0))
-    trajectory.append(BaseCoordsFrame())
-    trajectory.append(_water_frame(0.2))
-    captured: dict[str, object] = {}
+    drawer = Mock(return_value=b"GIF89a")
+    monkeypatch.setattr(rdkit_dof, "MolsToDofGif", drawer)
 
-    def fake_drawer(mols: object, **kwargs: object) -> bytes:
-        captured["mols"] = mols
-        captured.update(kwargs)
-        return b"GIF89a"
-
-    monkeypatch.setattr(rdkit_dof, "MolsToDofGif", fake_drawer)
-
-    result = trajectory.draw_animation(
-        duration=[60, 70, 80],
-        legends=["first", "skipped", "last"],
-        highlightAtomLists=[[0], [1], [2]],
-        highlightBondLists=[[0], [1], []],
-        return_image=False,
-    )
-
-    assert result == b"GIF89a"
-    assert captured["duration"] == [60, 80]
-    assert captured["legends"] == ["first", "last"]
-    assert captured["highlightAtomLists"] == [[0], [2]]
-    assert captured["highlightBondLists"] == [[0], []]
+    assert trajectory.draw_animation(return_image=False, **options) == b"GIF89a"
+    drawer.assert_called_once()
+    mols = drawer.call_args.args[0]
+    assert isinstance(mols, list) and len(mols) == 2
+    for key, value in expected.items():
+        assert drawer.call_args.kwargs[key] == value, key
 
 
 def test_ts_vibration_uses_the_unique_imaginary_mode(
@@ -337,41 +324,32 @@ def test_additional_pre_post_ts_returns_endpoints_without_bond_changes() -> None
     assert additional_post is post
 
 
-@pytest.mark.parametrize("sampling_method", ["amplitude", "harmonic_potential"])
-def test_additional_pre_post_ts_fixes_bond_change_atoms_during_resampling(
-    monkeypatch: pytest.MonkeyPatch,
-    sampling_method: str,
-) -> None:
-    import importlib
-
+@pytest.fixture
+def bond_change(monkeypatch):
     frame = BaseCalcFrame(
         atoms=[6, 6, 6],
-        coords=np.array(
-            [
-                [0.0, 0.0, 0.0],
-                [0.0, 3.0, 0.0],
-                [0.0, 6.0, 0.0],
-            ]
-        )
-        * atom_ureg.angstrom,
+        coords=np.array([[0.0, y, 0.0] for y in (0.0, 3.0, 6.0)]) * atom_ureg.angstrom,
         vibrations=Vibrations(
             frequencies=np.array([-100.0, 100.0, 200.0]) * atom_ureg.cm**-1,
             vibration_modes=[
-                np.array(
-                    [
-                        [1.0, 0.0, 0.0],
-                        [1.0, 0.0, 0.0],
-                        [1.0, 0.0, 0.0],
-                    ]
-                )
-                * atom_ureg.angstrom,
+                np.tile([1.0, 0.0, 0.0], (3, 1)) * atom_ureg.angstrom,
                 np.zeros((3, 3)) * atom_ureg.angstrom,
                 np.zeros((3, 3)) * atom_ureg.angstrom,
             ],
         ),
     )
-    pre = _marked_topology("C.C.C", -1.8)
-    post = _marked_topology("CC.C", 1.8)
+    monkeypatch.setattr("molop.io.base_models.ChemFileFrame.check_crowding", lambda _rdmol: True)
+    monkeypatch.setattr(BaseCalcFrame, "_ts_vibration_id", lambda _self: 0)
+    return frame, _marked_topology("C.C.C", -1.8), _marked_topology("CC.C", 1.8)
+
+
+@pytest.mark.parametrize("sampling_method", ["amplitude", "harmonic_potential"])
+def test_additional_pre_post_ts_fixes_bond_change_atoms_during_resampling(
+    bond_change,
+    monkeypatch: pytest.MonkeyPatch,
+    sampling_method: str,
+) -> None:
+    frame, pre, post = bond_change
     captured_coords: list[np.ndarray] = []
     frame_module = importlib.import_module("molop.io.base_models.ChemFileFrame")
 
@@ -379,9 +357,7 @@ def test_additional_pre_post_ts_fixes_bond_change_atoms_during_resampling(
         captured_coords.append(np.array(coords, copy=True))
         return SimpleNamespace(rdmol=_marked_topology("C.C.C", float(coords[0, 0])))
 
-    monkeypatch.setattr(frame_module, "check_crowding", lambda _rdmol: True)
     monkeypatch.setattr(frame_module.Molecule, "from_coords", staticmethod(fake_from_coords))
-    monkeypatch.setattr(BaseCalcFrame, "_ts_vibration_id", lambda _self: 0)
 
     frame.additional_pre_post_ts(pre, post, sampling_method=sampling_method)  # type: ignore[arg-type]
 
@@ -400,38 +376,10 @@ def test_additional_pre_post_ts_fixes_bond_change_atoms_during_resampling(
 
 
 def test_additional_pre_post_ts_ignores_suspicious_reconstructions(
+    bond_change,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import importlib
-
-    frame = BaseCalcFrame(
-        atoms=[6, 6, 6],
-        coords=np.array(
-            [
-                [0.0, 0.0, 0.0],
-                [0.0, 3.0, 0.0],
-                [0.0, 6.0, 0.0],
-            ]
-        )
-        * atom_ureg.angstrom,
-        vibrations=Vibrations(
-            frequencies=np.array([-100.0, 100.0, 200.0]) * atom_ureg.cm**-1,
-            vibration_modes=[
-                np.array(
-                    [
-                        [1.0, 0.0, 0.0],
-                        [1.0, 0.0, 0.0],
-                        [1.0, 0.0, 0.0],
-                    ]
-                )
-                * atom_ureg.angstrom,
-                np.zeros((3, 3)) * atom_ureg.angstrom,
-                np.zeros((3, 3)) * atom_ureg.angstrom,
-            ],
-        ),
-    )
-    pre = _marked_topology("C.C.C", -1.8)
-    post = _marked_topology("CC.C", 1.8)
+    frame, pre, post = bond_change
     frame_module = importlib.import_module("molop.io.base_models.ChemFileFrame")
 
     def fake_from_coords(*, coords: np.ndarray, **_kwargs: object) -> SimpleNamespace:
@@ -447,9 +395,7 @@ def test_additional_pre_post_ts_ignores_suspicious_reconstructions(
             topology_reconstruction_status=status,
         )
 
-    monkeypatch.setattr(frame_module, "check_crowding", lambda _rdmol: True)
     monkeypatch.setattr(frame_module.Molecule, "from_coords", staticmethod(fake_from_coords))
-    monkeypatch.setattr(BaseCalcFrame, "_ts_vibration_id", lambda _self: 0)
 
     additional_pre, additional_post = frame.additional_pre_post_ts(
         pre,
@@ -549,9 +495,32 @@ def test_ts_animation_and_endpoint_export(ts_frame: BaseCalcFrame, tmp_path: Pat
         _assert_sdf_endpoint(path, ts_frame.rdmol.GetNumAtoms())  # type: ignore[union-attr]
 
 
-def test_file_and_batch_endpoint_export(
-    ts_file: BaseCalcFile[BaseCalcFrame], tmp_path: Path
-) -> None:
+@pytest.fixture
+def ts_batch(tmp_path):
+    paths = [tmp_path / name / "source.ts.log" for name in ("first", "second")]
+    raw = TS_LOG.read_bytes()
+    for path in paths:
+        path.parent.mkdir()
+        path.write_bytes(raw)
+    return AutoParser(paths, n_jobs=1), {str(path) for path in paths}
+
+
+def _track_reconstruction_batches(monkeypatch):
+    module = importlib.import_module("molop.io.base_models.Molecule")
+    original = module.iter_xyz_to_rdmol_batch
+    calls = []
+
+    def counting_iterator(requests, **kwargs):
+        batch = list(requests)
+        calls.append(len(batch))
+        return original(batch, **kwargs)
+
+    monkeypatch.setattr(module, "iter_xyz_to_rdmol_batch", counting_iterator)
+    return calls
+
+
+def test_file_and_batch_endpoint_export(ts_file, ts_batch, tmp_path, monkeypatch):
+
     atom_counts = {frame.frame_id: len(frame.atoms) for frame in ts_file if frame.is_TS}
     file_exports = ts_file.save_pre_post_ts(tmp_path / "single-file", format="sdf")
     assert file_exports.keys() == atom_counts.keys()
@@ -559,16 +528,12 @@ def test_file_and_batch_endpoint_export(
         for path in paths:
             _assert_sdf_endpoint(path, atom_counts[frame_id])
 
-    first_copy = tmp_path / "first" / "source.ts.log"
-    second_copy = tmp_path / "second" / "source.ts.log"
-    first_copy.parent.mkdir()
-    second_copy.parent.mkdir()
-    first_copy.write_bytes(TS_LOG.read_bytes())
-    second_copy.write_bytes(TS_LOG.read_bytes())
-    batch = AutoParser([first_copy, second_copy], n_jobs=1)
+    batch, sources = ts_batch
+    calls = _track_reconstruction_batches(monkeypatch)
     batch_exports = batch.save_pre_post_ts(tmp_path / "batch", format="sdf", n_jobs=1)
-
-    assert set(batch_exports) == {str(first_copy), str(second_copy)}
+    # Dynamic endpoint candidates are reconstructed inside the file task.
+    assert not calls
+    assert set(batch_exports) == sources
     output_directories = {
         paths[0].parent for exports in batch_exports.values() for paths in exports.values()
     }
@@ -586,65 +551,10 @@ def test_file_and_batch_endpoint_export(
                 _assert_sdf_endpoint(path, atom_counts[frame_id])
 
 
-def test_batch_endpoint_export_reconstructs_dynamic_candidates_in_task(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import importlib
-
-    first_copy = tmp_path / "first" / "source.ts.log"
-    second_copy = tmp_path / "second" / "source.ts.log"
-    first_copy.parent.mkdir()
-    second_copy.parent.mkdir()
-    first_copy.write_bytes(TS_LOG.read_bytes())
-    second_copy.write_bytes(TS_LOG.read_bytes())
-    batch = AutoParser([first_copy, second_copy], n_jobs=1)
-
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    original_iterator = molecule_module.iter_xyz_to_rdmol_batch
-    calls: list[int] = []
-
-    def counting_iterator(requests: Any, **kwargs: Any) -> Any:
-        request_list = list(requests)
-        calls.append(len(request_list))
-        return original_iterator(request_list, **kwargs)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", counting_iterator)
-
-    exports = batch.save_pre_post_ts(tmp_path / "batch", format="sdf", n_jobs=1)
-
-    assert set(exports) == {str(first_copy), str(second_copy)}
-    # TS endpoint candidates are generated inside each file task.  They are
-    # intentionally not collected and sent through the native batch helper.
-    assert calls == []
-
-
-def test_batch_summary_reconstructs_dynamic_ts_candidates_in_workers(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_batch_summary_reconstructs_dynamic_ts_candidates_in_workers(ts_batch, monkeypatch):
     monkeypatch.setattr(molopconfig, "prewarm_topologies", True)
-    import importlib
-
-    first_copy = tmp_path / "first" / "source.ts.log"
-    second_copy = tmp_path / "second" / "source.ts.log"
-    first_copy.parent.mkdir()
-    second_copy.parent.mkdir()
-    first_copy.write_bytes(TS_LOG.read_bytes())
-    second_copy.write_bytes(TS_LOG.read_bytes())
-    batch = AutoParser([first_copy, second_copy], n_jobs=1)
-
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    original_iterator = molecule_module.iter_xyz_to_rdmol_batch
-    calls: list[int] = []
-
-    def counting_iterator(requests: Any, **kwargs: Any) -> Any:
-        request_list = list(requests)
-        calls.append(len(request_list))
-        return original_iterator(request_list, **kwargs)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", counting_iterator)
-
+    batch, _ = ts_batch
+    calls = _track_reconstruction_batches(monkeypatch)
     summary = batch.to_summary_df(frame="all", n_jobs=2)
 
     assert len(summary) > 0

@@ -226,99 +226,46 @@ def test_adaptive_progress_falls_back_when_notebook_backend_initialization_fails
     assert progressbar_module._best_tqdm_cls is st_tqdm
 
 
-def test_parallel_map_joblib_kwargs_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    captured_kwargs = {}
+@pytest.fixture
+def joblib_options(monkeypatch):
+    captured = {}
 
     class StubParallel:
-        def __init__(self, **kwargs: Any) -> None:
-            nonlocal captured_kwargs
-            captured_kwargs = kwargs
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
 
-        def __call__(self, iterable: Any) -> list[Any]:
-            return [None] * len(list(iterable))
+        def __call__(self, iterable):
+            return [None for _ in iterable]
 
     monkeypatch.setattr(progressbar_module, "Parallel", StubParallel)
     monkeypatch.setattr(progressbar_module, "_best_tqdm_cls", None, raising=False)
-
-    items = [1, 2, 3]
-    parallel_map(lambda x: x, items, n_jobs=2, disable=True)
-
-    assert captured_kwargs["n_jobs"] == 2
-    assert captured_kwargs["backend"] == "loky"
-    assert captured_kwargs["return_as"] == "list"
-
-
-def test_parallel_map_joblib_kwargs_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
-    captured_kwargs = {}
-
-    class StubParallel:
-        def __init__(self, **kwargs: Any) -> None:
-            nonlocal captured_kwargs
-            captured_kwargs = kwargs
-
-        def __call__(self, iterable: Any) -> list[Any]:
-            return [None] * len(list(iterable))
-
-    monkeypatch.setattr(progressbar_module, "Parallel", StubParallel)
-    monkeypatch.setattr(progressbar_module, "_best_tqdm_cls", None, raising=False)
-
-    items = [1, 2, 3]
-    parallel_map(lambda x: x, items, n_jobs=2, disable=True, batch_size=10)
-
-    assert captured_kwargs["n_jobs"] == 2
-    assert captured_kwargs["backend"] == "loky"
-    assert captured_kwargs["batch_size"] == 10
-    assert captured_kwargs["return_as"] == "generator"
-
-
-def test_parallel_map_normalizes_none_backend_to_loky(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    captured_kwargs: dict[str, Any] = {}
-
-    class StubParallel:
-        def __init__(self, **kwargs: Any) -> None:
-            captured_kwargs.update(kwargs)
-
-        def __call__(self, iterable: Any) -> list[Any]:
-            return [None] * len(list(iterable))
-
-    monkeypatch.setattr(progressbar_module, "Parallel", StubParallel)
-    monkeypatch.setattr(progressbar_module, "_best_tqdm_cls", None, raising=False)
-
-    parallel_map(lambda value: value, [1, 2], n_jobs=2, disable=True, backend=None)
-
-    assert captured_kwargs["backend"] == "loky"
+    return captured
 
 
 @pytest.mark.parametrize(
-    ("backend", "expected_backend"),
-    [("threading", None), ("multiprocessing", "loky")],
+    "options,return_as",
+    [({}, "list"), ({"backend": None}, "generator"), ({"batch_size": 10}, "generator")],
+    ids=["defaults", "none-backend", "batch-size"],
 )
+def test_parallel_map_joblib_kwargs(joblib_options, options, return_as):
+    parallel_map(lambda x: x, [1, 2, 3], n_jobs=2, disable=True, **options)
+    assert joblib_options["n_jobs"] == 2
+    assert joblib_options["backend"] == "loky"
+    assert joblib_options["return_as"] == return_as
+    if "batch_size" in options:
+        assert joblib_options["batch_size"] == options["batch_size"]
+
+
+@pytest.mark.parametrize("backend", ["threading", "multiprocessing"])
 def test_parallel_map_preserves_threading_but_normalizes_process_backend_context(
-    backend: str,
-    expected_backend: str | None,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    captured_kwargs: dict[str, Any] = {}
-
-    class StubParallel:
-        def __init__(self, **kwargs: Any) -> None:
-            captured_kwargs.update(kwargs)
-
-        def __call__(self, iterable: Any) -> list[Any]:
-            return [None] * len(list(iterable))
-
-    monkeypatch.setattr(progressbar_module, "Parallel", StubParallel)
-    monkeypatch.setattr(progressbar_module, "_best_tqdm_cls", None, raising=False)
-
+    joblib_options, backend
+):
     with parallel_config(backend=backend):
         parallel_map(lambda value: value, [1, 2], n_jobs=2, disable=True)
-
-    if expected_backend is None:
-        assert "backend" not in captured_kwargs
+    if backend == "threading":
+        assert "backend" not in joblib_options
     else:
-        assert captured_kwargs["backend"] == expected_backend
+        assert joblib_options["backend"] == "loky"
 
 
 def test_native_guard_discards_joblib_reusable_executor() -> None:

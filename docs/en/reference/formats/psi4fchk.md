@@ -30,6 +30,10 @@ Matching checks atom order, coordinates, electronic state and shared energy and 
 
 `frame.model_chemistry.options["fchk_method"]` retains the raw header label. Neither `RHF` nor `UHF` alone identifies whether the calculation used a density functional. A `CCSD` label can also come from a CCSD(T) calculation. A checkpoint describes one structure and cannot establish successful termination. Use `frame.format_transform("molden")` or `frame.format_transform("wfn")` to export a complete wavefunction.
 
+For Gaussian-style `NBond` and `IBond` blocks, `frame.gaussian_connectivity`
+retains neighbor pairs and available orders. The same [connectivity rules](g16fchk.md#connectivity)
+apply to standalone checkpoints and sidecars.
+
 ## How to check the results
 
 <!-- parsing-basis:start -->

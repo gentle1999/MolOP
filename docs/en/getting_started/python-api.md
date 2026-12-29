@@ -1,119 +1,137 @@
 # Python API first steps
 
-Learn the `batch -> file -> frame` access pattern used by most MolOP programs.
+Use the eight outputs in the [quickstart archive](../../assets/examples/quickstart.zip) to find converged
+optimizations, compare optimization and final frames, and save the selected results to CSV.
+Start Python in the directory containing `jobs/` and run the blocks in order.
+If you completed the [5-minute start](quickstart.md), reuse the same directory.
+You can also run `python python_api.py` in that directory.
 
-## Parse one file
+## Load a batch from paths
+
+`AutoParser` accepts paths, globs or a list containing both. The patterns below both match the five
+`.out` files. MolOP deduplicates absolute paths, so each file appears once in the report.
 
 ```python
 from molop import AutoParser
 
-batch = AutoParser("water_mp2.out", n_jobs=1)
-parsed_file = batch[0]
-final_frame = parsed_file[-1]
+report = AutoParser(["jobs/*", "jobs/*.out"], return_report=True, n_jobs=1)
+batch = report.batch
+print(len(report.outcomes), len(batch), sum(len(job) for job in batch))
 ```
 
-`len(batch)` is the number of files added successfully. `len(parsed_file)` is the number of frames
-in that file.
-For the shared `water_mp2.out`, continue with:
+??? example "Outcomes, successful files and total frames"
+
+    ```text
+    8 8 32
+    ```
+
+Omit `return_report=True` to get the batch directly. If the batch contains fewer files than expected,
+check the [parse report](../guides/parsing.md#outcomes) for paths and failure reasons.
+
+## Look up a file by path and a frame by index
+
+Select the VASP `OUTCAR` by path. Compare the first and last total energies of the same calculation,
+then use Pint's `m_as` to express the change in eV.
 
 ```python
-print(len(batch), len(parsed_file), parsed_file.detected_format_id)
-print(len(final_frame.atoms), final_frame.coords.shape)
+job = batch["jobs/OUTCAR"]
+first, last = job[0], job[-1]
+delta = last.energies.total_energy - first.energies.total_energy
+print(job.detected_format_id, len(job), last.coords.shape)
+print(round(delta.m_as("eV"), 3))
 ```
 
 ??? example "Output"
 
     ```text
-    1 1 orcaout
-    3 (3, 3)
+    vaspout 2 (3, 3)
+    -0.5
     ```
 
-## Parse multiple inputs
+Both frames have three atoms. The final energy is 0.5 eV lower.
+For other files, check that `frame.energies` and `frame.energies.total_energy` have values first.
+
+## Inspect optional results
+
+Read the imaginary frequency count and population schemes from each last frame.
+Check the optional containers before accessing their fields.
 
 ```python
-batch = AutoParser([
-    "water_mp2.out",
-    "reactants/*.log",
-    "products/product.out",
-    "structures/*.xyz",
-])
-
-for parsed_file in batch:
-    frame = parsed_file[-1]
-    print(parsed_file.filename, frame.charge, frame.multiplicity)
+for job in batch:
+    frame = job[-1]
+    modes = frame.vibrations
+    populations = frame.charge_spin_populations
+    count = modes.num_imaginary if modes is not None else None
+    names = populations.population_names if populations else []
+    print(job.filename, count, names)
 ```
 
-Each successfully parsed file produces one line. For the shared water sample, the loop prints:
-
-??? example "Output"
+??? example "Filename, imaginary frequency count and population schemes"
 
     ```text
-    water_mp2.out 0 1
+    OUTCAR None []
+    cp2k_water.out None ['mulliken_charges', 'hirshfeld_charges']
+    cu_ts.log 1 ['mulliken_charges', 'apt_charges']
+    mn_complex_sp.log None ['mulliken_charges']
+    psi4_water.out 0 []
+    pyscf_water.out 0 ['meta_lowdin_charges']
+    water_mp2.out None ['mulliken_charges', 'lowdin_charges']
+    xtb_opt.out None ['mulliken_charges']
     ```
 
-Paths, glob patterns, and path lists can be mixed. Results are stably sorted by absolute path and
-duplicate paths are parsed once.
+`None` means that the frame lacks frequency results. A count of `0` means that the calculation
+reported frequencies and none were imaginary. The two Gaussian logs illustrate the difference between
+a candidate with one imaginary frequency and a single-point calculation.
 
-## Check optional results
-
-Different calculation types provide different fields. Check that a container exists before using
-it:
+## Filter files and locate the optimization frames
 
 ```python
-frame = AutoParser("water_mp2.out", n_jobs=1)[0][-1]
-
-if frame.energies and frame.energies.total_energy is not None:
-    print(frame.energies.total_energy.m_as("hartree"))
-
-if frame.vibrations:
-    print(frame.vibrations.num_imaginary)
-
-if frame.charge_spin_populations:
-    names = frame.charge_spin_populations.population_names
-    print(names)
+normal = batch.filter_state("normal", n_jobs=1)
+optimized = normal.filter_state("opt", n_jobs=1)
+print(len(batch), len(normal), len(optimized))
+for job in optimized:
+    best = job.closest_optimized_frame
+    print(job.filename, best.frame_id, job[-1].frame_id)
 ```
 
-The shared MP2 example prints:
-
-??? example "Output"
+??? example "Batch sizes, then optimization and final frame IDs"
 
     ```text
-    -74.999374598107
-    ['mulliken_charges', 'lowdin_charges']
+    8 7 3
+    OUTCAR 1 1
+    psi4_water.out 4 5
+    xtb_opt.out 0 0
     ```
 
-It has no frequency section, so the frequency branch prints nothing. Population schemes are
-optional, but this sample contains two of them; check each container before reading it.
+Each filter returns a new batch. The original still holds eight files. Psi4 finishes optimization at
+frame 4 and records frequency results at frame 5. `filter_state("opt")` retains the whole file,
+including the frames after optimization. To retrieve all converged frames directly,
+[filter by frame](../guides/filtering.md) with `normal.filter_state("opt", mode="frame")`.
 
-MolOP numerical results commonly carry Pint units. Use `.m_as("target unit")` to obtain a value in
-a chosen unit.
+## Save the selection
 
-## Build a table
+Save every frame from the three selected files. Use `DiskStorage.FilePath` and `General.FrameID`
+to locate the optimization frames from the previous step.
 
 ```python
-batch = AutoParser("water_mp2.out", n_jobs=1)
-df = batch.to_summary_df(
-    frame=-1,
-    brief=False,
-    flatten_columns=True,
+table = optimized.to_summary_df(
+    frame="all", brief=False, flatten_columns=True, n_jobs=1
 )
-print(df[["Status.IsNormal", "Energy.total_energy.hartree"]])
-df.to_csv("summary.csv", index=False)
+table.to_csv("python-optimized.csv", index=False)
+print(len(table))
 ```
-
-Use `frame="all"` for every frame in every file. The default `frame=-1` selects only final frames.
-
-For the shared sample, the selected columns are:
 
 ??? example "Output"
 
     ```text
-       Status.IsNormal  Energy.total_energy.hartree
-    0             True                    -74.999375
+    9
     ```
+
+`python-optimized.csv` contains two VASP frames, six Psi4 frames and one xTB frame.
+[CLI first steps](cli.md) makes the same selection from the command line.
 
 ## Next steps
 
-- [Parse files](../guides/parsing.md)
+- [Core concepts](concepts.md)
 - [Read calculation results](../guides/results.md)
 - [Batch summaries](../guides/batch.md)

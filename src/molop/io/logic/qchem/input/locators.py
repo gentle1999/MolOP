@@ -10,9 +10,10 @@ from molop.io.logic.qm.molecular_input import charge_spin
 
 
 _MARKER = MolOPPattern(
-    content_pattern=r"(?i)^[ \t]*(?:\$(?P<section>[a-z][\w-]*)\b|(?P<job>@@@)[ \t]*(?:[#!][^\n]*)?\r?$)",
+    content_pattern=r"(?i)^[ \t]*(?:\$(?P<section>[a-z][\w-]*)|(?P<job>@@@)[^\n]*)",
     content_repeat=0,
 )
+_TERMINATOR = MolOPPattern(content_pattern=r"[ \t]*(?:[#!][^\n]*)?\r?$")
 _START = MolOPPattern(content_pattern=r"(?i)^[ \t]*\$(?:rem|molecule)\b")
 _FIRST = MolOPPattern(content_pattern=r"(?m)^[ \t]*(?P<line>[^!# \t\n\r][^!#\r\n]*)")
 
@@ -26,7 +27,10 @@ class QChemInputJob(LocatedSourceSegment):
 def check_input(text: str) -> None:
     if "$" not in text or not (start := _START.search(text)):
         raise FormatMismatchError("Missing Q-Chem input sections")
-    prefix = text[: start.start()]
+    # Output banners precede the echoed deck. A leading $comment may itself
+    # quote any of those strings, including the "User input:" label.
+    header = _MARKER.search(text, 0, start.start())
+    prefix = text[: header.start() if header else start.start()]
     if "Welcome to Q-Chem" in prefix or "User input:" in prefix or "Q-Chem, Inc." in prefix:
         raise FormatMismatchError("Q-Chem output contains an input echo")
 
@@ -53,6 +57,8 @@ def locate_jobs(text: str) -> tuple[QChemInputJob, ...]:
         name = (marker["section"] or "").lower()
         if section:
             if name == "end":
+                if not _TERMINATOR.match(text, marker.end()):
+                    raise ParseError("Q-Chem $end must finish its own line")
                 spans[section] = (body, marker.start())
                 section = ""
             elif section != "comment" and (not name or name in {"rem", "molecule"}):
@@ -60,10 +66,16 @@ def locate_jobs(text: str) -> tuple[QChemInputJob, ...]:
         elif name == "end":
             raise ParseError("Unexpected Q-Chem $end")
         elif name:
+            if name.endswith("-") or (
+                marker.end() < len(text) and text[marker.end()] not in " \t\r\n#!"
+            ):
+                raise ParseError(f"Invalid Q-Chem section header ${name}")
             if name in spans:
                 raise ParseError(f"Duplicate Q-Chem ${name} section")
             section, body = name, marker.end()
         else:
+            if not _TERMINATOR.match(text, marker.end("job")):
+                raise ParseError("Q-Chem @@@ must separate jobs on its own line")
             previous = finish(marker.start())
             spans = {}
             start = marker.end()

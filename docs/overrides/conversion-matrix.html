@@ -1,0 +1,246 @@
+{% extends "main.html" %}
+
+{% block config %}
+  {# The matrix uses URL fragments for its dialogs. Automatic section tracking
+     would replace a detail link with the nearest heading on scroll. #}
+  {% set local_features = features | reject("equalto", "navigation.tracking") | list %}
+  {{ super() | replace(features | tojson, local_features | tojson) }}
+{% endblock %}
+
+{% block styles %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ 'stylesheets/conversion-matrix.css' | url }}">
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  <script defer src="{{ 'javascripts/conversion-matrix.js' | url }}"></script>
+{% endblock %}
+
+{% block content %}
+  {% set en = page.url.startswith("en/") %}
+  {% set language = "label_en" if en else "label_zh" %}
+  {% set labels = {
+    "ok": ("✓", "Direct" if en else "直接写出"),
+    "inferred": ("Inf" if en else "推", "Reconstruct graph" if en else "重建分子图"),
+    "sampled": ("Calc" if en else "算", "Sample orbitals" if en else "从波函数计算"),
+    "settings": ("Set" if en else "参", "Job settings" if en else "指定计算设置"),
+    "template": ("Tpl" if en else "模", "Template" if en else "输入模板"),
+    "vibrations": ("Vib" if en else "振", "Vibrations only" if en else "仅振动"),
+    "geometry": ("Geo" if en else "几", "Geometry only" if en else "仅几何"),
+    "missing_data": ("Need" if en else "缺", "Missing fields" if en else "缺少字段")
+  } %}
+  {% macro api_picker(name) %}
+    <label>{{ "Interface" if en else "接口" }}
+      <select name="{{ name }}">
+        <option value="frame">{{ "Frame" if en else "单帧" }}</option>
+        <option value="file">{{ "File" if en else "文件" }}</option>
+      </select>
+    </label>
+  {% endmacro %}
+  {% set columns = writer_columns %}
+  {% set required = "Required" if en else "必需" %}
+  {% set optional = "Optional" if en else "可选" %}
+  {% set extra = "Can be passed at export" if en else "可在写出时传入" %}
+  {% set params = "Writer arguments" if en else "写出时可传的参数" %}
+  {% set grid %}
+  <div id="conversion-matrix">
+    <div class="cm-filters" hidden>
+      <label>{{ "Output format" if en else "输出格式" }}
+        <select name="target">
+          <option value="">{{ "All formats" if en else "全部格式" }}</option>
+          {% for dst in matrix_targets %}<option>{{ dst }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ "Frame data" if en else "帧信息" }}
+        <select name="column">
+          <option value="">{{ "All fields" if en else "全部信息" }}</option>
+          {% for key, label in columns.items() %}
+          <option value="{{ key }}">{{ label[0] }} · {{ label[1] }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>{{ "Show" if en else "显示" }}
+        <select name="need">
+          <option value="">{{ "All" if en else "全部" }}</option>
+          <option value="required">{{ required }}</option>
+          <option value="optional">{{ optional }}</option>
+          <option value="+">{{ extra }}</option>
+        </select>
+      </label>
+      {{ api_picker("api") }}
+      <button type="button" id="cm-reset">{{ "Reset" if en else "重置" }}</button>
+    </div>
+    <div class="cm-legend">
+      <span><b data-need="required">{{ required }}</b></span>
+      <span><b data-need="optional">{{ optional }}</b></span>
+      <span><b class="cm-plus">+</b>{{ extra }}</span>
+      <span><b>—</b>{{ "Not used in this mode" if en else "此方式无需提供" }}</span>
+      <output aria-live="polite"></output>
+    </div>
+    <div class="cm-scroll" role="region" tabindex="0" aria-label="{{ page.title | e }}">
+      <table class="cm-grid" aria-label="{{ page.title | e }}">
+        <thead><tr>
+          <th scope="col">{{ "Output · mode" if en else "输出格式 · 方式" }}</th>
+          {% for key, label in columns.items() %}
+          <th scope="col" data-col="{{ key }}" title="{{ label[1] }}">{{ label[0] }}</th>
+          {% endfor %}
+          <th scope="col" class="cm-args">{{ params }}</th>
+        </tr></thead>
+        <tbody>
+        {% for key, item in writer_modes.items() %}
+          {% set dst = item.target %}
+          {% set name = dst ~ " · " ~ item[language] %}
+          <tr data-mode="{{ key }}" data-target="{{ dst }}">
+            <th scope="row"><a href="#to-{{ dst }}" data-part="mode"><strong>{{ dst }}</strong> <span>{{ item[language] }}</span></a></th>
+            {% for k, label in columns.items() %}
+              {% set need = item[k] %}
+              <td data-col="{{ k }}">
+              {% if need %}
+                {% set must = need.startswith("required") %}
+                {% set badge = required if must else optional %}
+                {% set desc = name ~ " · " ~ label[0] ~ " · " ~ badge ~ (" · " ~ extra if "+" in need else "") %}
+                <a href="#to-{{ dst }}" data-part="{{ k }}" data-need="{{ need }}"
+                  title="{{ desc }} · {{ item.sources[k] or item.overrides[k] }}" aria-label="{{ desc }}">{{ ("Req" if must else "Opt") if en else badge }}{% if "+" in need %}<sup>+</sup>{% endif %}</a>
+              {% else %}—{% endif %}
+              </td>
+            {% endfor %}
+            {% set args = (item.required_args ~ " " ~ item.optional_args).split() %}
+            <td class="cm-args">
+              {% if args %}
+              <a href="#to-{{ dst }}" data-part="args" title="{{ args | join(', ') }}"
+                aria-label="{{ name }} · {{ params }} · {{ args | join(', ') }}">{{ args[:2] | join(', ') }}{% if args | length > 2 %}…{% endif %}</a>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p id="cm-empty" hidden>{{ "No matching fields. Change the filters or reset the table." if en else "没有符合条件的字段。请调整筛选条件或重置表格。" }}</p>
+    <noscript>{{ "Each entry links to the writer's requirements. The CSV also lists all arguments." if en else "选择表格条目可跳转到对应的写出要求。下方 CSV 列出了完整参数。" }}</noscript>
+    <details id="profiles" hidden>
+      <summary>{{ "Try a combination of frame fields" if en else "查看不同帧数据组合的试写结果" }} · {{ profiles | length }} {{ "combinations" if en else "组" }}</summary>
+      <div class="cm-filters">
+        <label>{{ "Frame data" if en else "帧数据组合" }}
+          <select name="profile">
+            {% for key, profile in profiles.items() %}
+            <option value="{{ key }}">{{ profile[language] | e }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {{ api_picker("profile-api") }}
+      </div>
+      <div id="cm-profile-fields" aria-live="polite"></div>
+      <table class="cm-examples">
+        <thead><tr>
+          <th scope="col">{{ "Output" if en else "输出格式" }}</th>
+          <th scope="col">{{ "Default" if en else "默认写出" }}</th>
+          <th scope="col">{{ "Result and details" if en else "结果及详情" }}</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
+    <details id="examples" hidden>
+      <summary>{{ "File examples" if en else "查看文件实测" }} ·
+        {{ readers | length }} {{ "readers" if en else "个读取器" }} ·
+        {{ samples | length }} {{ "examples" if en else "份样例" }}</summary>
+      <p>{{ "Select a reader and target to compare specific files. Counts refer to the last frame before adding any extra data." if en else "选择读取器和目标格式，对照同一格式下的不同样例。原子数和结果取自补充数据前的末帧。" }}</p>
+      <div class="cm-filters">
+        <label>{{ "Reader" if en else "读取器" }}
+          <select name="reader">
+            {% for src in readers %}<option {% if src == 'xtbout' %}selected{% endif %}>{{ src }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>{{ "Target" if en else "目标格式" }}
+          <select name="example-target">
+            {% for dst in matrix_targets %}<option {% if dst == 'xyz' %}selected{% endif %}>{{ dst }}</option>{% endfor %}
+          </select>
+        </label>
+        {{ api_picker("example-api") }}
+      </div>
+      <p id="cm-summary" aria-live="polite"></p>
+      <table class="cm-examples">
+        <thead><tr>
+          <th scope="col">{{ "Example" if en else "样例" }}</th>
+          <th scope="col">{{ "Atoms" if en else "原子数" }}</th>
+          <th scope="col">{{ "Details" if en else "查看详情" }}</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
+    <dialog aria-labelledby="cm-title" closedby="any">
+      <header>
+        <div>
+          <strong id="cm-title"></strong>
+          <span id="cm-api"></span>
+        </div>
+        <form method="dialog"><button type="submit" aria-label="{{ 'Close' if en else '关闭' }}">×</button></form>
+      </header>
+      <div class="cm-details">
+        <div id="cm-contract" hidden>
+          <p id="cm-focus"></p>
+          <dl>
+            <dt>{{ "Required data" if en else "必需信息" }}</dt>
+            <dd id="cm-must"></dd>
+            <dt>{{ "Optional data" if en else "可选信息" }}</dt>
+            <dd id="cm-may"></dd>
+            <dt>{{ "Required arguments for this mode" if en else "此方式必须传入的参数" }}</dt>
+            <dd id="cm-mandatory"></dd>
+            <dt>{{ "Other arguments" if en else "可传入或覆盖的参数" }}</dt>
+            <dd id="cm-arguments"></dd>
+            <dt>{{ "Accepted aliases" if en else "兼容的参数别名" }}</dt>
+            <dd id="cm-aliases"></dd>
+          </dl>
+        </div>
+        <div id="cm-observed">
+        <p id="cm-outcome"></p>
+        <dl>
+          <dt>{{ "Fields supplied" if en else "本组提供的字段" }}</dt>
+          <dd id="cm-fields"></dd>
+          <dt>{{ "Example input" if en else "实测样例" }}</dt>
+          <dd id="cm-file"></dd>
+          <dt>{{ "Required data by mode" if en else "各写出方式的必需信息" }}</dt>
+          <dd id="cm-required"></dd>
+          <dt>{{ "Format constraints and exceptions" if en else "格式限制与例外" }}</dt>
+          <dd id="cm-options"></dd>
+        </dl>
+        <dl class="cm-results">
+          <dt>{{ "Default writer" if en else "默认写出" }}</dt>
+          <dd id="cm-default"></dd>
+          <dt>{{ "With settings" if en else "指定参数" }}</dt>
+          <dd id="cm-configured"></dd>
+          <dt>{{ "Geometry only" if en else "仅写几何" }}</dt>
+          <dd id="cm-geometry"></dd>
+          <dt>{{ "Omitted fields" if en else "会丢失的字段" }}</dt>
+          <dd id="cm-losses"></dd>
+          <dt>{{ "Zero placeholders" if en else "用零占位" }}</dt>
+          <dd id="cm-zeros"></dd>
+          <dt>{{ "With extra data" if en else "补充数据后" }}</dt>
+          <dd id="cm-sidecars"></dd>
+        </dl>
+        </div>
+        <p id="cm-note"></p>
+        <strong id="cm-action"></strong>
+        <pre><code id="cm-example"></code></pre>
+        <details id="cm-extra" hidden>
+          <summary>{{ "Try again with companion data" if en else "补充本次计算的配套数据后再试写" }}</summary>
+          <pre><code id="cm-supplement"></code></pre>
+        </details>
+        <details id="cm-guidance" hidden>
+          <summary>{{ "All modes and exceptions" if en else "本格式的其他方式与例外" }}</summary>
+          <p id="cm-data-notes"></p>
+          <p id="cm-option-notes"></p>
+        </details>
+        <footer></footer>
+      </div>
+    </dialog>
+    <script type="application/json" id="cm-data">{{ {
+        "modes": writer_modes, "columns": columns,
+        "matrix": matrix, "profiles": profiles, "examples": examples,
+        "samples": samples, "readers": readers, "labels": labels, "en": en
+    } | tojson }}</script>
+  </div>
+  {% endset %}
+  {{ super() | replace("<!-- conversion-matrix -->", grid) }}
+{% endblock %}

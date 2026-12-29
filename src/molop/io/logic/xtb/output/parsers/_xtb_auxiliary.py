@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from molop.io.base_models.DataClasses import QMTaskRequest
+from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError
-from molop.io.logic.qm.derivatives import is_engrad
+from molop.io.logic.qm.frame_parsers._engrad import is_engrad
 from molop.io.logic.wavefunction.parsers._cube import extract_cube
 from molop.io.logic.wavefunction.parsers._molden import extract_molden
 from molop.io.logic.wavefunction.parsers._wfn import extract_wfn
@@ -18,6 +19,7 @@ from molop.io.logic.xtb.output.parsers._xtb_derivatives import (
     extract_hessian,
     extract_xyz,
     number,
+    read_coord,
     xyz_version,
 )
 from molop.io.logic.xtb.output.parsers._xtb_electronic import (
@@ -28,11 +30,11 @@ from molop.io.logic.xtb.output.parsers._xtb_electronic import (
     xtb_json_metadata,
 )
 from molop.io.logic.xtb.output.parsers._xtb_localized import extract_lmo_centers, extract_lmo_info
-from molop.io.logic.xtb.output.parsers._xtb_output_extractors import extract_xtb_coords
 from molop.io.logic.xtb.output.parsers._xtb_vibrations import extract_g98, extract_vibspectrum
 
 
 NAMED_TABLES = ("vibspec", "charges", "gfnff_charges", "wbo", "xtblmoinfo")
+_XTB_VERSION = MolOPPattern(content_pattern=r'(?i)"xtb version"\s*:')
 AUXILIARY_NAMES = ("vibspectrum", "hessian", "gradient", "energy", "coord", *NAMED_TABLES)
 GEOMETRY_KINDS = frozenset(
     {"gradient", "engrad", "coord", "xyz", "g98", "molden", "wfn", "cube", "xtblmoinfo", "lmocent"}
@@ -63,7 +65,7 @@ def auxiliary_kind(text: str, path: str | Path | None = None, *, companion: bool
         return groups[header]
     if header.split()[:1] == ["$coord"]:
         return "coord"
-    if prefix.startswith("{") and '"xtb version"' in text:
+    if prefix.startswith("{") and _XTB_VERSION.search(text):
         return "json"
     if companion and is_engrad(text):
         return "engrad"
@@ -85,7 +87,6 @@ def auxiliary_metadata(kind: str, text: str) -> dict[str, Any]:
         data.update(xtb_json_metadata(obj))
         data["_source_records"] = {"json": obj}
     elif kind == "xyz":
-        data["qm_software_version"] = xyz_version(text) or ""
         data["task_requests"] = [QMTaskRequest(task_type="opt", derivative_order=1)]
     elif kind == "gfnff_charges":
         data["method"] = "GFN-FF"
@@ -134,7 +135,7 @@ def extract_auxiliary(
     elif kind == "lmocent":
         fields = extract_lmo_centers(text, atom_count=atom_count, structure_only=structure_only)
     elif kind == "coord":
-        atoms, coords, _, _ = extract_xtb_coords("final structure:\n" + text)
+        atoms, coords = read_coord(text)
         fields = {"atoms": atoms, "coords": coords}
     elif kind == "g98":
         fields = extract_g98(text, structure_only=structure_only)

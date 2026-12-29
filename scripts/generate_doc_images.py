@@ -7,6 +7,7 @@ from pathlib import Path
 from rdkit import Chem
 from rdkit.Chem import rdDetermineBonds
 from rdkit_dof import MolsToGridDofImage
+from scipy.spatial.transform import Rotation
 
 from molop import AutoParser
 
@@ -14,20 +15,8 @@ from molop import AutoParser
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs" / "assets" / "examples"
 METAL_COMPLEX_LOG = ASSETS / "mn_complex_sp.log"
-TS_LOG = (
-    ROOT
-    / "tests"
-    / "test_files"
-    / "g16log"
-    / ("000000000000_000016928457_00_conf_01_ts.107c60f3cfcb.log")
-)
-ADDITIONAL_SAMPLING_TS_LOG = (
-    ROOT
-    / "tests"
-    / "test_files"
-    / "g16log"
-    / ("R6-BOX_2-COO_Me_w-Cl_C_new_type-a_conf-1_TS_Opt.log")
-)
+TS_LOG = ASSETS / "ts_endpoint_additional_sampling.log"
+TS_VIEW = (55, -20)
 
 
 def write_grid(
@@ -35,6 +24,8 @@ def write_grid(
     molecules: list[Chem.Mol],
     legends: list[str],
     *,
+    view: tuple[int, int],
+    numbered_atoms: set[int] | None = None,
     highlight_atoms: list[list[int]] | None = None,
     highlight_bonds: list[list[int]] | None = None,
     mols_per_row: int = 3,
@@ -42,8 +33,20 @@ def write_grid(
 ) -> None:
     """Render RDKit molecules as SVG and write the generated result."""
 
+    # Use the same camera for every panel without moving the source conformers.
+    rotation = Rotation.from_euler("xy", view, degrees=True)
+    drawings = [Chem.Mol(mol) for mol in molecules]
+    for drawing in drawings:
+        conf = drawing.GetConformer()
+        conf.SetPositions(rotation.apply(conf.GetPositions()))
+        for idx in numbered_atoms or ():
+            drawing.GetAtomWithIdx(idx).SetProp("atomNote", str(idx + 1))
+
     svg = MolsToGridDofImage(
-        molecules,
+        drawings,
+        render_mode="publication",
+        hydrogen_mode="compact",
+        padding=0.09,
         molsPerRow=mols_per_row,
         subImgSize=sub_image_size,
         legends=legends,
@@ -55,12 +58,6 @@ def write_grid(
     if not isinstance(svg, str) or "<svg" not in svg:
         raise RuntimeError(f"RDKit did not return SVG output for {path}")
     path.write_text(svg, encoding="utf-8")
-
-
-def bond_index_by_pair(mol: Chem.Mol, pair: tuple[int, int]) -> int | None:
-    start, end = pair
-    bond = mol.GetBondBetweenAtoms(start, end)
-    return None if bond is None else bond.GetIdx()
 
 
 def generate_reconstruction_image() -> None:
@@ -75,6 +72,11 @@ def generate_reconstruction_image() -> None:
 
     distance_connectivity = Chem.Mol(raw_xyz)
     rdDetermineBonds.DetermineConnectivity(distance_connectivity)
+    # XYZ has no bonds. Do not infer implicit H or display isolated C as CH4.
+    for atom in raw_xyz.GetAtoms():
+        atom.SetNoImplicit(True)
+        atom.SetProp("atomLabel", atom.GetSymbol())
+    raw_xyz.UpdatePropertyCache(strict=False)
 
     mn_indices = [atom.GetIdx() for atom in molecule.GetAtoms() if atom.GetSymbol() == "Mn"]
     if len(mn_indices) != 1:
@@ -96,7 +98,33 @@ def generate_reconstruction_image() -> None:
             f"RDKit connectivity | {distance_connectivity.GetNumBonds()} single bonds",
             f"MolGR | {molecule.GetNumBonds()} bonds, {len(mn_bonds)} Mn-C dative",
         ],
+        view=(55, -45),
         highlight_atoms=[[mn_index], [mn_index], [mn_index]],
+        sub_image_size=(380, 320),
+    )
+
+    # Match the workflow's one-site and all-site edits on the original parent.
+    ethyl = frame.replace_substituent("[CH3]", "[*]CC", start_idx=19, end_idx=20)
+    triethyl = frame.replace_substituent("[CH3]", "[*]CC", replace_all=True)
+    panels = [molecule, ethyl.rdmol, triethyl.rdmol]
+    ethyl_group = Chem.MolFromSmarts("[P]-[CH2]-[CH3]")
+    sites = [mol.GetSubstructMatches(ethyl_group) for mol in panels]
+    if [len(matches) for matches in sites] != [0, 1, 3]:
+        raise ValueError("Expected zero, one and three P-bound ethyl groups")
+    write_grid(
+        ASSETS / "mn_substituents.svg",
+        panels,
+        ["3 methyl groups", "1 ethyl group", "3 ethyl groups"],
+        view=(-22, -14),
+        highlight_bonds=[[molecule.GetBondBetweenAtoms(19, 20).GetIdx()]]
+        + [
+            [
+                mol.GetBondBetweenAtoms(a, b).GetIdx()
+                for p, c1, c2 in matches
+                for a, b in ((p, c1), (c1, c2))
+            ]
+            for mol, matches in zip(panels[1:], sites[1:], strict=True)
+        ],
         sub_image_size=(380, 320),
     )
 
@@ -107,7 +135,7 @@ def generate_transition_state_images() -> None:
     if frame is None:
         raise RuntimeError("The documentation TS fixture has no TS frame")
 
-    vibration_molecules = [candidate.rdmol for candidate in frame.ts_vibration()]
+    vibration_molecules = [candidate.rdmol for candidate in frame.ts_vibration(ratio=1.75, steps=7)]
     vibration_molecules = [molecule for molecule in vibration_molecules if molecule is not None]
     if len(vibration_molecules) < 2:
         raise RuntimeError("The documentation TS fixture produced too few vibration candidates")
@@ -115,6 +143,7 @@ def generate_transition_state_images() -> None:
         ASSETS / "ts_imaginary_mode.svg",
         vibration_molecules,
         [f"imaginary-mode candidate {index}" for index in range(1, len(vibration_molecules) + 1)],
+        view=(-15, -15),
     )
 
     reactant, product = frame.possible_pre_post_ts(show_3D=True)
@@ -122,62 +151,42 @@ def generate_transition_state_images() -> None:
     if difference is None:
         raise RuntimeError("The documentation TS fixture did not produce a difference graph")
 
-    changed_pairs: list[tuple[int, int]] = []
-    display_difference = Chem.RWMol(difference)
-    for bond in display_difference.GetBonds():
-        if bond.GetBondType() != Chem.BondType.ZERO:
-            continue
-        changed_pairs.append(
-            (
-                min(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()),
-                max(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()),
-            )
-        )
-        # ZERO is MolOP's machine-readable difference marker. Promote it only
-        # in this display copy so RDKit can draw the virtual bond in red.
-        bond.SetBondType(Chem.BondType.SINGLE)
-    display_difference = display_difference.GetMol()
-
-    reactant_highlights = [
-        bond_index
-        for pair in changed_pairs
-        if (bond_index := bond_index_by_pair(reactant, pair)) is not None
+    changed_pairs = [
+        (bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())
+        for bond in difference.GetBonds()
+        if bond.GetBondType() == Chem.BondType.ZERO
     ]
-    product_highlights = [
-        bond_index
-        for pair in changed_pairs
-        if (bond_index := bond_index_by_pair(product, pair)) is not None
-    ]
-    difference_highlights = [
-        bond.GetIdx()
-        for bond in display_difference.GetBonds()
-        if tuple(sorted((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))) in changed_pairs
+    panels = [reactant, difference, product]
+    highlights = [
+        [
+            bond.GetIdx()
+            for i, j in changed_pairs
+            if (bond := molecule.GetBondBetweenAtoms(i, j)) is not None
+        ]
+        for molecule in panels
     ]
     write_grid(
         ASSETS / "ts_endpoints_difference.svg",
-        [reactant, display_difference, product],
+        panels,
         ["reactant candidate", "virtual-bond difference graph", "product candidate"],
-        highlight_bonds=[reactant_highlights, difference_highlights, product_highlights],
+        view=TS_VIEW,
+        numbered_atoms={idx for pair in changed_pairs for idx in pair},
+        sub_image_size=(446, 374),
+        highlight_bonds=highlights,
     )
 
-
-def generate_transition_state_additional_sampling_image() -> None:
-    parsed = AutoParser(ADDITIONAL_SAMPLING_TS_LOG, n_jobs=1)
-    frame = next((candidate for candidate in parsed[0] if candidate.is_TS), None)
-    if frame is None:
-        raise RuntimeError("The additional-sampling TS fixture has no TS frame")
-
-    standard_pre, standard_post = frame.possible_pre_post_ts(show_3D=True)
-    additional_pre, additional_post = frame.additional_pre_post_ts(standard_pre, standard_post)
-    if Chem.MolToSmiles(standard_pre) == Chem.MolToSmiles(additional_pre) and Chem.MolToSmiles(
-        standard_post
-    ) == Chem.MolToSmiles(additional_post):
-        raise RuntimeError("The additional-sampling TS fixture did not produce a distinct topology")
-
-    endpoints = [standard_pre, standard_post, additional_pre, additional_post]
+    # The extra scan can confirm the original graph. Both pairs must retain
+    # the original atom order and the 3D conformers shown in the tutorial.
+    additional_pre, additional_post = frame.additional_pre_post_ts(reactant, product)
+    endpoints = [reactant, product, additional_pre, additional_post]
+    for endpoint in endpoints:
+        if [atom.GetAtomicNum() for atom in endpoint.GetAtoms()] != frame.atoms:
+            raise RuntimeError("A TS endpoint no longer matches the source atoms")
+        if not endpoint.GetNumConformers() or not endpoint.GetConformer().Is3D():
+            raise RuntimeError("A TS endpoint is missing its 3D coordinates")
     legends = [
-        f"standard pre | {len(Chem.GetMolFrags(standard_pre))} fragments",
-        f"standard post | {len(Chem.GetMolFrags(standard_post))} fragments",
+        f"standard pre | {len(Chem.GetMolFrags(reactant))} fragments",
+        f"standard post | {len(Chem.GetMolFrags(product))} fragments",
         f"additional-sampling pre | {len(Chem.GetMolFrags(additional_pre))} fragments",
         f"additional-sampling post | {len(Chem.GetMolFrags(additional_post))} fragments",
     ]
@@ -185,6 +194,7 @@ def generate_transition_state_additional_sampling_image() -> None:
         ASSETS / "ts_endpoints_additional_sampling.svg",
         endpoints,
         legends,
+        view=TS_VIEW,
         mols_per_row=2,
         sub_image_size=(380, 320),
     )
@@ -194,7 +204,6 @@ def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     generate_reconstruction_image()
     generate_transition_state_images()
-    generate_transition_state_additional_sampling_image()
 
 
 if __name__ == "__main__":

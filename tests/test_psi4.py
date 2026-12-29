@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import csv
 from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
 
 import numpy as np
 import pytest
-from click.testing import CliRunner
 
 from molop import AutoFileParser, AutoMemoryParser, AutoParser
-from molop.cli.app import app
 from molop.io.codec_exceptions import ParseError
 
 
@@ -476,36 +473,6 @@ def test_batch_shared_extensions_and_grouped_checkpoints(workers):
     assert len(batch.calculations) == 4
 
 
-@pytest.mark.parametrize("suffix", [".out", ".log", ".dat", ".psi4out"])
-def test_cli_summary(tmp_path, suffix):
-    path = copyfile(DATA / "water_cp_cc.out", tmp_path / ("psi4" + suffix))
-    summary = tmp_path / "summary.csv"
-    result = CliRunner().invoke(
-        app,
-        [
-            "-q",
-            "parse",
-            str(path),
-            "--n-jobs",
-            "1",
-            "to-summary-df",
-            "--n-jobs",
-            "1",
-            "--full",
-            "--out",
-            str(summary),
-        ],
-    )
-    assert result.exit_code == 0, result.output
-    with summary.open(encoding="utf-8", newline="") as output:
-        (row,) = csv.DictReader(output)
-    assert row["Calc Parameter.Software"] == "Psi4" and row["Calc Parameter.Method"] == "CCSD(T)"
-    assert float(row["Energy.total_energy.hartree"]) == pytest.approx(-75.01142088938248, abs=1e-11)
-    assert float(row["Energy.reference_energy.hartree"]) == pytest.approx(
-        -74.96242341322915, abs=1e-11
-    )
-
-
 @pytest.mark.parametrize(
     "filename,cut,reference",
     [
@@ -781,3 +748,75 @@ def test_missing_eom_target_does_not_select_another_converged_root():
     )
     frame = AutoMemoryParser(source)[0]
     assert len(frame.electronic_states) == 2 and frame.task_requests[0].target_state is None
+
+
+@pytest.mark.parametrize(
+    "old,new", [("15.994914619570", "-1.0"), ("multiplicity = 1:", "multiplicity = 0:")]
+)
+def test_psi4_invalid_mass_or_multiplicity_is_a_geometry_error(old, new):
+    source = _text(HF)
+    assert old in source
+    with pytest.raises(ParseError, match="Psi4"):
+        AutoMemoryParser(source.replace(old, new))
+
+
+@pytest.mark.parametrize("token", ["3.5", "3_0", "3D1", "3bad", "nan", ""])
+def test_psi4_geometry_count_must_be_a_complete_integer(token):
+    text = _text(HF).replace("Number of atoms:                   3", f"Number of atoms:\t{token}")
+    with pytest.raises(ParseError, match="Psi4 atom count"):
+        AutoMemoryParser(text)
+
+
+def test_psi4_numeric_overflow_is_distinct_from_explicit_linear_axis():
+    source = _text(HF)
+    assert "824965.39914" in source
+    bad = AutoMemoryParser(source.replace("824965.39914", "1e999"))[0]
+    assert not bad.rotation_constants.size
+    linear = AutoMemoryParser(source.replace("824965.39914", "*****"))[0]
+    assert np.isinf(linear.rotation_constants.m[0])
+
+
+def test_psi4_optimization_does_not_use_overflowed_limits():
+    text = _text(OPT_FREQ).replace("3.00e-04 *", "1.00e+999 *", 1)
+    metrics = AutoMemoryParser(text)[0].geometry_optimization_status
+    assert metrics.max_force_threshold is None
+    assert metrics.max_force is not None
+    assert metrics.energy_change_threshold is not None
+
+
+@pytest.mark.parametrize(
+    "name,old,new",
+    [
+        ("water_td", "Excited State    2 (", "Excited State    ? ("),
+        ("water_eom", "EOM State 2     14.860", "EOM State 2     *****"),
+    ],
+)
+def test_psi4_damaged_excited_state_does_not_move_configurations(name, old, new):
+    text = _text(DATA / f"{name}.out")
+    assert old in text
+    first = AutoMemoryParser(text)[0].electronic_states[0]
+    broken = AutoMemoryParser(text.replace(old, new))[0].electronic_states[0]
+    assert first.configurations and first.configurations == broken.configurations
+
+
+def test_psi4_thermochemistry_skips_overflowed_conditions():
+    text = _text(OPT_FREQ)
+    for old, new in (
+        ("298.15 [K]", "1e999 [K]"),
+        ("101325.00 [Pa]", "1e999 [Pa]"),
+        ("18.0106 [u]", "1e999 [u]"),
+    ):
+        assert old in text
+        text = text.replace(old, new)
+    thermo = AutoMemoryParser(text)[-1].thermal_informations
+    assert thermo.temperature is thermo.pressure is thermo.molecular_mass is None
+    assert thermo.ZPVE is not None
+
+
+def test_psi4_overflowed_memory_and_timing_do_not_hide_results():
+    text = _text(HF).replace("476 MiB Core", "1e999 MiB Core")
+    text = text.replace("0.22 seconds", "1e999 seconds")
+    frame = AutoMemoryParser(text)[0]
+    assert frame.resource_request.num_cpu == 1 and frame.resource_request.memory is None
+    assert frame.cpu_time is None and frame.wall_time is not None
+    assert frame.energies.reference_energy is not None

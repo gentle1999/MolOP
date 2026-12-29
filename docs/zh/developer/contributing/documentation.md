@@ -13,34 +13,63 @@
 终端用户示例使用 `molop`，只有开发环境命令使用 `uv run molop`。快速上手不得依赖
 `tests/test_files/`、源码根目录或测试环境变量。
 
-## 事实来源
+## 核对实现
 
-- API 名称和默认值：当前 Python 源码与类型提示。
-- CLI：`molop --help` 和具体子命令 help。
-- 格式能力：`tests/format_feature_coverage/support_matrix.py`。
-- 核心示例：`docs/assets/examples/` 与 `tests/test_documentation_examples.py`。
+- 对照 Python 源码和类型提示，核实 API 名称、默认值和可传参数。
+- 根据 `molop --help` 和各子命令的帮助核实 CLI 示例。动态参数需[查询当前环境注册的写出器](../contracts/cli.md)。
+- [格式概览](../../reference/format_support.md)和各格式详情页应与
+  `tests/format_feature_coverage/support_matrix.py` 保持一致。测试会核对页面、注册表和引用的测试函数。
+  格式能力或限制有变动时，需要同步修改中英文正文。
+- 将示例输入放在 `docs/assets/examples/`。用户示例由 `tests/test_documentation_examples.py` 验证，
+  四模块插件示例由 `tests/test_developer_format_example.py` 验证。
+- 格式示例需要使用[下载包](../../../assets/examples/format-examples.zip)里的文件时，更新
+  `scripts/generate_doc_examples.py` 的 `reference_files()` 清单，用
+  `uv run python scripts/generate_doc_examples.py` 重新打包。将来源和许可记录在
+  `docs/assets/examples/SOURCE.txt`。测试会逐一对照源文件，并用解压后的数据运行示例。
+- [上手示例包](../../../assets/examples/quickstart.zip)由同一脚本中的 `quickstart_files()` 生成。
+  `jobs/` 中的 8 份文件用于入门页、常见工作流和 Notebook 02。将配套文件放入 `extras/`，以免改变 `jobs/*` 的匹配结果。
+  `page_script()` 按页面顺序提取代码块，生成 `quickstart.py`、`python_api.py`、`concepts.py`、
+  `cli.sh` 和 `substitution.py`。修改示例时同步中英文页面，重新打包并核对输出。
+  修改汇总表时，重新运行两个语言版本的 Notebook 02，批量汇总页会直接嵌入其中的完整表格。
 
-不要手写与能力矩阵重复的“支持/不支持”表。
+## 更新格式转换矩阵
+
+[格式转换矩阵](../../reference/conversion_matrix.md)每行对应一个内置的 `WriterMode`。
+构建过程只加载内置编解码器，同一目标格式的文件级和帧级声明必须一致。
+
+1. 一起更新[写出器声明](../extensions/plugins.md#writer)、对应的校验和测试。
+   如果新增的字段需要单独一列，在 `tests/format_feature_coverage/writer_requirements.py` 的 `LABELS` 中补齐中英文标签。
+2. 在 `tests/format_feature_coverage/writer_examples.csv` 中，为每个 `(target, mode)` 保留且只保留一行。
+   该文件决定展示顺序和中英文名称。`profile` 取自 `conversion_matrix.py` 的 `PROFILES`。
+   `example_options` 使用关键字参数，值写成 Python 字面量，包含所有必传参数。
+3. 两种语言的 `reference/conversion_matrix.md` 都需要为每个目标保留一个 `#to-formatID` 锚点，
+   紧接标有 `<!-- writer:formatID -->` 的单元格。来源说明使用 `#from-formatID`。
+   用注册的格式标识替换 `formatID`。构建时会在单元格中填入各写出方式所需的字段和必传参数。
+4. 在仓库根目录更新声明快照和实测结果。
+
+```bash
+uv run python tests/format_feature_coverage/writer_requirements.py
+uv run python tests/format_feature_coverage/conversion_matrix.py
+uv run pytest --no-cov -q tests/format_feature_coverage
+```
+
+检查 `docs/assets/writer-requirements.csv` 中的字段和参数变化。`required` 或 `optional` 后的 `+`
+表示该信息可以在写出时传参补充。再核对 `docs/assets/frame-conversion-matrix.csv` 和
+`docs/assets/conversion-matrix.csv` 中的转换状态和丢失字段。两个文件分别记录不同帧信息组合和样例文件的实测结果。
 
 ## 版本元数据
 
-文档站必须明确标识其对应的源码，不得让主线文档看起来像当前 PyPI 发布版。`scripts/mkdocs_hooks.py` 在构建时从 Hatch VCS 和完整 Git tag 历史生成以下信息，并在“文档版本”页展示：
+构建脚本 `scripts/mkdocs_hooks.py` 在[文档版本页](../release/versioning.md)展示源码版本、Git ref、
+commit 和文档状态，开发版还会显示稳定版。工作流检出源码时使用 `fetch-depth: 0` 以便读取完整标签历史。
+Markdown 和模板无需手写发布版本号。部署工作流通过 `mike` 管理版本目录、别名和 `versions.json`。
 
-- 源码版本；
-- Git ref 和 commit；
-- 最近稳定发布 tag；
-- `development` 或 `release` 文档状态。
-
-文档工作流的 checkout 必须使用 `fetch-depth: 0`，否则无法可靠解析最近发布 tag。不要在 Markdown、`mkdocs.yml` 或模板中手写版本号。
-
-发布部署使用 `mike`：稳定 tag 发布为 `/<版本>/` 并更新 `latest`，`main` 发布为 `main` 并更新 `dev`；稳定版本提升后会从当前主线提交重建开发版，并核对 Pages 上中英文页面的版本和提交。根地址默认指向 `latest`。Pages artifact 还会安装根级 `404.html`，把旧的无版本深链接转到 `latest`。不要手动复制版本目录或修改 `versions.json`。
-
-无 Git 元数据的源码归档可以使用 `MOLOP_DOCS_SOURCE_VERSION`、`MOLOP_DOCS_RELEASE_VERSION`、`MOLOP_DOCS_COMMIT`、`MOLOP_DOCS_REF` 和 `MOLOP_DOCS_CHANNEL` 显式注入构建信息；`MOLOP_DOCS_CHANNEL` 只接受 `development` 或 `release`。
+对于没有 Git 元数据的源码归档，可以设置 `MOLOP_DOCS_SOURCE_VERSION`、`MOLOP_DOCS_RELEASE_VERSION`、
+`MOLOP_DOCS_COMMIT`、`MOLOP_DOCS_REF` 和 `MOLOP_DOCS_CHANNEL`。
+最后一项接受 `development` 或 `release`。
 
 ## 输出渲染
 
-Markdown 示例中的输出必须作为独立的可折叠内容呈现。文档站点使用
-Material details：
+将 Markdown 示例的输出放在单独的 Material 折叠块里。
 
 ````markdown
 ??? example "输出"
@@ -52,35 +81,51 @@ Material details：
 命令、输入代码和解释文字放在折叠块外。打印值、返回文本、生成的文件树以及用于核对的其他
 产物都遵守这条规则。README 使用原生 HTML `<details>`，因为 GitHub 不渲染 Material admonition。
 
-Notebook 的输出由另一条流程负责：只编辑代码单元和 Markdown 单元，然后由 CI 在构建 MkDocs
-前使用 `nbconvert --execute` 执行 Notebook。`mkdocs-jupyter` 以 `execute: false` 读取保存的
-Notebook 并渲染 HTML；不要手动修改 Notebook 的 `outputs`、执行计数或生成的 HTML。
+修改 Notebook 时编辑代码和 Markdown 单元格即可。CI 会在构建文档前用 `nbconvert --execute` 执行
+Notebook。`mkdocs-jupyter` 以 `execute: false` 渲染保存的结果。输出、执行计数和 HTML 由工具生成。
 
-需要在 Markdown 页面直接展示某个 Notebook 单元格的 HTML 输出时，使用单元格 `id` 声明：
+要在 Markdown 页面嵌入某个单元格的 HTML 输出，请将下列注释单独放在一行。
 
-```markdown
-<!-- notebook-output: examples/02-batch-summary-filter-select.ipynb#batch-summary -->
-```
+`<!-- notebook-output: examples/02-batch-summary-filter-select.ipynb#batch-summary -->`
 
-`scripts/mkdocs_hooks.py` 会读取已执行 Notebook 的 `text/html` 输出并嵌入当前语言页面。目标
-单元格必须有稳定 `id`，且 CI 执行后必须产生 HTML；不要把 DataFrame HTML 复制到 Markdown。
+构建脚本按当前语言目录定位 Notebook。必须恰有一个单元格使用该 `id`，且已保存 `text/html` 输出。
+直接将 DataFrame 的 HTML 复制到 Markdown 会导致页面内容无法随 Notebook 更新。
+
+## 主题模板
+
+共享的 MkDocs 模板放在 `docs/overrides/`。`mkdocs.yml` 用 `theme.custom_dir` 加载模板，
+并用 `exclude_docs` 排除该目录，避免把模板源码复制到站点。
 
 ## 新页面
 
-同一改动中完成：
-
-- `docs/zh/...` 中文页面。
-- `docs/en/...` 英文语义本地化页面。
-- `mkdocs.yml` 导航。
-- 可执行代码对应测试。
+在同一次变更中添加 `docs/zh/` 和 `docs/en/` 下的对应页面，更新 `mkdocs.yml` 导航，并为可执行示例补充测试。
 
 更新已有页面时，也应同步中英文的能力声明、限制、API 字段、默认值、单位和示例参数。
-双语检查会核对链接目标、API 渲染范围、表格及示例计算逻辑；提示文字可以翻译，正文含义仍需人工复核。
+双语检查会核对链接目标、API 渲染范围、表格及示例计算逻辑。正文含义仍需人工复核。
 
-## 校验
+## 预览与校验
+
+在仓库根目录安装文档依赖。`make docs-serve` 使用 `mkdocs.dev.yml` 在 `127.0.0.1:8000` 启动实时预览，
+同时监听 `src/molop/` 和写出矩阵相关文件。修改 `scripts/mkdocs_hooks.py` 后，
+重启预览服务以加载新的 Python 钩子。
 
 ```bash
-uv run rumdl check README.md README.zh.md $(rg --files docs -g '*.md')
-uv run pytest -q tests/test_documentation_examples.py tests/test_bilingual_documentation.py --no-cov
-NO_MKDOCS_2_WARNING=1 uv run --frozen --group docs mkdocs build --strict
+uv sync --frozen --group docs
+make docs-serve
+```
+
+如果 Notebook 代码有改动或缺少已保存的 HTML，请先执行 Notebook。
+下面的 CI 命令会原地更新输出，还可能生成示例文件，提交前请核对变动。
+
+```bash
+uv run --frozen --group docs jupyter nbconvert --to notebook --execute --inplace \
+  --ExecutePreprocessor.timeout=120 --ExecutePreprocessor.kernel_name=python3 \
+  docs/zh/examples/*.ipynb docs/en/examples/*.ipynb
+```
+
+运行 `make check-docs` 检查 Markdown、严格构建站点，执行示例、双语一致性和格式覆盖测试。
+CI 会在此之前单独执行 Notebook。
+
+```bash
+make check-docs
 ```

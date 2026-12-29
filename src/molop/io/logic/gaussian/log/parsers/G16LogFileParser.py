@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-08-01 16:13:58
-LastEditors: TMJ
-LastEditTime: 2026-07-14 14:34:59
-Description: 请填写简介
-"""
+"""Locate and parse G16Log records from disk or memory."""
 
 from __future__ import annotations
 
@@ -21,6 +15,7 @@ from molop.io.base_models.FileParser import (
 from molop.io.base_models.ParseContainers import ModelParseResult, TextParseContext
 from molop.io.base_models.source import LocatedSourceSegment
 from molop.io.base_models.timing import accumulate_calculation_timings
+from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.gaussian.input.GaussianLink0 import GaussianLink0Commands
 from molop.io.logic.gaussian.input.GaussianRoute import (
     _with_dispersion_suffix,
@@ -47,12 +42,12 @@ from molop.io.logic.gaussian.log.models.G16LogFile import G16LogFileDisk, G16Log
 from molop.io.logic.gaussian.log.parsers._g16_log_file_extractors import (
     ensure_g16_output_content,
     extract_g16_artifact_version,
+    extract_g16_atom_count,
     extract_g16_atomic_masses,
     extract_g16_charge_multiplicity,
     extract_g16_keywords,
     extract_g16_options,
     extract_g16_resource_request,
-    extract_g16_running_time,
     extract_g16_solvent,
     extract_g16_standard_orientation_transformation_matrix,
     extract_g16_temperature_and_pressure,
@@ -169,8 +164,9 @@ class G16LogFileParserMixin:
         self, segment_content: str, result: ModelParseResult
     ) -> G16MetadataParsePhase:
         context = TextParseContext(segment_content)
-        result.update(extract_g16_timings(segment_content))
-        result.set("running_time", extract_g16_running_time(context))
+        timings = extract_g16_timings(segment_content)
+        result.update(timings)
+        result.set("running_time", timings["wall_time"])
         if status := extract_g16_termination_status(context):
             result.set("status", status)
         return G16MetadataParsePhase.DONE
@@ -238,6 +234,8 @@ class G16LogFileParserMixin:
         matrix = metadata.pop("standard_orientation_transformation_matrix", None)
         if matrix is not None:
             metadata["_source_records"] = {"standard_orientation_transformation_matrix": matrix}
+        if (count := extract_g16_atom_count(segment_content)) is not None:
+            metadata.setdefault("_source_records", {})["orientation_atom_count"] = count
         if not cast(_HasFileParseMethod, self).only_extract_structure and (
             records := gaussian_wavefunction_records(segment_content)
         ):
@@ -642,6 +640,7 @@ class G16LogFileParserMemory(
     G16LogFileParserMixin,
     BaseFileParserMemory[G16LogFileMemory, G16LogFileFrameMemory, G16LogFileFrameParserMemory],
 ):
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = G16LogFileMemory
     _frame_parser = G16LogFileFrameParserMemory
 
@@ -651,43 +650,11 @@ class G16LogFileParserDisk(
     BaseFileParserDisk[G16LogFileDisk, G16LogFileFrameDisk, G16LogFileFrameParserDisk],
 ):
     allowed_formats = (".log", ".g16", ".gal", ".out", ".irc", ".gau", ".g98", ".fakeg")
+    _release_frame_text_early: ClassVar[bool] = True
     _chem_file = G16LogFileDisk
     _frame_parser = G16LogFileFrameParserDisk
 
 
 def register(registry: Registry) -> None:
-    """Register this file parser as a reader codec.
-
-    Called by lazy activation via `molop.io.codecs.catalog`.
-    """
-
-    from typing import cast
-
-    from molop.io.codecs._shared.reader_helpers import (
-        ParserDiskReader,
-        ReaderCodec,
-        StructureLevel,
-        extensions_for_parser,
-    )
-
-    extensions = frozenset(extensions_for_parser(G16LogFileParserDisk))
     # A Gaussian output also contains echoed input routes and charge lines.
-    priority = 130
-
-    @registry.reader_factory(
-        format_id=G16LogFileParserDisk.format_id,
-        extensions=extensions,
-        priority=priority,
-    )
-    def _factory() -> ReaderCodec:
-        return cast(
-            ReaderCodec,
-            ParserDiskReader(
-                format_id=G16LogFileParserDisk.format_id,
-                extensions=extensions,
-                level=StructureLevel.COORDS,
-                parser_cls=G16LogFileParserDisk,
-                priority=priority,
-                memory_parser_cls=G16LogFileParserMemory,
-            ),
-        )
+    register_parser_reader(registry, G16LogFileParserDisk, G16LogFileParserMemory, priority=130)

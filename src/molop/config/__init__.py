@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2025-01-15 23:01:22
-LastEditors: TMJ
-LastEditTime: 2026-06-18 19:45:06
-Description: 请填写简介
-"""
+"""Configure logging, parallel jobs, units, graph reconstruction and drawing."""
 
 import logging  # noqa: I001
 import os

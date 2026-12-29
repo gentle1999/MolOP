@@ -25,7 +25,9 @@ _ROOT = MolOPPattern(
     rf"(?P<fl>{NUMBER}) +(?P<fv>{NUMBER}) +(?P<rl>{NUMBER}) +(?P<rv>{NUMBER}) *$",
     content_repeat=0,
 )
-_DETAIL = MolOPPattern(content_pattern=LINE + r"Excited State +(?P<root>\d+) +\(", content_repeat=0)
+_DETAIL = MolOPPattern(
+    content_pattern=LINE + r"Excited State\b(?: +(?P<root>\d+) +\()?", content_repeat=0
+)
 _AMPLITUDE = MolOPPattern(
     content_pattern=LINE + r"(?P<left>\d+[^\s]+) +(?:\((?P<spin>[ab])\) +)?"
     r"(?P<arrow>->|<-) *(?P<right>\d+[^\s]+) +(?:\([ab]\) +)?"
@@ -49,7 +51,8 @@ def _indices(symmetries: list[str | None]) -> dict[str, int]:
 _EOM = MolOPPattern(
     content_pattern=LINE + rf"(?:{EOM_STATE_ROW}"
     r"|R(?P<channel>IA|ia|IJAB|ijab|IjAb) +\(libdpd indices\)[^\n]*"
-    rf"|[\d >]+: +(?P<left>\S+(?: +\S+)?) +> +(?P<right>\S+(?: +\S+)?) +: +(?P<coeff>{NUMBER}))[ \t]*$",
+    rf"|[\d >]+: +(?P<left>\S+(?: +\S+)?) +> +(?P<right>\S+(?: +\S+)?) +: +(?P<coeff>{NUMBER})"
+    r"|(?P<invalid>EOM State\b[^\n]*))[ \t]*$",
     content_repeat=0,
 )
 
@@ -66,7 +69,10 @@ def _eom_states(
         state = None
         channel = ""
         for entry in _EOM.find_iter(block) or ():
-            if entry["root"]:
+            if entry["invalid"]:
+                state = None
+                channel = ""
+            elif entry["root"]:
                 total, excitation = number(entry["total"]), number(entry["excitation"])
                 state = None
                 channel = ""
@@ -156,6 +162,8 @@ def electronic_states(
     beta = _indices(orbitals.beta_symmetries) if orbitals is not None else {}
     details = _DETAIL.find_matches(text)
     for index, heading in enumerate(details):
+        if not heading["root"]:
+            continue
         state = states.get(int(heading["root"]))
         if state is None:
             continue

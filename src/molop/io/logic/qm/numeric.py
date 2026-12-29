@@ -2,11 +2,27 @@
 
 import numpy as np
 
+from molop.io.codec_exceptions import ParseError
+
 
 NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
 
 
+def integer_token(token: str, label: str, *, minimum: int | None = None) -> int:
+    """Validate the entire printed integer before conversion, including its sign."""
+    digits = token[1:] if token.startswith(("+", "-")) else token
+    if not digits.isascii() or not digits.isdecimal():
+        raise ParseError(f"Invalid {label} {token!r}")
+    value = int(token)
+    if minimum is not None and value < minimum:
+        raise ParseError(f"Invalid {label} {token!r}, expected at least {minimum}")
+    return value
+
+
 def number(token: str) -> float:
+    # Python accepts digit separators such as "1_0" even in damaged tables.
+    if "_" in token:
+        raise ValueError(f"Invalid numeric field {token!r}")
     return float(token.replace("D", "E").replace("d", "e"))
 
 

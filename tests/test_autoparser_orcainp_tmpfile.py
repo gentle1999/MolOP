@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import cast
 
 import numpy as np
 import pytest
@@ -10,20 +9,27 @@ from molop.io.base_models.FrameParser import FrameParseContext
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.codec_registry import get_supported_writer_formats
 from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameMemory
-from molop.io.logic.orca.input.frame_models.ORCAInpFileFrame import ORCAInpFileFrameDisk
 from molop.io.logic.orca.input.frame_parsers.ORCAInpFileFrameParser import (
     ORCAInpFileFrameParserMemory,
     parse_orca_input_frame_result,
 )
+from molop.io.logic.orca.input.models.ORCAInpFile import ORCAInpFileDisk
 from molop.io.logic.orca.input.parsers._orca_inp_metadata import parse_orca_input_metadata
 from molop.io.logic.orca.input.parsers.ORCAInpFileParser import ORCAInpFileParserMemory
 from molop.unit import atom_ureg
 
 
-def _write_orcainp(tmp_path: Path, content: str, name: str = "input.inp") -> Path:
+def _parse_orcainp(
+    tmp_path: Path, content: str, *, parser_detection: str = "auto", name: str = "input.inp"
+) -> ORCAInpFileDisk:
     path = tmp_path / name
     path.write_text(content, encoding="utf-8")
-    return path
+    batch = AutoParser(str(path), parser_detection=parser_detection)
+    assert len(batch) == 1
+    model = batch[0]
+    assert isinstance(model, ORCAInpFileDisk)
+    assert len(model) > 0
+    return model
 
 
 def test_orcainp_file_parser_artifact_metadata_is_model_ready() -> None:
@@ -108,7 +114,7 @@ def test_orcainp_parallel_requests_on_file_and_frame(
 
 
 def test_autoparser_orcainp_minimal_xyz_parses_atoms_and_coords(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! SP HF def2-SVP
 * xyz 0 1
@@ -117,29 +123,19 @@ H 0.7 0.0 0.0
 *
 """,
     )
-    batch = AutoParser(str(path))
-    assert len(batch) > 0
-    file_model = batch[0]
-    assert len(file_model) > 0
-
     frame = file_model[-1]
-    atoms = getattr(frame, "atoms", None)
-    coords = getattr(frame, "coords", None)
-    assert atoms is not None and len(atoms) >= 2
-    assert coords is not None
-    assert getattr(coords, "shape", None) is not None
-    assert tuple(coords.shape) == (len(atoms), 3)
-    typed_frame = cast(ORCAInpFileFrameDisk, frame)
-    assert typed_frame.keyword_lines[0].text == "SP HF def2-SVP"
-    assert typed_frame.geometry is not None
-    assert typed_frame.geometry.ctype == "xyz"
-    assert isinstance(typed_frame.geometry, CoordinateContainer)
-    assert len(typed_frame.geometry) == 2
-    assert typed_frame.geometry.get_symbols() == ["H", "H"]
+    assert frame.atoms == [1, 1]
+    np.testing.assert_allclose(frame.coords.m_as("angstrom"), [[0, 0, 0], [0.7, 0, 0]])
+    assert frame.keyword_lines[0].text == "SP HF def2-SVP"
+    assert frame.geometry is not None
+    assert frame.geometry.ctype == "xyz"
+    assert isinstance(frame.geometry, CoordinateContainer)
+    assert len(frame.geometry) == 2
+    assert frame.geometry.get_symbols() == ["H", "H"]
 
 
 def test_autoparser_orcainp_point_charges_parse_into_frame_geometry(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! SP
 * xyz 0 1
@@ -149,8 +145,7 @@ H 0.8 0.0 0.0
 *
 """,
     )
-    batch = AutoParser(str(path))
-    frame = cast(ORCAInpFileFrameDisk, batch[0][-1])
+    frame = file_model[-1]
 
     assert frame.geometry is not None
     assert len(frame.geometry.atoms) == 2
@@ -274,7 +269,7 @@ def test_foreign_model_chemistry_cannot_repopulate_orca_keywords(source):
 
 
 def test_autoparser_orcainp_new_job_splits_frames(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! SP
 * xyz 0 1
@@ -289,12 +284,8 @@ H 0.8 0.0 0.0
 *
 """,
     )
-    batch = AutoParser(str(path))
-    file_model = batch[0]
     assert len(file_model) == 2
-
-    first_frame = cast(ORCAInpFileFrameDisk, file_model[0])
-    second_frame = cast(ORCAInpFileFrameDisk, file_model[1])
+    first_frame, second_frame = file_model
     assert first_frame.frame_id == 0
     assert second_frame.frame_id == 1
     assert first_frame.geometry is not None
@@ -310,7 +301,7 @@ H 0.8 0.0 0.0
 def test_orcainp_writer_canonicalizes_percent_coords_without_duplication(
     tmp_path: Path,
 ) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! SP HF def2-SVP
 %coords
@@ -323,8 +314,8 @@ def test_orcainp_writer_canonicalizes_percent_coords_without_duplication(
   end
 end
 """,
+        parser_detection="orcainp",
     )
-    file_model = AutoParser(path, parser_detection="orcainp")[0]
 
     rendered = file_model.format_transform("orcainp")
 
@@ -334,29 +325,21 @@ end
 
 
 def test_autoparser_orcainp_xyzfile_does_not_require_external_file(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! SP
 * xyzfile 0 1 does_not_exist.xyz
 """,
     )
-    batch = AutoParser(str(path))
-    assert len(batch) > 0
-    file_model = batch[0]
-    assert len(file_model) > 0
-
     frame = file_model[-1]
-    atoms = getattr(frame, "atoms", None)
-    assert atoms is not None
-    assert len(atoms) == 0
-    typed_frame = cast(ORCAInpFileFrameDisk, frame)
-    assert typed_frame.geometry is not None
-    assert typed_frame.geometry.ctype == "xyzfile"
-    assert typed_frame.geometry.external_path == "does_not_exist.xyz"
+    assert frame.atoms == []
+    assert frame.geometry is not None
+    assert frame.geometry.ctype == "xyzfile"
+    assert frame.geometry.external_path == "does_not_exist.xyz"
 
 
 def test_autoparser_orcainp_metadata_population(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! B3LYP D3BJ def2-TZVP
 %pal
@@ -368,42 +351,40 @@ H 0.0 0.0 0.0
 H 0.7 0.0 0.0
 *
 """,
+        parser_detection="orcainp",
     )
-    batch = AutoParser(str(path), parser_detection="orcainp")
-    file_model = batch[0]
     frame = file_model[-1]
-    typed_frame = cast(ORCAInpFileFrameDisk, frame)
 
     assert file_model.model_chemistry.functional == "B3LYP-D3BJ"
     assert file_model.task_requests[0].task_type == "sp"
     assert file_model.resource_request.num_cpu == 4
 
-    assert typed_frame.qm_software == "ORCA"
-    assert typed_frame.qm_software_version == "Any"
-    assert typed_frame.method == "DFT"
-    assert typed_frame.functional == "B3LYP-D3BJ"
-    assert typed_frame.dispersion_correction == "D3BJ"
-    assert typed_frame.basis_set == "def2-TZVP"
-    assert typed_frame.keywords == "B3LYP D3BJ def2-TZVP"
-    assert typed_frame.model_chemistry.method_family == "DFT"
-    assert typed_frame.model_chemistry.functional == "B3LYP-D3BJ"
-    assert typed_frame.model_chemistry.dispersion_correction == "D3BJ"
-    assert typed_frame.model_chemistry.basis_set == "def2-TZVP"
-    assert [basis.name for basis in typed_frame.model_chemistry.basis_sets] == ["def2-TZVP"]
-    assert [task.task_type for task in typed_frame.task_requests] == ["sp"]
-    assert typed_frame.resource_request.num_cpu == 4
-    assert typed_frame.resource_request.memory is not None
+    assert frame.qm_software == "ORCA"
+    assert frame.qm_software_version == "Any"
+    assert frame.method == "DFT"
+    assert frame.functional == "B3LYP-D3BJ"
+    assert frame.dispersion_correction == "D3BJ"
+    assert frame.basis_set == "def2-TZVP"
+    assert frame.keywords == "B3LYP D3BJ def2-TZVP"
+    assert frame.model_chemistry.method_family == "DFT"
+    assert frame.model_chemistry.functional == "B3LYP-D3BJ"
+    assert frame.model_chemistry.dispersion_correction == "D3BJ"
+    assert frame.model_chemistry.basis_set == "def2-TZVP"
+    assert [basis.name for basis in frame.model_chemistry.basis_sets] == ["def2-TZVP"]
+    assert [task.task_type for task in frame.task_requests] == ["sp"]
+    assert frame.resource_request.num_cpu == 4
+    assert frame.resource_request.memory is not None
 
-    assert [block.name for block in typed_frame.blocks] == ["pal", "maxcore"]
-    assert typed_frame.blocks[0].lines[0].text.strip() == "nprocs 4"
-    assert typed_frame.blocks[1].lines[0].text.strip() == "2000"
-    assert typed_frame.resources_raw == "%pal\n  nprocs 4\nend\n%maxcore 2000"
-    assert typed_frame.request_num_cpu == 4
-    assert typed_frame.request_memory is not None
+    assert [block.name for block in frame.blocks] == ["pal", "maxcore"]
+    assert frame.blocks[0].lines[0].text.strip() == "nprocs 4"
+    assert frame.blocks[1].lines[0].text.strip() == "2000"
+    assert frame.resources_raw == "%pal\n  nprocs 4\nend\n%maxcore 2000"
+    assert frame.request_num_cpu == 4
+    assert frame.request_memory is not None
 
 
 def test_autoparser_orcainp_metadata_population_recognizes_d4(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! PBE0 RIJCOSX D4 def2-SVP
 * xyz 0 1
@@ -411,17 +392,17 @@ H 0.0 0.0 0.0
 H 0.7 0.0 0.0
 *
 """,
+        parser_detection="orcainp",
     )
-    batch = AutoParser(str(path), parser_detection="orcainp")
-    typed_frame = cast(ORCAInpFileFrameDisk, batch[0][-1])
+    frame = file_model[-1]
 
-    assert typed_frame.functional == "PBE0-D4"
-    assert typed_frame.dispersion_correction == "D4"
-    assert typed_frame.basis_set == "def2-SVP"
+    assert frame.functional == "PBE0-D4"
+    assert frame.dispersion_correction == "D4"
+    assert frame.basis_set == "def2-SVP"
 
 
 def test_autoparser_orcainp_mixed_basis_and_output_print_settings(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! OPBE opt def2-SV(P) def2-SVP/C TightSCF UNO
 
@@ -436,43 +417,43 @@ end
 *
 """,
         name="phen3.inp",
+        parser_detection="orcainp",
     )
-    batch = AutoParser(str(path), parser_detection="orcainp")
-    typed_frame = cast(ORCAInpFileFrameDisk, batch[0][-1])
+    frame = file_model[-1]
 
-    assert typed_frame.charge == 2
-    assert typed_frame.multiplicity == 5
-    assert typed_frame.method == "DFT"
-    assert typed_frame.functional == "OPBE"
-    assert typed_frame.basis_set == "def2-SV(P)"
-    assert typed_frame.auxiliary_basis_set == "def2-SVP/C"
-    assert typed_frame.has_mixed_basis is True
-    assert typed_frame.model_chemistry.method_family == "DFT"
-    assert typed_frame.model_chemistry.functional == "OPBE"
-    assert typed_frame.model_chemistry.auxiliary_basis_set == "def2-SVP/C"
-    assert typed_frame.model_chemistry.options["has_mixed_basis"] is True
+    assert frame.charge == 2
+    assert frame.multiplicity == 5
+    assert frame.method == "DFT"
+    assert frame.functional == "OPBE"
+    assert frame.basis_set == "def2-SV(P)"
+    assert frame.auxiliary_basis_set == "def2-SVP/C"
+    assert frame.has_mixed_basis is True
+    assert frame.model_chemistry.method_family == "DFT"
+    assert frame.model_chemistry.functional == "OPBE"
+    assert frame.model_chemistry.auxiliary_basis_set == "def2-SVP/C"
+    assert frame.model_chemistry.options["has_mixed_basis"] is True
     atom_basis_sets = [
         basis
-        for basis in typed_frame.model_chemistry.basis_sets
+        for basis in frame.model_chemistry.basis_sets
         if basis.scope == "atom" and basis.role == "orbital"
     ]
     assert [basis.name for basis in atom_basis_sets] == ["def2-TZVP", "def2-TZVP"]
     assert [basis.atom_indices for basis in atom_basis_sets] == [[0], [1]]
-    assert [task.task_type for task in typed_frame.task_requests] == ["opt"]
-    assert typed_frame.geometry is not None
-    assert typed_frame.atoms == [26, 7, 6]
-    assert tuple(typed_frame.coords.shape) == (3, 3)
-    assert typed_frame.geometry.atoms[0].basis_set == "def2-TZVP"
-    assert typed_frame.geometry.atoms[1].basis_overrides[0].kind == "newgto"
-    assert typed_frame.geometry.atoms[2].basis_overrides == []
-    assert typed_frame.output_print_settings[0].target == "P_UNO_OccNum"
-    assert typed_frame.output_print_settings[0].value == "1"
-    assert typed_frame.blocks[0].name == "output"
-    assert typed_frame.resources_raw == "%output\nPrint[ P_UNO_OccNum ] = 1\nend"
+    assert [task.task_type for task in frame.task_requests] == ["opt"]
+    assert frame.geometry is not None
+    assert frame.atoms == [26, 7, 6]
+    assert tuple(frame.coords.shape) == (3, 3)
+    assert frame.geometry.atoms[0].basis_set == "def2-TZVP"
+    assert frame.geometry.atoms[1].basis_overrides[0].kind == "newgto"
+    assert frame.geometry.atoms[2].basis_overrides == []
+    assert frame.output_print_settings[0].target == "P_UNO_OccNum"
+    assert frame.output_print_settings[0].value == "1"
+    assert frame.blocks[0].name == "output"
+    assert frame.resources_raw == "%output\nPrint[ P_UNO_OccNum ] = 1\nend"
 
 
 def test_autoparser_orcainp_mrci_newblock_is_not_truncated(tmp_path: Path) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! ano-pVDZ TightSCF
 
@@ -501,18 +482,17 @@ end
  H     1   2   0   1.012177   109.288     0.000
 end
 """,
+        parser_detection="orcainp",
     )
-    typed_frame = cast(
-        ORCAInpFileFrameDisk, AutoParser(str(path), parser_detection="orcainp")[0][-1]
-    )
+    frame = file_model[-1]
 
-    assert typed_frame.method == "MRCI"
-    assert typed_frame.multi_reference_semantic.enabled is True
-    assert len(typed_frame.multi_reference_semantic.new_blocks) == 1
-    assert typed_frame.multi_reference_semantic.new_blocks[0].refs == "cas(7,6)"
-    assert [task.task_type for task in typed_frame.task_requests] == ["multi_reference"]
-    assert len(typed_frame.multireference_requests) == 1
-    request = typed_frame.multireference_requests[0]
+    assert frame.method == "MRCI"
+    assert frame.multi_reference_semantic.enabled is True
+    assert len(frame.multi_reference_semantic.new_blocks) == 1
+    assert frame.multi_reference_semantic.new_blocks[0].refs == "cas(7,6)"
+    assert [task.task_type for task in frame.task_requests] == ["multi_reference"]
+    assert len(frame.multireference_requests) == 1
+    request = frame.multireference_requests[0]
     assert request.enabled is True
     assert request.method == "MRCI"
     assert request.active_space is not None
@@ -521,13 +501,13 @@ end
     assert len(request.state_blocks) == 1
     assert request.state_blocks[0].active_space is not None
     assert request.state_blocks[0].active_space.electrons == 7
-    assert typed_frame.resources_raw.endswith("  end\n end\nend")
+    assert frame.resources_raw.endswith("  end\n end\nend")
 
 
 def test_autoparser_orcainp_paras_structures_scan_and_resolves_cartesian_variables(
     tmp_path: Path,
 ) -> None:
-    path = _write_orcainp(
+    file_model = _parse_orcainp(
         tmp_path,
         """! ano-pVDZ VeryTightSCF NoPop Conv MRCI+Q
 
@@ -539,24 +519,23 @@ F  0 0 0
 H  0 0 {R}
 *
 """,
+        parser_detection="orcainp",
     )
-    typed_frame = cast(
-        ORCAInpFileFrameDisk, AutoParser(str(path), parser_detection="orcainp")[0][-1]
-    )
+    frame = file_model[-1]
 
-    assert typed_frame.geometry is not None
-    assert typed_frame.geometry.ctype == "xyz"
-    assert isinstance(typed_frame.geometry.coordinate_parameters, CoordinateParameters)
-    assert len(typed_frame.geometry.coordinate_parameters) == 1
-    parameter = typed_frame.geometry.coordinate_parameters[0]
+    assert frame.geometry is not None
+    assert frame.geometry.ctype == "xyz"
+    assert isinstance(frame.geometry.coordinate_parameters, CoordinateParameters)
+    assert len(frame.geometry.coordinate_parameters) == 1
+    parameter = frame.geometry.coordinate_parameters[0]
     assert parameter.name == "R"
     assert parameter.start == 0.85
     assert parameter.stop == 1.1
     assert parameter.steps == 7
     assert parameter.is_scan is True
-    assert typed_frame.atoms == [9, 1]
-    assert tuple(typed_frame.coords.shape) == (2, 3)
-    assert typed_frame.coords.magnitude[1, 2] == pytest.approx(0.85)
+    assert frame.atoms == [9, 1]
+    assert tuple(frame.coords.shape) == (2, 3)
+    assert frame.coords.magnitude[1, 2] == pytest.approx(0.85)
 
 
 @pytest.mark.parametrize("fixture", ["122", "125"])
@@ -632,22 +611,6 @@ def test_orca_internal_coordinate_layouts_preserve_distances_and_torsion(ctype, 
         assert np.linalg.det(xyz[1:]) == pytest.approx(1.4 * np.sqrt(3))
 
 
-@pytest.mark.parametrize(
-    "section",
-    [
-        "xyz 0 1\nH 0 0 0\nH 1 0 {missing}",
-        "xyz 0 1\nH 0 0 0\nH 1 0",
-        "xyz 0 1\nH 0 0 0\nH 1 0 nan",
-        "xyz 0 1\nH 0 0 0\nQ -1 0 0",
-        "int 0 1\nC 0 0 0 0 0 0\nH 2 0 0 1 0 0",
-        "gzmt 0 1\nC\nH 1 1\nH 1 1 1 120",
-    ],
-)
-def test_malformed_orca_rows_cannot_silently_drop_an_atom(section):
-    with pytest.raises(ValueError, match="ORCA"):
-        ORCAInpFileParserMemory().parse(f"! HF\n* {section}\n*\n")
-
-
 def test_orca_write_respects_common_fields_preserving_ghost_and_isotope():
     text = "! HF\n* xyz 0 2\nC:(2) 1 2 3\nH 0 0 0 M=2.014\n*"
     model = ORCAInpFileParserMemory().parse(text, total_charge=1, total_multiplicity=1)
@@ -705,6 +668,12 @@ $new_job
 @pytest.mark.parametrize(
     "section",
     [
+        "* xyz 0 1\nH 0 0 0\nH 1 0 {missing}\n*",
+        "* xyz 0 1\nH 0 0 0\nH 1 0\n*",
+        "* xyz 0 1\nH 0 0 0\nH 1 0 nan\n*",
+        "* xyz 0 1\nH 0 0 0\nQ -1 0 0\n*",
+        "* int 0 1\nC 0 0 0 0 0 0\nH 2 0 0 1 0 0\n*",
+        "* gzmt 0 1\nC\nH 1 1\nH 1 1 1 120\n*",
         "* xyz 0 abc\nH 0 0 0\n*",
         "* xyz bad 1\nH 0 0 0\n*",
         "* xyz 0 0\nH 0 0 0\n*",
@@ -781,3 +750,143 @@ def test_orca_process_only_override_can_be_rendered_again():
     second = parser.parse(first.format_transform("orcainp"))
     assert second.request_num_cpu == 2
     assert second.request_memory.m_as("MB") == 1000
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "$new_job\n",
+        "$new_job!HF\n",
+        "$new_job\n # last job\n",
+        "$new_job\n$new_job\n! HF\n* xyzfile 0 1\n",
+        "* xyzfile 0 1 next.xyz\n",
+        "%coords\n coords\n He 1 0 0\n end\nend\n",
+    ],
+)
+def test_orca_job_boundaries_cannot_discard_a_geometry_or_job(extra):
+    with pytest.raises(ValueError, match="ORCA"):
+        ORCAInpFileParserMemory().parse("! HF\n* xyz 0 1\nHe 0 0 0\n*\n" + extra)
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "* xyz 0 1\n# no atoms\n*",
+        "* xyz 0 1\n119 0 0 0\n*",
+        "* int 0 1\nBad 0 0 0 0 0 0\n*",
+        "* gzmtfile 0 1",
+        "* pdbfile 0 1",
+        "%coords\n CTyp xyz\nend",
+    ],
+)
+def test_orca_rejects_empty_unknown_and_missing_geometry(section):
+    with pytest.raises(ValueError, match="ORCA"):
+        ORCAInpFileParserMemory().parse("! HF\n" + section)
+
+
+def test_orca_coords_only_roundtrip_preserves_units_and_has_a_recognizable_header():
+    text = "%coords Units Bohrs\n coords\n He 0 0 2\n end\nend"
+    parser = ORCAInpFileParserMemory()
+    model = parser.parse(text)
+    rendered = model.format_transform("orcainp")
+    assert "! Bohrs" in rendered
+    np.testing.assert_allclose(parser.parse(rendered)[0].coords.m, model[0].coords.m)
+
+
+def test_orca_writer_rejects_precision_that_zeros_an_internal_distance():
+    frame = ORCAInpFileParserMemory().parse("! HF\n* gzmt 0 1\nH\nH 1 0.2\n*")[0]
+    with pytest.raises(ValueError, match="round to zero"):
+        frame.format_transform("orcainp", coordinate_decimal_places=0)
+
+
+@pytest.mark.parametrize("missing_first", [False, True])
+def test_orca_new_job_requires_geometry_in_every_job(missing_first):
+    jobs = ["! HF\n* xyz 0 1\nHe 0 0 0\n*\n", "! HF\n%maxcore 1024\n"]
+    if missing_first:
+        jobs.reverse()
+    text = "$new_job # next\n".join(jobs).replace("\n", "\r\n")
+    with pytest.raises(ValueError, match="coordinate section"):
+        ORCAInpFileParserMemory(only_last_frame=True).parse(text)
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "He 1_0 0 0",
+        'He "1 0 0',
+        "He 0 0 0 1",
+        "He 0 0 0 Ne 1 0 0",
+        "Q +1.0 0 0 0 99",
+        "He 0 0 0 M=2 Z=",
+        "He 0 0 0 M=2 M=3",
+        "He 0 0 0 Z=1D999",
+        'He 0 0 0 newgto "TZVP"',
+        'He 0 0 0 newgto "TZVP end',
+        "He 0 0 0 newauxgto end",
+    ],
+)
+def test_orca_cartesian_parser_consumes_the_whole_row(row):
+    with pytest.raises(ValueError, match="ORCA"):
+        ORCAInpFileParserMemory().parse(f"! HF\n* xyz 0 1\n{row}\n*\n")
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        '* xyzfile 0 1 "incomplete.xyz',
+        '* pdbfile 0 1 "first.pdb" "second.pdb"',
+        '* xyzfile 0 1 ""',
+        "* xyz 0 1 Bohrs extra\nHe 0 0 0\n*",
+        "* xyz 0 1_0\nHe 0 0 0\n*",
+    ],
+)
+def test_orca_rejects_partial_paths_and_trailing_header_tokens(header):
+    with pytest.raises(ValueError, match="ORCA"):
+        ORCAInpFileParserMemory().parse("! HF\n" + header)
+
+
+def test_orca_named_atom_basis_and_mass_follow_coordinate_edits():
+    parser = ORCAInpFileParserMemory()
+    model = parser.parse(
+        "! HF Bohrs\n* xyz +0 +1\n"
+        'He +.15D+1 -.2d+0 0 newgto "my  basis #1" end M = 4.0 Z=2 newauxgto "Aux" end\n*'
+    )
+    assert model[0].coords[0, 0].m_as("bohr") == pytest.approx(1.5)
+    model[0].coords.m[0, 1] = 0.07
+    text = model.format_transform("orcainp")
+    assert 'newgto "my  basis #1" end' in text
+    copy = parser.parse(text)[0]
+    atom = copy.geometry[0]
+    assert atom.isotope == "4.0" and atom.nuclear_charge == "2"
+    assert atom.basis_set == "my  basis #1" and atom.auxiliary_basis_set == "Aux"
+    np.testing.assert_allclose(copy.coords.m, model[0].coords.m, atol=1e-9)
+
+
+def test_orca_pardef_can_depend_on_a_separate_paras_block_after_writing():
+    parser = ORCAInpFileParserMemory()
+    source = parser.parse(
+        "! HF Bohrs\n%paras\n DX_1 = 1;\nend\n%coords\n CTyp xyz\n"
+        " pardef\n DZ = {DX_1+1};\n end\n coords\n"
+        " H 0 0 0\n H {DX_1} 0 {DZ}\n end\nend\n"
+    )
+    for dx, options in ((1, {}), (2, {"blocks": {"PARAS": {"DX_1": 2}}})):
+        text = source.format_transform("orcainp", **options)
+        assert text.lower().count("%paras") == 1
+        copy = parser.parse(text)[0]
+        np.testing.assert_allclose(copy.coords[1].m_as("bohr"), [dx, 0, dx + 1])
+        assert copy.geometry[1].coordinate_expressions == {"x": "{DX_1}", "z": "{DZ}"}
+
+
+@pytest.mark.parametrize(
+    "entry", ["DX =", "DX = 1.0,2,", "DX = 1.0,2,0", "DX = 1,1D999,2", "DX = 1D999"]
+)
+def test_orca_invalid_scan_ranges_cannot_become_scalar_parameters(entry):
+    with pytest.raises(ValueError, match="ORCA"):
+        ORCAInpFileParserMemory().parse(f"! HF\n%paras\n{entry}\nend\n*xyz 0 1\nHe 0 0 0\n*")
+
+
+def test_orca_unrepresentable_external_coords_block_cannot_silently_drop_path():
+    with pytest.raises(ValueError, match="external coordinates"):
+        ORCAInpFileParserMemory().parse('! HF\n%coords\n ctyp xyzfile\n xyzfile "a.xyz"\nend')
+    with pytest.raises(ValueError, match="coordinate"):
+        ORCAInpFileParserMemory().parse("! HF\n%paras\nR = 1\nend\n*xyz 0 1\nHe {1_0+R} 0 0\n*")

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import shlex
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import numpy as np
@@ -27,6 +27,7 @@ from molop.io.base_models.DataClasses import (
 )
 from molop.io.base_models.SearchPattern import MolOPMatch, MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError, UnsupportedVersionError
+from molop.io.logic.qm.numeric import integer_token
 from molop.io.logic.xtb.output.parsers._xtb_output_patterns import xtb_output_patterns
 from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
@@ -37,7 +38,7 @@ def _to_float(value: str) -> float:
 
 
 def _finite_number(token: str | None) -> float | None:
-    if not token or not xtb_output_patterns.NUMBER_TOKEN.match(token):
+    if not token or not token.isascii() or not xtb_output_patterns.NUMBER_TOKEN.match(token):
         return None
     value = _to_float(token)
     return value if np.isfinite(value) else None
@@ -94,14 +95,27 @@ def ensure_supported_xtb_version(major_version: int | None) -> None:
         )
 
 
-def _last_group(pattern: MolOPPattern, text: str, group: str = "value") -> str | None:
+def _last_row(patterns: tuple[MolOPPattern, ...], text: str) -> MolOPMatch | None:
+    return max(
+        (row for pattern in patterns for row in pattern.find_iter(text) or ()),
+        key=lambda row: row.start(),
+        default=None,
+    )
+
+
+def _last_group(
+    pattern: MolOPPattern | tuple[MolOPPattern, ...], text: str, group: str = "value"
+) -> str | None:
+    if isinstance(pattern, tuple):
+        row = _last_row(pattern, text)
+        return row.group(group).strip() if row is not None else None
     values = pattern.find_named_group_values(text, group)
     if not values:
         return None
     return values[-1].strip()
 
 
-def _last_number(pattern: MolOPPattern, text: str) -> float | None:
+def _last_number(pattern: MolOPPattern | tuple[MolOPPattern, ...], text: str) -> float | None:
     # Select the final record before checking it, otherwise a damaged value
     # may silently fall back to an earlier step.
     return _finite_number(_last_group(pattern, text))
@@ -351,7 +365,9 @@ def _atoms_and_coords(
     values: list[tuple[float, float, float]] = []
     precision = 0
     for symbol, x, y, z in rows:
-        if not all(xtb_output_patterns.COORDINATE_VALUE.match(v) for v in (x, y, z)):
+        if not all(
+            v.isascii() and xtb_output_patterns.COORDINATE_VALUE.match(v) for v in (x, y, z)
+        ):
             raise ValueError("Malformed xTB coordinate row")
         atomic_number = ATOMIC_NUMBERS.get(symbol.capitalize())
         if not atomic_number:
@@ -363,6 +379,47 @@ def _atoms_and_coords(
         raise ValueError("xTB coordinates must be finite")
     coords = (np.asarray(values, dtype=float) * unit).to(atom_ureg.angstrom)
     return atoms, coords, precision
+
+
+def _read_coord_block(source: Iterable[str], *, standalone: bool) -> tuple[list[int], Any, int]:
+    """Apply the same units, flags and row checks to printed and standalone $coord."""
+    lines = (line.partition("#")[0].strip() for line in source)
+    rows = filter(None, lines)
+    header = next(rows, "").lower().split()
+    if header[:1] != ["$coord"]:
+        raise ValueError("Missing xTB $coord header")
+    if header[1:] in ([], ["bohr"]):
+        unit = atom_ureg.bohr
+    elif header[1:] in (["angs"], ["angstrom"]):
+        unit = atom_ureg.angstrom
+    else:
+        raise ValueError("Unsupported xTB $coord unit")
+    coordinates = []
+    for line in rows:
+        if line.lower() == "$end":
+            if standalone and next(rows, None) is not None:
+                raise ValueError("Unexpected data after xTB $coord block")
+            break
+        tokens = line.split()
+        if len(tokens) < 4:
+            raise ValueError("Malformed xTB $coord row")
+        x, y, z, symbol, *flags = tokens
+        if flags and [v.lower() for v in flags] != ["f"]:
+            raise ValueError("Unexpected extra fields in xTB $coord row")
+        coordinates.append((symbol, x, y, z))
+    else:
+        raise ValueError("Incomplete xTB $coord block")
+    atoms, coords, precision = _atoms_and_coords(coordinates, unit=unit)
+    if not atoms or coords is None or precision is None:
+        raise ValueError("Empty xTB $coord block")
+    return atoms, coords, precision
+
+
+def _next_record(lines: list[str], start: int) -> list[str]:
+    for index in range(start, len(lines)):
+        if tokens := lines[index].partition("#")[0].split():
+            return tokens
+    return []
 
 
 def _extract_final_structure(file_content: str):
@@ -379,31 +436,11 @@ def _extract_final_structure(file_content: str):
         block = block[: min(end_markers)]
 
     lines = block.splitlines()
-    for index, line in enumerate(lines):
-        header = line.lower().split()
-        if not header or header[0] != "$coord":
-            continue
-        if header[1:] in ([], ["bohr"]):
-            unit = atom_ureg.bohr
-        elif header[1:] in (["angs"], ["angstrom"]):
-            unit = atom_ureg.angstrom
-        else:
-            raise ValueError("Unsupported xTB $coord unit")
-        rows = []
-        for atom_line in lines[index + 1 :]:
-            tokens = atom_line.split()
-            if not tokens or tokens[0].startswith("#"):
-                continue
-            if tokens[0].lower() == "$end":
-                break
-            if len(tokens) < 4:
-                raise ValueError("Malformed xTB $coord row")
-            rows.append((tokens[3], tokens[0], tokens[1], tokens[2]))
-        else:
-            raise ValueError("Incomplete xTB $coord block")
-        if not rows:
-            raise ValueError("Empty xTB $coord block")
-        return _atoms_and_coords(rows, unit=unit)
+    groups = [i for i, line in enumerate(lines) if line.lower().split()[:1] == ["$coord"]]
+    if len(groups) > 1:
+        raise ValueError("Multiple xTB $coord groups in the final structure")
+    if groups:
+        return _read_coord_block(lines[groups[0] :], standalone=False)
 
     for index, line in enumerate(lines):
         if "V2000" not in line:
@@ -427,6 +464,13 @@ def _extract_final_structure(file_content: str):
             rows.append((atom_tokens[3], atom_tokens[0], atom_tokens[1], atom_tokens[2]))
         if not rows or len(rows) != atom_count:
             raise ValueError("Incomplete xTB V2000 final structure")
+        extra = _next_record(lines, index + 1 + atom_count)
+        if (
+            len(extra) >= 4
+            and extra[3].capitalize() in ATOMIC_NUMBERS
+            and all(xtb_output_patterns.COORDINATE_VALUE.match(v) for v in extra[:3])
+        ):
+            raise ValueError("Unexpected extra xTB V2000 atom row")
         return _atoms_and_coords(rows, unit=atom_ureg.angstrom)
 
     for index, line in enumerate(lines):
@@ -436,21 +480,19 @@ def _extract_final_structure(file_content: str):
         atom_count = int(stripped)
         rows = []
         for atom_line in lines[index + 2 : index + 2 + atom_count]:
-            tokens = atom_line.split()
-            if len(tokens) < 4 or not tokens[0].isalpha() or len(tokens[0]) > 3:
+            tokens = atom_line.partition("#")[0].split()
+            if len(tokens) != 4 or not tokens[0].isalpha() or len(tokens[0]) > 3:
                 break
             rows.append((tokens[0], tokens[1], tokens[2], tokens[3]))
         if not rows or len(rows) != atom_count:
             raise ValueError("Incomplete xTB XYZ final structure")
-        extra = lines[index + 2 + atom_count : index + 3 + atom_count]
-        if extra:
-            tokens = extra[0].split()
-            if (
-                len(tokens) >= 4
-                and tokens[0].capitalize() in ATOMIC_NUMBERS
-                and all(xtb_output_patterns.COORDINATE_VALUE.match(v) for v in tokens[1:4])
-            ):
-                raise ValueError("Unexpected extra xTB XYZ atom row")
+        extra = _next_record(lines, index + 2 + atom_count)
+        if (
+            len(extra) >= 4
+            and extra[0].capitalize() in ATOMIC_NUMBERS
+            and sum(bool(xtb_output_patterns.COORDINATE_VALUE.match(v)) for v in extra[1:4]) >= 2
+        ):
+            raise ValueError("Unexpected extra xTB XYZ atom row")
         return _atoms_and_coords(rows, unit=atom_ureg.angstrom)
     raise ValueError("Missing or unsupported xTB final structure")
 
@@ -479,6 +521,80 @@ def _extract_legacy_setup_structure(file_content: str):
     return _atoms_and_coords(rows, unit=atom_ureg.bohr)
 
 
+def xtb_atom_count(file_content: str) -> int | None:
+    value = _last_group(xtb_output_patterns.ATOM_COUNT, file_content, "count")
+    return integer_token(value, "xTB number of atoms", minimum=1) if value is not None else None
+
+
+def _setup_atoms(text: str) -> list[int]:
+    """Expand a complete ID/Z/sym. table in atom-index order, not species order."""
+    header = xtb_output_patterns.ATOM_GROUPS.search(text)
+    if not header:
+        return []
+    spans: list[tuple[int, int, int]] = []
+    group = number = 0
+    wrapped = False
+    for line in text[header.end() :].splitlines():
+        body = line.strip()
+        if not body or not body.strip("-"):
+            if wrapped:
+                return []
+            break
+        if not wrapped:
+            fields = body.split(maxsplit=3)
+            if len(fields) != 4:
+                return []
+            index, z, symbol, body = fields
+            group += 1
+            number = integer_token(z, "xTB atomic number", minimum=1)
+            if (
+                integer_token(index, "xTB species index") != group
+                or ATOMIC_NUMBERS.get(symbol.capitalize()) != number
+            ):
+                return []
+        wrapped = body.endswith(",")
+        for interval in body.removesuffix(",").split(","):
+            start, sep, stop = interval.strip().partition("-")
+            first = integer_token(start.strip(), "xTB atom index", minimum=1)
+            last = integer_token(stop.strip(), "xTB atom index", minimum=first) if sep else first
+            # Never allocate an arbitrarily large array from a compact range
+            # in a damaged header. An ordinary output contains many rows per atom.
+            if last > len(text):
+                return []
+            spans.append((first, last, number))
+    else:
+        # EOF after a valid prefix does not establish the end of the table.
+        return []
+    atoms: list[int] = []
+    for first, last, number in sorted(spans):
+        if first != len(atoms) + 1:
+            return []
+        atoms.extend([number] * (last - first + 1))
+    return atoms
+
+
+def _source_atom_order(primary: list[int], charges: list[int]) -> list[int]:
+    """Reconcile independently indexed tables without trusting a truncated tail."""
+    if len(primary) == len(charges) and primary != charges:
+        raise ValueError("inconsistent atom order in xTB source tables")
+    return primary if len(primary) >= len(charges) else charges
+
+
+def xtb_source_atoms(text: str) -> tuple[list[int], int | None]:
+    """Keep independently printed atom identities when positions are external."""
+    count = xtb_atom_count(text)
+    try:
+        atoms = _setup_atoms(text)
+    except ValueError:
+        # A damaged optional index must not hide valid scalar results.
+        atoms = []
+    if count is not None and len(atoms) != count:
+        atoms = []
+    charges = _xtb_charge_table(text, require_end=count is None and not atoms)[0]
+    atoms = _source_atom_order(atoms, charges)
+    return atoms, count or len(atoms) or None
+
+
 def extract_xtb_coords(file_content: str):
     atoms, coords, precision = _extract_final_structure(file_content)
     source = "final structure"
@@ -487,8 +603,7 @@ def extract_xtb_coords(file_content: str):
         source = "legacy calculation setup"
     if atoms is None:
         return None, None, None, None
-    counts = xtb_output_patterns.ATOM_COUNT.find_matches(file_content)
-    if counts and len(atoms) != int(counts[-1].group("count")):
+    if (count := xtb_atom_count(file_content)) is not None and len(atoms) != count:
         raise ValueError("xTB coordinate table does not match the number of atoms")
     return atoms, coords, precision, source
 
@@ -499,15 +614,7 @@ def extract_xtb_final_energy(
     method: str | None,
     capture_source_evidence: bool,
 ) -> Energies | None:
-    last = max(
-        (
-            row
-            for pattern in xtb_output_patterns.FINAL_ENERGIES
-            for row in pattern.find_matches(file_content)
-        ),
-        key=lambda row: row.start(),
-        default=None,
-    )
+    last = _last_row(xtb_output_patterns.FINAL_ENERGIES, file_content)
     if last is None or (value := _finite_number(last.group("value"))) is None:
         return None
     return xtb_energy(value, last.group().strip(), method, capture_source_evidence)
@@ -543,14 +650,20 @@ def extract_xtb_timings(file_content: str) -> dict[str, Any]:
         matches = pattern.find_matches(timing_content)
         if not matches:
             continue
-        matched = matches[-1]
+        matched = xtb_output_patterns.TIME_VALUE.match(matches[-1].group("duration"))
+        if matched is None:
+            continue
+        fraction = _to_float(matched.group("seconds"))
+        if fraction < 0:
+            continue
         seconds = (
-            int(matched.group("days")) * 86_400
-            + int(matched.group("hours")) * 3_600
-            + int(matched.group("minutes")) * 60
-            + _to_float(matched.group("seconds"))
+            float(matched.group("days")) * 86_400
+            + float(matched.group("hours")) * 3_600
+            + float(matched.group("minutes")) * 60
+            + fraction
         )
-        timings[field] = seconds * atom_ureg.second
+        if np.isfinite(seconds):
+            timings[field] = seconds * atom_ureg.second
     timings["running_time"] = timings["wall_time"]
     return timings | {"cpu_time_source": "observed" if timings["cpu_time"] is not None else None}
 
@@ -661,7 +774,11 @@ def external_mode_count(frequencies: list[float], *, tolerance: float = 0.0) -> 
 
 
 def extract_xtb_vibrations(
-    file_content: str, *, standalone: bool = False, method: str | None = None
+    file_content: str,
+    *,
+    standalone: bool = False,
+    method: str | None = None,
+    atom_count: int | None = None,
 ) -> Vibrations | None:
     """Read projected modes and unit-qualified Raman activities from stdout.
 
@@ -694,7 +811,10 @@ def extract_xtb_vibrations(
     # The projected external modes print as signed zeros. Preserve every
     # nonzero eigenvalue, even a soft mode at the output precision limit.
     offset = external_mode_count(frequencies)
-    if len(frequencies) == offset:
+    # A linear 3N-5 table truncated by one mode can look like a complete
+    # nonlinear 3N-6 table. Check the printed projections before slicing.
+    count = atom_count or xtb_atom_count(file_content)
+    if len(frequencies) == offset or (offset and count and len(frequencies) != 3 * count):
         return None
     modes = range(offset + 1, len(frequencies) + 1)
     frequencies = frequencies[offset:]
@@ -767,10 +887,9 @@ def extract_xtb_bond_orders(
     Reciprocal entries can differ in the last printed decimal. Keep the first
     observed value symmetrically, without averaging or filling unprinted zeros.
     """
-    headers = xtb_output_patterns.WBO_HEADER.find_matches(file_content)
-    if not headers:
+    header = _last_row(xtb_output_patterns.WBO_HEADERS, file_content)
+    if header is None:
         return None
-    header = headers[-1]
     threshold = _finite_number(header.group("threshold"))
     if threshold is None or threshold < 0:
         return None
@@ -833,9 +952,10 @@ def extract_xtb_bond_orders(
             pairs[atom, neighbor] = pair.group("symbol"), value
 
     expected = atoms or _xtb_charge_table(file_content)[0]
+    expected_count = num_atoms or xtb_atom_count(file_content)
     if (
         not pairs
-        or (num_atoms > 0 and len(numbers) != num_atoms)
+        or (expected_count is not None and len(numbers) != expected_count)
         or (expected and numbers != expected)
     ):
         return None
@@ -923,7 +1043,11 @@ def extract_xtb_rotation_constants(file_content: str):
 
 
 def _xtb_atomic_table(
-    block: str, pattern: MolOPPattern, shells: list[list[float]] | None = None
+    block: str,
+    pattern: MolOPPattern,
+    shells: list[list[float]] | None = None,
+    *,
+    require_end: bool = False,
 ) -> tuple[list[int], dict[str, list[float]]]:
     """Read a contiguous one-based table without shifting missing atom rows."""
     atoms: list[int] = []
@@ -936,6 +1060,8 @@ def _xtb_atomic_table(
             if line.lstrip()[:1].isdigit():
                 return [], {}
             if atoms:
+                if require_end and line.strip(" \t-"):
+                    return [], {}
                 break
             continue
         fields = row.groupdict()
@@ -955,11 +1081,17 @@ def _xtb_atomic_table(
             if not np.isfinite(value):
                 return [], {}
             columns.setdefault(key, []).append(value)
+    else:
+        if require_end:
+            return [], {}
     return atoms, columns
 
 
 def _xtb_charge_table(
-    file_content: str, shells: list[list[float]] | None = None
+    file_content: str,
+    shells: list[list[float]] | None = None,
+    *,
+    require_end: bool = False,
 ) -> tuple[list[int], dict[str, list[float]]]:
     headers = (
         (xtb_output_patterns.GFN1_CHARGE_HEADER, xtb_output_patterns.GFN1_CHARGE_ROW),
@@ -976,9 +1108,15 @@ def _xtb_charge_table(
         return [], {}
     start, row_pattern = max(tables, key=lambda table: table[0])
     stop = xtb_output_patterns.TBLITE_SPIN_HEADER.search(file_content, start)
-    return _xtb_atomic_table(
-        file_content[start : stop.start() if stop else None], row_pattern, shells
+    atoms, values = _xtb_atomic_table(
+        file_content[start : stop.start() if stop else None],
+        row_pattern,
+        shells,
+        require_end=require_end,
     )
+    if (count := xtb_atom_count(file_content)) is not None and count != len(atoms):
+        return [], {}
+    return atoms, values
 
 
 def extract_xtb_populations(
@@ -1255,8 +1393,8 @@ def _ptb_response(block: str) -> Polarizability | None:
 def extract_xtb_dipole(file_content: str) -> Polarizability | None:
     # The dipole and quadrupole tables both end in "full:" rows. Locate
     # the last dipole table before looking for components, even if truncated.
-    headers = xtb_output_patterns.DIPOLE_HEADER.find_matches(file_content)
-    block = file_content[headers[-1].start() :] if headers else file_content
+    header = _last_row(xtb_output_patterns.DIPOLE_HEADERS, file_content)
+    block = file_content[header.start() :] if header else file_content
     if block.lstrip().lower().startswith("molecular dipole moment (a.u.)"):
         return _ptb_response(block)
     traceless = None

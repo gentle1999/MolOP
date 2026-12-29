@@ -8,10 +8,13 @@ from typing import Any
 import numpy as np
 
 from molop.io.base_models.SearchPattern import MolOPPattern
-from molop.io.logic.qm.derivatives import read_engrad
+from molop.io.logic.coords._xyz_comment import xyz_state
+from molop.io.logic.coords.frame_parsers._coords_extractors import extract_xyz_frame_payload
+from molop.io.logic.qm.frame_parsers._engrad import read_engrad
 from molop.io.logic.xtb.output.parsers._xtb_output_extractors import (
     _atoms_and_coords,
     _finite_number,
+    _read_coord_block,
     xtb_energy,
 )
 from molop.unit import atom_ureg
@@ -19,7 +22,7 @@ from molop.unit import atom_ureg
 
 _CYCLE = MolOPPattern(
     content_pattern=(
-        r"(?i)^cycle\s*=\s*\d+\s+SCF energy\s*=\s*(?P<energy>\S+)"
+        r"(?i)^cycle\s*=\s*[0-9]+\s+SCF energy\s*=\s*(?P<energy>\S+)"
         r"\s+\|dE/dxyz\|\s*=\s*(?P<norm>\S+)\s*$"
     )
 )
@@ -32,10 +35,16 @@ _XYZ_COMMENT = MolOPPattern(
 
 
 def number(token: str) -> float:
-    value = _finite_number(token)
+    value = _finite_number(token) if token.isascii() else None
     if value is None:
         raise ValueError(f"Invalid xTB numeric field {token!r}")
     return value
+
+
+def read_coord(text: str) -> tuple[list[int], Any]:
+    """Read one standalone $coord group, including optional frozen-atom flags."""
+    atoms, coords, _ = _read_coord_block(text.splitlines(), standalone=True)
+    return atoms, coords
 
 
 def _group(text: str, name: str, *, require_end: bool = True) -> list[str]:
@@ -104,6 +113,8 @@ def extract_gradient(
     if not header or len(lines) < 3 or len(lines) % 2 != 1:
         raise ValueError("Incomplete xTB gradient cycle")
     n = (len(lines) - 1) // 2
+    if any(not row.isascii() for row in lines[1 : n + 1]):
+        raise ValueError("Invalid coordinates in xTB gradient")
     atoms, coords, _ = _atoms_and_coords(
         [(symbol, x, y, z) for x, y, z, symbol in (line.split() for line in lines[1 : n + 1])],
         unit=atom_ureg.bohr,
@@ -137,9 +148,12 @@ def extract_energy(text: str, *, evidence: bool, method: str | None) -> dict[str
     values = []
     for row in rows:
         tokens = row.split()
-        if len(tokens) < 2 or not tokens[0].isdecimal():
+        if len(tokens) < 2 or not tokens[0].isascii() or not tokens[0].isdecimal():
             raise ValueError("Malformed xTB energy record")
-        values.append(number(tokens[1]))
+        # xTB and g-xTB emit different numbers of auxiliary energy columns.
+        # Validate all of them before selecting the total energy.
+        total, *_ = map(number, tokens[1:])
+        values.append(total)
     return {"energies": xtb_energy(values[-1], "$energy " + rows[-1], method, evidence)}
 
 
@@ -157,17 +171,14 @@ def extract_xyz(
     evidence: bool,
     method: str | None,
 ) -> dict[str, Any]:
-    lines = text.strip().splitlines()
-    if len(lines) < 3 or not lines[0].strip().isdecimal() or int(lines[0]) != len(lines) - 2:
-        raise ValueError("Incomplete xTB XYZ geometry")
-    atoms, coords, _ = _atoms_and_coords(
-        [(symbol, x, y, z) for symbol, x, y, z in (line.split() for line in lines[2:])],
-        unit=atom_ureg.angstrom,
-    )
-    fields: dict[str, Any] = {"atoms": atoms, "coords": coords}
-    if not structure_only and (row := _XYZ_COMMENT.match(lines[1])) and row.group("energy"):
-        fields["energies"] = xtb_energy(
-            number(row.group("energy")), lines[1].strip(), method, evidence
-        )
+    payload = extract_xyz_frame_payload(text)
+    if not all(payload["atoms"]):
+        raise ValueError("Expected real elements in xTB XYZ geometry")
+    fields = {"atoms": payload["atoms"], "coords": payload["coords"]}
+    comment = payload["comment"]
+    if xyz_state(comment):
+        fields.update(charge=payload["charge"], multiplicity=payload["multiplicity"])
+    if not structure_only and (row := _XYZ_COMMENT.match(comment)) and row.group("energy"):
+        fields["energies"] = xtb_energy(number(row.group("energy")), comment, method, evidence)
         fields["gradient_norm"] = number(row.group("norm")) * atom_ureg.Unit("hartree/bohr")
     return fields

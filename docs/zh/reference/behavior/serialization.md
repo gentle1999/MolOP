@@ -1,9 +1,10 @@
-# Source evidence 与序列化
+# 来源证据与序列化
 
-把 MolOP 的文件级 metadata、frame 结果和 source evidence 导出给数据库或审计系统。普通分析使用
-`AutoParser`、`to_summary_df` 或 frame 字段；需要跨系统保存解析事实时再使用本页接口。
+用 `to_unitless_dump_with_unit_keys` 导出带单位名称的字段。若要在 Python 中还原原模型，
+使用 `model_dump(round_trip=True)`。示例从当前目录读取
+[water_mp2.out](../../../assets/examples/water_mp2.out)。
 
-## 导出 payload
+## 导出记录
 
 ```python
 from molop import AutoParser
@@ -32,8 +33,9 @@ print(len(frame_payloads), frame_payloads[0]["file_frame_index"])
     1 0
     ```
 
-文件 payload 和 frame payload 分开保存。文件 payload 负责来源与文件级 metadata；frame payload
-负责坐标、拓扑、科学结果和 frame 级 source locator。
+文件和帧分别保存。文件记录说明计算来源，各帧记录包含坐标、计算结果和可用的原文位置。
+保存[周期结构](../periodic.md)时，一并保留 `cell (angstrom)`、`pbc` 和 `periodic_bonds`。
+每条周期键的 `image_shift` 指明另一个原子所在的晶胞。
 
 `topology_v3000_molblock` 用 V3000 键型 4 表示芳香键，键型 9 表示有方向的配位键。
 四面体和双键立体化学采用标准 CTAB 表示。方平面、三角双锥和八面体中心的构型另存于该原子的
@@ -43,7 +45,7 @@ print(len(frame_payloads), frame_payloads[0]["file_frame_index"])
 
 ## 数值与单位
 
-frame payload 在容器内部保留带单位的键，例如坐标 `coords (angstrom)`。汇总表将容器、字段和单位
+帧记录 在容器内部保留带单位的键，例如坐标 `coords (angstrom)`。汇总表将容器、字段和单位
 拼成列名。用同一个 frame 读取两种表示中的能量：
 
 ```python
@@ -79,22 +81,23 @@ Gaussian 用星号（`***`）标示超出打印范围的转动常数。模型中
 这个操作不会触发拓扑重建。私有缓存和 SMILES 等其他计算属性不会导出。
 传入 `exclude_computed_fields=True` 可省略 V3000 字段，此时仅凭键表可能无法恢复完整分子图。
 
-| 对象 | 用途 | 稳定字段 |
+| 对象 | 用途 | 示例字段 |
 | --- | --- | --- |
-| 文件 payload | 文件 identity、来源、parser provenance | `schema_version`、`source_format`、`parser_provenance` |
-| frame payload | 结构和计算结果 | `file_frame_index`、`source_span`、`parse_presence` |
-| source evidence | 回溯原文位置和摘要 | `source_segments`、`source_block_sha256` |
+| 文件记录 | 文件标识、来源和解析器信息 | `schema_version`、`source_format`、`parser_provenance` |
+| 帧记录 | 结构和计算结果 | `file_frame_index`、`source_span`、`parse_presence` |
+| 来源证据 | 回溯原文位置和摘要 | `source_segments`、`source_block_sha256` |
 
 ## 索引与边界
 
-- 用 `file_frame_index` 表示源文件中的稳定 frame 顺序。
-- `frame_id` 属于当前保留的 frame 集合；筛选或重排后不应作为全局 identity。
-- `capture_source_evidence=True` 才会请求额外的 source locator 和 parser provenance。
-- 捕获 source evidence 不会读取 `frame.rdmol`，也不会重建分子图；拓扑保持惰性，直到分子图相关操作
-  显式请求时才会重建。
-- MolOP 提供解析事实，不负责数据库 identity、payload 校验、数组编码、artifact 校验或 admission/QC。
+- `frame_id` 从 0 开始对保留的帧编号。使用 `only_last_frame=True` 时，即使源文件含多帧，
+  唯一保留的帧也取 `frame_id=0`。
+- 用 `capture_source_evidence=True` 请求原文位置。支持该信息的读取器会把从 0 开始的源文件序号
+  写入 `file_frame_index`。例如只保留 [water_opt_freq.log](../../../assets/examples/water_opt_freq.log)
+  的末帧时，仍有 `file_frame_index=4`。未开启来源证据捕获时，这个字段可能为 `None`，
+  此时 `exclude_none=True` 会将其省略。
+- 捕获来源证据本身不会触发分子图重建，导出图相关字段时才可能触发。入库时应另设唯一标识。
 
-详细的 source span 和 parser lifecycle 规则见[完整 Parser 契约](../../developer/contracts/parser.md)。
+原文范围和解析流程见[解析器与模型契约](../../developer/contracts/parser.md)。
 
 ## 相关页面
 

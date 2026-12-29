@@ -2,6 +2,11 @@
 
 从元素、三维坐标、电荷和多重度恢复分子键、键级、形式电荷与自由基状态。
 
+有显式键表的 [CML](../reference/formats/cml.md)、SDF/MOL 记录和 SMILES 字符串
+可以直接提供分子图。查看 `frame.topology_reconstruction_status == "provided"` 即可确认。
+CML 读取器保留给出的连接关系、键级、形式电荷、氢原子数和支持的立体化学信息。
+只有坐标的 CML 记录仍可能需要重建分子图。
+
 已有分子图时，可以用 `Molecule.from_rdmol(mol)` 保留原图。若 RDKit 分子没有构象，
 `coords.shape` 为 `(0, 3)`，仍可获取 SMILES。导出 XYZ 需要每个原子都有坐标。
 模型回读时不会用拓扑记录中的绘图坐标补全缺失的几何结构。
@@ -20,15 +25,22 @@ assert ions.rdmol.GetNumBonds() == 0
 
 ## 金属配合物示例
 
-示例使用一个 Gaussian 16 单点计算：[下载 `mn_complex_sp.log`](../../assets/examples/mn_complex_sp.log)。
-源文件没有分子图；第一次访问 `frame.rdmol` 时，MolOP 调用 MolGR 恢复拓扑。
+解压[上手示例包](../../assets/examples/quickstart.zip)，从 `jobs/` 中选出锰配合物的 Gaussian 单点计算。
+同批的 xTB 优化文件也提供了最终坐标。下面先查看两份文件的图重建状态，
+再检查锰配合物的配位键。
 
 ```python
 from rdkit import Chem
 
 from molop import AutoParser
 
-frame = AutoParser("mn_complex_sp.log", n_jobs=1)[0][-1]
+batch = AutoParser("jobs/*", n_jobs=1)
+for name in ("jobs/xtb_opt.out", "jobs/mn_complex_sp.log"):
+    frame = batch[name][-1]
+    graph = frame.rdmol
+    print(name, frame.topology_reconstruction_status, graph.GetNumAtoms() if graph else None)
+
+frame = batch["jobs/mn_complex_sp.log"][-1]
 mol = frame.rdmol
 
 if mol is None:
@@ -47,6 +59,8 @@ print(frame.topology_reconstruction_backend, frame.topology_reconstruction_statu
 ??? example "真实输出与分子图"
 
     ```text
+    jobs/xtb_opt.out succeeded 13
+    jobs/mn_complex_sp.log succeeded 32
     C12H15MnO3P+
     32 atoms, 36 bonds
     Mn charge +1, degree 8
@@ -63,34 +77,81 @@ print(frame.topology_reconstruction_backend, frame.topology_reconstruction_statu
     | RDKit `DetermineBonds(charge=1)` | - | - | Mn 没有预定义价态，抛出 `ValueError` |
     | MolGR | 36 | 8 条 `DATIVE` | 同时恢复配体键级、形式电荷与配位键 |
 
-    SVG 由同一计算的三种真实分子对象通过 MolOP 默认的 `rdkit-dof` 绘制器生成。
-    脚本不手工编辑 SVG 路径。
+    三栏采用同一组坐标和同一视角。左栏按 XYZ 中的原子逐个标出元素符号，保留全部氢。
+    中栏和右栏分别画出 RDKit 和 MolGR 为这些原子确定的连接关系。
 
-这个例子的区分点不在“是否连上 36 条键”，而在恢复出的化学语义。RDKit 可以按距离连接原子，
-但不能为 Mn 分配价态；MolGR 则把 8 条 Mn-C 键表示为配位键，并完成配体内部的键级与电荷分配。
+两种方法在本例中都找到 36 对相连的原子。MolGR 将 8 条 Mn-C 键表示为配位键，
+并分配配体内部的键级与形式电荷。RDKit 的距离判据只确定连接关系。
+
+## 跨晶胞成键与键级 {#periodic}
+
+高分子体系的单个晶胞可能只包含重复单元。`frame.rdmol` 表示有限分子图，
+查询相邻晶胞中的成键关系需使用 `frame.periodic_topology`。
+`frame.infer_periodic_bonds()` 会用按距离推断的接触替换原有周期键表。
+若还需要键级，调用 `frame.reconstruct_periodic_bonds()`。周期键表独立于 `frame.bonds`。
+
+下面使用同一示例包中的 `extras/polyacetylene.xyz`。
+重建时，MolOP 自动扩胞和封端，再把 MolGR 的成键关系和键级映射回原胞。
+`inplace=False` 保持原帧不变。
+
+```python
+from molop import AutoFileParser
+
+chain = AutoFileParser("extras/polyacetylene.xyz")[0]
+result = chain.reconstruct_periodic_bonds(inplace=False)
+periodic = result.require_success()
+print(periodic.topology.dimensionality)
+print([bond.bond_order for bond in periodic.periodic_bonds])
+print(len(chain.periodic_bonds))
+```
+
+??? example "一维链"
+
+    ```text
+    1
+    [1.0, 2.0, 1.0, 1.0]
+    0
+    ```
+
+处理新结构时，先检查 `result.ok`，再查看 `result.issues` 和 `result.attempts`，
+了解每次扩胞的结果。使用默认的 `inplace=True` 时，重建成功才会更新帧中的周期键。[周期结构与跨晶胞成键](../reference/periodic.md#polyacetylene)
+介绍了晶胞偏移、收敛性检查及二维层状、三维网络示例。
 
 ## 全局配置恢复策略
 
-在首次访问分子图前，用 `molopconfig` 设置进程默认值。
+`molopconfig` 中的设置会影响同一进程中的后续任务。需要更改默认值时，在解析文件和访问分子图之前设置相应属性。
+
+| 属性 | 默认值 | 用途 |
+| --- | --- | --- |
+| `graph_reconstruction_backend` | `"cpp"` | 可切换为 `"python"` 后端 |
+| `reconstruction_failure_policy` | `"raise"` | 设置 `"return_suspicious"` 可检查可疑候选图 |
+| `make_dative_bonds` | `True` | 重建配位键 |
+| `make_stereochemistry` | `True` | 推断立体化学 |
+| `prewarm_topologies` | `False` | 按需在主进程预先重建分子图 |
+
+只需要复查一份文件时，可以单独传入失败策略。下面检查 xTB 结构的恢复状态和实际使用的策略。
 
 ```python
-from molop import molopconfig
-
-molopconfig.graph_reconstruction_backend = "python"  # 默认值为 "cpp"
-molopconfig.reconstruction_failure_policy = "return_suspicious"  # 默认值为 "raise"
-molopconfig.make_dative_bonds = False  # 默认值为 True
-molopconfig.make_stereochemistry = False  # 默认值为 True
-molopconfig.prewarm_topologies = True  # 默认值为 False
+probe = AutoFileParser(
+    "jobs/xtb_opt.out", reconstruction_failure_policy="return_suspicious"
+)[-1]
+graph = probe.rdmol
+print(probe.topology_reconstruction_status, probe.topology_reconstruction_failure_policy)
 ```
 
-单次解析可以传入 `reconstruction_failure_policy="return_suspicious"`。
-MolOP 将实际使用的设置记录在帧上。不同策略的帧分组重建，互不影响。
+??? example "输出"
+
+    ```text
+    succeeded return_suspicious
+    ```
+
+MolOP 将实际使用的设置记录在帧上。不同策略的帧会分组重建。
 
 默认策略 `"raise"` 由 MolGR 报告求解错误。访问 `frame.rdmol` 时，MolOP 会捕获该错误，
 返回 `None` 并记录 `failed`。原始坐标始终保留。`"return_suspicious"` 只用于检查 MolGR
 能提供的可疑候选图。电荷和多重度与电子数不相容时，两种策略都会记录 `failed`。
 
-通过 `frame.rdmol` 检查可疑候选图。MolOP 不会从可疑图生成 SMILES、SDF 或 Gaussian 连接表。
+通过 `frame.rdmol` 检查可疑候选图。MolOP 不会从可疑图生成 SMILES、SDF、CML 或 Gaussian 连接表。
 
 ## 可选的原生并行预热
 
@@ -99,24 +160,19 @@ MolOP 将实际使用的设置记录在帧上。不同策略的帧分组重建�
 工作流可以设置 `molopconfig.prewarm_topologies = True`。已有分子图或已经尝试过惰性重建的 frame
 会跳过；backend、配位键或立体化学策略不同的 frame 会拆成配置一致的原生批次，保证 provenance 正确。
 
-开启后，以下操作会触发预热：
+启用预热后，MolOP 可在主进程中为以下操作预先生成分子图。
 
-- 批量 `format_transform()` 使用图级 writer（`sdf`、`smi`、`cml`）；
-- `format_transform("gjf", add_gjf_connectivity=True)`；
-- 文件或批量的 frame 级 `to_summary_df()`；
-- 轨迹、振动和 TS 振动动画；
-- TS 前后体候选推断及其摘要/导出路径保持惰性：这些端点是在任务运行中动态生成的，因此 fresh
-  loky worker 可以沿用正常路径重建临时候选，不再接收主进程生成的候选映射。
-- `filter_custom()` 和 `groupby()` 任意回调。由于回调内容不可静态判断，MolOP 会在向 loky
-  分发前预热当前输入快照中的全部可重建 frame，即使某个回调实际上只读取元数据。
+- 文件和批量 `format_transform()` 导出 `sdf`、`smi`、`cml`，或用
+  `add_gjf_connectivity=True` 写出 Gaussian 输入。预热在执行阶段发生，
+  `check_export()` 只准备转换计划。
+- 对文件或批次调用 `to_summary_df()` 汇总帧数据。
+- 绘制轨迹、振动和过渡态振动动画。
+- `filter_custom()` 和 `groupby()`。回调可以访问任意帧，因此系统在向 loky
+  分发任务前会预热全部符合条件的帧。
 
-源证据捕获明确不触碰分子图：附加 source span、hash、parser provenance 和解析诊断时不会读取
-`frame.rdmol`，也不会调用 MolGR。拓扑保持惰性，只有后续的分子图相关操作显式请求时才会重建。
-
-存在可枚举源 frame 集合的任务仅在开启选项时才会先在主进程使用 MolGR 原生 batch 预热，再启动
-外层 joblib/loky 进程。TS endpoint 这类运行中动态生成候选的任务保持普通公开调用路径，允许
-fresh loky worker 内进行单分子惰性重建。worker 必须由 spawn/loky 创建；fork 子进程会在进入原生
-代码前被 MolGR 的 PID 门禁拒绝。
+过渡态前后体候选在运行时生成。推断、汇总和导出时，新启动的 loky 工作进程可以按需重建
+这些临时分子图。MolGR 在通过 `fork` 创建的子进程中会拒绝原生重建。
+采集源文本位置、哈希、解析来源和诊断信息时不会访问 `frame.rdmol`。
 
 该边界也适用于显式选择的 `threading` 后端和嵌套并行调用：如果回调在 MolOP 并行任务运行期间
 尝试触发未预热的重建，MolOP 会立即抛出并发错误，而不是等待可能自锁的线程池。此类调度错误
@@ -160,7 +216,7 @@ MolOP 会检查原生批次是否返回每个请求的结果。重复或未知�
 
 | 状态 | 含义 |
 | --- | --- |
-| `provided` | 源格式已提供键、形式电荷和自由基信息 |
+| `provided` | 已显式提供分子图 |
 | `succeeded` | MolGR 从坐标得到正常候选 |
 | `suspicious_fallback` | MolGR 返回可疑候选图，仅供复核 |
 | `failed` | 未能得到 RDKit 分子，`rdmol` 为 `None` |
@@ -170,9 +226,15 @@ MolGR 返回非致命单项失败或可疑 fallback 时，`frame.topology_recons
 会保留稳定的 `code`、`stage`、`backend`、`counts`、`details` 和 cause 字段。该字段是普通字典，
 预热后的 frame 序列化到 loky worker 时不会丢失。
 
+对于非周期的 NH₃⁺、H₂O⁺ 和 HF⁺ 二重态，若 MolGR 返回
+`NO_VALID_ORGANIC_CANDIDATE`，MolOP 会在默认严格策略下检查单中心结构。
+只有各氢原子均可唯一归属、键长合理，且电荷、自由基和多重度通过校验时，
+才接受该分子图。成功时状态为 `succeeded`，诊断中的 `recovery` 为
+`"hydride_radical_cation"`，原失败信息保存在 `molgr_failure` 中。
+
 ## 逐帧处理重建失败
 
-下面两帧的坐标相同。第一帧把中性氢分子的多重度设为 2，与电子数不相容。
+xTB 结果中的中性分子具有奇数个电子，原始多重度为 2。将它的末帧导出成 XYZ，复制一份并故意把多重度改成 1。两帧的几何相同，只有第二帧的电子态正确。
 
 1. 先调用 `reconstruct_topologies_batch`，让每帧保留自己的结果。
 2. 查看失败帧的 `code` 和 `stage`。即使没有分子图，仍可测量距离、键角和二面角，或导出 XYZ。
@@ -181,30 +243,22 @@ MolGR 返回非致命单项失败或可疑 fallback 时，`frame.topology_recons
 from molop import AutoTextParser
 from molop.io.base_models.Molecule import reconstruct_topologies_batch
 
-frames = AutoTextParser(
-    """2
-charge 0 multiplicity 2
-H 0 0 0
-H 0 0 0.74
-2
-charge 0 multiplicity 1
-H 0 0 0
-H 0 0 0.74
-""",
-    parser_detection="xyz",
-)
+xyz = batch["jobs/xtb_opt.out"][-1].format_transform("xyz")
+incorrect = xyz.replace("multiplicity 2", "multiplicity 1", 1)
+frames = AutoTextParser(incorrect.rstrip() + "\n" + xyz, parser_detection="xyz")
+
 reconstruct_topologies_batch(frames)
 for index, frame in enumerate(frames):
     diagnostic = frame.topology_reconstruction_diagnostics or {}
-    distance = frame.geometry_analysis([0, 1])
+    distance = round(frame.geometry_analysis([0, 1]), 4)
     print(index, frame.topology_reconstruction_status, diagnostic.get("code", "-"), distance)
 ```
 
 ??? example "运行结果（省略日志警告，距离单位为 Å）"
 
     ```text
-    0 failed INVALID_ELECTRONIC_TARGET 0.74
-    1 succeeded - 0.74
+    0 failed INVALID_ELECTRONIC_TARGET 1.0288
+    1 succeeded - 1.0288
     ```
 
 再次访问同一帧会复用失败记录。修改坐标、电荷或多重度后，下一次请求分子图时会重新求解。
@@ -222,23 +276,34 @@ for index, frame in enumerate(frames):
 多个合理成键方案。`suspicious_fallback` 不等于无法使用，但不应无检查地进入高可信数据库。
 
 用 `probe.compare_rmsd(reference, map=[(0, 2), (1, 1), (2, 0)])` 可以指定原子对应关系。
-每对索引依次指向待测分子和参考分子，从 0 开始。设置 `ignore_H=True` 时，按去氢后的
-分子图编号。多个候选映射可放入同一列表，每组映射中的原子必须一一对应。
+默认的 `ignore_H=False` 会保留显式氢。每对索引依次指向待测分子和参考分子，
+沿用各自原分子图中从 0 开始的编号。多个候选映射可放入同一列表，每组映射都要一一对应。
+只有显式设置 `ignore_H=True` 时，才使用 RDKit 的 `RemoveHs` 返回的分子图中的原子编号。
 
 ## 指定电荷和多重度
 
-源文件缺少可靠电荷信息时可在解析入口覆盖：
+有些 XYZ 只提供元素和坐标。这里去掉上例 XYZ 注释中的电子态信息，再把 xTB 原始结果的电荷和多重度传给解析器。
 
 ```python
-batch = AutoParser(
-    "radical.xyz",
-    total_charge=0,
-    total_multiplicity=2,
+lines = xyz.splitlines()
+lines[1] = ""
+original = batch["jobs/xtb_opt.out"][-1]
+job = AutoTextParser(
+    "\n".join(lines) + "\n",
+    parser_detection="xyz",
+    total_charge=original.charge,
+    total_multiplicity=original.multiplicity,
 )
-mol = batch[0][0].rdmol
+print(job[0].charge, job[0].multiplicity)
 ```
 
-这些值决定结构恢复所用的电子态。对于 SDF、MOL 和 SMILES，MolOP 从已有分子图推算电荷和多重度。
+??? example "恢复的电荷和多重度"
+
+    ```text
+    0 2
+    ```
+
+这些值决定结构恢复所用的电子态。对于 SDF、MOL、SMILES 和提供了分子图的 CML，MolOP 会核对电荷和多重度是否与图一致。
 SDF 和 MOL 的计算会考虑有效的 `MolOP_COUPLED_SPIN` 记录。
 `reset_atom_index()` 和 `standard_orient()` 保留原分子的电荷和多重度。
 如果覆盖值与图中记录冲突，单文件和内存解析会抛出 `ParseError`。
@@ -247,24 +312,29 @@ SDF 和 MOL 的计算会考虑有效的 `MolOP_COUPLED_SPIN` 记录。
 ## 导出前检查
 
 ```python
-frame = batch[0][-1]
+frame = job[0]
 mol = frame.rdmol
 
 if mol is not None and frame.topology_reconstruction_status != "suspicious_fallback":
-    print(frame.to_canonical_SMILES())
+    print(mol.GetNumAtoms(), frame.topology_reconstruction_status)
 ```
 
-??? example "输出形状（由输入决定）"
+??? example "原子数和重建状态"
 
     ```text
-    <canonical SMILES>
+    13 succeeded
     ```
 
-SDF、SMILES 和 CML 等图级 writer 依赖可用分子图；XYZ 和坐标模式的 Gaussian/ORCA input
-可在不保留完整拓扑语义时仍导出坐标。
+若只需预检而暂不重建分子图，使用 `check = frame.check_export("sdf")`。
+当 MolOP 需要从单个晶胞推断有限分子图时，已有的跨晶胞键会在预检阶段触发失败。
+若仅有坐标和周期晶胞，则在执行阶段搜索跨晶胞接触。
+可用 `frame.format_transform(check, return_report=True)` 查看失败原因。
+对于周期结构，可选用周期格式。需要保留晶胞偏移和键级时，
+请[保存周期结构 JSON](../reference/periodic.md)。
 
 ## 下一步
 
+- [取代基替换](substituent-replacement.md)
 - [格式转换与导出](conversion.md)
 - [SDF/MOL 格式](../reference/formats/sdf.md)
 - [结构恢复 API](../reference/api/structure.md)

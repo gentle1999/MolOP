@@ -1,117 +1,124 @@
 # Troubleshooting
 
-Start with one representative file and `n_jobs=1`. This keeps parser diagnostics
-ordered and separates format problems from parallel execution problems.
+Extract the [quickstart archive](../../assets/examples/quickstart.zip) and work from the directory containing `jobs/`.
+Start with `n_jobs=1` to keep diagnostics in order while investigating a failure.
 
-## `AutoParser` returns an empty batch
+## `AutoParser` returns an empty batch or misses files
 
-Confirm that the path or glob matches a regular file, then force the expected
-format ID for one run:
+Check the pattern first. `jobs/*.*` misses VASP’s `OUTCAR` because its name has no dot.
+Include a missing path as well to see how these cases differ in the report.
 
 ```python
 from pathlib import Path
 
 from molop import AutoParser
 
-path = Path("results/job.out")
-print(path.is_file())
-
-batch = AutoParser(path, parser_detection="orcaout", n_jobs=1)
-print(len(batch), batch[0].detected_format_id if batch else None)
+partial = AutoParser("jobs/*.*", n_jobs=1)
+report = AutoParser(["jobs/*", "missing.out"], n_jobs=1, return_report=True)
+batch = report.batch
+print(len(partial), len(batch), (batch - partial).file_names)
+for item in report.failures:
+    print(Path(item.file_path).name, item.status)
 ```
 
-??? example "Expected output for a valid ORCA output"
+??? example "Output, excluding log messages"
+
     ```text
-    True
-    1 orcaout
+    7 8 ['OUTCAR']
+    missing.out missing
     ```
 
-An unmatched glob, missing file, unsupported format ID, or failed content probe
-produces no parsed file and emits a diagnostic. If explicit detection still
-fails, check whether the file is empty, truncated, an input file, or a scheduler
-log rather than a calculation output.
+Paths that never matched a glob have no outcome. An explicitly requested path that does not exist has status `missing`.
+For an existing file, [inspect the parse report](parsing.md#outcomes) and check for empty or truncated content and scheduler logs.
 
 ## Extension and content disagree
 
-Extensions such as `.out` and `.log` are ambiguous. Select the reader by its
-canonical format ID while diagnosing:
+The five `.out` files come from different programs. Inspect the detected formats, then use `parser_detection` to check one known input.
 
 ```python
-orca = AutoParser("orca.out", parser_detection="orcaout", n_jobs=1)
-xtb = AutoParser("xtb.out", parser_detection="xtbout", n_jobs=1)
-gaussian = AutoParser("gaussian.log", parser_detection="g16log", n_jobs=1)
+outputs = batch.filter_value("format", ".out", n_jobs=1)
+print([job.detected_format_id for job in outputs])
+xtb = AutoParser("jobs/xtb_opt.out", parser_detection="xtbout", n_jobs=1)
+print(xtb.file_names)
 ```
 
-The [format overview](../reference/format_support.md) lists the registered IDs
-and extensions. Explicit detection narrows candidate selection; it does not make
-malformed content valid.
+??? example "Output"
+
+    ```text
+    ['cp2kout', 'psi4out', 'pyscfout', 'orcaout', 'xtbout']
+    ['xtb_opt.out']
+    ```
+
+The [format overview](../reference/format_support.md) lists the registered IDs and extensions.
+Choosing a reader narrows the search but cannot recover missing source data.
 
 ## A result field is `None`
 
-`None` means the selected frame has no structured value for that property. It
-does not mean zero. Check the frame, the calculation request, the source text,
-and the corresponding format page:
+Both Gaussian logs have coordinates in the final frame. Only the copper complex has vibrational data there.
 
 ```python
-frame = batch[0][-1]
-if frame.vibrations is None:
-    print("no structured frequency data on this frame")
+for job in batch.filter_by_codec_id("g16log", n_jobs=1):
+    print(job.filename, job[-1].vibrations is None)
 ```
 
-??? example "Output when frequency data is absent"
+??? example "Whether vibrational data are missing"
+
     ```text
-    no structured frequency data on this frame
+    cu_ts.log False
+    mn_complex_sp.log True
     ```
 
-`only_extract_structure=True` deliberately skips many non-structural fields.
-Inputs, truncated outputs, and jobs without termination evidence can also leave
-`is_normal` or `is_optimized` as `None`; preserve that unknown state instead of
-coercing it with `bool(...)`.
+`None` means that the selected frame lacks a structured value. Check the task, printed sections and frame index.
+`only_extract_structure=True` skips many calculated properties. Missing termination or convergence records can leave `is_normal` at `None`.
+A successful single point with no optimization record still has `is_optimized=False`.
 
 ## Writing to an output directory fails
 
-The batch Python API requires an existing directory and writes only when
-`write_to_disk=True`:
+Create the destination before writing a batch directly by format name. Keep inputs and outputs in separate directories to avoid naming conflicts.
 
 ```python
-from pathlib import Path
-
-Path("structures").mkdir(parents=True, exist_ok=True)
-batch.format_transform(
-    "xyz",
-    output_dir="structures",
-    write_to_disk=True,
+directory = Path("diagnostics")
+directory.mkdir(parents=True, exist_ok=True)
+outputs = batch.format_transform(
+    "xyz", output_dir=directory, write_to_disk=True, n_jobs=1
 )
+print(len(outputs), (directory / "OUTCAR.xyz").is_file())
 ```
 
-??? example "Generated files"
+??? example "File count and whether the VASP geometry was written"
+
     ```text
-    structures/job.xyz
+    8 True
     ```
 
-The CLI creates `--output-dir` when needed. With `write_to_disk=False`, Python
-returns rendered text and ignores `output_dir`.
+The CLI creates `--output-dir` as needed. In Python you can also pass a new directory to `batch.check_export`
+and [reuse the plan when writing](conversion.md#reuse). Use `write_to_disk=False` for an in-memory preview.
 
 ## SDF, SMILES, or CML conversion fails
 
-Graph-level formats require a usable molecular graph. Inspect graph recovery
-before retrying the writer:
+Preflight skips graph reconstruction. Inspect the conversion report, then access `frame.rdmol` to check
+reconstruction on the original frame. The manganese complex illustrates a successful conversion.
 
 ```python
-frame = batch[0][-1]
+frame = batch["jobs/mn_complex_sp.log"][-1]
+result = frame.format_transform("sdf", return_report=True)
+print(result.status)
+if result.failure:
+    print(result.failure.message)
 print(frame.rdmol is not None)
 print(frame.topology_reconstruction_status)
 ```
 
-??? example "Output after failed topology recovery"
+??? example "Output"
+
     ```text
-    False
-    failed
+    rendered
+    True
+    succeeded
     ```
 
-Check charge, multiplicity, and geometry before changing reconstruction policy.
-See [Structure recovery](structure-recovery.md) for the status contract and
-configuration options.
+For `failed` or `suspicious_fallback`, [inspect the diagnostics](structure-recovery.md) and check charge, multiplicity and geometry.
+For a polymer extending into adjacent cells, see [bonds across cell boundaries](structure-recovery.md#periodic).
 
 ## Native crash when importing RDKit and Open Babel
 

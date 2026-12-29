@@ -9,7 +9,3 @@ class PySCFFileFrameMemory(
 
 
 class PySCFFileFrameDisk(DiskStorageMixin, CommonQMFields, BaseCalcFrame["PySCFFileFrameDisk"]): ...
-
-
-PySCFFileFrameMemory.model_rebuild()
-PySCFFileFrameDisk.model_rebuild()

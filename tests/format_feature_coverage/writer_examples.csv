@@ -1,0 +1,31 @@
+target,mode,label_zh,label_en,profile,example_options
+xyz,geometry,坐标,Positions,geometry,"comment=""Water"""
+sdf,graph,已有图,Use graph,graph,
+sdf,infer,重建图,Infer graph,state,
+smi,graph,已有图,Use graph,graph,
+smi,infer,重建图,Infer graph,state,
+cml,graph,已有图,Use graph,graph,
+cml,infer,重建图,Infer graph,state,
+poscar,cell,单构型,Structure,geometry,"cell=[[12, 0, 0], [0, 12, 0], [0, 0, 12]]"
+incar,settings,计算参数,Control tags,empty,"incar={""SYSTEM"": ""Example"", ""NSW"": 0}"
+kpoints,settings,k 点采样,K-point sampling,empty,"kpoints=(3, 3, 3)"
+vaspinp,mesh,单独写出 KPOINTS,Separate KPOINTS,cell,"incar={""NSW"": 0}, kpoints=(3, 3, 3)"
+vaspinp,spacing,在 INCAR 指定 KSPACING,KSPACING in INCAR,cell,"incar={""NSW"": 0, ""KSPACING"": 0.3}"
+xdatcar,cell,轨迹,Trajectory,geometry,"cell=[[12, 0, 0], [0, 12, 0], [0, 0, 12]]"
+gjf,job,计算任务,Job,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+gjf,template,空路由,Empty route,state,
+orcainp,job,计算任务,Job,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+qcheminp,job,计算任务,Job,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+psi4inp,job,计算任务,Job,geometry,"method=""HF"", basis_set=""sto-3g"", task=""sp"", charge=0, multiplicity=1"
+cp2kinp,quickstep,新建任务,Quickstep,geometry,"method=""PBE"", basis_set=""DZVP-MOLOPT-SR-GTH"", potential={""O"": ""GTH-PBE-q6"", ""H"": ""GTH-PBE-q1""}, cell=[[12, 0, 0], [0, 12, 0], [0, 0, 12]], pbc=(False, False, False), charge=0, multiplicity=1, run_type=""ENERGY"""
+cp2kinp,reuse,沿用输入,Saved sections,sections,"run_type=""ENERGY"""
+cp2kinp,template,几何模板,Template,geometry,structure_only=True
+fakeg,log,模拟日志,Synthetic log,energy,
+molden,orbitals,分子轨道,Orbitals,wavefunction,occupied_only=True
+molden,modes,振动,Vibrations,modes,
+molden,geometry,仅几何,Geometry only,geometry,structure_only=True
+wfn,orbitals,分子轨道,Orbitals,wavefunction,occupied_only=True
+cube,grid,已有网格,Stored grid,grid,
+cube,orbital,分子轨道,Orbital,coefficients,"field=""orbital"", orbitals=0, spacing=0.5"
+cube,density,电子密度,Density,wavefunction,"field=""electron_density"", spacing=0.5"
+cube,spin,自旋密度,Spin density,wavefunction,"field=""spin_density"", spacing=0.5"

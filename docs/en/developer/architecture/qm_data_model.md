@@ -1,44 +1,64 @@
 # QM Common Data Model Design
 
-This page defines the boundaries of MolOP's common QM input and result containers. The goal is to let Gaussian, ORCA, and future program parsers project into one shared model without letting duplicated fields overwrite each other.
+Use the same structured fields for a calculation request or result across programs. Gaussian,
+ORCA, CP2K, VASP and Psi4 models share these containers wherever the source supplies the data.
 
 ## Layers
 
-The common QM model has three layers:
+1. **Input requests** describe what the calculation asks for. Populate `model_chemistry`,
+   `task_requests`, `resource_request`, `excited_state_requests` and `multireference_requests`
+   from the source.
+2. **Results** store observed values in `energies`, `molecular_orbitals`, `vibrations`,
+   `single_point_properties`, `electronic_states`, `multireference_result` and other
+   result containers. A result alone cannot establish which options the user requested.
+3. **Compatibility fields** let existing callers access `method`, `functional`, `basis_set`,
+   `keywords`, `request_num_cpu`, `request_memory` and `resources_raw`.
 
-1. Compatibility fields: `method`, `functional`, `basis_set`, `keywords`, `request_num_cpu`, `request_memory`, and `resources_raw`. They remain available for existing API users, but new parser logic should not treat them as authoritative.
-2. Input request containers: `model_chemistry`, `task_requests`, `resource_request`, `excited_state_requests`, and `multireference_requests`. Parsers should write these structured fields first.
-3. Result containers: `energies`, `molecular_orbitals`, `vibrations`, `single_point_properties`, `electronic_states`, and `multireference_result`. These describe calculation output and should not infer input requests in reverse.
+## Keep compatibility fields in sync
 
-## Source Of Truth
+`project_common_qm_fields()` reads structured values and updates the compatibility fields.
+An empty structured value clears a stale compatibility field. For example, a concrete DFT
+method and the legacy `method` label can differ.
 
-Structured containers are authoritative. After parsing structured semantics, parsers should call `project_common_qm_fields()` to project structured containers onto compatibility fields:
+```python
+from molop.io.base_models.ChemFileFrame import BaseQMInputFrame
+from molop.io.base_models.DataClasses import QMModelChemistry
 
-- `model_chemistry.raw_keywords` -> `keywords`
-- `model_chemistry.method_family/method` -> `method`
-- `model_chemistry.functional` -> `functional`
-- `model_chemistry.basis_set` -> `basis_set`
-- `resource_request.num_cpu/memory/raw` -> `request_num_cpu/request_memory/resources_raw`
+frame = BaseQMInputFrame(
+    basis_set="old",
+    model_chemistry=QMModelChemistry(method_family="DFT", method="B3LYP"),
+)
+frame.project_common_qm_fields()
+assert frame.model_chemistry.method == "B3LYP"
+assert frame.method == "DFT"
+assert frame.basis_set == ""
+```
 
-The legacy `refresh_common_qm_containers()` method is kept for existing callers only. It backfills empty
-structured fields from compatibility fields and then projects the structured values back to compatibility
-fields. It never lets flat fields overwrite already parsed structured semantics. To change normalized
-semantics, modify the structured container and call `project_common_qm_fields()`.
+The projection also maps `model_chemistry.raw_keywords` to `keywords`,
+`resource_request.num_cpu` to `request_num_cpu`, `memory` to `request_memory` and `raw` to
+`resources_raw`. Models that expose `auxiliary_basis_set` and `dispersion_correction` receive
+those fields too.
+
+`refresh_common_qm_containers()` supports legacy callers. It first fills missing structured
+fields using `backfill_common_qm_containers_from_legacy()`, then projects them back.
+To clear or change a value intentionally, edit the structured container and call
+`project_common_qm_fields()` directly.
 
 ## Input Requests
 
-`QMModelChemistry` describes model chemistry:
+`QMModelChemistry` stores the method, basis and environmental settings.
 
 - `method` is the stable concrete electronic-structure method used for matching
   and protocol identity. Gaussian `R`, `U`, and `RO` prefixes are removed from
-  this value and retained separately in `spin_treatment`; the original route
+  this value and retained separately in `spin_treatment`. The original route
   token remains available in Gaussian's semantic route evidence.
 - Functionals and dispersion belong to the same model-chemistry expression. Gaussian and ORCA both append the dispersion suffix to `functional`, such as `B3LYP-GD3BJ`.
 - `dispersion_correction` also stores the normalized dispersion label, such as `GD3BJ` or `D4`.
 - `basis_sets` stores mixed basis sets, auxiliary basis sets, ECPs, and atom-scoped overrides. `basis_set` stores only the primary global orbital basis.
 - `solvation_model` and `solvent` describe the input request and are separate from output-side `BaseCalcFrame.solvent`.
 
-`QMTaskRequest` describes only generic task types and generic task options, such as `sp`, `opt`, `freq`, `excited_state`, and `multi_reference`. Domain-specific excited-state and multi-reference parameters belong in their dedicated containers.
+`QMTaskRequest` describes only generic task types and generic task options, such as `sp`, `opt`, `freq`, `excited_state`, and `multi_reference`.
+`scan_coordinates` keeps ordered scan axes with zero-based atom indices. Domain-specific excited-state and multi-reference parameters belong in their dedicated containers.
 
 `ExcitedStateRequest` describes requested roots, number of states, spin channels, root following, and requested properties.
 
@@ -103,10 +123,23 @@ FCHK thermal corrections carry their equations in `derivations`.
 See [data containers and cross-QM semantics](../../reference/data_model.md) for
 the public container overview and user-facing comparison rules.
 
-Migration: callers constructing electronic states must set `is_ground_state`
-explicitly. Callers needing original vibration numbers must use
-`source_mode_indices` (or `Vibration.source_mode_index`), not `mode_indices`.
-Do not replace missing matrix entries with zero when comparing programs.
+When constructing electronic states, set `is_ground_state` explicitly. Use
+`source_mode_indices` or `Vibration.source_mode_index` for the original vibration numbers.
+Keep missing matrix entries distinct from observed zeros when comparing programs.
+
+## Molecular graphs, periodic edges and QM bond orders
+
+A source graph, a periodic edge and a computed bond-order matrix answer different questions.
+
+- When the source encodes a molecular graph, pass it through
+  [`provided_topology`](../contracts/parser.md#frame_parser) so parsing preserves the supplied connectivity.
+- On frames with `PeriodicGeometryFields`, `periodic_cell` can exist without positions.
+  `periodic_structure` requires a cell, atoms and positions. It returns an independent
+  `PeriodicStructure` snapshot in source order. Assigning a replacement requires the same
+  atoms in the same order. Keep the translation to each neighboring image on its `PeriodicBond`.
+  Reading these properties does not run MolGR. See [periodic structures](../../reference/periodic.md).
+- A QM `BondOrderMatrix` describes observed atom pairs for a particular scheme. It cannot
+  identify a neighboring image or replace a source graph.
 
 ## Extensible bond-order records
 
@@ -140,22 +173,19 @@ and preserves observed zero values on existing bonds.
 
 Migrate `BondOrders(mayer_bond_order=matrix)` to the dictionary constructor above,
 and replace `frame.bond_orders.mayer_bond_order` with
-`frame.bond_orders["mayer_bond_order"].values`. Old flat fields are rejected rather
-than silently ignored. Serialized matrices live under `bond_orders[name]["values"]`;
+`frame.bond_orders["mayer_bond_order"].values`. Old flat fields raise a validation error.
+Serialized matrices live under `bond_orders[name]["values"]`.
 NaN entries still export as JSON `null`.
 
-## Parser Rules
+## Parser and model responsibilities
 
-New parser logic should follow this flow:
-
-1. Declare a canonical `format_id`, implement `_quick_check_file_format()` and `_locate_segments()` on the file parser, and locate original source ranges directly.
-2. Implement `_parse_artifact_metadata()` or `_parse_segment_metadata()` only when that scope has metadata.
-3. Parse program-specific syntax into semantic models and build common structured containers.
-4. If resource or keyword data was initially parsed into legacy fields, use `backfill_common_qm_containers_from_legacy()` only to fill empty structured fields.
-5. Call `project_common_qm_fields()` and test structured fields and compatibility projections together.
-
-Do not reintroduce `_split_file()` or `_parse_metadata()`. The locator is the
-only source of truth for segment/frame boundaries and the source slices sent to
-the frame parser.
-
-Do not store new semantics only in `keywords`, `resources_raw`, or `options`. `options` is reserved for program-specific details that do not yet have a common field.
+1. Follow the [file parser contract](../contracts/parser.md#file_parser) to identify the format,
+   locate source ranges and extract file or job metadata. Pass each located frame to its frame parser.
+2. Decode program syntax into the structured fields. Use `options` for details that lack a common
+   field. Keep raw keywords and resource directives for source fidelity.
+3. Use the [model](../contracts/model.md) to project the structured fields. `CommonQMFields`
+   does this after validation for models that inherit it. ORCA uses `ORCACommonQMFieldsMixin`
+   and `ORCAOutputQMFieldsMixin` for its shared normalization. Reuse the applicable hook to
+   avoid performing the projection twice.
+4. Test the structured fields and their projections together, including missing values and stale
+   compatibility fields. See `tests/test_common_qm_data_containers.py`.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from shutil import copyfile
 
@@ -86,10 +87,46 @@ def test_check_memory_geometry_graph_and_options(tmp_path):
     bad_graph = AutoFileParser(DATA / "g16log" / "dsgdb9nsd_042726-4+.log")
     assert bad_graph.check_export("xyz", frame=0).ok
     assert bad_graph[0].topology_reconstruction_status is None
-    assert bad_graph.check_export("sdf", frame=0).missing == ("graph",)
+    sdf = bad_graph.check_export("sdf", frame=0)
+    gjf = bad_graph[0].check_export("gjf", add_gjf_connectivity=True)
+    assert sdf.ok and gjf.ok and bad_graph[0].topology_reconstruction_status is None
+    assert bad_graph.format_transform(sdf, return_report=True).missing == ("graph",)
+    assert bad_graph[0].format_transform(gjf, return_report=True).missing == ("graph",)
+    assert bad_graph[0].topology_reconstruction_status is None
     assert bad_graph[0].format_transform("sdf", return_report=True).missing == ("graph",)
     assert bad_graph[0].check_export("gjf", add_gjf_connectivity=True).missing == ("graph",)
     assert bad_graph.check_export("gjf", frame=0).ok
+
+
+@pytest.mark.parametrize(
+    "target,options",
+    [
+        ("molden", {"structure_only": True}),
+        (
+            "cube",
+            {
+                "grid": {
+                    "origin": [0] * 3,
+                    "axes": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                    "values": [[[1.0]]],
+                }
+            },
+        ),
+        ("psi4inp", {"method": "HF", "basis_set": "sto-3g"}),
+        ("qcheminp", {"method": "HF", "basis_set": "sto-3g"}),
+    ],
+)
+def test_graph_without_a_conformer_reports_missing_coordinates(target, options):
+    from rdkit import Chem
+
+    from molop.io.base_models.Molecule import Molecule
+
+    molecule = Molecule.from_rdmol(Chem.MolFromSmiles("CCO"))
+    checked = molecule.check_export(target, **options)
+    assert checked.failure.code == "missing_data"
+    assert checked.missing == ("coords",)
+    assert checked == molecule.format_transform(target, return_report=True, **options)
+    assert molecule.check_export("smi").ok and not molecule.coords.size
 
 
 def test_check_selected_frames_and_split_paths(tmp_path):
@@ -111,6 +148,66 @@ def test_check_selected_frames_and_split_paths(tmp_path):
     assert [Path(path).read_text(encoding="utf-8") for path in check.output_paths] == actual.value
 
 
+@pytest.mark.parametrize("kind", ["file", "directory", "link", "parent_link", "fifo"])
+def test_disk_check_rejects_unusable_destinations_without_creating_them(
+    tmp_path, monkeypatch, kind
+):
+    source = AutoMemoryParser("1\nexample\nHe 0 0 0\n")
+    output = tmp_path / "job.xyz"
+    missing = tmp_path / "missing"
+    if kind == "fifo":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("No named pipes on this platform")
+        os.mkfifo(output)
+    elif kind == "link":
+        output.symlink_to(missing / "target.xyz")
+    elif kind == "parent_link":
+        (tmp_path / "linked").symlink_to(missing, target_is_directory=True)
+        output = tmp_path / "linked" / output.name
+    else:
+        denied = output if kind == "file" else tmp_path
+        if kind == "file":
+            output.write_bytes(b"previous")
+        else:
+            output = missing / output.name
+        access = os.access
+        monkeypatch.setattr(os, "access", lambda p, m: Path(p) != denied and access(p, m))
+    for model in (source, source[-1]):
+        checked = model.check_export("xyz", file_path=output)
+        assert checked.failure.code == "output_error"
+        actual = model.format_transform(
+            "xyz", file_path=output, write_to_disk=True, return_report=True
+        )
+        assert checked == actual
+    assert not missing.exists()
+    if kind == "file":
+        assert output.read_bytes() == b"previous"
+    elif kind == "fifo":
+        assert output.is_fifo()
+
+
+def test_batch_checks_last_destination_before_replacing_first(tmp_path, monkeypatch):
+    paths = [tmp_path / f"{name}.xyz" for name in ("a", "b")]
+    for path in paths:
+        path.write_text("1\nexample\nHe 0 0 0\n", encoding="utf-8")
+    batch = AutoParser(paths, n_jobs=1)
+    dest = tmp_path / "results"
+    dest.mkdir()
+    first, second = (dest / path.name for path in paths)
+    first.write_bytes(b"original")
+    second.write_bytes(b"read only")
+    access = os.access
+    monkeypatch.setattr(os, "access", lambda p, m: Path(p) != second and access(p, m))
+    checked = batch.check_export("xyz", output_dir=dest, n_jobs=1)
+    assert len(checked.failures) == 2
+    assert all(o.failure.code == "output_error" for o in checked.failures)
+    actual = batch.format_transform(
+        "xyz", output_dir=dest, write_to_disk=True, return_report=True, n_jobs=1
+    )
+    assert actual == checked
+    assert first.read_bytes() == b"original" and second.read_bytes() == b"read only"
+
+
 def test_graph_and_geometry_gaps_are_distinct_from_losses_after_enrichment():
     log = DATA / "xtbaux" / "standalone" / "stdout.out"
     standalone = AutoFileParser(log)
@@ -128,6 +225,50 @@ def test_graph_and_geometry_gaps_are_distinct_from_losses_after_enrichment():
     assert "wavefunction" in enriched.check_export("fakeg").warnings[0].fields
 
 
+@pytest.mark.parametrize("target", ["sdf", "smi", "cml"])
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("xtbout/6-6-1-hess.out", "14 atoms"),
+        ("xtbaux/standalone/stdout.out", "3 atoms"),
+        ("g16gjf/spec_integer_cartesian_coords.gjf", "spin multiplicity"),
+        ("vasp_structure/POSCAR", "periodic structure"),
+        ("vasp_output/vasprun.xml", "periodic structure"),
+    ],
+)
+def test_missing_graph_hints_distinguish_the_upstream_cause(target, path, reason):
+    source = AutoFileParser(DATA / path)
+    for model in (source, AutoFileParser(DATA / path)[-1]):
+        check = model.check_export(target)
+        if reason == "periodic structure":
+            # Contact search is deferred until execution for coordinate-only cells.
+            assert check.ok and check.status == "ready"
+        else:
+            assert check.missing == ("graph",) and reason in check.failure.hint
+        result = model.format_transform(check, return_report=True)
+        direct = model.format_transform(target, return_report=True)
+        assert result.missing == direct.missing == ("graph",)
+        assert result.failure.code == direct.failure.code == "missing_data"
+        assert reason in result.failure.hint and reason in direct.failure.hint
+        if not check.ok:
+            assert result == check
+        else:
+            assert result.failure.hint == direct.failure.hint
+            assert result.writer_modes == direct.writer_modes
+
+
+def test_missing_geometry_and_cell_hints_keep_both_requirements():
+    frame = AutoFileParser(DATA / "xtbaux/standalone/stdout.out")[0]
+    for target in ("xyz", "orcainp", "poscar"):
+        options = {"keywords": "! SP HF def2-SVP"} if target == "orcainp" else {}
+        result = frame.check_export(target, **options)
+        assert "coords" in result.missing
+        assert "sidecars=True" in result.failure.hint
+        if target == "poscar":
+            assert "cell" in result.missing and "cell=" in result.failure.hint
+    assert frame.topology_reconstruction_status is None
+
+
 @pytest.mark.parametrize("jobs", [1, 2])
 @pytest.mark.parametrize("sidecars", [False, True])
 def test_batch_checks_and_conversion_match_in_batch_order(jobs, sidecars):
@@ -138,6 +279,10 @@ def test_batch_checks_and_conversion_match_in_batch_order(jobs, sidecars):
     assert check.outputs == {}
     actual = batch.format_transform("wfn", n_jobs=jobs, return_report=True)
     assert [o.file_path for o in actual.outcomes] == list(batch.file_paths)
+    for preview, rendered in zip(check.outcomes, actual.outcomes, strict=True):
+        assert preview.writer_modes == rendered.writer_modes == ("orbitals",)
+        assert preview.writer_requirements == rendered.writer_requirements
+        assert "writer_requirements" not in preview.to_dict()
     assert check.failures == actual.failures
     assert [o.warnings for o in check.succeeded] == [o.warnings for o in actual.succeeded]
     assert len(actual.outputs) == len(check.succeeded) == 2 + int(sidecars)

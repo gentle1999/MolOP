@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TypeAlias
 
+from molop.io.logic.gaussian._connectivity import GaussianConnectivity
 from molop.io.logic.gaussian.input.GaussianInput import (
     GJFAtomSpecification,
     GJFCoordinateUnits,
@@ -22,6 +23,7 @@ from molop.io.logic.gaussian.input.GaussianInput import (
 from molop.io.logic.gaussian.input.GaussianInputPatterns import g16_input_patterns
 from molop.io.logic.gaussian.input.GaussianLink0 import GJFLink0, GJFLink0Commands
 from molop.io.logic.gaussian.input.GaussianRouteParsing import parse_gaussian_route_semantic
+from molop.io.logic.qm.numeric import integer_token, number
 
 
 GJFParsedAdditionalSection: TypeAlias = (
@@ -108,18 +110,17 @@ def parse_gjf_atom_specification(
     atom_type = matched.group("atom_type")
     charge = matched.group("charge")
     params_str = matched.group("params")
-    params = (
-        {
-            section.split("=")[0].lower(): section.split("=")[1].lower()
-            for section in params_str.split(",")
-        }
-        if params_str
-        else {}
-    )
+    params = {}
+    if params_str:
+        for section in params_str.lower().split(","):
+            key, value = section.split("=")
+            if key in params:
+                raise ValueError(f"Duplicate Gaussian atom parameter {key!r}")
+            params[key] = value
     return GJFAtomSpecification(
         element_label=element_label,
         atom_type=atom_type,
-        charge=float(charge) if charge else None,
+        charge=number(charge) if charge else None,
         params=params,
         frozen_tag=frozen_tag,
         coords_part=coords_part,
@@ -262,6 +263,10 @@ def parse_gjf_molecule_specifications(
     electron_config = _normalize_molecule_free_separators(lines[first_non_blank_idx]).split()
     if len(electron_config) < 2 or len(electron_config) % 2 != 0:
         raise ValueError("charge and spin multiplicity line must have even number of values")
+    if not all(g16_input_patterns.INTEGER_TOKEN.match(item) for item in electron_config):
+        raise ValueError("Gaussian charges and multiplicities must be integers")
+    if int(electron_config[1]) < 1 or any(int(value) == 0 for value in electron_config[3::2]):
+        raise ValueError("Invalid Gaussian spin multiplicity")
     if checkpoint:
         return GJFMoleculeSpecifications(
             total_charge=int(electron_config[0]),
@@ -335,7 +340,7 @@ def parse_gjf_molecule_specifications(
                 atom_specifications=[
                     atom_specification
                     for atom_specification in atom_specifications
-                    if atom_specification.params.get("fragment", "0") == str(fragment_id + 1)
+                    if atom_specification.get_fragment_id() == fragment_id + 1
                 ],
             )
             for fragment_id, (
@@ -353,6 +358,7 @@ def parse_gjf_molecule_specifications(
         spin_multiplicity=spin_multiplicity,
         molecule_fragments=molecule_fragments,
         atom_order=atom_order,
+        single_fragment_state=len(electron_config) == 4,
     )
 
 
@@ -611,6 +617,50 @@ def parse_gjf_modredundant_section(raw: str) -> GJFModRedundantSection:
 
 def parse_gjf_unknown_section(raw: str) -> GJFUnknownSection:
     return GJFUnknownSection(raw=raw)
+
+
+def parse_gjf_connectivity(raw: str, atoms: Sequence[int]) -> GaussianConnectivity:
+    """Read exactly one ordered row per center, allowing either endpoint to name a bond."""
+    rows = [_normalize_molecule_free_separators(line).split() for line in raw.splitlines()]
+    if 0 in atoms and len(rows) != len(atoms):
+        # Native jobs can number only real sites. Neither numbering scheme
+        # establishes a molecular graph for a ghost/dummy-containing job.
+        atoms = [atom for atom in atoms if atom]
+    if len(rows) != len(atoms):
+        raise ValueError("Gaussian connectivity requires one row per atom")
+    pairs = []
+    for i, row in enumerate(rows):
+        if len(row) % 2 != 1 or integer_token(row[0], "connectivity row") != i + 1:
+            raise ValueError(f"Invalid Gaussian connectivity row {i + 1}")
+        for start in range(1, len(row), 2):
+            j = integer_token(row[start], "connectivity neighbor", minimum=1) - 1
+            try:
+                order = number(row[start + 1])
+            except ValueError as exc:
+                raise ValueError(f"Invalid Gaussian connectivity order at atom {i + 1}") from exc
+            pairs.append((min(i, j), max(i, j), order))
+    return GaussianConnectivity(atoms=tuple(atoms), bonds=tuple(pairs))
+
+
+def find_gjf_connectivity(sections: Sequence[str]) -> int | None:
+    """Match an atom-indexed block, leaving basis sets and constraints separate."""
+    found = None
+    for index, section in enumerate(sections):
+        rows = section.splitlines()
+        if not rows:
+            continue
+        # A numeric center selector can also introduce a general basis block.
+        if any(
+            not (fields := _normalize_molecule_free_separators(row).split())
+            or not fields[0].lstrip("+").isdecimal()
+            or len(fields) % 2 == 0
+            for row in rows
+        ):
+            continue
+        if found is not None:
+            raise ValueError("More than one Gaussian connectivity section")
+        found = index
+    return found
 
 
 def is_gjf_nbo_section(raw: str) -> bool:

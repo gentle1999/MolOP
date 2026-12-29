@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast
 
-from pydantic import Field, PrivateAttr
+from pydantic import ConfigDict, Field, PrivateAttr
 
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.io.base_models.ChemFileFrame import BaseChemFileFrame
@@ -59,11 +59,17 @@ SidecarHandler = Callable[[str, dict[str, Any], FrameParseContext], None]
 
 
 class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
+    model_config = ConfigDict(defer_build=True)
+
     sidecar_handler: ClassVar[SidecarHandler | None] = None
     only_extract_structure: bool = Field(default=False, exclude=True, repr=False)
     capture_source_evidence: bool = Field(default=False, exclude=True, repr=False)
     parse_options: ParseOptions | None = Field(default=None, exclude=True, repr=False)
     _file_frame_class_: type[FrameT] = PrivateAttr()
+
+    def _frame_model_for(self, fields: Mapping[str, Any]) -> type[FrameT]:
+        """Select the frame type after parsing a record in a possibly mixed trajectory."""
+        return self._file_frame_class_
 
     def parse(self, block: str, *, additional_data: dict[str, Any] | None = None) -> FrameT:
         context = FrameParseContext(
@@ -100,7 +106,7 @@ class BaseFrameParser(BaseDataClassWithUnit, Generic[FrameT]):
         )
         frame = cast(
             FrameT,
-            self._file_frame_class_.model_validate(temp_dict, context=validation_context),
+            self._frame_model_for(temp_dict).model_validate(temp_dict, context=validation_context),
         )
         if provided_topology is not None:
             frame._set_provided_topology(provided_topology)

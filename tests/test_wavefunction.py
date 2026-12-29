@@ -199,7 +199,7 @@ He 1 2 0 0 0
 def test_mixed_shells_use_a_single_cartesian_molden_convention(label, degree):
     from molop.io.logic.wavefunction.parsers._basis import BasisBuilder
 
-    builder = BasisBuilder("gaussian")
+    builder = BasisBuilder(high_l_order="lexicographic")
     builder.add(0, label, [[1.4, 0.8], [0.5, -0.1]], pure=True)
     builder.add(0, label, [[0.85, 1.0]])
     basis = builder.build()
@@ -478,6 +478,77 @@ vibration 7
     assert final[0].coords.m[0, 0] == 1.0
 
 
+def test_molden_trajectory_preserves_bracketed_xyz_comments():
+    trajectory = "[Molden Format]\n[GEOMETRIES] XYZ\n+1\n[frame 1]\nH 0 0 0\n1\n[Atoms]\nH 1 0 0"
+    result = AutoMemoryParser(trajectory, parser_detection="molden")
+    assert len(result) == 2
+    assert result[1].coords.m[0, 0] == 1.0
+
+
+def test_wfn_full_width_count_and_second_wavefunction_boundary():
+    header = "Title\nGAUSSIAN              7 MOL ORBITALS1000000 PRIMITIVES        1 NUCLEI\n"
+    atom = "H1 (CENTRE 1)  0.0 0.0 0.0 CHARGE = 1.0\n"
+    assert AutoMemoryParser(header + atom, only_extract_structure=True)[0].atoms == [1]
+    text = (DATA / "water.wfn").read_text()
+    with pytest.raises(ValueError, match="Multiple WFN"):
+        AutoMemoryParser(text + "\n" + text, parser_detection="wfn")
+
+
+def test_wfn_structure_only_validates_explicit_molop_state():
+    source = """MolOP wavefunction q=+1 mult=2
+GAUSSIAN 1 MOL ORBITALS 1 PRIMITIVES 1 NUCLEI
+H1 (CENTRE 1) 0 0 0 CHARGE = 1
+"""
+    frame = AutoMemoryParser(source, only_extract_structure=True)[0]
+    assert (frame.charge, frame.multiplicity) == (1, 2)
+    for state in ("q=+1 q=0", "q=1_0", "q=bad"):
+        with pytest.raises(ValueError):
+            AutoMemoryParser(
+                source.replace("q=+1", state), only_extract_structure=True, parser_detection="wfn"
+            )
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("Idx", False),
+        ("Coords", [True, 0.0, 0.0]),
+        ("Coords", ["1_0", 0, 0]),
+        ("NuclearCharge", True),
+        ("Occupancy", False),
+        ("MOCoefficients", "1_0"),
+    ],
+)
+def test_orca_json_does_not_coerce_invalid_numeric_fields(key, value):
+    source = json.loads((DATA / "ion.json").read_text())
+    molecule = source["Molecule"]
+    orbital = molecule["MolecularOrbitals"]["MOs"][0]
+    if key == "MOCoefficients":
+        orbital[key][0] = value
+    elif key == "Occupancy":
+        orbital[key] = value
+    else:
+        molecule["Atoms"][0][key] = value
+    with pytest.raises(ValueError):
+        AutoMemoryParser(json.dumps(source), parser_detection="orcajson")
+
+
+def test_orca_json_sidecar_probe_handles_late_keys_and_property_summaries(tmp_path):
+    path = tmp_path / "ion.out"
+    path.write_bytes((DATA / "ion.out").read_bytes())
+    companion = path.with_suffix(".json")
+    raw = (DATA / "ion.json").read_text()
+    prefix = '{"Padding": 0,'.ljust(19996)
+    # Place "Molecule" across the default 20,000-character probe boundary.
+    companion.write_text(prefix + raw[1:].lstrip())
+    sidecars = AutoFileParser(path, sidecars=True)[0].sidecar_sources
+    assert [s.kind for s in sidecars] == ["orcajson"]
+    companion.write_text(
+        json.dumps({"ORCA Header": {}, "Molecule": {"Atoms": [], "Props": "x" * 22000}})
+    )
+    assert not AutoFileParser(path, sidecars=True)[0].sidecar_sources
+
+
 def test_wfn_multiwfn_spin_and_touching_fields():
     text = """Tiny
 GAUSSIAN 2 MOL ORBITALS 2 PRIMITIVES 1 NUCLEI
@@ -534,6 +605,7 @@ def test_wavefunction_consistency_checks():
         ("water.molden", "   1      0.994", "   2      0.994"),
         ("water.molden", "130.70932", "-3.0"),
         ("water.molden", "[GTO]", "[STO]"),
+        ("water.molden", "[5d7f]", "[5d7f]\n[6d]"),
         ("water.wfn", "21 PRIMITIVES", "20 PRIMITIVES"),
         ("water.wfn", "CENTRE ASSIGNMENTS    1", "CENTRE ASSIGNMENTS    4"),
         ("water.wfn", "TYPE ASSIGNMENTS      1", "TYPE ASSIGNMENTS      99"),

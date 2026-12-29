@@ -378,3 +378,74 @@ def test_psi4_df_mp2_uses_algorithm_option():
     text = frame.format_transform("psi4inp", **request)
     assert "set mp2_type df" in text and "energy('mp2')" in text
     assert not frame.check_export("psi4inp", **request, options={"mp2_type": "conv"}).ok
+
+
+def test_psi4_literal_options_and_tab_separated_symmetry_roundtrip():
+    options = {
+        "label": "true",
+        "file_prefix": "00012",
+        "properties": ["DIPOLE", "A-B", "1", "True"],
+        "flags": [True, False, [1, 2]],
+    }
+    text = (
+        "molecule { He 0 0 0\nsymmetry\tc1\n}\n"
+        f"psi4.set_options({options!r})\nenergy('hf/sto-3g')\n"
+    )
+    frame = AutoMemoryParser(text)[0]
+    restored = AutoMemoryParser(frame.format_transform("psi4inp"))[0]
+    assert restored.input_geometry.directives == ["symmetry c1"]
+    assert restored.psi4_options == frame.psi4_options == options
+
+
+@pytest.mark.parametrize(
+    "record",
+    ["set e_convergence 1e999", "psi4.set_options({'grid': [1, -1e999]})"],
+)
+def test_psi4_nonfinite_literals_are_not_valid_input(record):
+    with pytest.raises(ParseError, match="Non-finite"):
+        AutoMemoryParser(f"molecule {{ He 0 0 0 }}\n{record}\nenergy('hf')")
+
+
+def test_psi4_named_basis_override_requires_new_request():
+    frame = AutoMemoryParser("molecule { He 0 0 0 }\nbasis small { assign sto-3g }\nenergy('hf')")[
+        0
+    ]
+    assert not frame.check_export("psi4inp", options={"basis": "cc-pVDZ"}).ok
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["set basis =", "set scf basis=", "set { basis = }", "set basis == sto-3g", "energy('  ')"],
+)
+def test_psi4_incomplete_settings_and_empty_method(statement):
+    with pytest.raises(ParseError):
+        AutoMemoryParser("molecule { He 0 0 0 }\n" + statement, parser_detection="psi4inp")
+
+
+@pytest.mark.parametrize("name", ["", "atom"])
+def test_psi4_geometry_only_redeclarations_preserve_all_positions_and_selection_order(name):
+    source = (
+        f"molecule {name} {{ He 0 0 0 }}\nmolecule {name} {{ Ne +1.5D-1 0 0 }}\nset basis cc-pvdz\n"
+    )
+    job = AutoMemoryParser(source)
+    assert [f.atoms for f in job] == [[2], [10]]
+    assert AutoMemoryParser(source, only_last_frame=True)[0].atoms == [10]
+    restored = AutoMemoryParser(job.format_transform("psi4inp", frame=[1, 1, 0]))
+    assert [f.atoms for f in restored] == [[10], [10], [2]]
+    assert [f.coords.m[0, 0] for f in restored] == pytest.approx([0.15, 0.15, 0])
+    assert all(f.basis_set == "cc-pvdz" for f in restored)
+
+
+def test_psi4_pcm_compact_blocks_preserve_nesting_and_cannot_escape_the_outer_block():
+    text = (
+        "molecule { He 0 0 0 }\nset pcm true\n"
+        "pcm = { Medium {\tSolverType = IEFPCM\n Solvent = Water } }\nenergy('hf')"
+    )
+    frame = AutoMemoryParser(text)[0]
+    restored = AutoMemoryParser(frame.format_transform("psi4inp"))[0]
+    assert restored.psi4_blocks == frame.psi4_blocks
+    assert restored.solvent.solvent == "Water"
+    assert restored.model_chemistry.solvation_model == "IEFPCM"
+    frame.psi4_blocks["pcm"] = "} Medium {"
+    with pytest.raises(ValueError, match="PCM"):
+        frame.format_transform("psi4inp")

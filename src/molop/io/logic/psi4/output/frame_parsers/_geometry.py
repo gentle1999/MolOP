@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 import numpy as np
@@ -14,6 +15,7 @@ from molop.io.logic.psi4.output.locators import geometry_table
 from molop.io.logic.qm.numeric import (
     NUMBER,
     blocked_matrix,
+    integer_token,
     matrix_rows,
     number,
     parse_rotational_constant,
@@ -23,7 +25,7 @@ from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
 
-_COUNT = MolOPPattern(content_pattern=r"Number of atoms:\s*(?P<n>\d+)")
+_COUNT = MolOPPattern(content_pattern=r"Number of atoms:[ \t]*(?P<n>\S*)")
 _CONSTANT = rf"(?:{NUMBER}|\*+)"
 _ROTATION = MolOPPattern(
     content_pattern=rf"Rotational constants: +A *= *(?P<a>{_CONSTANT}) +B *= *(?P<b>{_CONSTANT})"
@@ -38,7 +40,7 @@ def geometry(text: str, *, structure_only: bool, evidence: bool) -> dict[str, An
     marker, header, stop = table
     rows = text[header.end() : stop.start()].splitlines()
     count = _COUNT.search(text, stop.end())
-    if not rows or (count and int(count["n"]) != len(rows)):
+    if not rows or (count and integer_token(count["n"], "Psi4 atom count") != len(rows)):
         raise ParseError("Inconsistent Psi4 geometry atom count")
     atoms: list[int] = []
     points = []
@@ -63,7 +65,9 @@ def geometry(text: str, *, structure_only: bool, evidence: bool) -> dict[str, An
             raise ParseError("Invalid Psi4 coordinate or mass") from exc
     if not atoms or not np.isfinite(points).all() or not np.isfinite(masses).all():
         raise ParseError("Missing or non-finite Psi4 geometry")
-    unit = atom_ureg.bohr if marker["unit"] == "Bohr" else atom_ureg.angstrom
+    if any(mass <= 0 for mass in masses):
+        raise ParseError("Expected positive Psi4 atomic masses")
+    unit = atom_ureg.bohr if marker["unit"].startswith("Bohr") else atom_ureg.angstrom
     fields: dict[str, Any] = {"atoms": atoms, "coords": (np.asarray(points) * unit).to("angstrom")}
     if evidence:
         fields.update(coordinate_source="observed", coordinate_provenance=marker.group())
@@ -74,10 +78,12 @@ def geometry(text: str, *, structure_only: bool, evidence: bool) -> dict[str, An
                 atomic_masses_source="Psi4 Geometry Mass",
             )
         if rotation := _ROTATION.search(text, stop.end()):
-            fields["rotation_constants"] = (
-                np.asarray([parse_rotational_constant(rotation[key]) for key in "abc"])
-                * atom_ureg.megahertz
-            )
+            constants = [parse_rotational_constant(rotation[key]) for key in "abc"]
+            if all(
+                isfinite(v) or rotation[key].startswith("*")
+                for key, v in zip("abc", constants, strict=True)
+            ):
+                fields["rotation_constants"] = np.asarray(constants) * atom_ureg.megahertz
     return fields
 
 
@@ -103,10 +109,16 @@ def _gradient(lines: list[str], n: int) -> np.ndarray | None:
         # Legacy FINDIF follows the symmetry-adapted forces with the
         # Cartesian gradient as a numbered matrix.
         return _matrix([line for line in lines if line][2:], n, 3)
+    if (
+        len(lines) < 3 + n
+        or lines[0] != "-Total Gradient:"
+        or lines[1].split() != ["Atom", "X", "Y", "Z"]
+    ):
+        return None
     # Ghost centers counted in the derivative matrix must not be silently
     # reassigned to the remaining real atoms.
     extra = lines[3 + n].split() if len(lines) > 3 + n else []
-    return None if extra[:1] == [str(n + 1)] else matrix_rows(lines, 3, n, 3)
+    return None if extra and extra[0].isdecimal() else matrix_rows(lines, 3, n, 3)
 
 
 def derivatives(sections: QMSections, n: int, *, evidence: bool) -> dict[str, Any]:
@@ -159,9 +171,10 @@ def optimization(sections: QMSections) -> GeometryOptimizationStatus | None:
         if len(limits) == len(values) == len(_METRICS) and all(cell["value"] for cell in values):
             flags: dict[str, bool | None] = {}
             for key, limit, value in zip(_METRICS, limits, values, strict=True):
-                fields[key] = number(value["value"])
-                if limit["value"]:
-                    fields[key + "_threshold"] = number(limit["value"])
+                if isfinite(metric := number(value["value"])):
+                    fields[key] = metric
+                if limit["value"] and isfinite(threshold := number(limit["value"])):
+                    fields[key + "_threshold"] = threshold
                 flags[key] = None if value["flag"] == "o" else value["flag"] == "*"
             fields.update(source_labels=_METRICS, source_converged=flags)
     decision = sections.last_block("decision")

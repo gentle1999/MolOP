@@ -4,8 +4,10 @@ Importing this package MUST NOT implicitly populate the global codec registry.
 
 Builtin registration is co-located with original implementations and loaded via
 `molop.io.codecs.catalog.load_builtin_codecs()` as part of lazy activation:
-- public `*FileParser.py` modules under `molop.io.logic` register reader codecs.
-- public `*File.py` modules under `molop.io.logic` register writer codecs.
+- Public `parsers/*FileParser.py` modules under `molop.io.logic` register readers.
+- Public `models/*File.py` modules under `molop.io.logic` register writers.
+
+Legacy format module paths here are import aliases only.
 
 Third-party codecs may be discovered via Python entry points (group:
 `molop.codecs`) and loaded via `molop.io.codecs.catalog.load_plugin_codecs()`.

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
-from typing import Generic, Literal, Protocol, TypeAlias, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeAlias, TypedDict, TypeVar
 
 import numpy as np
 from typing_extensions import Unpack
@@ -20,6 +20,125 @@ class StructureLevel(str, Enum):
 GraphPolicy = Literal["prefer", "strict", "coords"]
 WriterDomain = Literal["file", "frame"]
 SidecarInput: TypeAlias = bool | str | Path | Sequence[str | Path]
+PROBE_CHARS = 20_000
+
+
+def boolean_option(value: object, name: str) -> bool:
+    """Do not treat non-empty strings such as 'false' as enabled options."""
+    if not isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{name} must be a boolean")
+    return bool(value)
+
+
+def validate_member_names(names: Sequence[str]) -> None:
+    """A directory writer can only publish distinct direct children of its destination."""
+    if not names or any(
+        not isinstance(name, str)
+        or not name.strip()
+        or name in {".", ".."}
+        or any(char in name for char in "/\\:\x00")
+        for name in names
+    ):
+        raise ValueError("Expected non-empty output filenames without directory components")
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError("Duplicate output filenames in a file bundle")
+
+
+class FileBundle(Mapping[str, str | bytes]):
+    """One rendered record made of named text and binary files.
+
+    The writer supplies the content and any additional inputs to protect.
+    Only the export pipeline decides when to publish it.
+    """
+
+    __slots__ = ("_files", "input_paths", "overwrite")
+
+    def __init__(
+        self,
+        files: Mapping[str, str | bytes],
+        *,
+        input_paths: Sequence[str | Path] = (),
+        overwrite: bool = False,
+    ) -> None:
+        self._files = dict(files)
+        validate_member_names(tuple(self._files))
+        for name, data in self._files.items():
+            if not isinstance(data, (str, bytes)):
+                raise TypeError(f"Expected text or bytes for {name}")
+            if not data or (isinstance(data, str) and not data.strip()):
+                raise ValueError(f"Refusing empty output for {name}")
+        self.input_paths = tuple(map(str, input_paths))
+        self.overwrite = boolean_option(overwrite, "overwrite")
+
+    def __getitem__(self, key: str) -> str | bytes:
+        return self._files[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._files)
+
+    def __len__(self) -> int:
+        return len(self._files)
+
+    def __repr__(self) -> str:
+        return f"FileBundle({', '.join(self)})"
+
+
+ExportValue: TypeAlias = str | list[str] | FileBundle | list[FileBundle]
+
+
+@dataclass(frozen=True, slots=True)
+class BundleLayout:
+    """The members and inputs of one directory export before any content is rendered."""
+
+    members: tuple[str, ...]
+    input_paths: tuple[str, ...] = ()
+    overwrite: bool = False
+
+    def __post_init__(self) -> None:
+        validate_member_names(self.members)
+
+
+_Result = TypeVar("_Result", covariant=True)
+
+
+@dataclass(slots=True)
+class _DeferredGraph:
+    """A graph's execution-time working frame, populated before prewarming."""
+
+    frame: Any = None
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class WriterPlan(Generic[_Result]):
+    """A writer's borrowed inputs and deferred work for one selection.
+
+    Keep inputs unmodified. Graph writers may allocate a private working
+    molecule in a guard before prewarming or reporting a failure.
+    """
+
+    render: Callable[[], _Result]
+    graph_frames: tuple[Any, ...] = ()
+    bundles: tuple[BundleLayout, ...] = ()
+    before_graph: tuple[Callable[[], None], ...] = ()
+    in_process: bool = False
+
+    def resolved_graphs(self) -> Iterator[Any]:
+        """Expose only the frames available so far, including on a guard failure."""
+        for entry in self.graph_frames:
+            frame = entry.frame if isinstance(entry, _DeferredGraph) else entry
+            if frame is not None:
+                yield frame
+
+
+def reader_filename_keys(filename: str) -> tuple[str, ...]:
+    """Match exact basenames and opt-in tags such as OUTCAR.relax.2 or POSCAR-ss."""
+    name = filename.lower()
+    keys = [name]
+    for separator in (".", "-"):
+        stem, _, tag = name.partition(separator)
+        if stem and tag.strip():
+            keys.append(stem + separator + "*")
+    return tuple(keys)
 
 
 class ParseSettings(TypedDict, total=False):
@@ -104,9 +223,7 @@ class ParseOptions:
                 "make_stereochemistry",
             ):
                 continue
-            if not isinstance(value, (bool, np.bool_)):
-                raise TypeError(f"{name} must be a boolean")
-            object.__setattr__(self, name, bool(value))
+            object.__setattr__(self, name, boolean_option(value, name))
         if self.graph_reconstruction_backend not in (None, "cpp", "python"):
             raise ValueError("graph_reconstruction_backend must be 'cpp' or 'python'")
         if self.reconstruction_failure_policy not in (None, "raise", "return_suspicious"):
@@ -197,6 +314,23 @@ class ParseResult(Generic[T]):
     detected_format: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ReaderDetection:
+    """Optional evidence used only when selecting a reader automatically.
+
+    A confirmed header prevents a broader parser from hiding a malformed
+    document. A deferred result remains usable unless a more specific reader
+    succeeds. A fallback-only reader cannot displace such a result.
+    """
+
+    confirm_header: Callable[[str], bool] | None = None
+    defer_result: Callable[[Any], bool] | None = None
+    fallback_only: bool = False
+    allow_fallback: Callable[[str], bool] | None = None
+    # A canonical basename can be more specific than a shared extension.
+    exclusive_filename: bool = False
+
+
 class ReaderCodec(Protocol):
     @property
     def format_id(self) -> str: ...
@@ -224,8 +358,23 @@ class MemoryReaderCodec(Protocol):
 
 
 class WriterCodec(Protocol):
-    format_id: str
-    priority: int
-    required_level: StructureLevel
+    """The registry only reads codec metadata. Frozen codecs are valid writers."""
+
+    if TYPE_CHECKING:
+
+        @property
+        def format_id(self) -> str: ...
+
+        @property
+        def priority(self) -> int: ...
+
+        @property
+        def required_level(self) -> StructureLevel: ...
+    else:
+        # Keep plain attributes for older plugins explicitly subclassing the
+        # protocol and assigning their metadata in __init__.
+        format_id: str
+        priority: int
+        required_level: StructureLevel
 
     def write(self, value: object, **kwargs) -> object: ...

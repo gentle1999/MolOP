@@ -178,8 +178,9 @@ def test_gjf_invalid_centers_and_unresolved_freeze_columns_raise_value_error(row
         GJFFileParserMemory().parse(f"# hf\n\ntest\n\n0 1\n{row}\n\n")
 
 
-def test_zmat_labeled_variable_blocks_are_applied_to_atom_lines() -> None:
-    frame = _parse_first_frame("spec_zmat_variables_labeled.gjf")
+@pytest.mark.parametrize("layout", ["labeled", "unlabeled"])
+def test_zmat_variables_resolve_in_atom_lines_and_cartesian_geometry(layout: str) -> None:
+    frame = _parse_first_frame(f"spec_zmat_variables_{layout}.gjf")
     atom_specs = frame.molecule_specifications.molecule_fragments[0].atom_specifications
     assert len(atom_specs) == 3
     assert "r1" not in atom_specs[1].coords_part
@@ -189,50 +190,21 @@ def test_zmat_labeled_variable_blocks_are_applied_to_atom_lines() -> None:
     assert "0.9700" in atom_specs[2].coords_part
     assert "104.5000" in atom_specs[2].coords_part
 
-
-def test_zmat_unlabeled_variable_blocks_are_applied_by_position() -> None:
-    frame = _parse_first_frame("spec_zmat_variables_unlabeled.gjf")
-    atom_specs = frame.molecule_specifications.molecule_fragments[0].atom_specifications
-    assert len(atom_specs) == 3
-    assert "r1" not in atom_specs[1].coords_part
-    assert "r2" not in atom_specs[2].coords_part
-    assert "a1" not in atom_specs[2].coords_part
-    assert "0.9600" in atom_specs[1].coords_part
-    assert "0.9700" in atom_specs[2].coords_part
-    assert "104.5000" in atom_specs[2].coords_part
-
-
-def test_zmat_generated_cartesian_geometry_matches_input_variables() -> None:
-    frame = _parse_first_frame("spec_zmat_variables_labeled.gjf")
     coords = frame.molecule_specifications.coords().magnitude
     assert coords.shape == (3, 3)
-
-    oh1 = np.linalg.norm(coords[1] - coords[0])
-    oh2 = np.linalg.norm(coords[2] - coords[0])
-    assert abs(oh1 - 0.96) < 1e-3
-    assert abs(oh2 - 0.97) < 1e-3
-
-    v1 = coords[1] - coords[0]
-    v2 = coords[2] - coords[0]
-    cosang = float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2)))
-    angle = float(np.degrees(np.arccos(np.clip(cosang, -1.0, 1.0))))
-    assert abs(angle - 104.5) < 1e-2
+    v1, v2 = coords[1:] - coords[0]
+    lengths = np.linalg.norm([v1, v2], axis=1)
+    np.testing.assert_allclose(lengths, [0.96, 0.97], rtol=0, atol=1e-3)
+    cosang = np.dot(v1, v2) / np.prod(lengths)
+    assert np.degrees(np.arccos(np.clip(cosang, -1, 1))) == pytest.approx(104.5, abs=1e-2)
 
 
-def test_modredundant_additional_section_detected_as_typed_section() -> None:
-    frame = _parse_first_frame("spec_modredundant_basic.gjf")
-    assert frame.parsed_additional_sections
+@pytest.mark.parametrize("section_type,lines", [("modredundant", 2), ("gic", 3)])
+def test_typed_additional_section(section_type: str, lines: int) -> None:
+    frame = _parse_first_frame(f"spec_{section_type}_basic.gjf")
     first_section = frame.parsed_additional_sections[0]
-    assert first_section.section_type == "modredundant"
-    assert len(first_section.lines) == 2
-
-
-def test_gic_additional_section_detected_as_typed_section() -> None:
-    frame = _parse_first_frame("spec_gic_basic.gjf")
-    assert frame.parsed_additional_sections
-    first_section = frame.parsed_additional_sections[0]
-    assert first_section.section_type == "gic"
-    assert len(first_section.lines) == 3
+    assert first_section.section_type == section_type
+    assert len(first_section.lines) == lines
 
 
 def test_gic_lines_are_structurally_parsed() -> None:
@@ -520,19 +492,6 @@ def test_multifragment_assignments_match_declared_pairs() -> None:
             "spec_fragments_invalid_gap.gjf",
             "Fragment assignments must be contiguous",
         ),
-    ],
-)
-def test_multifragment_invalid_assignments_raise_clear_errors(
-    fixture_name: str, message: str
-) -> None:
-    fixture_path = _G16GJF_FIXTURE_DIR / fixture_name
-    with pytest.raises(ValueError, match=message):
-        GJFFileParserDisk().parse(str(fixture_path))
-
-
-@pytest.mark.parametrize(
-    ("fixture_name", "message"),
-    [
         ("spec_zmat_invalid_bond_length.gjf", "bond length must be positive"),
         ("spec_zmat_invalid_angle.gjf", "bond angle must be between 0 and 180 degrees"),
         (
@@ -549,7 +508,7 @@ def test_multifragment_invalid_assignments_raise_clear_errors(
         ),
     ],
 )
-def test_invalid_zmatrix_domains_raise_clear_errors(fixture_name: str, message: str) -> None:
+def test_invalid_molecule_specification_reports_the_reason(fixture_name: str, message: str) -> None:
     fixture_path = _G16GJF_FIXTURE_DIR / fixture_name
     with pytest.raises(ValueError, match=message):
         GJFFileParserDisk().parse(str(fixture_path))

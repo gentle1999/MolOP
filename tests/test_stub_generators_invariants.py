@@ -146,7 +146,15 @@ def test_typing_catalog_generator_discovers_logic_models_recursively() -> None:
 def test_format_transform_generator_discovers_logic_writers_recursively() -> None:
     generator = _load_script_module("scripts/generate_chemfile_format_transform_stubs.py")
 
+    from molop.io.codecs.catalog import _discover_builtin_codec_module_names
+
     module_names = set(generator._discover_writer_modules(ROOT, ROOT / "src"))
+    assert module_names == set(_discover_builtin_codec_module_names())
+    assert "molop.io.logic.coords.models.CMLFile" in module_names
+    assert all(module.startswith("molop.io.logic.") for module in module_names)
+    assert "molop.io.logic.coords.parsers.OpenBabelFileParser" in module_names
+    assert "molop.io.logic.coords.parsers.CMLFileParser" in module_names
+    assert "molop.io.logic.vasp.input.models.VASPInputFile" in module_names
 
     assert "molop.io.logic.coords.models.XYZFile" in module_names
     assert "molop.io.logic.gaussian.input.models.GJFFile" in module_names
@@ -155,3 +163,36 @@ def test_format_transform_generator_discovers_logic_writers_recursively() -> Non
     assert "molop.io.logic.orca.log.models.ORCALogFile" in module_names
     assert "molop.io.logic.qminput_models.GJFFile" not in module_names
     assert "molop.io.logic.QM_models.G16LogFile" not in module_names
+
+
+def test_typing_and_runtime_register_the_same_writer_domains() -> None:
+    from molop.io.codec_registry import Registry
+    from molop.io.codecs.catalog import load_builtin_codecs
+
+    generator = _load_script_module("scripts/generate_chemfile_format_transform_stubs.py")
+    modules = generator._discover_writer_modules(ROOT, ROOT / "src")
+    specs = generator._extract_writer_specs(ROOT / "src", modules)
+    registry = Registry(autoload_defaults=False)
+    load_builtin_codecs(registry)
+    assert sorted((s.format_id, s.domain) for s in specs) == sorted(
+        (target, spec.domain)
+        for target, entries in registry._writers_by_format.items()
+        for spec in entries
+    )
+
+
+def test_typing_keeps_separately_registered_writer_domains(tmp_path) -> None:
+    generator = _load_script_module("scripts/generate_chemfile_format_transform_stubs.py")
+    (tmp_path / "models.py").write_text(
+        "def register(registry):\n"
+        '    register_writer(registry, "first", domain="file", file_cls=Document, frame_cls=DocRecord)\n'
+        '    register_writer(registry, "first", domain="frame", frame_cls=Record)\n'
+        '    register_writer(registry, "second", domain="frame", frame_cls=Model)\n',
+        encoding="utf-8",
+    )
+    specs = generator._extract_writer_specs(tmp_path, ["models"])
+    assert [(s.format_id, s.domain, s.frame_cls_name) for s in specs] == [
+        ("first", "file", "DocRecord"),
+        ("first", "frame", "Record"),
+        ("second", "frame", "Model"),
+    ]

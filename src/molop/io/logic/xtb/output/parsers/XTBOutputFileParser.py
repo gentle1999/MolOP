@@ -183,6 +183,7 @@ class XTBOutputFileParserMixin:
                     setattr(chem_file, field, deepcopy(value))
         for field in (
             "status",
+            "qm_software_version",
             "geometry_optimization_status",
             "gradient_norm",
             "gradient_norm_threshold",

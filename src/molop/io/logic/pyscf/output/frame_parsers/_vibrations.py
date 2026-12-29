@@ -155,13 +155,15 @@ def _thermo(block: str, temperatures: list[float]) -> ThermalInformations | None
         for term, v in zip(("translational", "rotational", "vibrational"), parts[-3:], strict=True):
             data[f"{term}_{quantity}"] = v * unit
     if rotation := _ROT.search(block):
-        data["rotational_constants"] = (
-            np.asarray(rotation["values"].split(), dtype=float) * atom_ureg.gigahertz
-        )
+        # PySCF explicitly prints inf for the singular axis of a linear molecule.
+        tokens = rotation["values"].split()
+        constants = [number(token) for token in tokens]
+        if all(isfinite(v) or s == "inf" for v, s in zip(constants, tokens, strict=True)):
+            data["rotational_constants"] = np.asarray(constants) * atom_ureg.gigahertz
     if symmetry := _SYMMETRY.search(block):
         data["rotational_symmetry_number"] = int(symmetry["n"])
-    if qrrho := _QRRHO.search(block):
-        data["rotor_reference_frequency"] = number(qrrho["freq"]) * atom_ureg.cm_1
+    if (qrrho := _QRRHO.search(block)) and isfinite(frequency := number(qrrho["freq"])):
+        data["rotor_reference_frequency"] = frequency * atom_ureg.cm_1
     if temperatures:
         data["vibrational_temperatures"] = np.asarray(temperatures) * atom_ureg.kelvin
         data["vibrational_temperature_mode_indices"] = list(range(len(temperatures)))

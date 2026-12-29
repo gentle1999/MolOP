@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cml xmlns="http://www.xml-cml.org/schema">
+  <molecule id="water" formalCharge="0" spinMultiplicity="1">
+    <atomArray>
+      <atom id="o1" elementType="O" x3="0.000000" y3="0.000000" z3="0.000000"/>
+      <atom id="h1" elementType="H" x3="0.000000" y3="0.000000" z3="0.960000"/>
+      <atom id="h2" elementType="H" x3="0.929422" y3="0.000000" z3="-0.240365"/>
+    </atomArray>
+    <bondArray>
+      <bond id="b1" atomRefs2="o1 h1" order="1"/>
+      <bond id="b2" atomRefs2="o1 h2" order="1"/>
+    </bondArray>
+  </molecule>
+</cml>

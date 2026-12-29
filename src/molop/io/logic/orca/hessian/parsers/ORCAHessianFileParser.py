@@ -8,16 +8,19 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from molop.io.base_models.FileParser import BaseFileParserDisk, BaseFileParserMemory
 from molop.io.base_models.source import LocatedSourceSegment, LocatedTextBlock
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
+from molop.io.logic.orca.hessian.frame_models.ORCAHessianFileFrame import (
+    ORCAHessianFileFrameDisk,
+    ORCAHessianFileFrameMemory,
+)
 from molop.io.logic.orca.hessian.frame_parsers._orca_hessian import check_orca_hessian
 from molop.io.logic.orca.hessian.frame_parsers.ORCAHessianFileFrameParser import (
     ORCAHessianFileFrameParserDisk,
     ORCAHessianFileFrameParserMemory,
 )
-from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import (
-    ORCALogFileFrameDisk,
-    ORCALogFileFrameMemory,
+from molop.io.logic.orca.hessian.models.ORCAHessianFile import (
+    ORCAHessianFileDisk,
+    ORCAHessianFileMemory,
 )
-from molop.io.logic.orca.log.models.ORCALogFile import ORCALogFileDisk, ORCALogFileMemory
 
 
 if TYPE_CHECKING:
@@ -42,19 +45,21 @@ class ORCAHessianFileParserMixin:
 class ORCAHessianFileParserMemory(
     ORCAHessianFileParserMixin,
     BaseFileParserMemory[
-        ORCALogFileMemory, ORCALogFileFrameMemory, ORCAHessianFileFrameParserMemory
+        ORCAHessianFileMemory, ORCAHessianFileFrameMemory, ORCAHessianFileFrameParserMemory
     ],
 ):
-    _chem_file = ORCALogFileMemory
+    _chem_file = ORCAHessianFileMemory
     _frame_parser = ORCAHessianFileFrameParserMemory
 
 
 class ORCAHessianFileParserDisk(
     ORCAHessianFileParserMixin,
-    BaseFileParserDisk[ORCALogFileDisk, ORCALogFileFrameDisk, ORCAHessianFileFrameParserDisk],
+    BaseFileParserDisk[
+        ORCAHessianFileDisk, ORCAHessianFileFrameDisk, ORCAHessianFileFrameParserDisk
+    ],
 ):
     allowed_formats = (".hess",)
-    _chem_file = ORCALogFileDisk
+    _chem_file = ORCAHessianFileDisk
     _frame_parser = ORCAHessianFileFrameParserDisk
 
 

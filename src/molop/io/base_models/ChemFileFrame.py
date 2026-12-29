@@ -17,13 +17,13 @@ import numpy as np
 import numpy.typing as npt
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, PrivateAttr, computed_field, model_validator
+from pydantic import ConfigDict, Field, PrivateAttr, computed_field, model_validator
 from rdkit import Chem
 from rdkit.Chem import rdChemReactions
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
-from molop.io._output_paths import check_model_output_paths, write_rendered_files
+from molop.io._output_paths import check_model_output_paths
 from molop.io.base_models.data_classes.thermochemistry import RotationalConstants
 from molop.io.base_models.data_classes.vibrations import compatible_mode_count
 from molop.io.base_models.DataClasses import (
@@ -64,7 +64,6 @@ from molop.io.base_models.source import (
 )
 from molop.io.base_models.summary import SummaryDict, summary_column, summary_item
 from molop.io.base_models.timing import WallTimeAliasMixin, resolve_wall_time
-from molop.structure.serialization import create_bond_double_property_list, rdmol_to_xyz, sdf_block
 from molop.structure.ts_analysis import (
     VibrationSamplingMethod,
     generate_vibration_geometries,
@@ -75,7 +74,12 @@ from molop.structure.ts_analysis import (
 from molop.structure.ts_analysis import (
     bond_change_pairs as _bond_change_pairs,
 )
-from molop.structure.ts_export import endpoint_paths, export_ts_endpoints
+from molop.structure.ts_export import (
+    DEFAULT_ENDPOINT_FORMAT,
+    EndpointFormat,
+    endpoint_paths,
+    export_ts_endpoints,
+)
 from molop.structure.validation import check_crowding
 from molop.unit import atom_ureg
 from molop.utils.progressbar import NativeReconstructionConcurrencyError
@@ -248,6 +252,8 @@ ChemFileFrame = TypeVar("ChemFileFrame", bound="BaseChemFileFrame")
 
 
 class BaseChemFileFrame(Molecule, Generic[ChemFileFrame]):
+    model_config = ConfigDict(defer_build=True)
+
     frame_id: int = Field(default=0, description="Frame ID")
     frame_content: str = Field(default="", repr=False, exclude=True)
     comments: CommentContainer = Field(
@@ -401,7 +407,8 @@ class BaseQMInputFrame(BaseCoordsFrame[ChemFileFrame]):
     _input_projection: tuple[Any, ...] | None = PrivateAttr(default=None)
 
     def _remember_input_projection(self) -> None:
-        self._input_projection = self._structure_state()[0]
+        if self._structure_tracking_ready:
+            self._input_projection = self._structure_state()[0]
 
     def _input_geometry_edits(self) -> dict[str, Any]:
         if self._input_projection is None:
@@ -804,92 +811,15 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
         graph = self._usable_rdmol()
         if graph is None:
             return None
-        if self.source_to_topology_atom_permutation != list(range(len(self.atoms))) and (
-            (embed_populations and self.charge_spin_populations)
-            or (embed_bond_orders and self.bond_orders)
-            or (embed_nmr and self.nmr is not None and self.nmr.shielding_tensors)
-        ):
-            raise ValueError("Embedding QM properties requires verified source atom order")
-        rwmol = Chem.RWMol(graph)
-        if embed_populations and self.charge_spin_populations is not None:
-            for population, series in self.charge_spin_populations.population_items():
-                for atom_idx, pop in enumerate(series.values):
-                    rwmol.GetAtomWithIdx(atom_idx).SetDoubleProp(
-                        f"{population}_by_{self.qm_software}".upper(), pop
-                    )
-                Chem.CreateAtomDoublePropertyList(
-                    rwmol, f"{population}_by_{self.qm_software}".upper()
-                )
-        if embed_bond_orders and self.bond_orders is not None:
-            for bond_order, record in self.bond_orders.bond_order_items():
-                name = f"{bond_order}_by_{self.qm_software}".upper()
-                for bond in rwmol.GetBonds():
-                    val = float(record.values[bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()])
-                    if np.isfinite(val):
-                        bond.SetDoubleProp(name, val)
-                    elif bond.HasProp(name):
-                        bond.ClearProp(name)
-                create_bond_double_property_list(rwmol, name)
-        if embed_nmr and self.nmr is not None and self.nmr.shielding_tensors:
-            software_label = self.qm_software or "UNKNOWN"
-            property_suffix = f"BY_{software_label}".upper()
-            numeric_property_names: set[str] = set()
-            string_property_names: set[str] = set()
-            tensor_labels = (
-                ("XX", "XY", "XZ"),
-                ("YX", "YY", "YZ"),
-                ("ZX", "ZY", "ZZ"),
-            )
+        from molop.io.codecs.sdf_codec import embed_qm_properties
 
-            if self.nmr.gauge:
-                rwmol.SetProp(f"NMR_GAUGE_{property_suffix}", self.nmr.gauge)
-
-            for shielding in self.nmr.shielding_tensors:
-                atom = rwmol.GetAtomWithIdx(shielding.atom_index)
-                numeric_properties: dict[str, float] = {}
-                if shielding.isotropic is not None:
-                    numeric_properties["NMR_SHIELDING_ISOTROPIC_PPM"] = float(
-                        shielding.isotropic.m_as("ppm")
-                    )
-                if shielding.anisotropy is not None:
-                    numeric_properties["NMR_SHIELDING_ANISOTROPY_PPM"] = float(
-                        shielding.anisotropy.m_as("ppm")
-                    )
-                if shielding.principal_values is not None:
-                    for principal_index, value in enumerate(
-                        shielding.principal_values.m_as("ppm"), start=1
-                    ):
-                        numeric_properties[
-                            f"NMR_SHIELDING_PRINCIPAL_VALUE_{principal_index}_PPM"
-                        ] = float(value)
-                tensor = np.asarray(shielding.shielding_tensor.m_as("ppm"), dtype=float)
-                for row_index, row_labels in enumerate(tensor_labels):
-                    for column_index, component_label in enumerate(row_labels):
-                        numeric_properties[f"NMR_SHIELDING_TENSOR_{component_label}_PPM"] = float(
-                            tensor[row_index, column_index]
-                        )
-
-                for property_name, value in numeric_properties.items():
-                    full_name = f"{property_name}_{property_suffix}"
-                    atom.SetDoubleProp(full_name, value)
-                    numeric_property_names.add(full_name)
-
-                string_properties = {
-                    "NMR_SHIELDING_ANISOTROPY_CONVENTION": shielding.anisotropy_convention,
-                    "NMR_SHIELDING_ORIENTATION": shielding.orientation,
-                }
-                for property_name, value in string_properties.items():
-                    if value is None:
-                        continue
-                    full_name = f"{property_name}_{property_suffix}"
-                    atom.SetProp(full_name, value)
-                    string_property_names.add(full_name)
-
-            for property_name in sorted(numeric_property_names):
-                Chem.CreateAtomDoublePropertyList(rwmol, property_name)
-            for property_name in sorted(string_property_names):
-                Chem.CreateAtomStringPropertyList(rwmol, property_name)
-        return rwmol.GetMol()
+        return embed_qm_properties(
+            self,
+            graph,
+            embed_populations=embed_populations,
+            embed_bond_orders=embed_bond_orders,
+            embed_nmr=embed_nmr,
+        )
 
     def to_population_embedded_SDF_block(
         self,
@@ -916,10 +846,9 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
         Returns:
             str: The SDF block with population embedded properties.
         """
-        graph = self.qm_embedded_rdmol(embed_populations, embed_bond_orders, embed_nmr)
-        if graph is None:
-            return ""
-        return sdf_block(graph, reconstructed=self.topology_reconstruction_status == "succeeded")
+        from molop.io.codecs.sdf_codec import render_population_sdf
+
+        return render_population_sdf(self, embed_populations, embed_bond_orders, embed_nmr)
 
     def to_population_embedded_SDF_file(
         self,
@@ -939,13 +868,9 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
             embed_bond_orders (bool): If True, embed the bond order properties. Defaults to True.
             embed_nmr (bool): If True, embed per-atom NMR shielding properties. Defaults to True.
         """
-        check_model_output_paths(self, [filepath])
-        block = self.to_population_embedded_SDF_block(
-            embed_populations, embed_bond_orders, embed_nmr
-        )
-        if not block:
-            raise ValueError("Cannot write an SDF without a molecular graph.")
-        write_rendered_files([(Path(filepath), block.encode("utf-8"))])
+        from molop.io.codecs.sdf_codec import write_population_sdf
+
+        write_population_sdf(self, filepath, embed_populations, embed_bond_orders, embed_nmr)
 
     def vibrate(
         self,
@@ -1309,7 +1234,7 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
         output_dir: os.PathLike[str] | str,
         *,
         prefix: str | None = None,
-        format: Literal["xyz", "sdf"] = "xyz",
+        format: EndpointFormat = DEFAULT_ENDPOINT_FORMAT,
         min_ratio: float = 0.6,
         max_ratio: float = 1.4,
         steps: int = 8,
@@ -1348,7 +1273,6 @@ class BaseCalcFrame(WallTimeAliasMixin, BaseQMInputFrame[ChemFileFrame]):
             post_rdmol,
             prefix=name_prefix,
             format=format,
-            xyz_serializer=rdmol_to_xyz,
         )
 
     def to_diff_rdmol(

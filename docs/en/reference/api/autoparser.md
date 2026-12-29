@@ -29,6 +29,7 @@ by absolute path. The report indexes this sorted list. An unmatched glob contrib
 while a missing literal path contributes one `missing` outcome.
 
 ```python
+from pathlib import Path
 from molop import AutoParser
 
 report = AutoParser(
@@ -38,14 +39,14 @@ report = AutoParser(
 )
 
 for outcome in report.outcomes:
-    print(outcome.file_path, outcome.status)
+    print(Path(outcome.file_path).name, outcome.status)
 ```
 
 ??? example "Output"
 
     ```text
-    /absolute/path/missing.out missing
-    /absolute/path/water_mp2.out ok
+    missing.out missing
+    water_mp2.out ok
     ```
 
 Outcomes use `ok`, `empty`, `missing`, `skipped`, `unsupported`, `mismatch`, or `error`. Reader
@@ -55,23 +56,24 @@ the existing successful-file `FileBatchModelDisk`.
 Use the top-level iterator when a successful-file batch should not be retained:
 
 ```python
+from pathlib import Path
 from molop import iter_parse_outcomes
 
-for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out", "water_mp2.out"], n_jobs=2):
-    print(outcome.input_index, outcome.file_path, outcome.status)
+for outcome in iter_parse_outcomes(["water_mp2.out", "missing.out", "water_mp2.out"], n_jobs=1):
+    print(outcome.input_index, Path(outcome.file_path).name, outcome.status)
 ```
 
 ??? example "Output"
 
     ```text
-    0 /absolute/path/water_mp2.out ok
-    1 /absolute/path/missing.out missing
-    2 /absolute/path/water_mp2.out ok
+    0 water_mp2.out ok
+    1 missing.out missing
+    2 water_mp2.out ok
     ```
 
-This is one possible output order. Results arrive in completion order. Here `input_index` indexes paths
-expanded in caller order, including duplicates; repeated input paths produce
-repeated outcomes. Closing the iterator early releases workers and the result stream. Set
-`fail_fast=True` to raise `BatchParseError` at the first non-`ok` result and cancel remaining work.
+This example uses `n_jobs=1` for reproducible order. With parallel parsing, outcomes arrive
+as workers finish. `input_index` refers to the paths expanded in caller order. A repeated path
+still has its own index and outcome. Close the iterator to release workers if you stop early.
+With `fail_fast=True`, the first non-`ok` result raises `BatchParseError` and cancels the remaining work.
 
 ::: molop.AutoParser

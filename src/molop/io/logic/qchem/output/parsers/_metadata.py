@@ -12,17 +12,18 @@ from molop.io.base_models.source import (
     normalize_locator_line_endings,
     normalize_parser_line_endings,
 )
+from molop.io.codec_exceptions import ParseError
 from molop.io.logic.qchem.output._shared import ELECTRONS
 from molop.io.logic.qchem.output.locators import ORIENTATION, VERSION, principal_output
 from molop.io.logic.qchem.output.parsers._paths import reported_path_type
 from molop.io.logic.qchem.requests import model_fields, request_fields, settings
+from molop.io.logic.qm.molecular_input import charge_spin
 
 
 _BLOCK = MolOPPattern(
     content_pattern=r"(?is)^[ \t]*\$(?P<name>\w+)\b(?P<body>.*?)^[ \t]*\$end\b",
     content_repeat=0,
 )
-_STATE = MolOPPattern(content_pattern=r"(?P<charge>[+-]?\d+)[,\s]+(?P<mult>[1-9]\d*)\b")
 _BASIS = MolOPPattern(content_pattern=r"(?i)^[ \t]*Requested basis set is +(?P<name>\S+)")
 _REFERENCE = MolOPPattern(
     content_pattern=r"(?i)\b(?:An? )?(?P<spin>unrestricted|restricted(?: open.shell)?) (?:Hartree-Fock )?SCF calculation"
@@ -65,12 +66,19 @@ def read_input(state: QChemMetadataState) -> dict[str, Any]:
     }
     state.blocks = blocks
     state.rem = settings(blocks.get("rem", ""))
-    molecule = blocks.get("molecule", "")
-    if molecule_state := _STATE.match(molecule):
-        data["charge"] = int(molecule_state.group("charge"))
-        data["multiplicity"] = int(molecule_state.group("mult"))
-    elif molecule.lower().startswith("read"):
-        data["_read_molecule"] = True
+    # Use the same complete state line as the input reader. A READ with
+    # an external path cannot inherit the preceding calculation's state.
+    for raw in blocks.get("molecule", "").splitlines():
+        line = raw.partition("!")[0].partition("#")[0].strip()
+        if not line:
+            continue
+        if molecule_state := charge_spin(line):
+            data["charge"], data["multiplicity"] = molecule_state
+        elif line.lower() == "read":
+            data["_read_molecule"] = True
+        elif line.split(maxsplit=1)[0].lower() != "read" and line != "--":
+            raise ParseError("Invalid Q-Chem molecular charge and multiplicity")
+        break
     return data
 
 

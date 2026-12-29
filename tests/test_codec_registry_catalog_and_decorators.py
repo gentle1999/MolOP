@@ -4,7 +4,208 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("module", ["molop.io.codec_registry", "molop.io.codecs"])
+@pytest.mark.parametrize("domain", ["disk", "text", "bytes"])
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("plain", ["first"]),
+        ("confirmed", ["second"]),
+        ("deferred", ["first", "second"]),
+        ("fallback", ["first"]),
+        ("explicit", ["first"]),
+    ],
+)
+def test_reader_controls_automatic_detection(monkeypatch, tmp_path, domain, case, expected):
+    from molop import AutoBytesParser, AutoFileParser, AutoTextParser
+    from molop.io import codec_registry
+    from molop.io.codec_types import ReaderDetection
+
+    # Use a real parser behind both plugin IDs to exercise all three public paths.
+    xyz = codec_registry.select_reader("example.xyz", hint_format="xyz")[0]
+    registry = codec_registry.Registry(autoload_defaults=False)
+    monkeypatch.setattr(codec_registry, "default_registry", registry)
+    calls = []
+    probes = []
+    text = "1\nheader\nHe 0 0 0\n"
+
+    class Reader:
+        extensions = frozenset({".xyz"})
+
+        def __init__(self, fmt, priority):
+            self.format_id = fmt
+            self.priority = priority
+
+        def read(self, path, **kwargs):
+            calls.append(self.format_id)
+            return xyz.read(path, **kwargs)
+
+        def read_text(self, source, **kwargs):
+            calls.append(self.format_id)
+            return xyz.read_text(source, **kwargs)
+
+        def read_bytes(self, source, **kwargs):
+            calls.append(self.format_id)
+            return xyz.read_bytes(source, **kwargs)
+
+    def confirm(header):
+        probes.append(header)
+        return case in {"confirmed", "explicit"}
+
+    first = Reader("first", 100)
+    first.detection = ReaderDetection(defer_result=lambda value: case in {"deferred", "fallback"})
+    registry.register_reader(first)
+    registry.register_reader_factory(
+        lambda: Reader("second", 1),
+        format_id="second",
+        extensions={".xyz"},
+        priority=1,
+        detection=ReaderDetection(confirm_header=confirm, fallback_only=case == "fallback"),
+    )
+    detection = "first" if case == "explicit" else "auto"
+    raw = text.replace("\n", "\r\n").encode("utf-8-sig")
+    if domain == "disk":
+        path = tmp_path / "input.xyz"
+        path.write_bytes(raw)
+        job = AutoFileParser(path, parser_detection=detection)
+    elif domain == "text":
+        job = AutoTextParser(text, parser_detection=detection)
+    else:
+        job = AutoBytesParser(raw, parser_detection=detection)
+    assert job[0].atoms == [2]
+    assert calls == expected
+    assert probes == ([] if case == "explicit" else [text])
+
+
+def test_header_confirmation_is_lazy_bounded_and_shared_by_candidates():
+    from molop.io.codec_registry import Registry, confirmed_format
+    from molop.io.codec_types import ReaderDetection
+
+    def unused():
+        pytest.fail("Checking reader declarations must not construct a parser")
+
+    reg = Registry(autoload_defaults=False)
+    reg.register_reader_factory(unused, format_id="ordinary", extensions=[".x"])
+    reg.register_reader_factory(unused, format_id="other", extensions=[".x"])
+    assert confirmed_format(reg.select_reader("source.x"), unused) is None
+    attempts = []
+
+    def broken(header):
+        attempts.append(header)
+        raise ValueError("inconclusive header")
+
+    for name, probe in (("broken", broken), ("decisive", lambda header: header == "example")):
+        reg.register_reader_factory(
+            unused,
+            format_id=name,
+            extensions=[".x"],
+            detection=ReaderDetection(confirm_header=probe),
+        )
+    prefixes = iter(["example"])
+    assert confirmed_format(reg.select_reader("source.x"), prefixes.__next__) == "decisive"
+    assert attempts == ["example"]
+
+
+def test_unmatched_memory_reader_requires_its_own_confirmed_header():
+    from molop.io.codec_registry import Registry
+    from molop.io.codec_types import ReaderDetection
+
+    registry = Registry(autoload_defaults=False)
+
+    def unused():
+        pytest.fail("Header detection must not instantiate a parser")
+
+    registry.register_reader_factory(
+        unused,
+        format_id="named",
+        extensions=[".x"],
+        detection=ReaderDetection(confirm_header=lambda text: text.startswith("named")),
+    )
+    registry.register_unmatched_reader(
+        unused,
+        format_id="fallback",
+        detection=ReaderDetection(confirm_header=lambda text: text.endswith("tagged")),
+    )
+    readers = registry.select_memory_reader()
+    assert [r.format_id for r in readers] == ["named"]
+    assert not registry.confirmed_memory_readers(readers, lambda: "plain")
+    for text, expected in [("named and tagged", "named"), ("tagged", "fallback")]:
+        prefixes = iter([text])
+        (chosen,) = registry.confirmed_memory_readers(readers, prefixes.__next__)
+        assert chosen.format_id == expected
+
+
+def test_writer_declarations_follow_the_selected_codec_and_domain():
+    from molop.io.codec_exceptions import (
+        ConversionError,
+        MissingExportData,
+        MissingOptionalDependencyError,
+    )
+    from molop.io.codec_registry import Registry
+    from molop.io.codec_types import StructureLevel
+    from molop.io.codecs.writer_requirements import ATOMS, GRAPH, WriterMode
+    from molop.io.export_report import collect_writer_diagnostics
+    from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameMemory
+
+    class Legacy:
+        # Using a built-in class for rendering does not opt a plugin into its options.
+        frame_cls = XYZFileFrameMemory
+
+        def write(self, value, *, label="old", **kwargs):
+            return label, kwargs
+
+    class Declared(Legacy):
+        writer_requirements = (WriterMode("sites", (ATOMS,), required_args=("label",)),)
+
+    class Graph(Legacy):
+        accepts_frame_data = True
+        writer_requirements = (WriterMode("molecule", (GRAPH,), extra_args=("style",)),)
+
+        def write(self, value, **kwargs):
+            if value is None:
+                raise ConversionError("Cannot form a graph")
+            return super().write(value, **kwargs)
+
+    def unavailable():
+        raise MissingOptionalDependencyError("optional codec")
+
+    reg = Registry(autoload_defaults=False)
+    for factory, domain, level, priority in (
+        (Legacy, "file", StructureLevel.COORDS, 1),
+        (Declared, "frame", StructureLevel.COORDS, 1),
+        (Graph, "frame", StructureLevel.GRAPH, 2),
+        (unavailable, "frame", StructureLevel.GRAPH, 3),
+    ):
+        reg.register_writer_factory(
+            factory, format_id="custom", domain=domain, required_level=level, priority=priority
+        )
+    assert reg.get_writer_requirements("custom") == ()
+    assert reg.write("custom", object(), own_option=True) == ("old", {"own_option": True})
+    assert reg.get_writer_requirements(" CUSTOM ", domain="frame") == Graph.writer_requirements
+    assert reg.write_frame("custom", object(), style="short") == ("old", {"style": "short"})
+    with pytest.raises(TypeError, match="label"):
+        reg.write_frame("custom", object(), label="bad")
+    assert (
+        reg.get_writer_requirements("custom", domain="frame", graph_policy="coords")
+        == Declared.writer_requirements
+    )
+    with pytest.raises(MissingExportData) as exc:
+        reg.write_frame("custom", object(), graph_policy="coords")
+    assert exc.value.fields == ("label",)
+    assert reg.write_frame("custom", object(), graph_policy="coords", label="text") == ("text", {})
+    with collect_writer_diagnostics() as diagnostics, pytest.raises(MissingExportData):
+        reg.write_frame("custom", None)
+    assert tuple(diagnostics.modes) == Declared.writer_requirements
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "molop.io.codec_registry",
+        "molop.io.codecs",
+        "molop.io.codecs.writer_requirements",
+        "molop.io.codecs._shared.frame_data",
+    ],
+)
 def test_import_defers_codec_loading_and_plugin_discovery(module: str) -> None:
     subprocess.run(
         [
@@ -31,7 +232,38 @@ for name in ("catalog", "cml_codec", "openbabel_reader", "builtin_readers", "bui
     )
 
 
-def test_registry_deterministic_order_same_priority() -> None:
+def test_discovery_defers_format_schemas_until_first_use(tmp_path):
+    # Run in a fresh interpreter so earlier parses cannot warm the schema cache.
+    path = tmp_path / "helium.xyz"
+    path.write_text("1\nhelium\nHe 0 0 0\n")
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from molop import AutoFileParser
+from molop.io.codec_registry import get_supported_writer_formats
+from molop.io.logic.coords.frame_models.XYZFileFrame import XYZFileFrameDisk
+from molop.io.logic.coords.frame_parsers.XYZFileFrameParser import XYZFileFrameParserDisk
+from molop.io.logic.coords.models.XYZFile import XYZFileDisk
+from molop.io.logic.coords.parsers.XYZFileParser import XYZFileParserDisk
+from molop.io.logic.gaussian.log.frame_models.G16LogFileFrame import G16LogFileFrameDisk
+
+assert "xyz" in get_supported_writer_formats()
+xyz = (XYZFileDisk, XYZFileFrameDisk, XYZFileParserDisk, XYZFileFrameParserDisk)
+assert not any(model.__pydantic_complete__ for model in xyz)
+assert AutoFileParser(sys.argv[1])[0].atoms == [2]
+assert all(model.__pydantic_complete__ for model in xyz)
+assert not G16LogFileFrameDisk.__pydantic_complete__
+""",
+            str(path),
+        ],
+        check=True,
+    )
+
+
+def test_reader_selection_deduplicates_hints_and_breaks_ties_by_registration_order() -> None:
     from dataclasses import dataclass
     from pathlib import Path
     from typing import Any
@@ -58,44 +290,14 @@ def test_registry_deterministic_order_same_priority() -> None:
     def make_a():
         return DummyReader("a", frozenset({".x"}), 0)
 
+    assert [c.format_id for c in reg.select_reader("file.x", hint_format="a")] == ["a"]
+
     @reg.reader_factory(format_id="b", extensions={".x"}, priority=0)
     def make_b():
         return DummyReader("b", frozenset({".x"}), 0)
 
     codecs = reg.select_reader("file.x")
     assert [c.format_id for c in codecs] == ["a", "b"]
-
-
-def test_select_reader_dedup_hint_and_extension() -> None:
-    from dataclasses import dataclass
-    from pathlib import Path
-    from typing import Any
-
-    from molop.io.codec_registry import Registry
-    from molop.io.codec_types import ParseResult, StructureLevel
-
-    @dataclass
-    class DummyReader:
-        format_id: str
-        extensions: frozenset[str]
-        priority: int
-
-        def read(self, path: str | Path, **kwargs: Any) -> ParseResult[object]:
-            return ParseResult(
-                value=object(),
-                level=StructureLevel.COORDS,
-                detected_format=self.format_id,
-            )
-
-    reg = Registry(autoload_defaults=False)
-
-    @reg.reader_factory(format_id="foo", extensions={".x"}, priority=0)
-    def make_foo():
-        return DummyReader("foo", frozenset({".x"}), 0)
-
-    codecs = reg.select_reader("file.x", hint_format="foo")
-    assert len(codecs) == 1
-    assert codecs[0].format_id == "foo"
 
 
 def test_default_activation_discovers_plugins_only_once() -> None:
@@ -144,13 +346,10 @@ def test_catalog_builtin_scan_orders_and_dedups(monkeypatch) -> None:
         ],
     )
     monkeypatch.setattr(catalog, "_register_module_codecs", lambda name, reg: calls.append(name))
-    monkeypatch.setattr(
-        catalog, "_register_openbabel_fallback", lambda reg: calls.append("openbabel")
-    )
 
     reg = Registry(autoload_defaults=False)
     catalog.load_builtin_codecs(reg)
-    assert calls == ["molop.io.codecs.readers.a", "molop.io.codecs.readers.b", "openbabel"]
+    assert calls == ["molop.io.codecs.readers.a", "molop.io.codecs.readers.b"]
 
 
 def test_catalog_builtin_scan_discovers_logic_recursively() -> None:
@@ -166,7 +365,16 @@ def test_catalog_builtin_scan_discovers_logic_recursively() -> None:
     assert "molop.io.logic.gaussian.input.models.GJFFile" in module_names
     assert "molop.io.logic.gaussian.log.models.G16LogFile" in module_names
     assert all(not part.startswith("_") for name in module_names for part in name.split("."))
-    assert all(name.rsplit(".", 1)[-1].endswith(("File", "FileParser")) for name in module_names)
+    assert "molop.io.logic.coords.models.CMLFile" in module_names
+    assert "molop.io.codecs.cml_codec" not in module_names
+    assert "molop.io.logic.coords.parsers.CMLFileParser" in module_names
+    assert "molop.io.logic.coords.parsers.OpenBabelFileParser" in module_names
+    for name in module_names:
+        assert name.startswith("molop.io.logic."), name
+        _, role, module = name.rsplit(".", 2)
+        assert (role == "models" and module.endswith("File")) or (
+            role == "parsers" and module.endswith("FileParser")
+        ), name
 
 
 def test_catalog_builtin_scan_missing_register_fails(monkeypatch) -> None:
@@ -247,7 +455,7 @@ def test_new_registries_are_independent_even_if_python_reuses_an_address(monkeyp
     one, two = Registry(), Registry()
     for registry in (one, two):
         assert "sdf" in registry.get_supported_writer_formats()
-        assert registry._openbabel_fallback_factory is not None
+        assert registry.select_reader("unmatched.unknown")[-1].format_id == "openbabel"
         assert len(registry.select_reader("m.xyz", hint_format="xyz")) == 1
     assert plugins == [one, two]
 
@@ -293,20 +501,23 @@ def test_builtin_registration_failure_can_retry_without_duplicate_codecs(monkeyp
     from molop.io.codecs import catalog
 
     registry = Registry()
-    catalog_register = catalog._register_openbabel_fallback
+    catalog_register = catalog._register_module_codecs
+    last_module = max(catalog._discover_builtin_codec_module_names())
 
-    def fail_after_register(reg):
-        catalog_register(reg)
-        raise RuntimeError("late registration failure")
+    def fail_after_register(module, reg):
+        catalog_register(module, reg)
+        if module == last_module:
+            assert reg._unmatched_reader is not None
+            raise RuntimeError("late registration failure")
 
     with monkeypatch.context() as context:
-        context.setattr(catalog, "_register_openbabel_fallback", fail_after_register)
+        context.setattr(catalog, "_register_module_codecs", fail_after_register)
         with pytest.raises(RuntimeError, match="late registration failure"):
             registry.ensure_default_codecs_registered()
     assert not registry._readers_by_format and not registry._writers_by_format
-    assert registry._openbabel_fallback_factory is None
+    assert registry._unmatched_reader is None
     assert len(registry.select_reader("m.xyz", hint_format="xyz")) == 1
-    assert registry._openbabel_fallback_factory is not None
+    assert registry.select_reader("unmatched.unknown")[-1].format_id == "openbabel"
 
 
 def test_failed_entry_point_does_not_leave_partial_readers_or_writers(monkeypatch):

@@ -9,7 +9,6 @@ from typing import Any, ClassVar, cast
 
 from molop.io.base_models.DataClasses import MolecularOrbitals, Wavefunction
 from molop.io.base_models.FileParser import _HasFileParseMethod
-from molop.io.base_models.FrameParser import FrameParseContext
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import (
     DecodedSource,
@@ -21,6 +20,7 @@ from molop.io.codec_types import ParseOptions
 from molop.io.logic.gaussian.fchk.output.locators import locate_fchk_content
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     extract_fchk_atomic_masses,
+    extract_fchk_connectivity,
     extract_fchk_derivatives,
     extract_fchk_energies,
     extract_fchk_orbital_fields,
@@ -28,16 +28,18 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     extract_fchk_populations,
     extract_fchk_state,
     extract_fchk_structure,
+    merge_fchk_connectivity,
     parse_fchk_frame_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
+    FCHK_FORMATS,
     FCHKHeader,
     FCHKRecord,
     ensure_fchk_content,
     fchk_producer,
     parse_fchk_header,
 )
-from molop.io.logic.qm.sidecars import CUBE, MOLDEN, WFN, CompanionReader, QMSidecars
+from molop.io.logic.qm.sidecars import CompanionReader
 
 
 def checkpoint_records(text: str, *, structure_only: bool) -> dict[str, Any]:
@@ -60,9 +62,13 @@ class CheckpointReader:
     describe: Callable[[FCHKHeader], dict[str, Any]]
     spatial_orbitals: Callable[[FCHKHeader, Wavefunction], MolecularOrbitals | None] | None = None
 
-    def check(self, text: str) -> None:
-        ensure_fchk_content(text)
-        if fchk_producer(text) != self.program:
+    def check(self, text: str, *, partial: bool = False) -> None:
+        ensure_fchk_content(text, partial=partial)
+        producer = fchk_producer(text, partial=partial)
+        if partial and not producer:
+            # The distinguishing records can follow a very large MO matrix.
+            return
+        if producer != self.program:
             raise FormatMismatchError(f"Missing {self.program} formatted checkpoint records")
 
     def header(self, text: str) -> dict[str, Any]:
@@ -78,6 +84,7 @@ class CheckpointReader:
     ) -> dict[str, Any]:
         atoms, coords = extract_fchk_structure(records)
         fields: dict[str, Any] = {"atoms": atoms, "coords": coords}
+        fields.update(extract_fchk_connectivity(records, atoms, coords))
         if evidence:
             fields["coordinate_source"] = "observed"
             fields["coordinate_provenance"] = (
@@ -140,13 +147,16 @@ class CheckpointReader:
         )
         return fields
 
-    def sidecars(self, block: str, fields: dict[str, Any], context: FrameParseContext) -> None:
-        if context.additional_data.get("source_format") == self.format_id:
-            if context.parse_options and context.parse_options.sidecars is not True:
-                raise ValueError(f"{self.format_id} does not support explicit sidecars")
-            return
-        checkpoint = CompanionReader(self.format_id, ("fchk", "fch", "fck"), self._read)
-        QMSidecars(((checkpoint, MOLDEN, WFN), (CUBE,)))(block, fields, context)
+    def companion(
+        self, *, prefer_orbitals: Callable[[Wavefunction, Wavefunction], bool] | None = None
+    ) -> CompanionReader:
+        return CompanionReader(
+            self.format_id,
+            FCHK_FORMATS,
+            self._read,
+            prefer_orbitals=prefer_orbitals,
+            merge_structure=merge_fchk_connectivity,
+        )
 
 
 class CheckpointMetadataParsePhase(Enum):
@@ -157,7 +167,7 @@ class CheckpointMetadataParsePhase(Enum):
 
 class CheckpointFileParserMixin:
     checkpoint: ClassVar[CheckpointReader]
-    allowed_formats: ClassVar[tuple[str, ...]] = (".fchk", ".fch", ".fck")
+    allowed_formats: ClassVar[tuple[str, ...]] = FCHK_FORMATS
 
     @classmethod
     def _quick_check_file_format(cls, file_content: str) -> None:
@@ -165,8 +175,7 @@ class CheckpointFileParserMixin:
 
     @classmethod
     def _quick_check_file_prefix(cls, prefix: str) -> None:
-        # The distinguishing records can follow a very large MO matrix.
-        ensure_fchk_content(prefix, partial=True)
+        cls.checkpoint.check(prefix, partial=True)
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
         return locate_fchk_content(file_content)

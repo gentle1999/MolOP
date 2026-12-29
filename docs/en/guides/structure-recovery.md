@@ -3,6 +3,12 @@
 Recover bonds, bond orders, formal charges, and radical states from elements, three-dimensional
 coordinates, charge, and multiplicity.
 
+A [CML](../reference/formats/cml.md) file with an explicit bond table, an SDF/MOL record
+or a SMILES string can supply its own graph. Look for `frame.topology_reconstruction_status == "provided"`
+before requesting reconstruction. For CML, the reader retains the supplied bonds, orders,
+formal charges, hydrogen counts and supported stereochemistry. A coordinate-only CML record
+can still need graph reconstruction.
+
 When a graph is already available, `Molecule.from_rdmol(mol)` preserves it. For an RDKit
 molecule without a conformer, `coords.shape` is `(0, 3)` and SMILES remains available.
 XYZ export requires a position for every atom. Drawing coordinates in the serialized
@@ -22,16 +28,22 @@ To let MolGR infer connectivity from coordinates, omit `bonds` in `Molecule.from
 
 ## Metal-complex example
 
-The example is a Gaussian 16 single-point calculation:
-[download `mn_complex_sp.log`](../../assets/examples/mn_complex_sp.log). The source has no molecular
-graph; MolOP invokes MolGR when `frame.rdmol` is first accessed.
+Extract the [quickstart archive](../../assets/examples/quickstart.zip). The Gaussian single-point
+calculation of a manganese complex and the xTB optimization both provide coordinates.
+Check the graph reconstruction status of both files, then inspect the manganese dative bonds.
 
 ```python
 from rdkit import Chem
 
 from molop import AutoParser
 
-frame = AutoParser("mn_complex_sp.log", n_jobs=1)[0][-1]
+batch = AutoParser("jobs/*", n_jobs=1)
+for name in ("jobs/xtb_opt.out", "jobs/mn_complex_sp.log"):
+    frame = batch[name][-1]
+    graph = frame.rdmol
+    print(name, frame.topology_reconstruction_status, graph.GetNumAtoms() if graph else None)
+
+frame = batch["jobs/mn_complex_sp.log"][-1]
 mol = frame.rdmol
 
 if mol is None:
@@ -50,6 +62,8 @@ print(frame.topology_reconstruction_backend, frame.topology_reconstruction_statu
 ??? example "Real output and molecular graph"
 
     ```text
+    jobs/xtb_opt.out succeeded 13
+    jobs/mn_complex_sp.log succeeded 32
     C12H15MnO3P+
     32 atoms, 36 bonds
     Mn charge +1, degree 8
@@ -66,37 +80,87 @@ print(frame.topology_reconstruction_backend, frame.topology_reconstruction_statu
     | RDKit `DetermineBonds(charge=1)` | - | - | Raises `ValueError` because Mn has no predefined valence |
     | MolGR | 36 | 8 `DATIVE` bonds | Also recovers ligand bond orders, formal charges, and coordination bonds |
 
-    The SVG is generated from the three real molecular objects for the same calculation with
-    MolOP's default `rdkit-dof` drawer. The script does not edit SVG paths by hand.
+    All three panels use the same coordinates and viewing angle. The XYZ panel shows one
+    element label per atom, including every hydrogen. The other two panels show how RDKit
+    and MolGR connect those atoms.
 
-The distinction is not whether 36 atom pairs can be connected, but which chemical semantics are
-recovered. RDKit can connect atoms by distance but cannot assign a valence to Mn. MolGR represents
-all eight Mn-C bonds as coordination bonds while assigning ligand bond orders and charges.
+Both methods find 36 connections in this example. MolGR assigns coordination bonds
+to the eight Mn-C contacts, plus bond orders and formal charges within the ligands.
+RDKit's distance-based step only determines connectivity.
+
+## Reconstruct bonds across unit cells {#periodic}
+
+For a polymer, a single cell can contain only a repeat unit. `frame.rdmol` represents a
+finite molecule. To inspect bonds to neighboring images, use `frame.periodic_topology`
+instead. `frame.infer_periodic_bonds()` replaces the periodic bond table with
+distance-based contacts. For bond orders, use `frame.reconstruct_periodic_bonds()`.
+The periodic graph stays separate from `frame.bonds`.
+
+Use `extras/polyacetylene.xyz` from the same archive.
+The reconstruction expands the structure, caps exposed bonds and maps MolGR's
+assignments back to the original cell. `inplace=False` leaves the input frame unchanged.
+
+```python
+from molop import AutoFileParser
+
+chain = AutoFileParser("extras/polyacetylene.xyz")[0]
+result = chain.reconstruct_periodic_bonds(inplace=False)
+periodic = result.require_success()
+print(periodic.topology.dimensionality)
+print([bond.bond_order for bond in periodic.periodic_bonds])
+print(len(chain.periodic_bonds))
+```
+
+??? example "One-dimensional chain"
+
+    ```text
+    1
+    [1.0, 2.0, 1.0, 1.0]
+    0
+    ```
+
+For unfamiliar structures, check `result.ok` before using the assignment. Inspect
+`result.issues` and `result.attempts` to see what happened at each expansion.
+With the default `inplace=True`, a successful result updates the frame's periodic bonds. See [Periodic structures](../reference/periodic.md#polyacetylene) for
+image shifts, convergence checks and examples of layers and networks.
 
 ## Configure recovery globally
 
-Use `molopconfig` to set the process defaults before the first graph request.
+Settings on `molopconfig` apply to subsequent work in the same process. To change a default, set the corresponding attribute before parsing and requesting graphs.
+
+| Attribute | Default | Purpose |
+| --- | --- | --- |
+| `graph_reconstruction_backend` | `"cpp"` | Select `"python"` to use the Python backend |
+| `reconstruction_failure_policy` | `"raise"` | Set `"return_suspicious"` to inspect suspicious candidates |
+| `make_dative_bonds` | `True` | Recover dative bonds |
+| `make_stereochemistry` | `True` | Infer stereochemistry |
+| `prewarm_topologies` | `False` | Precompute graphs in the main process |
+
+To investigate one file, override its failure policy on that parse. Check the recovery status and effective policy for the xTB structure.
 
 ```python
-from molop import molopconfig
-
-molopconfig.graph_reconstruction_backend = "python"  # default: "cpp"
-molopconfig.reconstruction_failure_policy = "return_suspicious"  # default: "raise"
-molopconfig.make_dative_bonds = False  # default: True
-molopconfig.make_stereochemistry = False  # default: True
-molopconfig.prewarm_topologies = True  # default: False
+probe = AutoFileParser(
+    "jobs/xtb_opt.out", reconstruction_failure_policy="return_suspicious"
+)[-1]
+graph = probe.rdmol
+print(probe.topology_reconstruction_status, probe.topology_reconstruction_failure_policy)
 ```
 
-For one parse, pass `reconstruction_failure_policy="return_suspicious"`.
-MolOP records the effective settings on the frame and groups frames by policy during batch recovery.
+??? example "Output"
+
+    ```text
+    succeeded return_suspicious
+    ```
+
+MolOP records the effective settings on each frame and groups frames by policy during batch recovery.
 
 With the default `"raise"` policy, MolGR reports a solver error. When you access `frame.rdmol`,
 MolOP catches the error, returns `None`, and records `failed`. The original coordinates remain
 available under both policies. Use `"return_suspicious"` to inspect a raw candidate when MolGR
 can supply one. An impossible combination of charge, electron count, and multiplicity still fails.
 
-Inspect the raw candidate through `frame.rdmol`. MolOP skips SMILES and SDF output for a
-suspicious candidate and rejects requests for Gaussian connectivity.
+Inspect the raw candidate through `frame.rdmol`. MolOP excludes suspicious graphs
+from SMILES, SDF, CML and Gaussian connectivity output.
 
 ## Optional native parallel prewarming
 
@@ -107,28 +171,20 @@ an eagerly populated parent-side cache. Existing graphs and already-attempted fr
 frames with different backend, dative-bond, or stereochemistry settings are submitted as separate
 homogeneous batches so provenance remains correct.
 
-When enabled, prewarming is used by:
+With prewarming enabled, MolOP can build graphs in the parent process for these operations.
 
-- batch `format_transform()` for graph writers (`sdf`, `smi`, `cml`);
-- Gaussian `format_transform("gjf", add_gjf_connectivity=True)`;
-- frame-level `to_summary_df()` for a file or a batch;
-- trajectory, vibration, and TS-vibration animation;
-- TS pre/post candidate inference and its summary/export paths remain lazy: these endpoints are
-  generated dynamically from each TS frame, so a fresh loky worker may reconstruct temporary
-  candidates instead of receiving a parent-built candidate map.
-- `filter_custom()` and `groupby()` callbacks. Because these callbacks are arbitrary, MolOP warms
-  every eligible frame in the input snapshot before dispatching them to loky, even when a particular
-  callback happens to inspect metadata only.
+- File and batch `format_transform()` for `sdf`, `smi`, `cml` and Gaussian inputs with
+  `add_gjf_connectivity=True`. This happens during execution. `check_export()` only
+  prepares the plan.
+- Frame summaries with `to_summary_df()` on files and batches.
+- Trajectory, vibration and TS-vibration animations.
+- `filter_custom()` and `groupby()`. A callback can inspect any frame, so MolOP
+  prewarms all eligible frames before dispatching work to loky.
 
-Source-evidence capture is deliberately graph-free: attaching source spans, hashes, parser
-provenance, and parse diagnostics never reads `frame.rdmol` and never invokes MolGR. Topology remains
-lazy and is reconstructed only when a later graph-dependent operation explicitly requests it.
-
-Operations with an enumerable source-frame set prewarm those frames with MolGR's native batch API in
-the parent before outer joblib/loky processes start only when the option is enabled. Operations that
-generate temporary graph candidates while running, such as TS endpoints, keep the normal public call
-path and may perform single-molecule lazy reconstruction inside a fresh loky worker. The worker process
-must be created by spawn/loky; a fork child is rejected by MolGR's PID guard before native code runs.
+TS endpoint inference generates temporary candidates while running. A fresh loky worker
+can reconstruct these candidates on demand, including during endpoint summary and export.
+MolGR rejects native reconstruction in a forked child. Capturing source spans, hashes,
+parser provenance and diagnostics never accesses `frame.rdmol`.
 
 This boundary also applies to explicit `threading` backends and nested parallel calls: if a callback
 tries to trigger an unprewarmed reconstruction while MolOP parallel work is active, MolOP fails fast
@@ -179,7 +235,7 @@ renders keep lazy graph behavior and do not force reconstruction merely because 
 
 | Status | Meaning |
 | --- | --- |
-| `provided` | The source format provided bonds, formal charges, and radicals |
+| `provided` | A molecular graph was supplied explicitly |
 | `succeeded` | MolGR obtained a normal coordinate-derived candidate |
 | `suspicious_fallback` | MolGR returned an unverified candidate for inspection |
 | `failed` | No RDKit molecule could be built; `rdmol` is `None` |
@@ -190,10 +246,16 @@ When MolGR reports a non-fatal item failure or suspicious fallback,
 `counts`, `details`, and cause fields. This ordinary dictionary is preserved when a prewarmed frame
 is serialized to a loky worker.
 
+For nonperiodic NH₃⁺, H₂O⁺ and HF⁺ doublets, MolOP checks the single-center
+structure if MolGR reports `NO_VALID_ORGANIC_CANDIDATE` under the default strict policy.
+Each hydrogen must have one unambiguous neighbor at a plausible distance. Charge,
+radical count and multiplicity must also pass validation. A recovered graph has
+status `succeeded` and `recovery="hydride_radical_cation"` in its diagnostics.
+The original failure is available under `molgr_failure`.
+
 ## Handle a failed frame
 
-Both frames below have the same coordinates. The first asks for a doublet state for neutral
-molecular hydrogen, which has two electrons.
+The neutral xTB molecule has an odd electron count and a multiplicity of 2. Export the final frame as XYZ and make a copy with multiplicity 1. Both frames have identical coordinates, but only the second has the correct electronic state.
 
 1. Run `reconstruct_topologies_batch` to record a result on each frame.
 2. Check `code` and `stage` for failed frames. You can still measure distances, angles, and
@@ -203,30 +265,22 @@ molecular hydrogen, which has two electrons.
 from molop import AutoTextParser
 from molop.io.base_models.Molecule import reconstruct_topologies_batch
 
-frames = AutoTextParser(
-    """2
-charge 0 multiplicity 2
-H 0 0 0
-H 0 0 0.74
-2
-charge 0 multiplicity 1
-H 0 0 0
-H 0 0 0.74
-""",
-    parser_detection="xyz",
-)
+xyz = batch["jobs/xtb_opt.out"][-1].format_transform("xyz")
+incorrect = xyz.replace("multiplicity 2", "multiplicity 1", 1)
+frames = AutoTextParser(incorrect.rstrip() + "\n" + xyz, parser_detection="xyz")
+
 reconstruct_topologies_batch(frames)
 for index, frame in enumerate(frames):
     diagnostic = frame.topology_reconstruction_diagnostics or {}
-    distance = frame.geometry_analysis([0, 1])
+    distance = round(frame.geometry_analysis([0, 1]), 4)
     print(index, frame.topology_reconstruction_status, diagnostic.get("code", "-"), distance)
 ```
 
 ??? example "Output with distances in Å and the log warning omitted"
 
     ```text
-    0 failed INVALID_ELECTRONIC_TARGET 0.74
-    1 succeeded - 0.74
+    0 failed INVALID_ELECTRONIC_TARGET 1.0288
+    1 succeeded - 1.0288
     ```
 
 Subsequent requests reuse the recorded failure. Changing coordinates, charge, or multiplicity
@@ -248,25 +302,36 @@ complexes, and distorted geometries can admit several plausible bonding assignme
 inspection.
 
 Use `probe.compare_rmsd(reference, map=[(0, 2), (1, 1), (2, 0)])` to specify atom
-correspondences. Each pair gives the zero-based probe index followed by the reference
-index. With `ignore_H=True`, use indices after hydrogen removal. You can pass a list
-of candidate mappings. Each mapping must be one-to-one.
+correspondences. The default `ignore_H=False` retains explicit hydrogens. Each pair gives
+the zero-based index in the original probe graph followed by the index in the original
+reference graph. You can supply several candidate mappings. Each must be one-to-one.
+If you explicitly set `ignore_H=True`, use the atom indices returned by RDKit’s `RemoveHs`.
 
 ## Provide charge and multiplicity
 
-Override missing source values at the parser entry point:
+Some XYZ files contain only elements and positions. Clear the comment in the previous XYZ and pass the charge and multiplicity recorded in the xTB calculation to the parser.
 
 ```python
-batch = AutoParser(
-    "radical.xyz",
-    total_charge=0,
-    total_multiplicity=2,
+lines = xyz.splitlines()
+lines[1] = ""
+original = batch["jobs/xtb_opt.out"][-1]
+job = AutoTextParser(
+    "\n".join(lines) + "\n",
+    parser_detection="xyz",
+    total_charge=original.charge,
+    total_multiplicity=original.multiplicity,
 )
-mol = batch[0][0].rdmol
+print(job[0].charge, job[0].multiplicity)
 ```
 
-These values determine the electronic state used for recovery. For SDF, MOL and SMILES,
-MolOP derives charge and multiplicity from the supplied graph, including a valid
+??? example "Restored charge and multiplicity"
+
+    ```text
+    0 2
+    ```
+
+These values determine the electronic state used for recovery. For SDF, MOL, SMILES and CML with a supplied graph,
+MolOP checks the charge and multiplicity against that graph, including a valid
 `MolOP_COUPLED_SPIN` record in SDF or MOL. Both `reset_atom_index()` and `standard_orient()`
 preserve the original charge and multiplicity. A conflicting override raises
 `ParseError` in single-file and memory parsing. To locate such errors in a batch, use
@@ -275,24 +340,29 @@ preserve the original charge and multiplicity. A conflicting override raises
 ## Check before exporting
 
 ```python
-frame = batch[0][-1]
+frame = job[0]
 mol = frame.rdmol
 
 if mol is not None and frame.topology_reconstruction_status != "suspicious_fallback":
-    print(frame.to_canonical_SMILES())
+    print(mol.GetNumAtoms(), frame.topology_reconstruction_status)
 ```
 
-??? example "Output shape (input-dependent)"
+??? example "Atom count and recovery status"
 
     ```text
-    <canonical SMILES>
+    13 succeeded
     ```
 
-Graph-level SDF, SMILES, and CML writers need a usable molecular graph. XYZ and coordinate-mode
-Gaussian/ORCA inputs can still export coordinates without preserving full topology semantics.
+To check a conversion without triggering graph recovery, use `check = frame.check_export("sdf")`.
+If MolOP must infer a finite graph from one cell, stored cross-cell bonds can block
+preflight. With just coordinates and a periodic cell, the contact search happens during
+execution. Inspect `frame.format_transform(check, return_report=True)` for failures.
+Use a periodic format for a repeating structure, or [save periodic JSON](../reference/periodic.md)
+to keep the image shifts and bond orders.
 
 ## Next steps
 
+- [Substituent replacement](substituent-replacement.md)
 - [Convert and export](conversion.md)
 - [SDF/MOL format](../reference/formats/sdf.md)
 - [Structure API](../reference/api/structure.md)

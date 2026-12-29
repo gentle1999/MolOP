@@ -599,10 +599,14 @@ def _build_geom_options(option_map: GaussianRouteOptionMap | None) -> GaussianGe
         add_gic=("addgic" in keys),
         read_all_gic=("readallgic" in keys),
         no_gic=("nogic" in keys),
-        connectivity=("connectivity" in keys),
-        mod_connectivity=("modconnectivity" in keys),
-        gen_connectivity=("genconnectivity" in keys),
-        zm_connectivity=("zmconnectivity" in keys),
+        connectivity=("connectivity" in keys or option_map.scalar_value == "connectivity"),
+        mod_connectivity=(
+            "modconnectivity" in keys or option_map.scalar_value == "modconnectivity"
+        ),
+        gen_connectivity=(
+            "genconnectivity" in keys or option_map.scalar_value == "genconnectivity"
+        ),
+        zm_connectivity=("zmconnectivity" in keys or option_map.scalar_value == "zmconnectivity"),
         distance=("distance" in keys),
         no_distance=("nodistance" in keys),
         cangle=("cangle" in keys),
@@ -782,6 +786,14 @@ def parse_gaussian_route_semantic(route: str) -> GaussianRouteSemantic:
             capabilities.append("CheckpointGeometry")
             if token_scalar_value is not None:
                 checkpoint_geometry_mode = token_scalar_value
+            token_kind = "route-modifier"
+
+        if key == "geom" and token_scalar_value in {
+            "connectivity",
+            "modconnectivity",
+            "genconnectivity",
+            "zmconnectivity",
+        }:
             token_kind = "route-modifier"
 
         if key == "geom" and token_param_map is not None:

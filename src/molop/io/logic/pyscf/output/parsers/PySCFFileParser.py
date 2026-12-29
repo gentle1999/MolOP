@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, ClassVar, cast
@@ -15,6 +15,7 @@ from molop.io.base_models.FileParser import (
 )
 from molop.io.base_models.ParseContainers import ModelParseResult
 from molop.io.base_models.source import LocatedSourceSegment
+from molop.io.codec_types import ReaderDetection
 from molop.io.codecs._shared.reader_helpers import register_parser_reader
 from molop.io.logic.pyscf.output._shared import job_status
 from molop.io.logic.pyscf.output.frame_models.PySCFFileFrame import (
@@ -53,6 +54,11 @@ class PySCFFileParserMixin:
     _assess_segment_calculation_status = True
     _geometry_optional = True
     _quick_check_file_format = staticmethod(check_pyscf_output)
+
+    @staticmethod
+    def defer_result(frames: Iterable[Any]) -> bool:
+        """A bare SCF energy line can also be a title in a complete structure file."""
+        return not any(frame.atoms for frame in frames)
 
     def _locate_segments(self, file_content: str) -> Sequence[LocatedSourceSegment]:
         return locate_pyscf_jobs(file_content)
@@ -146,4 +152,9 @@ class PySCFFileParserDisk(
 
 
 def register(registry: Registry) -> None:
-    register_parser_reader(registry, PySCFFileParserDisk, PySCFFileParserMemory)
+    register_parser_reader(
+        registry,
+        PySCFFileParserDisk,
+        PySCFFileParserMemory,
+        detection=ReaderDetection(defer_result=PySCFFileParserMixin.defer_result),
+    )

@@ -1,5 +1,6 @@
 """Numeric fields and result markers shared by file and frame parsing."""
 
+from math import isfinite
 from typing import Any
 
 from molop.io.base_models.DataClasses import Status
@@ -57,10 +58,10 @@ def job_status(text: str) -> Status:
 
 
 def timing(text: str) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
     if match := _TIMING.search(text):
-        return {
-            "wall_time": number(match.group("wall")) * atom_ureg.second,
-            "cpu_time": number(match.group("cpu")) * atom_ureg.second,
-            "cpu_time_source": "observed",
-        }
-    return {}
+        if isfinite(wall := number(match["wall"])) and wall >= 0:
+            fields["wall_time"] = wall * atom_ureg.second
+        if isfinite(cpu := number(match["cpu"])) and cpu >= 0:
+            fields.update(cpu_time=cpu * atom_ureg.second, cpu_time_source="observed")
+    return fields

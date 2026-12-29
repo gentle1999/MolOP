@@ -263,3 +263,25 @@ def test_neutral_eom_ccsd_roots(stem):
     assert (
         AutoMemoryParser(_text(stem).replace("EOMEESinglet", "EOMIP"))[0].electronic_states is None
     )
+
+
+def test_pyscf_damaged_excited_state_does_not_move_configurations():
+    text = _text("oh_td")
+    broken = text.replace("5.81410 eV", "****** eV")
+    first, second, third = AutoMemoryParser(broken)[0].electronic_states
+    assert [len(state.configurations) for state in (first, second, third)] == [1, 0, 2]
+    assert second.excitation_energy.m_as("eV") == pytest.approx(5.81410473)
+    recovered = AutoMemoryParser(text.replace("5.81410473", "1e999"))[0].electronic_states
+    assert [state.root for state in recovered] == [1, 2, 3]
+    assert recovered[1].excitation_energy.m_as("eV") == pytest.approx(5.81410)
+
+
+def test_pyscf_rotations_accept_d_exponents_and_reject_numeric_overflow():
+    text = _text("water_qrrho")
+    d = AutoMemoryParser(text.replace("817.17374", "8.1717374D+2"))[0]
+    assert d.rotation_constants.m_as("GHz")[0] == pytest.approx(817.17374)
+    invalid = text.replace("817.17374", "1e999").replace("freq0 = 100.0", "freq0 = 1e999")
+    thermo = AutoMemoryParser(invalid)[0].thermal_informations
+    assert thermo.rotational_constants is None
+    assert thermo.rotor_reference_frequency is None
+    assert thermo.entropy_model == "QRRHO" and thermo.ZPVE is not None

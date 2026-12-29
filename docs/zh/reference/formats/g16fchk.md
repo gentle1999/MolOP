@@ -11,10 +11,12 @@
 | 扩展名 | `.fchk`, `.fch`, `.fck` |
 | 读取 | 是 |
 | 写入 | 否 |
-| Registry 角色 | Reader |
-| 数据层级 | 单 frame Gaussian QM 结果和坐标 |
+| 注册角色 | 读取 |
+| 数据层级 | 单帧 Gaussian 计算结果和坐标 |
 
 ## 快速读取
+
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `gaussian/` 目录运行示例。
 
 ```python
 from molop import AutoParser
@@ -25,14 +27,19 @@ print(frame.energies.total_energy if frame.energies else None)
 print(frame.charge_spin_populations.population_names if frame.charge_spin_populations else [])
 ```
 
-??? example "输出约定"
+??? example "输出示例"
 
-    输出依次给出原子/坐标规模、可用总能量和实际存在的布居方案。
+    以甲烷检查点为例，最后一行列出文件中已有的布居分析方案。
 
-fchk 只产生一个当前几何 frame，不包含 log 中的完整优化轨迹。
+    ```text
+    5 (5, 3)
+    -40.46293447035187 hartree
+    ['mulliken_charges']
+    ```
 
-MolOP 读取 Gaussian `formchk` 生成的文本格式化检查点。解析器按 fchk 固定宽度
-record 和 `N=` 数组长度解码，不依赖字段相邻顺序；未知 record 会被跳过。
+每份 FCHK 文件提供当前几何结构的一帧数据。要读取完整的优化轨迹，请使用
+[Gaussian 日志](g16log.md)。MolOP 可读取 Gaussian `formchk` 生成的文本格式化检查点，
+按定宽记录和 `N=` 指定的数组长度读取数据，不依赖字段顺序。未知记录会跳过。
 
 原子数和原子序数必须使用整数记录。每个原子需要一个 0 至 118 的原子序数，
 以及实数记录中的三个有限笛卡尔坐标值。即使设置 `only_extract_structure=True`，
@@ -50,6 +57,19 @@ record 和 `N=` 数组长度解码，不依赖字段相邻顺序；未知 record
 | <!-- feature-area:Populations and electric response -->布居与电响应 | 部分支持 | 解析与原子数一致的 Mulliken、NPA、ESP、APT、Hirshfeld/CM5 及可用 spin population records，并解析偶极矩、packed polarizability 和四极矩。 | 只暴露 fchk 实际包含的 record；键级、超精细张量和更高阶电响应数组尚未映射。 |
 | <!-- feature-area:Vibrations, thermochemistry, and status -->振动、热化学与状态 | 部分支持 | 解析频率、约化质量、力常数、IR 强度、简正模式、thermal energy/enthalpy/free energy、Job Status 和优化完成状态。 | 完整极化率导数记录可支持拉曼活性及 P/U 退偏振比；TCE/TCH/TCG 保留推导式，温度/压力仅在打印时保留。ROA/VCD 和收敛历史暂不映射。 |
 | <!-- feature-area:NMR shielding and spin-spin coupling -->NMR 屏蔽与自旋耦合 | 部分支持 | 解析逐原子 shielding tensor 及 isotropic、anisotropy、principal values，FC、SD、PSO、DSO 约化耦合矩阵，以及 Hz 单位的 total K 矩阵。 | 需要对应 NMR record；fchk 缺少重建 J 所需的同位素信息，也不映射参考化学位移和 EPR 数据。 |
+
+## 连接表 { #connectivity }
+
+文件给出 `MxBond`、`NBond` 和 `IBond` 时，`frame.gaussian_connectivity`
+记录原子顺序及从零开始的邻接对。`RBond` 提供键级，缺少该数组时相应键级为
+`None`。`only_extract_structure=True` 也保留这些记录。
+
+完整的中性闭壳层结构在已知元素、价态、电荷和自旋吻合时可直接提供分子图。
+原子电荷分配不明、价态不完整或含分数键级时，原始表仍可查看，但不据此判定芳香性。
+写出 [Gaussian 输入](gjf.md) 时，`add_gjf_connectivity=True` 可复用键级齐全的原表。
+
+作为 `sidecars` 载入时，只有原子顺序、几何、电荷和多重度都匹配的帧才能接收连接表。
+原帧已有的拓扑优先。缺失电荷或多重度时，程序默认值不足以证明两个电子态相同。
 
 ## 能力覆盖矩阵
 

@@ -6,6 +6,8 @@
 `.mld`、`.molf`、`.molden.inp` 和 `.molden.input`，也能识别文件名 `molden`、`molden.inp`
 和 `molden.input`。写出时默认使用 `.molden` 扩展名。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `wavefunction/` 目录运行示例。
+
 ```python
 from molop import AutoFileParser
 
@@ -39,9 +41,10 @@ if wf is not None and wf.n_orbitals:
 
 ## 写出 Molden 波函数
 
-从 Gaussian 的 FCHK 或 ORCA 的分子 JSON 导出时，可以直接使用基组和轨道系数。
-如果日志中只有能级，可用 `sidecars=True` 读取配套文件。写出需要完整的高斯壳层、
-轨道系数和占据数。只有坐标或振动数据时，写出器会报错。
+写出轨道需要元素和与波函数取向一致的笛卡尔坐标。`wavefunction.orientation` 为 `"standard"` 时，
+写出器使用 `standard_coords`，其他情况使用 `coords`。`wavefunction` 必须提供高斯基组 `basis`、
+实数轨道系数 `coefficients`、占据数 `occupations` 和每个中心的有效核电荷 `nuclear_charges`。
+若日志只列出能级，可用 `sidecars=True` 读取匹配的 Gaussian FCHK 或 ORCA 分子 JSON。
 
 ```python
 from molop import AutoFileParser, AutoMemoryParser
@@ -68,11 +71,22 @@ print(AutoMemoryParser(text)[0].wavefunction.coefficients.shape)
 MolOP 保留源轨道的范数。源数据偏离单位范数时，严格检查归一化的程序可能拒绝读取。
 没有轨道能量的自然轨道在 `Ene` 栏填零，标题中的 `no-mo-energy` 让 MolOP 回读时将能量还原为空。
 
-## 读取振动和轨迹
+## 振动和轨迹
 
 只有 `[FR-COORD]` 和频率的文件也可读取。`frame.vibrations` 保留源文件提供的振动模式，
 包括虚频。只有 `[GEOMETRIES] XYZ` 坐标序列时，每个构型对应一帧。
 当前支持高斯基函数，暂不解析 `[STO]` 和 Z 矩阵轨迹。
+
+默认写出时，只要存在 `wavefunction` 或 `molecular_orbitals.coefficients`，或者指定了
+`occupied_only=True`，写出器就会检查轨道数据，缺少必要字段时会报错。
+其他情况下，若元素、坐标、频率和笛卡尔振动位移齐全，
+MolOP 会写出 `[FREQ]`、`[FR-COORD]`、`[FR-NORM-COORD]`，并在报告中标记
+`vibrations_only`。有红外强度时还会写出 `[INT]`，其中第二列可保存拉曼活性。
+缺少位移、仅有质量加权位移或缺失所需的取向坐标时，无法写出完整振动记录。
+
+仅需几何时，显式设置 `structure_only=True`。单帧或拆分文件使用 `[Atoms] Angs`，
+合并多帧时使用 `[GEOMETRIES] XYZ`。这两种输出都不写轨道或振动。
+`structure_only` 与 `occupied_only` 均为布尔值，默认为 `False`，不能同时启用。
 
 ## 解析依据
 

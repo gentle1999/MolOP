@@ -25,6 +25,7 @@ from molop.io.base_models.DataClasses import (
     Vibrations,
 )
 from molop.io.codec_exceptions import FormatMismatchError
+from molop.io.logic.gaussian._connectivity import GaussianConnectivity
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_patterns import fchk_patterns
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     FCHKRecord,
@@ -32,8 +33,11 @@ from molop.io.logic.gaussian.fchk.output.parsers._fchk_records import (
     parse_fchk_records,
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_wavefunction import (
+    MATRIX_LABELS,
     WAVEFUNCTION_LABELS,
+    electron_counts,
     extract_fchk_wavefunction,
+    valid_orbital_count,
 )
 from molop.io.logic.gaussian.input.GaussianRoute import (
     build_gaussian_excited_state_requests,
@@ -43,6 +47,7 @@ from molop.io.logic.gaussian.input.GaussianRoute import (
 from molop.io.logic.gaussian.input.GaussianRouteParsing import (
     parse_gaussian_route_semantic,
 )
+from molop.io.sidecars import SidecarTrace
 from molop.unit import atom_ureg
 from molop.utils.functions import fill_symmetric_matrix
 
@@ -64,6 +69,12 @@ STRUCTURE_LABELS = frozenset(
         "Atomic numbers",
         "Real atomic weights",
         "Current cartesian coordinates",
+        "Charge",
+        "Multiplicity",
+        "MxBond",
+        "NBond",
+        "IBond",
+        "RBond",
     }
 )
 
@@ -72,8 +83,6 @@ FRAME_LABELS = (
     | WAVEFUNCTION_LABELS
     | frozenset(
         {
-            "Number of alpha electrons",
-            "Number of beta electrons",
             "SCF Energy",
             "Total Energy",
             "MP2 Energy",
@@ -279,6 +288,101 @@ def extract_fchk_structure(
     return atoms, coords
 
 
+def extract_fchk_connectivity(
+    records: Mapping[str, FCHKRecord], atoms: list[int], coords: Any
+) -> dict[str, Any]:
+    """Read the fixed-size neighbor slots, not a calculated bond-order matrix."""
+    if not any(name in records for name in ("NBond", "IBond", "RBond")):
+        return {}
+    width = _int_value(records, "MxBond")
+    if width is None or width < 0:
+        raise FormatMismatchError("Missing or invalid FCHK MxBond.")
+
+    def vector(name: str, kind: str, size: int) -> list[Any]:
+        record = records.get(name)
+        if (
+            record is None
+            or record.data_type != kind
+            or not isinstance(record.value, list)
+            or len(record.value) != size
+        ):
+            raise FormatMismatchError(f"Missing or invalid FCHK {name} connectivity array.")
+        return record.value
+
+    counts = vector("NBond", "I", len(atoms))
+    targets = vector("IBond", "I", len(atoms) * width)
+    orders = vector("RBond", "R", len(targets)) if "RBond" in records else None
+    pairs: dict[tuple[int, int], float | None] = {}
+    for i, count in enumerate(counts):
+        if not 0 <= count <= width:
+            raise FormatMismatchError("FCHK NBond is outside the MxBond slot range.")
+        for slot in range(width):
+            index = i * width + slot
+            target = targets[index]
+            order = orders[index] if orders is not None else None
+            if slot >= count:
+                if target or order:
+                    raise FormatMismatchError("Nonempty FCHK connectivity padding after NBond.")
+                continue
+            j = target - 1
+            if not 0 <= j < len(atoms) or i == j or (i, j) in pairs:
+                raise FormatMismatchError("Invalid or duplicate FCHK IBond neighbor.")
+            if order is not None and (not math.isfinite(order) or order < 0):
+                raise FormatMismatchError("Invalid FCHK RBond order.")
+            pairs[i, j] = order
+    for (i, j), order in pairs.items():
+        if (j, i) not in pairs or pairs[j, i] != order:
+            raise FormatMismatchError("Asymmetric FCHK IBond/RBond connectivity.")
+    charge, multiplicity = extract_fchk_state(records)
+    table = GaussianConnectivity(
+        atoms=tuple(atoms),
+        bonds=tuple((i, j, order) for (i, j), order in pairs.items() if i < j),
+        state_observed=charge is not None and multiplicity is not None,
+    )
+    fields: dict[str, Any] = {"gaussian_connectivity": table}
+    if (mol := table.topology(coords, charge, multiplicity)) is not None:
+        fields.update(provided_topology=mol, charge=charge, multiplicity=multiplicity)
+    return fields
+
+
+def merge_fchk_connectivity(
+    fields: dict[str, Any], extra: dict[str, Any], trace: SidecarTrace
+) -> None:
+    """Transfer an explicitly matched table in the log's atom order and coordinate axes."""
+    table = extra.get("gaussian_connectivity")
+    if not isinstance(table, GaussianConnectivity) or not table.state_observed:
+        return
+    if not {"atoms", "charge", "multiplicity"} <= trace.checked or not (
+        trace.checked & {"coords", "standard_coords"}
+    ):
+        return
+    if any(
+        fields.get(key) is not None
+        for key in (
+            "gaussian_connectivity",
+            "provided_topology",
+            "bonds",
+            "periodic_bonds",
+            "formal_charges",
+            "formal_num_radicals",
+            "topology_reconstruction_status",
+        )
+    ):
+        return
+    table.check_atoms(fields["atoms"])
+    fields["gaussian_connectivity"] = table
+    trace.provided.add("gaussian_connectivity")
+    # The matched checkpoint may be in standard orientation. Retain the
+    # original log conformer rather than copying the checkpoint conformer.
+    coords = fields.get("coords")
+    if (
+        coords is not None
+        and (mol := table.topology(coords, extra["charge"], extra["multiplicity"])) is not None
+    ):
+        fields["provided_topology"] = mol
+        trace.provided.update(("bonds", "formal_charges", "formal_num_radicals"))
+
+
 def extract_fchk_atomic_masses(
     records: Mapping[str, FCHKRecord],
     num_atoms: int,
@@ -354,12 +458,14 @@ def extract_fchk_orbitals(
     records: Mapping[str, FCHKRecord], *, reference_method: str | None = None
 ) -> MolecularOrbitals | None:
     alpha = _float_array(records, "Alpha Orbital Energies")
-    if not alpha:
+    if not alpha or not valid_orbital_count(records, len(alpha)):
         return None
     beta = _float_array(records, "Beta Orbital Energies")
-    alpha_electrons = _int_value(records, "Number of alpha electrons")
-    beta_electrons = _int_value(records, "Number of beta electrons")
-    if "Beta Orbital Energies" in records and not beta:
+    counts = electron_counts(records)
+    if counts is None:
+        return None
+    alpha_electrons, beta_electrons = counts
+    if "Beta Orbital Energies" in records and len(beta) != len(alpha):
         return None
     for count, energies in ((alpha_electrons, alpha), (beta_electrons, beta or alpha)):
         if count is not None and not 0 <= count <= len(energies):
@@ -400,7 +506,9 @@ def extract_fchk_orbital_fields(
     fields: dict[str, Any] = {}
     if orbitals := extract_fchk_orbitals(records, reference_method=reference_method):
         fields["molecular_orbitals"] = orbitals
-    if wavefunction := extract_fchk_wavefunction(records, atoms, source_format=source_format):
+    if wavefunction := extract_fchk_wavefunction(
+        records, atoms, source_format=source_format, reference_method=reference_method
+    ):
         fields["wavefunction"] = wavefunction
         if orbitals and not wavefunction.spin_resolved and len(orbitals) == wavefunction.n_orbitals:
             orbitals.coefficients = list(wavefunction.coefficients)
@@ -697,12 +805,13 @@ def parse_fchk_frame_records(
     labels = STRUCTURE_LABELS if only_extract_structure else FRAME_LABELS
     if include_metadata:
         labels |= METADATA_LABELS
-    return parse_fchk_records(file_content, wanted_labels=labels)
+    return parse_fchk_records(file_content, wanted_labels=labels, _matrix_labels=MATRIX_LABELS)
 
 
 __all__ = [
     "extract_fchk_energies",
     "extract_fchk_atomic_masses",
+    "extract_fchk_connectivity",
     "extract_fchk_forces",
     "extract_fchk_hessian",
     "extract_fchk_metadata",

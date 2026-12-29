@@ -7,6 +7,6 @@ MolOP 的所有重要更新都记录在 GitHub Releases 中。
 
 - [查看最新 release](https://github.com/gentle1999/MolOP/releases/latest)
 - [浏览全部 releases](https://github.com/gentle1999/MolOP/releases)
-- [比较 tags 和 commits](https://github.com/gentle1999/MolOP/commits/main/)
+- [浏览主线提交历史](https://github.com/gentle1999/MolOP/commits/main/)
 
-升级时先阅读目标版本的 release notes，再核对会影响当前工作流的 reader/writer 格式页面。
+升级时选择与安装包一致的[文档版本](versioning.md)，再核对[格式页面](../../reference/format_support.md)中影响当前工作流的变更。

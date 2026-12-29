@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
 from pint._typing import UnitLike
 
@@ -12,10 +12,6 @@ from molop.io.logic.orca.log.frame_models.ORCALogFileFrame import (
     ORCALogFileFrameMemory,
 )
 from molop.unit import atom_ureg
-
-
-if TYPE_CHECKING:
-    from molop.io.codec_registry import Registry
 
 
 class ORCALogFileMixin(ORCAOutputQMFieldsMixin):
@@ -30,7 +26,3 @@ class ORCALogFileMemory(
 
 
 class ORCALogFileDisk(DiskStorageMixin, ORCALogFileMixin, BaseCalcFile[ORCALogFileFrameDisk]): ...
-
-
-def register(registry: Registry) -> None:
-    _ = registry

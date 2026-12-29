@@ -1,191 +1,286 @@
-# Reader/writer plugin development
+# Format development and plugin registration
 
-MolOP has two IO extension modes: codecs builtin to the repository and independently distributed third-party plugins. Before adding a format, confirm that an existing dedicated codec or the OpenBabel fallback cannot meet the requirement.
+**Parsers implement the reader. Models implement the writer.** Built-in formats and
+independently distributed plugins use the same layout. They differ in how MolOP discovers
+their registration functions. Those functions connect existing parsers and models to the `Registry`.
 
-See the [Parser contract](../contracts/parser.md) for the full File/Frame hierarchy, source spans, parse diagnostics, and renderer constraints. This page focuses on connecting a codec to the registry.
+## The four modules of a format { #format_layout }
 
-## Choose a registration mode
-
-| Scenario | Registration mode |
-| --- | --- |
-| Format builtin to the MolOP repository | Define `register(registry)` in a public `*FileParser.py` or `*File.py` module under `src/molop/io/logic/`; the catalog discovers it automatically. |
-| Independently installed third-party package | Declare a `molop.codecs` entry point in the package's own `pyproject.toml`. |
-| Private host-application integration | Obtain the target `Registry` during application startup and call the plugin's `register(registry)` explicitly. |
-
-Builtin formats do not modify MolOP's `pyproject.toml` and do not declare entry points. Third-party packages are outside the builtin scan and must use an entry point or explicit host registration.
-
-## Minimal third-party package
-
-Keep parsing, models, and registration separate:
+The package at `docs/assets/examples/molop-myfmt/` implements a teaching format called `myfmt`.
+Each frame starts with a line containing `MYFMT`. Each subsequent atom line contains an atomic
+number and three Cartesian coordinates in Å. One file can contain several frames.
 
 ```text
-molop-myfmt/
-  pyproject.toml
-  src/
-    molop_myfmt/
-      __init__.py
-      plugin.py
-      reader.py
-      writer.py
+molop_myfmt/
+├── frame_models/MyFmtFileFrame.py
+├── frame_parsers/MyFmtFileFrameParser.py
+├── models/MyFmtFile.py
+├── parsers/MyFmtFileParser.py
+├── _requirements.py
+├── _diagnostics.py
+└── __init__.py
 ```
 
-Declare the dependency and entry point in the plugin package's `pyproject.toml`:
+| Module | Responsibility |
+| --- | --- |
+| [`frame_model`](../contracts/model.md#frame_model) | Store atoms and positions for one frame, validate inputs and render one record. |
+| [`frame_parser`](../contracts/parser.md#frame_parser) | Decode one source block into frame model fields. |
+| [`file_model`](../contracts/model.md#file_model) | Manage frames and separators. Register the writer in this module. |
+| [`file_parser`](../contracts/parser.md#file_parser) | Identify the format and locate frames. Register the reader in this module. |
+
+The directories for `file_model` and `file_parser` are called `models/` and `parsers/`.
+The frame model imports input requirements from `_requirements.py` and loss diagnostics from
+`_diagnostics.py`. Each subdirectory has an empty `__init__.py`. Read-only formats can omit
+export hooks. Write-only formats need only the models. Keep format-dependent logic in
+these modules and their local helpers. The shared registry, conversion pipeline and CLI
+use the declarations and adapters.
+
+## Register reading and writing independently { #registration }
+
+1. In `register(registry)` in `parsers/MyFmtFileParser.py`, call `register_parser_reader`
+   with the disk and memory file parsers. Each binds its frame parser and file model
+   through `_frame_parser` and `_chem_file`.
+2. In `register(registry)` in `models/MyFmtFile.py`, pass the target `file_cls` and
+   `frame_cls` to `register_writer`. Shared adapters provide `prepare` and `write`.
+   The models own the format logic.
+
+You can enable either direction independently. Adding INCAR export alone, for example,
+only requires registering the file and frame models. Use `domain="file"` for conversion
+from a file and `domain="frame"` for conversion from a single frame. Omit `domain` to
+register both with the same settings, as in the example. Specify the domain explicitly
+when the format supports just one.
+
+| Deployment | How MolOP calls `register(registry)` in the two modules |
+| --- | --- |
+| Built-in format | Place the modules under `src/molop/io/logic/`. The catalog discovers public `parsers/*FileParser.py` and `models/*File.py` modules automatically. See XYZ under `coords/` and the rules for [readers](../contracts/parser.md#registration_rules_for_new_formats) and [writers](../contracts/model.md#writer_registration). |
+| Independently distributed package | Declare a `molop.codecs` entry point in the package's `pyproject.toml`. The entry point calls both modules. |
+| Manual registration by a host | Call the package's `register(registry)` once on the target `Registry` at startup. Avoid loading the same plugin again through automatic discovery. |
+
+## Package the format as a plugin { #package }
+
+The example's `pyproject.toml` maps `myfmt` to `molop_myfmt:register`. Built-in formats
+need no changes to MolOP's `pyproject.toml`.
 
 ```toml
-[project]
-name = "molop-myfmt"
-version = "0.1.0"
-dependencies = ["molop"]
-
-[project.entry-points."molop.codecs"]
-myfmt = "molop_myfmt.plugin:register"
+--8<-- "docs/assets/examples/molop-myfmt/pyproject.toml"
 ```
 
-The unconstrained dependency in this skeleton only illustrates the minimum package structure. Before publishing, replace it with the MolOP version range actually covered by plugin tests. Development documentation may be ahead of PyPI. If the plugin depends on an interface documented only in the development version, pin the commit shown on the documentation versions page while developing, then publish the plugin with an updated lower bound after that interface enters a release. See [Documentation versions](../release/versioning.md).
-
-The entry-point target must be a callable `register(registry)`. It may also resolve to a module object with a callable method of that name. Loading occurs when the registry is first activated; module import must not parse files, load large models, or mutate the global registry.
+The entry point in `src/molop_myfmt/__init__.py` only calls the two registration functions.
 
 ```python
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
-from .reader import MyFmtReader
-
-if TYPE_CHECKING:
-    from molop.io.codec_registry import Registry
-
-
-def register(registry: Registry) -> None:
-    @registry.reader_factory(
-        format_id="myfmt",
-        extensions={".myfmt"},
-        priority=100,
-    )
-    def make_reader() -> MyFmtReader:
-        return MyFmtReader()
+--8<-- "docs/assets/examples/molop-myfmt/src/molop_myfmt/__init__.py"
 ```
 
-One entry point may register multiple readers and writers. Keep factories lightweight; construct expensive resources only when the codec is actually selected.
+The example uses internal helpers from `molop.io.codecs._shared` in the current checkout.
+These interfaces may change between versions. Before publishing, restrict the `molop`
+dependency to the versions you tested. See [documentation versions](../release/versioning.md).
 
-## Reader contract
+## Round-trip two frames from XYZ { #roundtrip }
 
-A reader provides at least `format_id`, `extensions`, `priority`, and `read(path, **kwargs)`, and returns a `ParseResult`. The value returned by `read()` must be a file model that can join a MolOP disk batch, not a bare dictionary, frame, or external-tool object.
+Use an isolated test environment with this checkout of MolOP installed. Activate
+that environment and install the example from the repository root.
+
+```bash
+uv pip install --no-deps ./docs/assets/examples/molop-myfmt
+```
+
+Start a new Python process in the same environment. A running registry will already
+have cached its plugins after the first lookup. Preflight builds a plan. Execute it
+and pass the resulting text to the parser for the same format.
 
 ```python
-from __future__ import annotations
+from molop import AutoTextParser
 
-from pathlib import Path
-from typing import Any
-
-from molop.io.codec_types import ParseOptions, ParseResult, StructureLevel
-
-from .parser import MyFmtFileParserDisk
-
-
-class MyFmtReader:
-    format_id = "myfmt"
-    extensions = frozenset({".myfmt"})
-    priority = 100
-
-    def probe_file_format(self, path: str | Path) -> bool:
-        return MyFmtFileParserDisk.probe_file_format(path)
-
-    def read(self, path: str | Path, **kwargs: Any) -> ParseResult[object]:
-        supplied = kwargs.get("parse_options")
-        if supplied is not None and not isinstance(supplied, ParseOptions):
-            raise TypeError("parse_options must be a ParseOptions instance")
-        options = (supplied or ParseOptions()).resolved()
-
-        parser = MyFmtFileParserDisk(
-            forced_charge=options.total_charge,
-            forced_multiplicity=options.total_multiplicity,
-            only_extract_structure=options.only_extract_structure,
-            only_last_frame=options.only_last_frame,
-            capture_source_evidence=options.capture_source_evidence,
-            source_encoding=options.source_encoding,
-            parse_options=options,
-        )
-        value = parser.parse(
-            str(path),
-            total_charge=options.total_charge,
-            total_multiplicity=options.total_multiplicity,
-            release_file_content=options.release_file_content,
-        )
-        return ParseResult(
-            value=value,
-            level=StructureLevel.COORDS,
-            detected_format=self.format_id,
-        )
+source = AutoTextParser("1\nfirst\nHe 0 0 0\n1\nsecond\nHe 0 0 1\n", parser_detection="xyz")
+check = source.check_export("myfmt", frame="all")
+assert check.ok and check.value is None
+text = source.format_transform(check)
+restored = AutoTextParser(text, parser_detection="myfmt")
+assert len(restored) == 2
+assert restored.format_transform("myfmt", frame="all") == text
+print(text)
 ```
 
-`ParseOptions` is the immutable configuration snapshot shared by the batch, reader, file parser, and frame parser. A plugin must prefer the supplied `parse_options` and must not reread global configuration for every frame. Resolve defaults locally only when the reader is called independently without that argument.
+??? example "Two MYFMT records"
 
-`StructureLevel.COORDS` means the minimum guarantee is atoms plus coordinates. Use `StructureLevel.GRAPH` only when the reader guarantees a valid molecular graph.
+    ```text
+    MYFMT
+    2 0.0 0.0 0.0
+    MYFMT
+    2 0.0 0.0 1.0
+    ```
 
-### Probes and exceptions
+The input frames come from XYZ. The target frame model reads atoms and coordinates directly,
+so the caller can skip constructing a `MyFmtFileFrameDisk`. Use
+`restored[0].format_transform("myfmt")` to export the first frame alone.
+If `myfmt` is unavailable, check that the Python interpreter running the example
+can import `molop_myfmt`. A project sync can remove a manually installed package.
 
-`probe_file_format(path)` is recommended but is not required by `ReaderCodec`. If it is absent, the registry treats the reader as a candidate and proceeds directly to full parsing. Readers for shared extensions and fallback readers should therefore provide a fast, side-effect-free probe.
+## Reader detection and errors { #reader }
 
-- Raise `FormatMismatchError` when the content does not belong to this format so the batch can try the next reader.
-- Raise a specific parse exception when the file belongs to the format but is corrupt or the parser fails; do not disguise that failure as a format mismatch.
-- Put recoverable issues in `ParseResult.warnings` instead of only logging them.
+A file parser declares its canonical name as `format_id`. The disk parser declares
+extensions and fixed filenames in `allowed_formats` and `allowed_filenames`.
+The adapter created by `register_parser_reader` forwards `ParseOptions`, wraps the
+file model in a `ParseResult` and sets `detected_format` and `StructureLevel.COORDS`.
 
-```python
-from molop.io.codec_types import ParseResult, ParseWarning, StructureLevel
+### Automatic detection
 
-return ParseResult(
-    value=value,
-    level=StructureLevel.COORDS,
-    warnings=(
-        ParseWarning(
-            code="MYFMT.MISSING_OPTIONAL_BLOCK",
-            message="Optional property block was not present.",
-        ),
-    ),
-    detected_format="myfmt",
-)
-```
+Use `_quick_check_file_format` on the file parser for inexpensive checks such as the
+`MYFMT` header. When multiple candidates need disambiguation, define a function such
+as `confirm_header` in the file parser module and pass
+`detection=ReaderDetection(confirm_header=confirm_header)` to `register_parser_reader`.
+Import `ReaderDetection` from `molop.io.codec_types`.
 
-These warnings survive in the per-file outcomes returned by `AutoParser(..., return_report=True)`. The default `AutoParser()` API still returns only the successfully parsed batch.
+- `confirm_header(prefix)` confirms the header. A `True` result selects this format alone and preserves its errors.
+- `defer_result(value)` holds a weak match while later readers try to parse a more complete record.
+- `fallback_only=True` skips this reader when another result is on hold.
+- `allow_fallback(filename)` decides from the lowercase filename whether to append an Open Babel candidate.
+- `exclusive_filename=True` skips extension-only candidates and the Open Babel fallback when automatic detection matches a declared filename. For example, `vasprun.xml` selects the VASP parser.
+
+`unmatched=True` registers a disk fallback. To opt into automatic detection
+for text and bytes, supply `confirm_header`. The registry tries the fallback
+header only if no named reader confirms the input. A caller can still use
+`parser_detection` to select a reader explicitly.
+
+### Parse errors and warnings
+
+Raise `FormatMismatchError` for an unrecognized first line so automatic detection can
+try another candidate. Once the header matches `MYFMT`, a malformed coordinate row
+raises a `ParseError` with the line number within its frame. For ambiguous loaded
+text, automatic detection can still try other readers. A confirmed header or explicit
+`parser_detection="myfmt"` keeps the failure scoped to MYFMT. The per-file report returned by
+`AutoParser(..., return_report=True)` includes any `ParseResult.warnings` from the
+underlying `ReaderCodec`. By default, `AutoParser()` returns the successful batch.
 
 ### Parse state and source loading
 
-A frame parser must read its current block, file/segment metadata, and `ParseOptions` from the immutable `FrameParseContext`. Do not store the current block, cursor, or metadata on the parser instance. Context metadata overrides same-named fields from the format payload during frame assembly.
+Frame parsers use an immutable `FrameParseContext` for metadata and options. Keep the
+current block, cursor and context local to the parse call. Disk parsers normally call
+`parse(path)`. If the caller already loaded the source, `parse_bytes(..., file_path=...)`
+and `parse_decoded_source(..., file_path=...)` preserve disk identity and exact offsets.
+See the [frame parser contract](../contracts/parser.md#frame_parser).
 
-Parsers based on `BaseFileParserDisk` normally call `parse(path)`. When a caller already owns the source content, use `parse_bytes(..., file_path=...)` or `parse_decoded_source(..., file_path=...)` to retain disk-source identity and exact source offsets without reopening the file. Do not read an entire file merely for a probe; probe/full-read reuse belongs to a caller that explicitly owns the preloaded source.
+## Declare writer inputs on the model { #writer }
 
-## Writer contract
-
-A writer provides at least `format_id`, `priority`, `required_level`, and `write(value, **kwargs)`. Factory registration also declares the output domain and graph policy:
+Set `writer_requirements = MYFMT_MODES` and `export_profile = MYFMT_PROFILE` on the
+`frame_model`. File and frame exports share both declarations. The `positions` mode in
+`_requirements.py` requires elements and coordinates.
 
 ```python
-def register(registry: Registry) -> None:
-    @registry.writer_factory(
-        format_id="myfmt",
-        required_level=StructureLevel.COORDS,
-        domain="file",
-        default_graph_policy="coords",
-        priority=100,
-    )
-    def make_writer() -> MyFmtWriter:
-        return MyFmtWriter()
+--8<-- "docs/assets/examples/molop-myfmt/src/molop_myfmt/_requirements.py"
 ```
 
-- Use `domain="file"` for file composition and multi-frame embedding or splitting.
-- Use `domain="frame"` only when the format has a valid independent single-frame representation.
-- Set `default_graph_policy` deliberately to match the format's requirements.
-- Preserve important format-specific directives or source blocks where possible to support round trips.
+`_diagnostics.py` declares possible information loss. MYFMT stores positions but cannot
+represent bonds, charge or spin multiplicity. Frames lacking those fields still export.
+Preflight reports the loss of a non-default charge or multiplicity.
 
-Dynamic CLI writer options are inferred from named parameters on `write()` and the associated file/frame `_render()` methods. Give those parameters accurate types, defaults, and docstrings: `Literal` supplies value candidates, while `bool` supplies a boolean switch. Do not hide user-facing options inside `**kwargs`.
+```python
+--8<-- "docs/assets/examples/molop-myfmt/src/molop_myfmt/_diagnostics.py"
+```
+
+Other formats can declare optional data in `WriterMode.optional`, additional options in
+`extra_args` and mandatory arguments in `required_args`. A periodic format could put
+`CELL.accepting("cell")` in `required` to let `cell=` supply a missing cell.
+`accepting("method", "basis_set")` specifies one group of arguments. A second call
+to `accepting("route_section")` on the returned field declares an alternative.
+Use the returned field in `WriterMode`. `accepting` leaves the original field unchanged.
+
+During preflight the model selects a mode, resolves defaults and native sections and checks
+`mode.missing_fields(data, options)` and `mode.missing_args(options)`. Raise
+`MissingExportData(message, *missing)` for missing data. Check shapes and units, then
+call `record_writer_mode(mode)`. For conditional graph reconstruction, declare the
+condition with `WriterMode(graph_when=...)` so batch preparation and rendering agree.
+
+### Declare which fields the plan tracks
+
+By default, a plan tracks `required` and `optional` fields and their alternative representations.
+When arguments supply a whole group, the plan skips that group's frame fields. A partial
+override keeps the other fields active. For example, `charge=0` supplies the charge while the
+frame still supplies multiplicity. Use `WriterField.extra_paths` or `WriterMode.extra_paths`
+for inputs used only in validation or inference. These paths add no requirements to the matrix.
+
+The `position_inputs` callback uses `atom_paths` to follow the same priority as
+`frame_atom_sequence` on the frame model. It reads atomic numbers from `atoms` when
+available and falls back to `atom_symbols` only when needed.
+
+The callback receives a view of stored fields, the arguments and all candidate paths for
+the mode. It returns the paths to track and takes over the default argument override logic.
+MolOP runs it at plan creation and reuse, so adding `atoms` will switch the selection.
+Use dotted paths for nested fields such as `energies.reference_energy`. The path
+`comments.items.0.text` selects only the first row's text. Share selection rules with
+the model's preflight hook and keep computed properties, array validation and rendering out of the callback.
+
+Select columns of a mapping with `rows.*.values`. This tracks key order and each record's
+`values` field. Use `rows.*` for the keys and their order alone. For a sequence of rows, `rows.*.0`
+tracks the first item of each row. For example, KPOINTS validates
+option names before reading the point list. Use `source.is_dynamic("atoms")` to detect a
+computed attribute without loading it. A provider can signal changes to dynamic values through
+`__molop_revision__` or `revision`.
+
+Plans track all supplied options by default. For partial overrides inside a mapping,
+`WriterMode.option_dependencies(options)` returns paths relative to the keyword dictionary.
+For example, an explicit KPOINTS `title` overrides `kpoints.title`. The plan still tracks
+the point list and the explicit title. A batch shares this selection, so the callback can
+only depend on options. If every candidate mode supplies a callback, MolOP uses the union
+of their paths. Otherwise the plan tracks all options.
+
+If the writer provides an `export_profile`, declare which changes can affect its notices.
+In `molop.io.codecs._shared.export_diagnostics`, use `@loss_flags` for lightweight checks
+that derive omitted field names from stored values. Use `@diagnostic_inputs()` when the mode's paths and arguments
+cover every input to the rule. For additional fields, use `@diagnostic_inputs(probe)` and
+add the paths to `result.paths` in `probe(result, source)`. Legacy rules without a declaration
+trigger conservative checks of stored data.
+
+If notices depend on the selected mode per frame, call
+`record_writer_mode(mode, per_frame=True, fields=("selective_dynamics",))` once when preparing
+that frame. Use `fields` for conditional inputs actually used. Diagnostic rules can read
+`result.mode` and `result.selection.fields` without evaluating properties again.
+Handle `result.selection is None` during dependency probes before mode selection.
+
+### Prepare an export plan in the model
+
+The registry checks argument names first. The adapter's `prepare` method then calls
+the target model's preflight hook. The example uses
+[`_plan_export` on the frame model](../contracts/model.md#frame_model) to read the
+source frame directly and return a `WriterPlan(render)`. Formats that first normalize
+data on a target frame can implement `_prepare_export` there. A direct call to
+`format_transform("myfmt")` runs preflight once and then renders the plan.
+
+- The first `format_transform(check)` calls `render`. Further calls reuse the result while
+  inputs stay unchanged. Include all fields you read, optional data and alternative
+  representations in `writer_requirements` so the plan can detect edits. For dynamic
+  properties, store an integer `__molop_revision__` or `revision` on the provider and
+  increment it when its data changes. Change detection avoids invoking computed properties.
+  Hold references to just the fields you need. Validate large arrays in chunks. If an algorithm
+  modifies its inputs, make working copies of the affected fields in `render`.
+  Set `in_process=True` if a worker process cannot deserialize the retained objects.
+- For a directory writer, declare all possible names in `output_members`. Pass a tuple of
+  `BundleLayout(members, input_paths, overwrite)` objects to `WriterPlan` as `bundles`,
+  one per record. Include the selected names in order, the inputs to protect and the overwrite
+  policy. Return a matching `FileBundle` for each record and let MolOP publish the files.
+- Legacy plugins registered through `Registry.writer_factory` with just `write` still work. Preflight can check their declarations,
+  inspectable signatures and reserved paths. These plugins read the source and determine
+  the exact directory members at execution. For changes that exist only in external state,
+  update the provider's revision or call `check_export` again.
+
+The [CLI](../contracts/cli.md) uses the declaration to discover writer options.
+The signatures and docstrings of `write()` and `_render()` supply types, defaults and help.
+Plugins without declarations retain signature-based discovery. The published conversion
+matrix includes only built-in writers.
 
 ## Loading and precedence
 
-Readers and writers are selected by descending `priority`; equal priorities retain deterministic registration order. Use a priority above a builtin codec only when overriding it is intentional, and add tests for extension conflicts.
+For automatic disk detection, filename matches come first, followed by compound
+extensions and then shorter suffixes. For example, `.molden.input` precedes `.input`.
+Within a group, higher `priority` values come first and ties retain registration order.
+For writers, domain and graph policy determine the candidate group before priority
+decides among implementations. Test collisions with existing formats explicitly.
 
-Each `Registry` loads builtins and plugins independently. Concurrent first access to
-one instance triggers a single activation. Plugins can query formats already available
-on that instance during `register()`.
+By default, the first lookup on a `Registry` loads built-ins and then installed plugins
+once for that instance, including under concurrent access. Plugins can query formats
+already available during `register()`. To test a manually registered plugin alone,
+create `Registry(autoload_defaults=False)` and pass that instance to the plugin's
+`register` function. Public parsing and conversion calls use `codec_registry.default_registry`.
 
 MolOP loads third-party entry points in order of name and value. If a plugin fails to
 import, has no callable `register()`, or fails during registration, MolOP emits
@@ -206,4 +301,8 @@ Cover at least these behaviors:
 6. Writer tests cover string rendering, disk output, naming, file/frame domains, and failure behavior.
 7. Run the contract suite against both the minimum supported MolOP release and current mainline.
 
-Builtin codecs must also update paired format pages and user examples, then run the [quality gates](../contributing/quality.md). Do not maintain a second format list in prose; capability status comes from `tests/format_feature_coverage/support_matrix.py` and generated sections on format pages.
+When adding a built-in format, update the paired format pages and user examples, then
+run the [quality gates](../contributing/quality.md). Keep the evidence in
+`tests/format_feature_coverage/support_matrix.py` aligned with tested capabilities.
+For writers, [update the matrix examples and snapshots](../contributing/documentation.md)
+alongside the live declarations.

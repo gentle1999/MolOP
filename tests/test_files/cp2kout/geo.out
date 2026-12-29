@@ -1,0 +1,159 @@
+ CP2K| version string:                                          CP2K version 9.1
+
+ GLOBAL| Method name                                                        CP2K
+ GLOBAL| Project name                                                        geo
+ GLOBAL| Run type                                                        GEO_OPT
+
+ CELL| Volume [angstrom^3]:                                           504.000000
+ CELL| Vector a [angstrom]:       7.000     0.000     0.000   |a| =     7.000000
+ CELL| Vector b [angstrom]:       0.000     8.000     0.000   |b| =     8.000000
+ CELL| Vector c [angstrom]:       0.000     0.000     9.000   |c| =     9.000000
+ CELL| Angle (b,c), alpha [degree]:                                    90.000000
+ CELL| Angle (a,c), beta  [degree]:                                    90.000000
+ CELL| Angle (a,b), gamma [degree]:                                    90.000000
+ CELL| Numerically orthorhombic:                                             YES
+
+ DFT| Spin restricted Kohn-Sham (RKS) calculation                            RKS
+ DFT| Multiplicity                                                             1
+ DFT| Number of spin states                                                    1
+ DFT| Charge                                                                   0
+
+ FUNCTIONAL| PBE:
+
+     Orbital Basis Set                                        DZVP-MOLOPT-SR-GTH
+
+     Orbital Basis Set                                        DZVP-MOLOPT-SR-GTH
+
+ TOTAL NUMBERS AND MAXIMUM NUMBERS
+
+  Total number of            - Atomic kinds:                                   2
+                             - Atoms:                                          3
+                             - Shell sets:                                     3
+
+ MODULE QUICKSTEP:  ATOMIC COORDINATES IN angstrom
+
+ Atom  Kind  Element       X           Y           Z          Z(eff)       Mass
+    1   1 O    8       0.000000    0.000000    0.100000       6.0000     15.9994
+    2   2 H    1       0.000000    0.750000   -0.470000       1.0000      1.0079
+    3   2 H    1       0.000000   -0.750000   -0.470000       1.0000      1.0079
+
+  *** SCF run converged in    37 steps ***
+
+ !-----------------------------------------------------------------------------!
+                     Mulliken Population Analysis
+
+ #  Atom  Element  Kind  Atomic population                           Net charge
+       1     O        1          6.218132                             -0.218132
+       2     H        2          0.890934                              0.109066
+       3     H        2          0.890934                              0.109066
+ # Total charge                              8.000000                 -0.000000
+
+ !-----------------------------------------------------------------------------!
+
+ !-----------------------------------------------------------------------------!
+                           Hirshfeld Charges
+
+  #Atom  Element  Kind  Ref Charge     Population                    Net charge
+      1       O      1       6.000          7.103                        -1.103
+      2       H      2       1.000          0.443                         0.557
+      3       H      2       1.000          0.443                         0.557
+
+  Total Charge                                                            0.010
+ !-----------------------------------------------------------------------------!
+
+ ENERGY| Total FORCE_EVAL ( QS ) energy [a.u.]:              -17.217682470525563
+
+ ATOMIC FORCES in [a.u.]
+
+ # Atom   Kind   Element          X              Y              Z
+      1      1      O          -0.00000005    -0.00000025     0.03394882
+      2      2      H           0.00000002     0.02191922    -0.01602327
+      3      2      H           0.00000001    -0.02191897    -0.01602339
+ SUM OF ATOMIC FORCES          -0.00000003    -0.00000001     0.00190216     0.00190216
+
+ --------  Informations at step =     0 ------------
+  Optimization Method        =                 BFGS
+  Total Energy               =       -17.2176824705
+  Used time                  =                6.047
+ ---------------------------------------------------
+
+ --------------------------
+ OPTIMIZATION STEP:      1
+ --------------------------
+
+ Number of electrons:                                                          8
+ Number of occupied orbitals:                                                  4
+
+ SCF WAVEFUNCTION OPTIMIZATION
+
+  *** SCF run converged in    21 steps ***
+
+                     Mulliken Population Analysis
+
+ #  Atom  Element  Kind  Atomic population                           Net charge
+       1     O        1          6.243126                             -0.243126
+       2     H        2          0.878437                              0.121563
+       3     H        2          0.878437                              0.121563
+ # Total charge                              8.000000                 -0.000000
+
+ !-----------------------------------------------------------------------------!
+
+ !-----------------------------------------------------------------------------!
+                           Hirshfeld Charges
+
+  #Atom  Element  Kind  Ref Charge     Population                    Net charge
+      1       O      1       6.000          7.111                        -1.111
+      2       H      2       1.000          0.439                         0.561
+      3       H      2       1.000          0.439                         0.561
+
+  Total Charge                                                            0.011
+ !-----------------------------------------------------------------------------!
+
+ ENERGY| Total FORCE_EVAL ( QS ) energy [a.u.]:              -17.219007850958103
+
+ ATOMIC FORCES in [a.u.]
+
+ # Atom   Kind   Element          X              Y              Z
+      1      1      O          -0.00000132     0.00000021     0.01153205
+      2      2      H           0.00000002     0.00362009    -0.00357347
+      3      2      H           0.00000001    -0.00362021    -0.00357381
+ SUM OF ATOMIC FORCES          -0.00000129     0.00000009     0.00438477     0.00438477
+
+ --------------------------
+ OPTIMIZATION STEP:      2
+ --------------------------
+
+ SCF WAVEFUNCTION OPTIMIZATION
+
+  *** SCF run converged in    17 steps ***
+
+                     Mulliken Population Analysis
+
+ #  Atom  Element  Kind  Atomic population                           Net charge
+       1     O        1          6.250458                             -0.250458
+       2     H        2          0.874771                              0.125229
+       3     H        2          0.874771                              0.125229
+ # Total charge                              8.000000                  0.000000
+
+ !-----------------------------------------------------------------------------!
+
+ !-----------------------------------------------------------------------------!
+                           Hirshfeld Charges
+
+  #Atom  Element  Kind  Ref Charge     Population                    Net charge
+      1       O      1       6.000          7.111                        -1.111
+      2       H      2       1.000          0.439                         0.561
+      3       H      2       1.000          0.439                         0.561
+
+  Total Charge                                                            0.011
+ !-----------------------------------------------------------------------------!
+
+ ENERGY| Total FORCE_EVAL ( QS ) energy [a.u.]:              -17.219165918008720
+
+ ATOMIC FORCES in [a.u.]
+
+ # Atom   Kind   Element          X              Y              Z
+      1      1      O           0.00000025    -0.00000008    -0.00250608
+      2      2      H           0.00000001    -0.00031682     0.00381441
+      3      2      H           0.00000000     0.00031696     0.00381409
+ SUM OF ATOMIC FORCES           0.00000026     0.00000006     0.00512242     0.00512242

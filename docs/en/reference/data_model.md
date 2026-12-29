@@ -52,6 +52,22 @@ describe purpose and access; see the [Python API](api/io.md) for full signatures
 | `MultireferenceRequest` | Records in `multireference_requests` | Multireference method, state blocks, thresholds and requested corrections. |
 | `ExplicitSolventRequest` | ORCA input `explicit_solvent_requests` | Solvent placement count, droplet/cluster settings and solvent-file requests. |
 
+### Periodic structures and topology
+
+[CP2K](formats/cp2kinp.md) and [VASP](formats/poscar.md) frames keep each lattice vector in one row of `frame.cell`. Both `frame.cell` and Cartesian `frame.coords` use Å. The flags in `frame.pbc` record periodicity along the three axes. A missing cell or unknown periodicity is `None`. Check the cell on each frame when the box changes.
+
+[CP2K output](formats/cp2kout.md) can contain an energy without positions for that evaluation. Check `frame.atoms` before using the geometry. Use `frame.check_export("xyz")` to see which periodic fields a molecular format would discard.
+
+You can also import the types below directly from `molop`. See [periodic structures and bonds across cell boundaries](periodic.md) for coordinate conversion, bonding and storage examples.
+
+| Container | Access or relationship | Purpose |
+| --------- | ---------------------- | ------- |
+| `PeriodicCell` | `frame.periodic_cell` | Lattice vectors, periodic axes, cell parameters, reciprocal vectors and minimum images. |
+| `PeriodicStructure` | `frame.periodic_structure` | Independent structure in source atom order with a cell, positions, site properties and periodic bonds. |
+| `PeriodicBond` | `frame.periodic_bonds` | Atom indices, integer translation of the destination cell and bond order. |
+| `PeriodicTopology` | `frame.periodic_topology` | Distinct neighbor images, coordination numbers and connected components. |
+| `PeriodicComponent` | `structure.topology.components` | Atom indices of a connected component and the number of independent directions it spans. |
+
 ### Coordinates and comments
 
 | Container or type | Access or relationship | Purpose |
@@ -382,9 +398,17 @@ root zero alone establishes a ground state. Excited-only collections still expor
 transitions; an unstored initial ground state can have no internal index while
 source labels remain attached.
 
-Normal termination, SCF convergence and optimization completion are independent.
-Unknown status uses `None`, distinct from `False`. A single energy or termination
-line does not establish that every task succeeded.
+`job.status.normal_terminated` describes program termination. In a calculation frame,
+`is_normal` and `is_error` use only that frame's SCF and termination evidence.
+A frame can therefore have `is_normal=None` in a normally terminated file.
+The [field index](model_fields.md) shows both cases.
+
+- `is_TS` requires a frequency table with exactly one imaginary mode and no explicit frame failure.
+  `vibrations.imaginary_idxs` counts negative frequencies and modes marked imaginary by the
+  source, including values rounded to zero.
+- `is_optimized` requires a positive `geometry_optimization_status.geometry_optimized`.
+  A frame with more than one imaginary frequency fails this check. A frame without
+  frequencies can pass it, so check the frequency table separately when selecting minima.
 
 Unknown orbital energies, bond orders and coupling cells use `np.nan`; unknown
 occupations and labels use `None`. Fields allowing missing values export missing

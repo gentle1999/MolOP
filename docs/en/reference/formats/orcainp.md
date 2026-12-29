@@ -11,11 +11,18 @@
 | Registry role | Reader, file writer, frame writer |
 | Data level | Coordinates and QM input semantics |
 
-Read ORCA coordinates, multiple jobs, model chemistry and structured input requests.
+Each top-level `$new_job` starts a new frame. Inspect `frame.keyword_lines` for `!` keywords,
+`frame.blocks` for `%` blocks and `frame.geometry` for the geometry declaration. Inline geometries
+populate `frame.atoms` and `frame.coords`. For an external geometry, the parser records
+`frame.geometry.external_path` without opening the referenced file.
 
-Coordinate-bearing frames can be rendered with explicit ORCA calculation settings:
+To build an ORCA input from Cartesian coordinates, supply elements, positions,
+charge, multiplicity and calculation settings. Use `charge=` and `multiplicity=` to
+supply or override the state. If the frame has no reusable ORCA settings, provide
+`keywords=` or a `method` and `basis_set` pair. For a new pair, `task` defaults to `"sp"`.
 
-Download the [shared ORCA example](../../../assets/examples/water_mp2.out), then run:
+Download the [ORCA water example](../../../assets/examples/water_mp2.out) and run
+this code in the same directory.
 
 ```python
 from molop import AutoParser
@@ -28,10 +35,8 @@ rendered = frame.format_transform(
     maxcore=4000,
     blocks={"scf": {"MaxIter": 300, "STABPerform": True}},
 )
+print(rendered)
 ```
-
-`rendered` is a string containing the ORCA simple input line, `%pal/%maxcore/%scf`, and an
-`* xyz` coordinate block.
 
 ??? example "Output"
     ```text
@@ -68,6 +73,7 @@ unless you start a new job with `method` and `basis_set`.
 Passing `nprocs` replaces any previous `PALn` and `%pal` directives.
 Both `nprocs` and `maxcore` take positive integers. Either `blocks={"maxcore": 4096}`
 or `maxcore=4096` writes `%maxcore 4096` on a single line.
+`blocks` also accepts raw ORCA block text.
 
 When coordinates depend on a scan parameter, `frame.coords` gives the first point.
 The writer keeps the expression and its original length unit. To change a bound
@@ -81,7 +87,7 @@ direct edit to a bound coordinate raises `ValueError`.
 | <!-- feature-area:ORCA 6 manual fixture families -->ORCA 6 input syntax | Partial | Single point, SCF stability, optimization, frequency, excited-state, MRCI, and Solvator input examples. | Complete coordinates require an inline geometry declaration; external geometries remain references. |
 | <!-- feature-area:Excited-state and multireference requests -->Excited-state and multireference requests | Partial | Structured excited-state and multireference task semantics, including MRCI multi-job input. | ORCA excited-state and multireference keyword families outside the covered examples may still be raw. |
 | <!-- feature-area:Optimization, coordinates, frequency, and Solvator structures -->Optimization, frequency and Solvator settings | Partial | Optimization constraints, internal coordinates, fragments, NEB, frequency restart, and Solvator examples. | Only the syntax and options listed below are interpreted; unrecognized content retains its raw text. |
-| <!-- feature-area:Writer availability -->Input file writing | Partial | Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references. | Specify a method and basis or native ORCA keywords for conversions. Statement order and whitespace can change. |
+| <!-- feature-area:Writer availability -->Input file writing | Partial | Writes Cartesian and internal coordinates, resource directives, raw blocks and external file references. | Reuse existing controls or supply a method and basis or ORCA keywords. Statement order and whitespace can change. |
 
 ## ORCA 6.1 Capability Matrix
 
@@ -119,12 +125,10 @@ structured support:
 | ORCA 6.1 QMMM, MD, GOAT, DOCKER, RESP, Raman, and similar features | Partial | Unsupported | Raw | Partial | Non-nested raw blocks can be supplied; nested syntax, task compatibility, and field-level construction are not guaranteed. |
 | ORCA version and compatibility validation | Unsupported | Unsupported | Unsupported | Not applicable | The version is currently recorded as `Any`; keyword, method, basis, and ORCA-version compatibility are not checked. |
 
-The current renderer is a **canonical writer** for constructing new input from coordinates
-and explicit calculation settings. It is not a **source-preserving writer**. Do not rely on
-round-trip behavior when editing one field in an existing complex input must leave all other
-source text unchanged.
+The writer reformats the input and can reorder statements. When editing complex
+inputs, compare the result with the original before submitting the job.
 
-References: [ORCA 6.1 input structure](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/input.html),
+For syntax and examples, see the [ORCA 6.1 input structure](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/input.html),
 [coordinates](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/coordinates.html),
 [basis sets](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/basisset.html), and
 [Compound](https://www.faccts.de/docs/orca/6.1/manual/contents/workflowsautomatization/compound.html).
@@ -147,7 +151,7 @@ output headers and column orders can differ.
 | <!-- parsing-basis:ORCA 6 manual fixture families -->ORCA 6 input syntax ([Input structure][input]) | `!` keywords, `%...end` blocks and coordinate declarations | Read supported keywords, blocks and geometry declarations. Input files describe calculation requests; read energies, spectra and convergence from output files. |
 | <!-- parsing-basis:Excited-state and multireference requests --><!-- source:ORCA-EXCITED -->Excited-state and multireference requests ([Excited states][excited], [Multireference input][mrci]) | `%tddft/%cis/%rocis/%casscf/%mrci and covered method keywords` | `excited_state_requests` / `multireference_requests` retain root counts, states, reference and active-space settings where mapped; roots are source request labels, not observed eigenstates. |
 | <!-- parsing-basis:Optimization, coordinates, frequency, and Solvator structures --><!-- source:ORCA-OPT --><!-- source:ORCA-VIB -->Optimization, frequency and Solvator settings ([Geometry optimization][optimization], [Numerical gradients][gradient], [IR and Raman][vibrations]) | `%geom Constraints/Scan/Fragments`; `NEB`; `%freq restart`; `%solvator` | Retain supported task/constraint/scan/environment inputs, including nested block boundaries. Source coordinates and requested displacements are distinct; unrecognized options retain their raw text. |
-| <!-- parsing-basis:Writer availability -->Input file writing ([Input structure][input], [Coordinates][coordinates], [Parallelism and memory][parallel]) | `Common geometry/model fields`; `explicit ! keywords`; `PAL/maxcore and %blocks` | Generate Cartesian or internal coordinates with explicit ORCA keywords for cross-format conversions. Statement order may change. |
+| <!-- parsing-basis:Writer availability -->Input file writing ([Input structure][input], [Coordinates][coordinates], [Parallelism and memory][parallel]) | Geometry, `keywords`, `blocks`, `method` and `basis_set` | Reuse the frame’s native settings or specify new ones. The writer can generate Cartesian or internal coordinates. |
 
 <!-- parsing-basis:end -->
 

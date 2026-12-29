@@ -6,6 +6,9 @@
 `.out`、`.log`、`.qcout`、`.qout` 和 `.qchemout` 文件。在这个[水分子示例](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem5.4/water_mp2.out)中，
 日志先给出 SCF 能量，随后才打印 MP2 总能量。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `qchem/` 目录运行示例。
+下文的结果来自包内的节选日志。上游完整日志包含更多计算步骤，`qchem/README.md` 列出了各文件保留的记录。
+
 ```python
 from molop import AutoFileParser
 
@@ -38,7 +41,7 @@ print(frame.energies.total_energy.m_as("hartree"))
 `job.path_frames`。其中每一帧都带有坐标、能量和 `path_point`，日志中有梯度时还会给出力。
 中断时最后一帧可能是试探步，因此提取路径时请读取完整作业。
 
-[IRC 示例](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.3/ts_30_irc.out)中的两个分支都从过渡态出发。
+样例 `ts_30_irc.out` 节选自 [IRC 完整日志](https://github.com/cclib/cclib-data/blob/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/QChem/QChem5.3/ts_30_irc.out)，两个分支都从过渡态出发。
 [RPATH 设置](https://manual.q-chem.com/6.3/Ch9.S7.SS1.html)指定起始方向。仅凭方向的正负号无法判断哪一支通往产物。
 
 ```python
@@ -89,7 +92,8 @@ for frame in job.path_frames[:2]:
 
 ## 读取激发态
 
-[TDDFT 示例](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/QChem5.2/qchem_tddft_rpa.out)分别请求 5 个单重态和 5 个三重态。
+[TDDFT 完整日志](https://github.com/cclib/cclib-data/blob/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/QChem/QChem5.2/qchem_tddft_rpa.out)给出 5 个单重态和 5 个三重态，
+节选文件 `qchem_tddft_rpa.out` 保留了全部 10 个态。
 `frame.excited_state_requests[0].nroots` 记录请求的根数。
 [CIS 设置](https://manual.q-chem.com/6.3/sec_CIS-jobcontrol.html)和 [TDDFT 设置](https://manual.q-chem.com/6.3/subsec_TDDFT-Control.html)决定求解方法及自旋类别。
 用 `len(states)` 查看最终方法实际打印的态数。
@@ -132,6 +136,7 @@ print(state.oscillator_strength, len(states.to_spectrum().transitions))
   若日志给出完整的[通用基组](https://manual.q-chem.com/6.3/sec_Basis_Customization.html)，且 s、p 或 sp 壳层均能匹配，可以直接写出
   Molden 和 WFN。缺少收缩系数或包含更高角动量时，可用 `sidecars=True` 读取匹配的
   [格式化检查点](qchemfchk.md)。路径和来源追溯见[附加文件指南](../../guides/parsing.md)。
+  检查点中的[连接表](g16fchk.md#connectivity)通过匹配检查后，保存在 `frame.gaussian_connectivity` 中。
 - 从 `frame.charge_spin_populations` 读取基态的[原子布居](https://manual.q-chem.com/6.3/subsec_pop_anal.html)，
   从 `frame.polarizability.dipole` 读取基态永久偶极矩。
   对于 [SM12](https://manual.q-chem.com/6.3/ex_SMx-User-Solvent.html)，只有 SCF 收敛时才采用最后一次迭代的

@@ -47,8 +47,12 @@ def fill_symmetric_matrix(one_d_array: np.ndarray) -> np.ndarray:
     if one_d_array.ndim != 1 or n * (n + 1) // 2 != one_d_array.size:
         raise AssertionError("Array length is not a valid triangular number")
     matrix = np.empty((n, n), dtype=one_d_array.dtype)
-    rows, columns = np.tril_indices(n)
-    matrix[rows, columns] = matrix[columns, rows] = one_d_array
+    # A pair of triangular index arrays can be larger than the entire Hessian.
+    start = 0
+    for row in range(n):
+        end = start + row + 1
+        matrix[row, : row + 1] = matrix[: row + 1, row] = one_d_array[start:end]
+        start = end
     return matrix
 
 

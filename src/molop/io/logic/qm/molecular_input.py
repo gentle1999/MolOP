@@ -1,8 +1,9 @@
-"""Decode the molecular coordinate grammar shared by Q-Chem and Psithon."""
+"""Decode molecular coordinates, fragments and symbolic internal coordinates."""
 
 from __future__ import annotations
 
-from math import acos, degrees, isfinite
+from collections.abc import Callable, Iterator
+from math import isfinite
 from typing import Any
 
 import numpy as np
@@ -13,16 +14,20 @@ from molop.io.codec_exceptions import ParseError
 from molop.io.logic.qm.input_geometry import (
     ChargeSpin,
     Dialect,
+    GeometrySyntax,
     InputCenter,
     InputFragment,
     InputGeometry,
+    geometry_syntax,
 )
 from molop.io.logic.qm.numeric import NUMBER, number
 from molop.structure.utils import ATOMIC_NUMBERS
 from molop.unit import atom_ureg
 
 
-_STATE = MolOPPattern(content_pattern=r"(?P<charge>[-+]?\d+)[,\s]+(?P<mult>\+?\d+)\Z")
+_STATE = MolOPPattern(
+    content_pattern=r"(?P<charge>[-+]?[0-9]+)(?:[ \t]*,[ \t]*|[ \t]+)(?P<mult>\+?[0-9]+)\Z"
+)
 _PARAMETER = MolOPPattern(
     content_pattern=rf"(?P<key>[A-Za-z]\w*)\s*(?:=|\s)\s*(?P<value>{NUMBER})\Z"
 )
@@ -30,7 +35,6 @@ _LABEL = MolOPPattern(
     content_pattern=r"(?P<symbol>[a-zA-Z]{1,2})(?:\d+|_\w+)?(?:@\d+(?:\.\d*)?)?\Z"
 )
 _SCALAR = MolOPPattern(content_pattern=rf"{NUMBER}\Z")
-_SYMMETRY = MolOPPattern(content_pattern=r"(?i)symmetry\s+[a-z0-9_]+\Z")
 
 
 def charge_spin(line: str) -> ChargeSpin | None:
@@ -56,34 +60,18 @@ def center_number(label: str) -> tuple[int, bool]:
     raise ParseError(f"Unknown molecular center {label!r}")
 
 
-def _directive(geometry: InputGeometry, line: str) -> bool:
-    key = line.lower()
-    if key.startswith(("units ", "units\t")):
-        value = key.split(maxsplit=1)[1]
-        if value in {"ang", "angstrom", "angstroms"}:
-            geometry.unit = "angstrom"
-        elif value in {"au", "a.u.", "bohr"}:
-            geometry.unit = "bohr"
-        else:
-            raise ParseError(f"Unrecognized coordinate unit {value!r}")
-    elif _SYMMETRY.match(key) or key in {"no_reorient", "no_com", "noreorient", "nocom"}:
-        geometry.directives.append(key)
-    else:
-        return False
-    return True
-
-
 def read_geometry(body: str, dialect: Dialect, *, bohr: bool = False) -> InputGeometry:
-    """Keep READ references unresolved, including references to external files."""
+    """Keep references unresolved, including references to external files."""
     geometry = InputGeometry(dialect=dialect, unit="bohr" if bohr else "angstrom")
     part = InputFragment()
-    psi = dialect == "psi4inp"
+    syntax = geometry_syntax(dialect)
+    ambiguous: set[str] = set()
     for raw in body.splitlines():
         line = raw.partition("#")[0].partition("!")[0].strip()
         if not line:
             continue
         if geometry.read is not None:
-            raise ParseError("Unexpected records after $molecule READ")
+            raise ParseError(f"Unexpected records after {syntax.reference_label}")
         if line == "--":
             if part.centers:
                 geometry.fragments.append(part)
@@ -94,23 +82,25 @@ def read_geometry(body: str, dialect: Dialect, *, bohr: bool = False) -> InputGe
             part = InputFragment()
             continue
         if state := charge_spin(line):
+            if part.centers:
+                raise ParseError("Charge and multiplicity must precede molecular coordinates")
             if part.state is not None:
                 raise ParseError("Duplicate molecular charge and multiplicity")
             part.state = state
             continue
-        if psi and _directive(geometry, line):
-            continue
-        if not psi and line.split(maxsplit=1)[0].lower() == "read":
-            if part.centers or geometry.fragments or geometry.state is not None:
-                raise ParseError("Cannot mix an inline molecule and READ")
-            geometry.read = line[4:].strip()
-            geometry.state = part.state
+        if syntax.directive(geometry, part, line):
             continue
         if parameter := _PARAMETER.match(line):
-            key = parameter["key"] if psi else parameter["key"].lower()
+            key = syntax.parameter_name(parameter["key"])
             value = number(parameter["value"])
             if not isfinite(value) or key in geometry.variables:
                 raise ParseError(f"Invalid or duplicate coordinate parameter {key!r}")
+            if "=" not in line and (label_match := _LABEL.match(key)):
+                symbol = label_match["symbol"].capitalize()
+                if symbol == "X" or symbol in ATOMIC_NUMBERS:
+                    # A truncated Cartesian record, e.g. "H 0", also matches
+                    # the variable grammar. Require evidence it is a parameter.
+                    ambiguous.add(key)
             geometry.variables[key] = value
             continue
         label, *tokens = line.replace(",", " ").split()
@@ -127,6 +117,14 @@ def read_geometry(body: str, dialect: Dialect, *, bohr: bool = False) -> InputGe
     if not part.centers:
         raise ParseError("Missing molecular coordinates")
     geometry.fragments.append(part)
+    if ambiguous:
+        for fragment in geometry.fragments:
+            for center in fragment.centers:
+                for token in center.coordinates:
+                    name = token.lstrip("+-")
+                    ambiguous.discard(syntax.parameter_name(name))
+        if ambiguous:
+            raise ParseError(f"Incomplete coordinate row for {sorted(ambiguous)[0]!r}")
     if len(geometry.fragments) == 1 and not geometry.state:
         geometry.state, part.state = part.state, None
     if (
@@ -135,52 +133,85 @@ def read_geometry(body: str, dialect: Dialect, *, bohr: bool = False) -> InputGe
         and sum(p.state[0] for p in geometry.fragments if p.state) != geometry.state[0]
     ):
         raise ParseError("Total charge disagrees with molecular fragments")
-    if not psi and (
-        geometry.state is None
-        or (len(geometry.fragments) > 1 and any(p.state is None for p in geometry.fragments))
-    ):
-        raise ParseError("Q-Chem requires molecular and fragment charge and multiplicity")
+    syntax.validate_inline(geometry)
     return geometry
 
 
-def _scalar(token: str, geometry: InputGeometry) -> float:
+def _scalar(token: str, geometry: InputGeometry, syntax: GeometrySyntax) -> float:
     if _SCALAR.match(token):
         result = number(token)
     else:
-        key = token[1:] if token.startswith(("-", "+")) else token
-        if geometry.dialect == "qcheminp":
-            key = key.lower()
-        if geometry.dialect == "psi4inp" and key == "TDA":
-            angle = degrees(acos(-1 / 3))
-            return -angle if token.startswith("-") else angle
-        if key not in geometry.variables:
-            raise ParseError(f"Unresolved molecular coordinate {token!r}")
-        result = geometry.variables[key] * (-1 if token.startswith("-") else 1)
+        key = syntax.parameter_name(token[1:] if token.startswith(("-", "+")) else token)
+        value = syntax.builtin_value(key)
+        if value is None:
+            if key not in geometry.variables:
+                raise ParseError(f"Unresolved molecular coordinate {token!r}")
+            value = geometry.variables[key]
+        result = -value if token.startswith("-") else value
     if not isfinite(result):
         raise ParseError("Non-finite molecular coordinate")
     return result
 
 
-def _positions(centers: list[InputCenter], geometry: InputGeometry) -> Any:
+def prepare_positions(
+    centers: list[InputCenter],
+    geometry: InputGeometry,
+    syntax: GeometrySyntax,
+    *,
+    validate_rows: bool = False,
+) -> Callable[[], Any]:
+    """Validate native rows without retaining a second table of coordinates."""
     unit = atom_ureg.Unit(geometry.unit)
     widths = {len(c.coordinates) for c in centers}
     if widths == {3}:
-        positions = np.asarray([[_scalar(x, geometry) for x in c.coordinates] for c in centers])
-        return (positions[[c.real for c in centers]] * unit).to("angstrom")
-    if 3 in widths and (geometry.dialect != "psi4inp" or not widths <= {3, 6}):
-        raise ParseError(
-            "Mixed Psi4 coordinates require three Cartesian centers before a Z-matrix row"
-        )
+        if validate_rows:
+            for center in centers:
+                for token in center.coordinates:
+                    _scalar(token, geometry, syntax)
 
+        def cartesian() -> Any:
+            rows = np.empty((sum(center.real for center in centers), 3))
+            index = 0
+            for center in centers:
+                xyz = tuple(_scalar(x, geometry, syntax) for x in center.coordinates)
+                if center.real:
+                    rows[index] = xyz
+                    index += 1
+            return atom_ureg.Quantity(rows, unit).to("angstrom")
+
+        return cartesian
+    if 3 in widths and (not syntax.mixed_coordinates or not widths <= {3, 6}):
+        raise ParseError("Mixed coordinates require three Cartesian centers before a Z-matrix row")
+
+    if validate_rows:
+        for index, (atom, fixed_row) in enumerate(_internal_rows(centers, geometry, syntax)):
+            if fixed_row is None:
+                atom._validate_row(index)
+
+    def internal_positions() -> Any:
+        fixed: dict[int, np.ndarray] = {}
+        atoms = []
+        for index, (atom, xyz) in enumerate(_internal_rows(centers, geometry, syntax)):
+            if xyz is not None:
+                fixed[index] = atom_ureg.Quantity(xyz, unit).m_as("angstrom")
+            atoms.append(atom)
+        internal = InternalCoords.from_atoms(atoms)
+        return internal._cartesian_coords(fixed) if fixed else internal.to_cartesian_coords()
+
+    return internal_positions
+
+
+def _internal_rows(
+    centers: list[InputCenter], geometry: InputGeometry, syntax: GeometrySyntax
+) -> Iterator[tuple[AtomInInternalCoords, tuple[float, ...] | None]]:
+    unit = atom_ureg.Unit(geometry.unit)
     labels: dict[str, int] = {}
-    atoms = []
-    fixed: dict[int, np.ndarray] = {}
     for i, center in enumerate(centers):
         parts = center.coordinates
         values: dict[str, Any] = {}
+        fixed_row = None
         if len(parts) == 3:
-            xyz = np.array([_scalar(x, geometry) for x in parts]) * unit
-            fixed[i] = xyz.m_as("angstrom")
+            fixed_row = tuple(_scalar(x, geometry, syntax) for x in parts)
         elif len(parts) != 2 * min(i, 3):
             raise ParseError(f"Invalid Z-matrix row for center {i + 1}")
         else:
@@ -190,44 +221,44 @@ def _positions(centers: list[InputCenter], geometry: InputGeometry) -> Any:
                 if not 0 <= index < i:
                     raise ParseError(f"Invalid Z-matrix reference {target!r}")
                 values[key + "_to_index"] = index
-                values[key] = _scalar(token, geometry) * (unit if k == 0 else atom_ureg.degree)
+                values[key] = _scalar(token, geometry, syntax) * (
+                    unit if k == 0 else atom_ureg.degree
+                )
         label = center.label.lower()
         labels[label] = -1 if label in labels else i
-        atoms.append(
+        yield (
             AtomInInternalCoords(
                 symbol=center.label,
                 is_dummy=not center.atomic_number,
                 is_ghost=center.is_ghost,
                 **values,
-            )
+            ),
+            fixed_row,
         )
-    internal = InternalCoords.from_atoms(atoms)
-    return internal._cartesian_coords(fixed) if fixed else internal.to_cartesian_coords()
 
 
 def geometry_fields(
-    geometry: InputGeometry, *, inherited: ChargeSpin | None = None, evidence: bool = False
+    geometry: InputGeometry,
+    *,
+    inherited: ChargeSpin | None = None,
+    evidence: bool = False,
+    include_positions: bool = True,
 ) -> dict[str, Any]:
-    centers = [atom for part in geometry.fragments for atom in part.centers]
+    centers = (
+        geometry.fragments[0].centers
+        if len(geometry.fragments) == 1
+        else [atom for part in geometry.fragments for atom in part.centers]
+    )
     atoms = [atom.atomic_number for atom in centers if atom.real]
-    state = geometry.state
-    if geometry.read is not None:
-        if not geometry.read:
-            state = state or inherited
-        fields: dict[str, Any] = {}
-    else:
+    syntax = geometry_syntax(geometry.dialect)
+    state = syntax.effective_state(geometry, inherited)
+    fields: dict[str, Any] = {}
+    if geometry.read is None:
         if not atoms:
             raise ParseError("Missing real atoms in molecular geometry")
-        if state is None:
-            charge = sum(p.state[0] for p in geometry.fragments if p.state)
-            # Psi4 first fills missing fragment spins by parity, then couples
-            # the fragments at maximum spin unless the input gives a total.
-            spin = sum(
-                p.state[1] - 1 if p.state else sum(c.atomic_number for c in p.centers if c.real) % 2
-                for p in geometry.fragments
-            )
-            state = charge, 1 + spin
-        fields = {"atoms": atoms, "coords": _positions(centers, geometry)}
+        fields["atoms"] = atoms
+        if include_positions:
+            fields["coords"] = prepare_positions(centers, geometry, syntax)()
     if state is not None:
         fields.update(charge=state[0], multiplicity=state[1])
     fields["input_geometry"] = geometry

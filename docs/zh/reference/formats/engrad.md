@@ -3,8 +3,11 @@
 <!-- format-support:engrad -->
 
 [ORCA](orcaout.md) 和 [xTB](xtbout.md) 都可以输出 `.engrad` 文件。
+MolOP 可以识别 `job.engrad`，也可直接读取文件名为 `engrad` 的文件。
 单独读取时格式 ID 为 `engrad`，`qm_software` 留空。需要计算方法或程序版本时，
 用 `AutoFileParser("job.out", sidecars="job.engrad")` 读取主输出和对应的梯度文件。
+
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `xtb/` 目录运行示例。
 
 ```python
 from molop import AutoFileParser

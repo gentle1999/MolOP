@@ -8,6 +8,7 @@ Description: 请填写简介
 
 import importlib
 import os
+import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from copy import deepcopy
@@ -19,7 +20,7 @@ import pandas as pd
 from molgr import ReconstructionBatchResult
 from pint._typing import UnitLike
 from pint.facets.plain import PlainQuantity
-from pydantic import Field, PrivateAttr
+from pydantic import ConfigDict, Field, PrivateAttr
 from typing_extensions import Self
 
 from molop.config import molopconfig, moloplogger
@@ -64,7 +65,12 @@ from molop.io.frame_selection import (
     integer_indices,
     normalize_frame_selector,
 )
-from molop.structure.ts_export import endpoint_paths, validate_endpoint_export
+from molop.structure.ts_export import (
+    DEFAULT_ENDPOINT_FORMAT,
+    EndpointFormat,
+    endpoint_paths,
+    validate_endpoint_export,
+)
 from molop.unit import atom_ureg
 from molop.utils.progressbar import is_loky_worker
 from molop.utils.types import Integer
@@ -82,8 +88,11 @@ class _ProjectableQMFields(Protocol):
 
 
 class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT], Generic[FrameT]):
-    # inside frames parsed from the file
-    _frames_: list[FrameT] = PrivateAttr(default_factory=list)
+    model_config = ConfigDict(defer_build=True)
+
+    # Pydantic copies an empty private default per file, without inspecting
+    # the signature of the list constructor for every parsed document.
+    _frames_: list[FrameT] = PrivateAttr(default=[])
     _source_size_bytes: int | None = PrivateAttr(default=None)
     _segment_frame_counts: tuple[int, ...] = PrivateAttr(default=())
 
@@ -192,6 +201,15 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         copied = super().__deepcopy__(memo)
         copied._restore_frame_links()
         return copied
+
+    @staticmethod
+    def _release_frame_links(first: weakref.ReferenceType[BaseChemFileFrame]) -> None:
+        """Break cycles once the worker's copy of a trajectory has gone out of scope."""
+        frame = first()
+        while frame is not None:
+            successor = frame._next_frame
+            frame._prev_frame = frame._next_frame = None
+            frame = successor
 
     def _restore_frame_links(self) -> None:
         for index, frame in enumerate(self._frames_):
@@ -422,7 +440,8 @@ class BaseChemFile(FormatTransformMixin, BaseDataClassWithUnit, Sequence[FrameT]
         self._source_size_bytes = self.file_size
         self.file_content = ""
         for frame in self._frames_:
-            frame.release_frame_content()
+            if frame.frame_content:
+                frame.release_frame_content()
 
     def log_with_file_info(self, content: str, level: str = "info"):
         filename = getattr(self, "filename", None)
@@ -643,7 +662,7 @@ class BaseCalcFile(WallTimeAliasMixin, BaseQMInputFile[CalcFrameT], Generic[Calc
                 self.model_fields_set.discard(field)
 
     def _ts_output_paths(
-        self, output_dir: os.PathLike[str] | str, format: Literal["xyz", "sdf"]
+        self, output_dir: os.PathLike[str] | str, format: EndpointFormat
     ) -> Iterator[Path]:
         for frame in self.frames:
             if frame.is_TS:
@@ -653,7 +672,7 @@ class BaseCalcFile(WallTimeAliasMixin, BaseQMInputFile[CalcFrameT], Generic[Calc
         self,
         output_dir: os.PathLike[str] | str,
         *,
-        format: Literal["xyz", "sdf"] = "xyz",
+        format: EndpointFormat = DEFAULT_ENDPOINT_FORMAT,
         min_ratio: float = 0.6,
         max_ratio: float = 1.4,
         steps: int = 8,

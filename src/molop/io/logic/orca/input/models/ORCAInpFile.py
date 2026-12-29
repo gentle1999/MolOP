@@ -35,54 +35,12 @@ class ORCAInpFileDisk(
 
 
 def register(registry: Registry) -> None:
-    """Register ORCA input file and frame writer codecs."""
+    from molop.io.codecs._shared.writer_helpers import register_writer
 
-    from typing import cast
-
-    from molop.io.codecs._shared.writer_helpers import (
-        FileRendererWriter,
-        FrameRendererWriter,
-        StructureLevel,
-        WriterCodec,
+    register_writer(
+        registry,
+        "orcainp",
+        file_cls=ORCAInpFileDisk,
+        frame_cls=ORCAInpFileFrameDisk,
+        output_extension="inp",
     )
-
-    priority = 100
-
-    @registry.writer_factory(
-        format_id="orcainp",
-        required_level=StructureLevel.COORDS,
-        domain="file",
-        default_graph_policy="coords",
-        priority=priority,
-    )
-    def _factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FileRendererWriter(
-                format_id="orcainp",
-                output_extension="inp",
-                required_level=StructureLevel.COORDS,
-                file_cls=ORCAInpFileDisk,
-                frame_cls=ORCAInpFileFrameDisk,
-                priority=priority,
-            ),
-        )
-
-    @registry.writer_factory(
-        format_id="orcainp",
-        required_level=StructureLevel.COORDS,
-        domain="frame",
-        default_graph_policy="coords",
-        priority=priority,
-    )
-    def _frame_factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FrameRendererWriter(
-                format_id="orcainp",
-                output_extension="inp",
-                required_level=StructureLevel.COORDS,
-                frame_cls=ORCAInpFileFrameDisk,
-                priority=priority,
-            ),
-        )

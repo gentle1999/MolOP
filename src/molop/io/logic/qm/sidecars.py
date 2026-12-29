@@ -5,24 +5,41 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from molop.io.base_models.FrameParser import FrameParseContext
-from molop.io.base_models.source import DecodedSource, normalize_parser_line_endings
+from molop.io.base_models.source import DecodedSource
 from molop.io.codec_types import ParseOptions
-from molop.io.logic.qm._merge import merge_qm_properties
-from molop.io.logic.wavefunction.parsers._cube import extract_cube
-from molop.io.logic.wavefunction.parsers._molden import extract_molden
-from molop.io.logic.wavefunction.parsers._wfn import extract_wfn
+from molop.io.logic.qm._merge import Orientation, merge_qm_properties, merge_vibrations
 from molop.io.sidecars import SidecarTrace, discoverable, read_sidecar, select_sidecars
+
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from molop.io.base_models.DataClasses import Wavefunction
 
 
 @dataclass(frozen=True)
 class CompanionReader:
+    """One companion decoder and the evidence it can contribute to this log."""
+
     kind: str
     suffixes: tuple[str, ...]
     read: Callable[[DecodedSource, ParseOptions], dict[str, Any]]
     probe: Callable[[Path], bool] | None = None
+
+    share_ao_data: bool = False
+    prefer_orbitals: Callable[[Wavefunction, Wavefunction], bool] | None = None
+    merge_vibrations: Callable[
+        [dict[str, Any], dict[str, Any], Orientation, SidecarTrace], None
+    ] = merge_vibrations
+    merge_structure: Callable[[dict[str, Any], dict[str, Any], SidecarTrace], None] | None = None
+
+    def __post_init__(self) -> None:
+        # Accept the reader's dotted extensions as well as standalone names.
+        suffixes = tuple(dict.fromkeys(value.removeprefix(".") for value in self.suffixes))
+        object.__setattr__(self, "suffixes", suffixes)
 
     def matches(self, path: Path) -> bool:
         name = path.name.lower()
@@ -40,36 +57,15 @@ class CompanionReader:
                     yield candidate
 
 
-def _cube(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
-    return extract_cube(normalize_parser_line_endings(source.parser_text()), structure_only=False)
-
-
-def _molden(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
-    return extract_molden(normalize_parser_line_endings(source.parser_text()), structure_only=False)
-
-
-def _wfn(source: DecodedSource, options: ParseOptions) -> dict[str, Any]:
-    return extract_wfn(
-        normalize_parser_line_endings(source.parser_text()),
-        structure_only=False,
-        evidence=options.capture_source_evidence,
-    )
-
-
-MOLDEN = CompanionReader(
-    "molden",
-    ("molden.input", "molden", "molden.inp", "moldeninput", "moldenin", "mld", "molf"),
-    _molden,
-)
-CUBE = CompanionReader("cube", ("cube", "cub"), _cube)
-WFN = CompanionReader("wfn", ("wfn",), _wfn)
-
-
 @dataclass(frozen=True)
 class QMSidecars:
     """Read one matching file per group, in order of preference."""
 
     groups: tuple[tuple[CompanionReader, ...], ...]
+    coords_orientation: Literal["input", "source"] = "source"
+    compare_spin: bool = False
+    orbital_atol: float = 1e-5
+    derivative_components: Callable[[str, np.ndarray, Orientation], np.ndarray] | None = None
 
     def discover(self, log: Path) -> list[Path]:
         paths = []
@@ -102,7 +98,11 @@ class QMSidecars:
                         raise ValueError("Choose one wavefunction sidecar per log")
                     wavefunction_seen = True
                 trace = SidecarTrace()
-                merge_qm_properties(fields, extra, context.additional_data, reader.kind, trace)
+                merge_qm_properties(
+                    fields, extra, context.additional_data, trace, log=self, reader=reader
+                )
+                if reader.merge_structure is not None:
+                    reader.merge_structure(fields, extra, trace)
             except (OSError, ValueError) as exc:
                 raise ValueError(f"Invalid {reader.kind} sidecar {path.name}: {exc}") from exc
             sources.append(trace.source(path, reader.kind, source, options))

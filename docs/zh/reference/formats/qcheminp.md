@@ -42,7 +42,8 @@ print(deck.count("@@@"), "READ" in deck)
 
 <!-- feature-area:Writing Q-Chem input -->
 
-同时指定 `method` 和 `basis_set` 会新建计算。本例取第一帧的初始结构计算梯度。需要沿用的内存、溶剂或约束设置要显式传入。
+从笛卡尔坐标出发，帧中需有元素和坐标。缺少电荷或自旋多重度时，可用 `charge` 和 `multiplicity` 补齐。
+同时指定 `method` 和 `basis_set` 会新建计算，默认为单点能任务（`task="sp"`）。本例取第一帧的初始结构计算梯度。需要沿用的内存、溶剂或约束设置要显式传入。
 
 ```python
 from molop import AutoFileParser

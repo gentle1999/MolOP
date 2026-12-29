@@ -8,23 +8,33 @@
 | 扩展名 | `.log`, `.out`, `.g16`, `.gal`, `.irc`, `.gau`, `.g98`, `.fakeg` |
 | 读取 | 是 |
 | 写入 | 否 |
-| Registry 角色 | Reader |
-| 数据层级 | 坐标和 QM 结果 |
+| 注册角色 | 读取 |
+| 数据层级 | 坐标和计算结果 |
 
 ## 快速读取
+
+下载 [Gaussian 水分子示例](../../../assets/examples/water_opt_freq.log)，在同一目录运行以下代码。
 
 ```python
 from molop import AutoParser
 
-frame = AutoParser("calculation.log", parser_detection="g16log")[0][-1]
-print(frame.is_normal)
+job = AutoParser("water_opt_freq.log", parser_detection="g16log", n_jobs=1)[0]
+frame = job[-1]
+print(job.status.normal_terminated, frame.status.scf_converged)
 if frame.energies and frame.energies.total_energy is not None:
     print(frame.energies.total_energy.m_as("hartree"))
 ```
 
-??? example "输出约定"
+??? example "输出"
 
-    输出为终止状态和最终总能量，例如 `True` 与 `-317.592366596`；具体数值取决于文件。
+    ```text
+    True True
+    -76.4155847281
+    ```
+
+第一行依次是文件的正常终止状态和最后一帧的 SCF 收敛状态。Gaussian 按任务段记录终止信息。
+即使 `frame.status.normal_terminated` 为 `None`，SCF 收敛也可能使 `frame.is_normal` 为 `True`。
+要判断整个文件的终止状态，请看 `job.status.normal_terminated`。
 
 其他结果入口见[按科学性质查找字段](../model_fields.md)。
 
@@ -78,7 +88,7 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | <!-- feature-area:Rotational constants -->转动常数 | 部分支持 | Gaussian 输出中的转动常数，以帧级频率量暴露。 | 不单独保留 principal-axis 诊断文本。 |
 | <!-- feature-area:SCF and electronic energies -->电子能量与总自旋 | 部分支持 | SCF、Gaussian External、reference/electronic 和方法相关能量；主 log 中的能量优先于 archive-tail 重复值。 | External 能量要求 Gaussian 的 `External calculation of energy ...` / `Energy= ... NIter= ...` 返回结果或 `RExternal` archive 记录；不保证所有 post-HF 或 correction energy 表都结构化。 |
 | <!-- feature-area:Molecular orbitals and population analysis -->分子轨道、布居与键级 | 部分支持 | 轨道能级/占据数，Mulliken charge/spin、APT、Lowdin、Hirshfeld/CM5、NPA、ESP charge series，electronic spatial extent、多极矩，以及存在时的早期 polarizability。 | 未覆盖详细 NBO 轨道分析。Wiberg、重叠加权 NAO、MO 键级独立保存总量及 alpha/beta 通道。 |
-| <!-- feature-area:Wavefunction and AO matrices -->波函数与 AO 矩阵 | 部分支持 | 保存已打印的分子轨道或自然轨道系数、基组、重叠矩阵和密度矩阵。 | `Pop=Regular` 可能只列出部分轨道。`source_indices` 记录原始编号。 |
+| <!-- feature-area:Wavefunction and AO matrices -->波函数与 AO 矩阵 | 部分支持 | `frame.wavefunction` 保存已打印的分子轨道或自然轨道系数、基组、重叠矩阵和密度矩阵。 | `Pop=Regular` 可能只列出部分轨道。`source_indices` 记录原始编号。 |
 | <!-- feature-area:Vibrational frequencies and IR intensities -->振动、IR 与拉曼 | 部分支持 | 频率、约化质量、力常数、IR 强度、逐模式位移向量和虚频标记。 | 支持拉曼活性及独立 P/U 退偏振比；VCD/ROA 暂不映射。 |
 | <!-- feature-area:Thermochemistry -->热化学 | 部分支持 | 温度、压力、分子质量、惯性矩、转动对称数、转动/振动温度、转动常数、ZPVE、热能、焓、Gibbs 自由能、熵和热容。 | 覆盖主要面向 frequency 类型 Gaussian 输出和已有样例。 |
 | <!-- feature-area:Dipole and polarizability -->偶极矩与极化率 | 部分支持 | Gaussian 已覆盖响应性质区段中的 dipole 和 polarizability 值。 | 只声明部分支持的 response 字段；不保证所有响应性质打印变体都结构化。 |
@@ -90,15 +100,21 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | <!-- feature-area:Termination status -->终止与 SCF 状态 | 部分支持 | Gaussian 终止证据属于 segment，并参与文件级聚合，不复制到 frame。 | Frame status 只保留 frame-local SCF 证据；结构化解析诊断之外的失败分类不做推断。 |
 | <!-- feature-area:CPU and elapsed time -->计算耗时 | 部分支持 | Job CPU / elapsed-time 风格记录会累计到运行时间字段。 | Per-link timing rows 不作为独立 timing record 暴露。 |
 | <!-- feature-area:Link1 multi-step jobs -->Link1 多步骤任务 | 部分支持 | Link1 section 元数据会传播到后续帧，使多步 Gaussian 任务保留逐帧上下文。 | 低层 link 边界行不作为用户级记录暴露。 |
-| <!-- feature-area:Registry conversion -->格式转换 | 已支持 | 已解析 Gaussian 输出可以通过 registry 转换为坐标格式和 graph 格式。 | 转换质量取决于结构和 graph 的成功恢复。 |
+| <!-- feature-area:Registry conversion -->格式转换 | 已支持 | 帧中有元素和坐标即可写出 XYZ。 | 写出分子图时，请核对[所需字段](cml.md#graph-inputs)。 |
 
 ## 从附加文件补充结果
 
-`AutoFileParser("job.log", sidecars=True)` 优先使用同名的 [FCHK](g16fchk.md)，
-也可以指定 `sidecars="job.wfn"` 或 `sidecars="job.molden"`。
+`AutoFileParser("job.log", sidecars=True)` 按 [FCHK](g16fchk.md)、[Molden](molden.md)、
+[WFN](wfn.md) 的顺序查找同名波函数文件，选用第一个匹配项。还可同时读取一份同名的
+[Cube 网格](cube.md)。也可以指定 `sidecars="job.wfn"` 或 `sidecars="job.molden"`。
 附加文件的坐标须与最后一帧的输入方向或标准方向匹配。
 用 `frame.wavefunction.orientation` 确认基函数所在的坐标系。
 日志里的自然轨道和已有的虚轨道能级会保留。详见[附加文件的选择规则](../../guides/parsing.md)。
+
+匹配的 FCHK 还可为末帧补充[连接表](g16fchk.md#connectivity)。
+MolOP 核对元素、坐标、电荷和多重度后，将连接表写入 `frame.gaussian_connectivity`。
+已有分子图保持不变。仅提取结构时会跳过附加文件。日志中的 Wiberg 等计算键级
+保存在 `bond_orders`，不直接用于指定成键。
 
 ## Gaussian 输出能力覆盖矩阵
 
@@ -116,20 +132,20 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | input orientation | 部分支持 | `atoms`、`coords` | 支持 | 不支持 | 解析最后适用的 input orientation；不保存表格空白和 center number。 |
 | standard orientation | 部分支持 | `standard_coords`、变换矩阵 | 支持 | 不支持 | 可计算 input/standard 刚体变换；缺少 input orientation 时可能用 standard orientation 回填坐标。 |
 | 仅结构快速解析 | 支持 | atoms、coords 和基础 frame 数据 | 不适用 | 不适用 | `only_extract_structure` 在 orientation 后停止，不提取能量、频率、热化学等昂贵字段。 |
-| rotational constants | 部分支持 | `rotation_constants` | Raw/有限 | 不支持 | 以 GHz 数组暴露；fakeG 没有完整的规范化 rotational-constant renderer。 |
+| 转动常数 | 部分 | `rotation_constants`、`thermal_informations.rotational_constants` | 部分 | 不支持 | 两处均以 GHz 为单位。写出时采用热化学表中的转动常数，省略坐标表后的单独数值。 |
 | SCF/reference energy | 支持 | `energies.reference_energy`、energy observations | 支持 | 不支持 | 从 `SCF Done`、成功的 Gaussian External 能量返回或对应 `RExternal` archive 记录提取；fakeG 统一写成 `E(SCF)`，不保留原方法标签和 cycle 详情。 |
 | MP2、MP3、MP4、MP5 | 部分 | `energies.mp*_energy` | 不支持 | 不支持 | 覆盖当前正则识别的 `EUMP*`/MP5 打印；并非所有 MP correction 和 spin-component 表。 |
 | CCSD、CCSD(T) | 部分 | `energies.ccsd_energy`、`ccsd_t_energy` | 不支持 | 不支持 | 读取已支持的总能量行；其他 coupled-cluster 变体和 correction table 不保证。 |
 | 归档能量补全 | 部分 | 合并后的 `energies` | 间接 | 不支持 | 优先使用日志正文中直接输出的能量。若 `Scan` 归档列出多个扫描点的能量，MolOP 取最后一个值补全末帧。其他任务类型的多值能量列表会跳过。 |
 | 总自旋 | 部分 | `total_spin.spin_square`、`spin_quantum_number` | 支持 | 不支持 | 只覆盖标准 `S**2`/`S` 打印形式。 |
-| MO 能级、占据和对称性 | 部分 | `molecular_orbitals` | Raw/不支持 | 不支持 | 支持 alpha/beta、开壳层和无空格分隔的数值。已打印的系数矩阵见 `wavefunction`。 |
-| Mulliken / spin population | 部分 | `charge_spin_populations` | Raw/不支持 | 不支持 | 支持独立表和开壳层合并 charge/spin 表；表头、总和及打印精度不保留。 |
-| APT / Lowdin population | 部分 | `charge_spin_populations` | Raw/不支持 | 不支持 | 只覆盖已有样例的标准表格。 |
-| Hirshfeld / CM5 | 部分 | `populations["hirshfeld_charges"]`、`populations["hirshfeld_spins"]`、`populations["cm5_charges"]` | Raw/不支持 | 不支持 | 提取 Hirshfeld charge/spin 和 CM5 charge series。 |
-| NPA / ESP 原子电荷 | 部分 | `populations["npa_charges"]`、`populations["esp_charges"]` | Raw/不支持 | 不支持 | 分别读取总 NPA 电荷表和 α、β 自旋电荷表。NBO 键级矩阵单独保存在 `bond_orders`。 |
-| electronic spatial extent | 部分 | `polarizability.electronic_spatial_extent` | Raw/不支持 | 不支持 | 只覆盖 population 区段中的标准 scalar 行。 |
-| dipole 和高阶多极矩 | 部分 | `polarizability` 的 dipole、quadrupole、traceless quadrupole、octapole、hexadecapole | Raw/不支持 | 不支持 | 支持已识别的 field-independent/response 打印；不保证全部单位和频率依赖变体。 |
-| polarizability | 部分 | isotropic、anisotropic、tensor 字段 | Raw/不支持 | 不支持 | 合并 population、response 和 archive 来源；后出现的明确 response 数据可覆盖早期近似值。 |
+| MO 能级、占据和对称性 | 部分 | `molecular_orbitals` | 不支持 | 不支持 | 支持 alpha/beta、开壳层和无空格分隔的数值。已打印的系数矩阵见 `wavefunction`。 |
+| Mulliken / spin population | 部分 | `charge_spin_populations` | 不支持 | 不支持 | 支持独立表和开壳层合并 charge/spin 表；表头、总和及打印精度不保留。 |
+| APT / Lowdin population | 部分 | `charge_spin_populations` | 不支持 | 不支持 | 只覆盖已有样例的标准表格。 |
+| Hirshfeld / CM5 | 部分 | `populations["hirshfeld_charges"]`、`populations["hirshfeld_spins"]`、`populations["cm5_charges"]` | 不支持 | 不支持 | 提取 Hirshfeld charge/spin 和 CM5 charge series。 |
+| NPA / ESP 原子电荷 | 部分 | `populations["npa_charges"]`、`populations["esp_charges"]` | 不支持 | 不支持 | 分别读取总 NPA 电荷表和 α、β 自旋电荷表。NBO 键级矩阵单独保存在 `bond_orders`。 |
+| electronic spatial extent | 部分 | `polarizability.electronic_spatial_extent` | 不支持 | 不支持 | 只覆盖 population 区段中的标准 scalar 行。 |
+| dipole 和高阶多极矩 | 部分 | `polarizability` 的 dipole、quadrupole、traceless quadrupole、octapole、hexadecapole | 不支持 | 不支持 | 支持已识别的 field-independent/response 打印；不保证全部单位和频率依赖变体。 |
+| polarizability | 部分 | isotropic、anisotropic、tensor 字段 | 不支持 | 不支持 | 合并 population、response 和 archive 来源；后出现的明确 response 数据可覆盖早期近似值。 |
 | harmonic frequencies | 部分 | `vibrations.frequencies`、虚频标记 | 支持 | 不支持 | 解析连写数值；不支持 anharmonic/VPT2 结果表。 |
 | reduced mass、force constant、IR | 部分 | `vibrations` 对应数组 | 支持 | 不支持 | 与频率按 mode 对齐，包含单模式线性分子；VCD/ROA 暂不映射。 |
 | normal-mode displacement | 部分 | `vibrations.vibration_modes` 和 axis metadata | 支持 | 不支持 | 规范为 mode/atom/Cartesian；normalization 和 mass weighting 当前标为 `unknown`。 |
@@ -138,8 +154,8 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | vibrational temperatures | 部分 | `thermal_informations.vibrational_temperatures` 及 mode indices | 支持 | 不支持 | 优先映射正频 mode；数量无法一致时只保留可证明的数组关系。 |
 | ZPVE 和 thermal corrections | 部分 | `thermal_informations` 的 ZPVE/TCE/TCH/TCG | 支持 | 不支持 | 原文单位为 Hartree/粒子，模型默认单位为 kcal/mol。 |
 | U0、UT、H、G、entropy、Cv | 部分 | `thermal_informations` | 支持 | 不支持 | 覆盖 Gaussian 标准 thermochemistry summary；不是完整热化学原文模型。 |
-| Cartesian forces | 部分 | `forces` 和 axis/order/orientation metadata | Raw/不支持 | 不支持 | 数组形状固定为 `(N, 3)`、source atom order；orientation 当前通常为 `unknown`。 |
-| Cartesian Hessian | 部分 | `hessian` 和 axis/order/orientation metadata | Raw/不支持 | 不支持 | 主 second-derivative block 优先，archive 可回填；矩阵要求 `(3N, 3N)`。 |
+| Cartesian forces | 部分 | `forces` 和 axis/order/orientation metadata | 不支持 | 不支持 | 数组形状固定为 `(N, 3)`、source atom order；orientation 当前通常为 `unknown`。 |
+| Cartesian Hessian | 部分 | `hessian` 和 axis/order/orientation metadata | 不支持 | 不支持 | 主 second-derivative block 优先，archive 可回填；矩阵要求 `(3N, 3N)`。 |
 | Berny convergence | 部分 | `geometry_optimization_status` | 支持 | 不支持 | 提取 force/displacement、threshold、energy change 和 optimized 标记；其他 optimizer 形式可能未结构化。 |
 | SCF 与 termination status | 部分 | frame-local `status`、segment/file 聚合 status | 合成 | 不支持 | SCF 证据属于 frame；normal/error termination 属于 segment/file。fakeG 终止行不是原始状态复现。 |
 | CPU / elapsed time | 部分支持 | 独立的 `cpu_time` / `wall_time`；`running_time` 是墙钟时间别名 | 部分 | 不支持 | 文件按物理量分别汇总选中任务段；帧优先采用本帧 Link 计时。多帧 fakeG 移除逐帧时间行。 |
@@ -149,7 +165,7 @@ MolOP 将它们换算成 Debye 和 Debye·Å，分别保存在 `polarizability.d
 | NMR spin-spin coupling | 部分 | `spin_spin_coupling_k`、`spin_spin_coupling_j`、`spin_spin_coupling_k_components`、`spin_spin_coupling_j_components`、`coupling_atom_indices` | 不支持 | 不支持 | 将分块下三角 total 和 FC/SD/PSO/DSO K/J 表展开为 Hz 单位对称方阵；coupling 矩阵仍保留为 frame-level 原子对数据。 |
 | EPR、参考化学位移等专用结果 | 不支持 | 无稳定公共结果合同 | 不支持 | 不支持 | route 请求不代表结果字段已覆盖；这些结果暂不提供结构化字段。 |
 | 坐标/graph 格式转换 | 支持 | frame structure / recovered graph | 不适用 | 不适用 | 坐标转换依赖成功提取结构；graph 转换还依赖键级和电荷状态恢复质量。 |
-| 原始 log 无损重写 | 不支持 | component raw snippets 仅供检查/fallback | 不支持 | 不支持 | parser 是字段提取器，不是完整 Gaussian 输出 CST；不提供 byte-for-byte writer。 |
+| 原始日志无损重写 | 不支持 | 原始文件 | 不支持 | 不支持 | 帧和组件树保存解析后的字段。需要逐字核对时请保留原始文件。 |
 
 `capture_source_evidence=True` 会保留能量、SCF 和优化收敛等来源证据，适合审计解析结论；
 默认模式更偏向结果提取。无论是否捕获证据，`g16log` 都不承诺保存完整原始输出结构。

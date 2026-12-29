@@ -3,9 +3,12 @@
 <!-- format-support:engrad -->
 
 Both [ORCA](orcaout.md) and [xTB](xtbout.md) can write `.engrad` files.
+MolOP recognizes both `job.engrad` and the bare filename `engrad`.
 When you read the file alone, its format ID is `engrad` and `qm_software`
 is empty. For the method or program version, use
 `AutoFileParser("job.out", sidecars="job.engrad")` to read the log and its gradient file together.
+
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `xtb/`.
 
 ```python
 from molop import AutoFileParser

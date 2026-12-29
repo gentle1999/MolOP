@@ -6,6 +6,8 @@
 带 `xtb --gxtb` 的日志用 [xtbout](xtbout.md) 读取。`AutoFileParser` 会根据横幅和
 程序信息自动区分两种输出。两者的 `frame.method` 都可以是 `"g-xTB"`。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `gxtb/` 目录运行示例。
+
 ```python
 from molop import AutoFileParser
 
@@ -31,6 +33,10 @@ if frame.energies is not None:
 可读取单点、梯度和数值频率结果。只打印文件名时，默认保留空坐标。
 上例显式启用了[附加文件](xtbaux.md)读取。若日志拼接了多次计算，合并前在
 `AutoFileParser` 中加上 `only_last_frame=True`，并确认附加文件属于最后一次运行。
+
+没有坐标时，完整的逐原子表仍可提供 `frame.source_atom_count` 和
+`frame.source_atomic_numbers`。这两个字段用于核对配套几何的原子数和顺序。
+仅有元素表时，`frame.atoms` 和 `frame.coords` 为空。写出振动还需要与几何对应的位移。
 
 `charge_spin_populations.populations["eeq_bc_charges"]` 来自 EEQ-BC 表的 `q` 列。
 `polarizability.dipole` 取电子结构计算后的偶极矩。`vibspec` 可补充精度更高的频率，

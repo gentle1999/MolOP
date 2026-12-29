@@ -11,9 +11,11 @@ TD_DRIVER = MolOPPattern(
     r"nstates = *(?P<n>\d+)(?: +(?P<spin>singlet|triplet))?",
     content_repeat=0,
 )
+HARTREE_END = r"(?:[ \t]+(?i:Eh|Hartrees?|a\.u\.))?[ \t]*\r?$"
 FINAL_SCF = MolOPPattern(
-    content_pattern=rf"^(?P<label>(?:converged )?SCF energy) = *(?P<energy>{NUMBER})(?=\s|$)"
+    content_pattern=rf"^(?P<label>(?:converged )?SCF energy) =[ \t]*(?P<energy>{NUMBER})"
     rf"(?: +after +\d+ cycles)?(?: +<S\^2> = *(?P<s2>{NUMBER}) +2S\+1 = *(?P<mult>{NUMBER}))?"
+    + HARTREE_END
 )
 POST_HF = r"(?:DF)?[RUG]?(?:MP2|CCSD|CISD)"
 TRIPLES = rf"^(?P<method>(?:DF)?[RUG]?CCSD\(T\)) correction *= *(?P<value>{NUMBER})(?=\s|$)"

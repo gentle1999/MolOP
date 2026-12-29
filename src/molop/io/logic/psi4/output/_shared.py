@@ -1,5 +1,6 @@
 """Scalars and completion markers shared by Psi4 job and frame parsing."""
 
+from math import isfinite
 from typing import Any
 
 from molop.io.base_models.DataClasses import Status
@@ -10,9 +11,11 @@ from molop.unit import atom_ureg
 
 LINE = r"(?<=^[ \t]*)"
 REFERENCE = r"(?:R|U|RO|CU)(?:HF|KS)"
+HARTREE_END = r"(?:[ \t]+(?i:\[Eh\]|Eh|Hartrees?|a\.u\.))?[ \t]*\r?$"
 FINAL_SCF = MolOPPattern(
     content_pattern=LINE
-    + rf"@(?P<label>(?:[\w-]+-)?{REFERENCE} Final Energy):[ \t]*(?P<value>{NUMBER})(?=\s|$)",
+    + rf"@(?P<label>(?:[\w-]+-)?{REFERENCE} Final Energy):[ \t]*(?P<value>{NUMBER})"
+    + HARTREE_END,
     content_repeat=0,
 )
 EOM_STATE_ROW = (
@@ -62,9 +65,11 @@ def timing(text: str) -> dict[str, Any]:
     start = text.rfind("FiniteDifference Results") if "FiniteDifference Computations" in text else 0
     position = text.rfind("Total time:", start) if start >= 0 else -1
     if position >= 0 and (total := _TOTAL.match(text, position)):
-        fields["cpu_time"] = (number(total["user"]) + number(total["system"])) * atom_ureg.second
-        fields["cpu_time_source"] = "observed"
-        fields["wall_time"] = number(total["wall"]) * atom_ureg.second
+        user, system, elapsed = (number(total[key]) for key in ("user", "system", "wall"))
+        if user >= 0 and system >= 0 and isfinite(user + system):
+            fields.update(cpu_time=(user + system) * atom_ureg.second, cpu_time_source="observed")
+        if elapsed >= 0 and isfinite(elapsed):
+            fields["wall_time"] = elapsed * atom_ureg.second
     if wall := _WALL.search(text):
         seconds = (
             int(wall["days"] or 0) * 86400
@@ -72,5 +77,6 @@ def timing(text: str) -> dict[str, Any]:
             + int(wall["minutes"]) * 60
             + number(wall["seconds"])
         )
-        fields["wall_time"] = seconds * atom_ureg.second
+        if isfinite(seconds):
+            fields["wall_time"] = seconds * atom_ureg.second
     return fields

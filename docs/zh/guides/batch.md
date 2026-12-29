@@ -1,52 +1,50 @@
 # 批量汇总
 
-把一批计算输出整理成可筛选的 pandas DataFrame，并导出 CSV 或 JSON。
+解压[上手示例包](../../assets/examples/quickstart.zip)，在包含 `jobs/` 的目录启动 Python。
+先把 8 份文件的末帧写入 CSV，再比较不同的帧选择方式。
 
-## 最短示例
+## 生成完整的末帧表
 
 ```python
 from molop import AutoParser
 
-batch = AutoParser("water_mp2.out", n_jobs=1)
+batch = AutoParser("jobs/*", n_jobs=1)
 summary = batch.to_summary_df(
-    frame=-1,
-    brief=False,
-    flatten_columns=True,
+    frame=-1, brief=False, flatten_columns=True, n_jobs=1
 )
-summary.to_csv("summary.csv", index=False)
+summary.to_csv("batch-final.csv", index=False)
 print(summary.shape)
 ```
 
-??? example "输出"
+??? example "行数和列数"
 
     ```text
-    (1, 23)
+    (8, 70)
     ```
 
-把 `water_mp2.out` 换成 `results/*.out` 即可处理一批文件；每个成功解析文件一行，无法解析的
-文件不会产生行。
+`batch-final.csv` 每个文件占一行，包含这批结果中出现的全部字段。单个文件缺少的结果留空。
+可在[解析报告](parsing.md#outcomes)中查看没能进入批次的文件。
 
-## 批处理并行
+## 批处理并行 {#parallel}
 
-解析和 batch 操作默认使用 `n_jobs=-1` 的自动并行：
+解析和批处理默认使用 `n_jobs=-1` 自动分配进程。下面把并行上限设为 2。
 
 ```python
-from molop import AutoParser
-
-batch = AutoParser("results/*.out")
-normal = batch.filter_state("normal", n_jobs=-1)
-summary = normal.to_summary_df(
-    frame=-1,
-    brief=False,
-    flatten_columns=True,
-    n_jobs=-1,
+normal = batch.filter_state("normal", n_jobs=2)
+normal_rows = normal.to_summary_df(
+    frame=-1, brief=False, flatten_columns=True, n_jobs=2
 )
-summary.to_csv("normal.csv", index=False)
+normal_rows.to_csv("normal.csv", index=False)
+print(len(batch), len(normal_rows))
 ```
 
-<!-- notebook-output: summary dataframe written to normal.csv -->
+??? example "原始文件数和正常结束的文件数"
 
-自动并行（`n_jobs <= 0`）按本次处理的文件数分配进程。只有一个文件时，筛选、汇总和
+    ```text
+    8 7
+    ```
+
+自动并行（`n_jobs <= 0`）按本次处理的文件数决定并行度。只有一个文件时，筛选、汇总和
 转换都在当前进程中执行，包括自定义回调。即使该文件有多帧，文件级任务也只有一个。
 拓扑预热按帧分配工作，仍可并行处理多帧。
 
@@ -55,6 +53,9 @@ TS 端点导出、`groupby` 和 `filter_custom` 还受 MolGR 上限
 `max(1, floor(2 * available_cpu_count / 3))` 限制。显式传入的正数也受对应上限约束。
 排查解析器或原生库问题时可使用 `n_jobs=1`。CLI 的解析和后续操作分别默认为 `-1`。
 
+[按帧筛选](filtering.md#ts-frames)时，`filter_state(..., mode="frame")` 按文件分配任务。
+并行时各线程共享原数据，返回的列表保留原帧引用，省去了在进程间传输坐标和网格的开销。
+
 `filter_value` 将末帧的电荷或多重度与有限数值比较。
 `batch.filter_value("charge", "0")` 与 `batch.filter_value("charge", 0)` 选出的文件相同。
 按 `format` 筛选时，使用包含开头点号的扩展名字符串，例如 `.log`。
@@ -62,11 +63,12 @@ TS 端点导出、`groupby` 和 `filter_custom` 还受 MolGR 上限
 需要对每个文件执行自定义操作时，使用 `parallel_execute` 并显式返回结果：
 
 ```python
-def file_format(parsed_file):
-    return parsed_file.filename, parsed_file.detected_format_id
+def file_format(job):
+    return job.filename, job.detected_format_id
 
-rows = batch.parallel_execute(file_format, n_jobs=-1, return_results=True)
-print(list(rows))
+rows = batch.parallel_execute(file_format, n_jobs=2, return_results=True)
+for name, fmt in rows:
+    print(name, fmt)
 ```
 
 对随文档提供的样例，结果为：
@@ -74,42 +76,37 @@ print(list(rows))
 ??? example "输出"
 
     ```text
-    [('water_mp2.out', 'orcaout')]
+    OUTCAR vaspout
+    cp2k_water.out cp2kout
+    cu_ts.log g16log
+    mn_complex_sp.log g16log
+    psi4_water.out psi4out
+    pyscf_water.out pyscfout
+    water_mp2.out orcaout
+    xtb_opt.out xtbout
     ```
 
-## 用共享样例核对结果
+## 完整表格输出
 
-```python
-import pandas as pd
-from IPython.display import display
-from molop import AutoParser
-
-batch = AutoParser("water_mp2.out", n_jobs=1)
-summary = batch.to_summary_df(brief=False, flatten_columns=True)
-with pd.option_context("display.max_columns", None, "display.max_rows", None, "display.width", 240):
-    display(summary)
-```
-
-### 完整表格输出
+[Notebook 02](../examples/02-batch-summary-filter-select.ipynb) 读取同一批文件，
+用 `display(summary)` 展示全部 70 列。Notebook 的表格和 CSV 用文件名标识来源。
+本页 Python 示例写出的 `batch-final.csv` 保留完整路径。
 
 <!-- notebook-output: examples/02-batch-summary-filter-select.ipynb#batch-summary -->
-
-表格来自 [Notebook 02](../examples/02-batch-summary-filter-select.ipynb) 的已执行输出，包含
-`summary` 的全部 23 列，没有临时切片。CI 先执行 Notebook，再由 MkDocs 嵌入保存的 HTML。
 
 ## 最后一帧与全部 frame
 
 ```python
-final_rows = batch.to_summary_df(frame=-1)
-all_rows = batch.to_summary_df(frame="all")
-selected_rows = batch.to_summary_df(frame=[0, -1])
+final_rows = batch.to_summary_df(frame=-1, n_jobs=1)
+all_rows = batch.to_summary_df(frame="all", n_jobs=1)
+selected_rows = batch.to_summary_df(frame=[0, -1], n_jobs=1)
 print(final_rows.shape, all_rows.shape, selected_rows.shape)
 ```
 
 ??? example "输出"
 
     ```text
-    (1, 19) (1, 19) (2, 19)
+    (8, 24) (32, 24) (16, 24)
     ```
 
 `on_missing_frame="skip"` 默认跳过不存在的索引。逐帧汇总只将选中的帧发给工作进程，
@@ -119,19 +116,16 @@ print(final_rows.shape, all_rows.shape, selected_rows.shape)
 ## 简要与完整字段
 
 ```python
-brief = batch.to_summary_df(brief=True, flatten_columns=True)
-full = batch.to_summary_df(brief=False, flatten_columns=True)
-print(brief.columns[:7].tolist())
+brief = batch.to_summary_df(brief=True, flatten_columns=True, n_jobs=1)
+print(brief.shape, summary.shape)
+print("Energy.total_energy.hartree" in summary.columns)
 ```
 
-简要摘要稳定包含文件、分子、计算参数和状态列。共享样例的前七列为：
-
-??? example "列名"
+??? example "简要表与完整表的形状，以及完整表是否包含总能量列"
 
     ```text
-    ['DiskStorage.FilePath', 'DiskStorage.FileFormat', 'General.Charge',
-     'General.Multiplicity', 'General.CanonicalSMILES', 'General.NumAtoms',
-     'General.FrameID']
+    (8, 24) (8, 70)
+    True
     ```
 
 完整摘要按实际存在结果增加 `Energy.*`、`Thermal.*`、`Vibration.*` 等列。
@@ -141,18 +135,18 @@ print(brief.columns[:7].tolist())
 ## 扁平列与 MultiIndex
 
 ```python
-flat = batch.to_summary_df(flatten_columns=True)
+flat = batch.to_summary_df(flatten_columns=True, n_jobs=1)
 print(flat["General.Charge"].tolist())
 
-multi = batch.to_summary_df(flatten_columns=False)
+multi = batch.to_summary_df(flatten_columns=False, n_jobs=1)
 print(multi[("General", "Charge", "")].tolist())
 ```
 
 ??? example "输出"
 
     ```text
-    [0]
-    [0]
+    [0, 0, 0, 1, 0, 0, 0, 0]
+    [0, 0, 0, 1, 0, 0, 0, 0]
     ```
 
 CSV/JSON 和普通分析脚本优先使用扁平列；需要明确分组、字段和单位三层语义时保留 MultiIndex。
@@ -164,13 +158,11 @@ CSV/JSON 和普通分析脚本优先使用扁平列；需要明确分组、字�
 ```python
 from xml.etree import ElementTree
 
-groups = batch.groupby(lambda parsed_file: parsed_file.detected_format_id, n_jobs=-1)
-print({key: len(group) for key, group in groups.items()})
-
-sample = batch.sample(n=1, seed=1)
+groups = batch.groupby(lambda job: job.detected_format_id, n_jobs=1)
+print(len(groups), groups["g16log"].file_names)
+sample = batch.sample(n=2, seed=1)
 print(sample.file_names)
-
-grid = batch.draw_grid_image(maxMols=16, useSVG=True, n_jobs=1)
+grid = groups["g16log"].draw_grid_image(useSVG=True, n_jobs=1)
 print(type(grid).__name__, ElementTree.fromstring(grid).tag.rsplit("}", 1)[-1])
 ```
 
@@ -179,8 +171,8 @@ print(type(grid).__name__, ElementTree.fromstring(grid).tag.rsplit("}", 1)[-1])
 ??? example "输出"
 
     ```text
-    {'orcaout': 1}
-    ['water_mp2.out']
+    7 ['cu_ts.log', 'mn_complex_sp.log']
+    ['cu_ts.log', 'psi4_water.out']
     str svg
     ```
 
@@ -214,7 +206,7 @@ print(type(grid).__name__, ElementTree.fromstring(grid).tag.rsplit("}", 1)[-1])
 Windows 通常在跟随软链接前先处理 `..`。跨平台使用同一批次时，建议直接写明目标目录。
 
 MolOP 默认使用 `rdkit-dof`。调用 `draw_grid_image()` 时传入 `render_mode="publication"`
-和 `hydrogen_mode="polar"`，只改变本次绘图的样式。
+和 `hydrogen_mode="compact"`，可以缩小这张图中显式氢的标签。所有显式氢都保留，默认配置不变。
 网格图使用各文件末帧的 RDKit 分子图，保留原有构象和原子顺序。
 请按批次顺序提供 `legends`、`highlightAtomLists` 和 `highlightBondLists`。
 MolOP 先按 `maxMols` 限制文件数，再跳过没有可用分子图的文件及其图例和高亮。
@@ -240,20 +232,20 @@ print("summary.json")
 - 先用 5-20 个代表性文件和 `n_jobs=1` 检查字段。
 - 确认格式后再提高 `n_jobs`；机械硬盘或超大文件不一定随进程数线性加速。
 - 只要最终结果时使用 `only_last_frame=True`，但不要用于优化轨迹分析。
-- 用输入路径集合与 `batch.file_paths` 的差集记录未解析文件。
+- 调用 `AutoParser` 时设置 `return_report=True`，可[查询解析失败的输入](parsing.md#outcomes)。
 - 对不同理论水平分组后再比较 `total_energy`。
 
 ## CLI 等价操作
 
 ```bash
-molop -q parse "results/*.out" \
-  to-summary-df --full --flatten-columns --out summary.csv
+molop -q --max-jobs 1 parse "jobs/*" \
+  to-summary-df --full --flatten-columns --out cli-batch-final.csv
 ```
 
-??? example "终端输出"
+??? example "生成文件"
 
     ```text
-    Summary written to summary.csv
+    cli-batch-final.csv
     ```
 
 ## 下一步

@@ -13,7 +13,8 @@ from rdkit import Chem
 
 
 pt = Chem.GetPeriodicTable()
-ATOMIC_NUMBERS = {pt.GetElementSymbol(number): number for number in range(119)}
+MAX_ATOMIC_NUMBER = 118
+ATOMIC_NUMBERS = {pt.GetElementSymbol(number): number for number in range(MAX_ATOMIC_NUMBER + 1)}
 
 
 def atomic_number(value: object) -> int:
@@ -22,8 +23,14 @@ def atomic_number(value: object) -> int:
         if value not in ATOMIC_NUMBERS:
             raise ValueError(f"Unknown element symbol: {value!r}")
         return ATOMIC_NUMBERS[value]
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or not 0 <= value <= 118:
-        raise ValueError(f"Expected an atomic number between 0 and 118, got {value!r}")
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, np.integer))
+        or not 0 <= value <= MAX_ATOMIC_NUMBER
+    ):
+        raise ValueError(
+            f"Expected an atomic number between 0 and {MAX_ATOMIC_NUMBER}, got {value!r}"
+        )
     return int(value)
 
 
@@ -85,9 +92,29 @@ def estimate_bond_length(
         raise ValueError(f"Unsupported bond type {bond_type}.")
 
 
+def read_smiles_graph(smiles: str, *, sanitize: bool = True) -> Chem.Mol | None:
+    """Read each hydrogen written as an atom without expanding implicit H counts."""
+    parser = Chem.SmilesParserParams()
+    parser.removeHs = False
+    parser.sanitize = sanitize
+    return Chem.MolFromSmiles(smiles, parser)
+
+
 @lru_cache(maxsize=8192)
 def _canonical_smiles_once(smiles: str) -> str:
-    return Chem.CanonSmiles(smiles, useChiral=True)
+    # Compact identifiers use RDKit's hydrogen folding and valence checks.
+    # In mapped SMILES, protect hydrogen identities during compaction.
+    if ":" in smiles:
+        graph = read_smiles_graph(smiles)
+        if graph is not None:
+            remove = Chem.RemoveHsParameters()
+            remove.removeMapped = False
+            graph = Chem.RemoveHs(graph, remove)
+    else:
+        graph = Chem.MolFromSmiles(smiles)
+    if graph is None:
+        raise ValueError("Cannot canonicalize an invalid SMILES string")
+    return Chem.MolToSmiles(graph, isomericSmiles=True)
 
 
 def canonical_smiles(smiles: str, *, stable: bool = False, max_rounds: int = 8) -> str:

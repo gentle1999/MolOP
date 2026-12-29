@@ -11,7 +11,9 @@ import numpy as np
 from molop.io.base_models.data_classes.wavefunction import OrbitalSpin
 from molop.io.base_models.DataClasses import GaussianBasis, MolecularOrbitals, Wavefunction
 from molop.io.base_models.SearchPattern import MolOPPattern
-from molop.io.logic.wavefunction.parsers._basis import ANGULAR, BasisBuilder, orca_ao
+from molop.io.logic.orca._ao import orca_ao
+from molop.io.logic.orca._basis_conventions import ORCA_SPHERICAL_PHASE
+from molop.io.logic.wavefunction.parsers._basis import ANGULAR, BasisBuilder
 from molop.io.logic.wavefunction.parsers._common import atomic_number, number
 from molop.io.logic.wavefunction.parsers._tables import (
     OrbitalBlocks,
@@ -23,10 +25,10 @@ from molop.io.logic.wavefunction.parsers._tables import (
 
 _BASIS = "BASIS SET IN INPUT FORMAT"
 _SCF_WIDTH = MolOPPattern(
-    content_pattern=r"(?i)^[ \t]*Basis Dimension\s+Dim\s+\.{3,}\s+(?P<count>\d+)"
+    content_pattern=r"(?i)(?<=^[ \t]*)Basis Dimension\s+Dim\s+\.{3,}\s+(?P<count>\d+)"
 )
 _WIDTH = MolOPPattern(
-    content_pattern=r"(?i)^[ \t]*Number of basis functions\s+\.{3,}\s+(?P<count>\d+)"
+    content_pattern=r"(?i)(?<=^[ \t]*)Number of basis functions\s+\.{3,}\s+(?P<count>\d+)"
 )
 _MO = "MOLECULAR ORBITALS"
 _Templates = dict[int, list[tuple[str, list[list[float]]]]]
@@ -88,7 +90,7 @@ def _expand_basis(templates: _Templates, atoms: list[int]) -> GaussianBasis | No
     # Expand element templates in geometry order, even when hydrogen is
     # printed first in a water calculation.
     try:
-        builder = BasisBuilder("orca")
+        builder = BasisBuilder(p_order="zxy", spherical_phase=ORCA_SPHERICAL_PHASE)
         for center, element in enumerate(atoms):
             if not templates.get(element):
                 return None
@@ -273,4 +275,4 @@ def extract_orca_wavefunction(
     wf = blocks.wavefunction("orcaout", atoms, basis, densities, overlap)
     if wf is not None and (levels := fields.get("molecular_orbitals")) is not None:
         fields["molecular_orbitals"] = _complete_printed_levels(levels, wf)
-    attach_wavefunction(fields, wf)
+    attach_wavefunction(fields, wf, index_base=0)

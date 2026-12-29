@@ -1,5 +1,8 @@
 # Installation
 
+MolOP requires Python 3.10 or newer. Activate your Python environment, then install
+the published package with pip.
+
 ```bash
 pip install molop
 ```
@@ -12,10 +15,9 @@ molop --version
 molop --help
 ```
 
-`molop --help` should list the `parse` command. An untagged source checkout can show a development
-version.
-
-The stable output shape is:
+Check that `molop --help` lists the `parse` command. Both version commands should
+report the same version. If they differ, check which environment provides `python`
+and `molop`.
 
 ??? example "Verification output"
 
@@ -27,7 +29,8 @@ The stable output shape is:
       parse       Parse files into a FileBatchModelDisk state, then run...
     ```
 
-The two `<version>` values should match. The exact version and full help text are release-dependent.
+Help text and available options vary by version. Match the
+[documentation version](../developer/release/versioning.md) to your installation.
 
 ## Troubleshooting
 
@@ -56,4 +59,4 @@ Source checkout, `uv sync`, and test commands belong to the contributor workflow
 
 ## Next step
 
-Use the shared example in the [5-minute start](quickstart.md).
+Use the [5-minute start](quickstart.md) to process a batch of calculation outputs.

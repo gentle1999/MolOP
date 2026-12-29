@@ -1,10 +1,4 @@
-"""
-Author: TMJ
-Date: 2024-10-19 09:57:26
-LastEditors: TMJ
-LastEditTime: 2025-12-16 01:12:17
-Description: 请填写简介
-"""
+"""Pint registries and conversion helpers for physical quantities."""
 
 from pint import UnitRegistry, set_application_registry
 from pint._typing import UnitLike

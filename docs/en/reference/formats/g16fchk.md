@@ -16,6 +16,8 @@ program-specific records can use the `g16fchk` reader with an empty `qm_software
 
 ## Quick read
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `gaussian/`.
+
 ```python
 from molop import AutoParser
 
@@ -25,16 +27,20 @@ print(frame.energies.total_energy if frame.energies else None)
 print(frame.charge_spin_populations.population_names if frame.charge_spin_populations else [])
 ```
 
-??? example "Output contract"
+??? example "Example output"
 
-    Output reports atom/coordinate size, available total energy, and population schemes actually
-    present.
+    For a methane checkpoint, the final line lists the population analyses present.
 
-An fchk produces one current-geometry frame, not the full optimization trajectory from a log.
+    ```text
+    5 (5, 3)
+    -40.46293447035187 hartree
+    ['mulliken_charges']
+    ```
 
-MolOP reads textual formatted checkpoints produced by Gaussian `formchk`. The
-reader decodes fixed-width records and `N=` array lengths without depending on
-adjacent field ordering. Unknown records are skipped.
+Each FCHK gives one frame for the current geometry. To read an optimization
+trajectory, use the [Gaussian log](g16log.md). The reader accepts text checkpoints
+produced by Gaussian `formchk` and decodes fixed-width records and `N=` array
+lengths independently of field order. It skips unknown records.
 
 The atom count and atomic numbers must be integer records. Each atom needs an atomic
 number from 0 to 118 and three finite Cartesian coordinates in a real-valued record.
@@ -53,6 +59,24 @@ into whole blocks. Otherwise MolOP omits the vibration table and keeps independe
 | <!-- feature-area:Populations and electric response -->Populations and electric response | Partial | Parses atom-count-aligned Mulliken, NPA, ESP, APT, Hirshfeld/CM5, and available spin population records, plus dipole, packed polarizability, and quadrupole values with atomic-unit conversion. | Only records present in the fchk are exposed; bond orders, hyperfine tensors, and higher electric-response arrays are not mapped. |
 | <!-- feature-area:Vibrations, thermochemistry, and status -->Vibrations, thermochemistry and status | Partial | Parses frequencies, reduced masses, force constants, IR intensities, normal modes, thermal energy/enthalpy/free energy, Job Status, and optimization completion. | Raman activity and P/U ratios require complete polarizability derivatives. TCE/TCH/TCG are derived with equations; printed temperature/pressure are retained. ROA/VCD and convergence history remain unmapped. |
 | <!-- feature-area:NMR shielding and spin-spin coupling -->NMR shielding and spin-spin coupling | Partial | Parses per-atom shielding tensors and isotropic, anisotropic, and principal values; FC, SD, PSO, and DSO reduced-coupling matrices; and their total K matrix in Hz. | Requires the corresponding NMR records. fchk lacks the isotope information needed to reconstruct J; referenced chemical shifts and EPR data are not mapped. |
+
+## Connectivity { #connectivity }
+
+With `MxBond`, `NBond` and `IBond` present, `frame.gaussian_connectivity` keeps
+the original atom order and zero-based neighbor pairs. Orders come from `RBond`
+and are `None` if that array is missing. The table is also available with
+`only_extract_structure=True`.
+
+A complete neutral closed-shell structure can supply a graph when the elements,
+valences, charge and spin agree. Unresolved site charges, unsatisfied valences
+and fractional orders leave the table available separately. A fractional order
+alone does not establish aromaticity. When writing [Gaussian input](gjf.md),
+`add_gjf_connectivity=True` can reuse a table with known orders.
+
+When using `sidecars`, only frames that match the atom order, geometry, charge
+and multiplicity can receive a table. An existing graph takes precedence.
+Default values for missing charge or multiplicity cannot confirm an electronic
+state match.
 
 ## Capability Coverage Matrix
 

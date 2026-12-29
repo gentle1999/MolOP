@@ -11,16 +11,22 @@ STANDARD_ORIENTATION_MARKER = "Standard orientation:"
 def locate_g16_sections(file_content: str) -> tuple[LocatedTextBlock, ...]:
     """Locate Gaussian Link1 sections without rebuilding their source text."""
 
-    matches = g16_log_patterns.LINK1_SECTION.find_matches(file_content)
-    if not matches:
-        return (LocatedTextBlock(0, len(file_content)),)
-
+    matches = (
+        match
+        for header in g16_log_patterns.SECTION_HEADERS
+        for match in header.find_iter(file_content) or ()
+    )
     starts = [0]
-    for match_index, matched in enumerate(matches):
-        label = matched.group().strip()
-        if match_index == 0 and label.startswith("Entering Link 1"):
-            continue
+    for matched in sorted(matches, key=lambda match: match.start()):
         start = matched.start("leading")
+        # A run can print several banners before the first orientation. A
+        # banner after a calculation also starts a job in a concatenated log
+        # whose first run was copied without its Entering Link 1 line.
+        if not matched.group().startswith("Link1:") and not (
+            g16_log_patterns.ORIENTATION_HEADER.search(file_content, starts[-1], start)
+            or g16_log_patterns.ORIENTATION_RESULT.search(file_content, starts[-1], start)
+        ):
+            continue
         if start > starts[-1]:
             starts.append(start)
 
@@ -36,23 +42,34 @@ def locate_g16_section_frames(
 ) -> tuple[LocatedTextBlock, ...]:
     """Locate geometry frames within one Link1 section as exact source slices."""
 
-    section_content = section.text(file_content)
+    # Normal Link1 sections start on a line boundary. Search the original
+    # buffer so locating geometries does not copy an entire job. A caller
+    # supplying a partial first line still gets the original slice semantics.
+    start, end = section.start_char, section.end_char
+    if end > len(file_content):
+        raise ValueError("located text block exceeds its source text")
+    base = 0
+    if start and file_content[start - 1] != "\n":
+        file_content = section.text(file_content)
+        base = start
     starts: list[int] = []
     input_end: int | None = None
-    for header in g16_log_patterns.ORIENTATION_HEADER.find_matches(section_content):
+    cursor = start - base
+    while header := g16_log_patterns.ORIENTATION_HEADER.search(file_content, cursor, end - base):
+        cursor = header.end()
         # The search starts at the first literal. Retain indentation in the raw frame.
         offset = header.start("leading")
         is_input = header.group("kind") == "Input"
         # Pair adjacent input and standard tables for a single geometry.
-        # A completed SCF between them belongs to an input-only step.
+        # External jobs and force-only evaluations may have no SCF Done line.
         paired = (
             not is_input
             and input_end is not None
-            and section_content.find("SCF Done:", input_end, offset) < 0
+            and not g16_log_patterns.ORIENTATION_RESULT.search(file_content, input_end, offset)
         )
         if not paired:
-            starts.append(section.start_char + (offset if starts else 0))
-        input_end = header.end() if is_input else None
+            starts.append(base + offset if starts else start)
+        input_end = cursor if is_input else None
     return tuple(
         LocatedTextBlock(start, starts[index + 1] if index + 1 < len(starts) else section.end_char)
         for index, start in enumerate(starts)

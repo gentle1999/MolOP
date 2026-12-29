@@ -7,12 +7,10 @@ from math import comb, factorial, prod, sqrt
 
 import numpy as np
 
-from molop.io.logic.wavefunction.parsers._basis import ANGULAR, WFN_COMPONENTS, components
-from molop.io.logic.wavefunction.parsers._common import powers
+from molop.io.logic.wavefunction.parsers._basis import ANGULAR, components
 
 
 Powers = tuple[int, int, int]
-WFN_TYPES = {powers(label): code for code, label in enumerate(WFN_COMPONENTS, start=1)}
 
 
 def primitive_norm(alpha: np.ndarray, xyz: Powers) -> np.ndarray:
@@ -22,21 +20,22 @@ def primitive_norm(alpha: np.ndarray, xyz: Powers) -> np.ndarray:
 
 
 @cache
-def cartesian_order(degree: int, *, wfn: bool) -> tuple[Powers, ...]:
-    if wfn:
-        return tuple(xyz for xyz in WFN_TYPES if sum(xyz) == degree)
-    return tuple(xyz for xyz, _ in components(ANGULAR[degree], False, "molden") if xyz is not None)
+def cartesian_order(degree: int) -> tuple[Powers, ...]:
+    """Cartesian components for angular integrals and real-space evaluation."""
+    order = components(
+        ANGULAR[degree], False, high_l_order="lexicographic" if degree > 4 else "tabulated"
+    )
+    return tuple(xyz for xyz, _ in order if xyz is not None)
 
 
 @cache
-def solid_harmonics(degree: int) -> np.ndarray:
-    """Map real spherical MOs (0, +1, -1, ...) to WFN Cartesian monomials.
+def solid_harmonics(degree: int, order: tuple[Powers, ...]) -> np.ndarray:
+    """Map real spherical MOs (0, +1, -1, ...) to the requested Cartesian monomials.
 
     Expand the associated Legendre polynomial in z and r². The real and
     imaginary parts of (x+i y)**m supply the cosine and sine components.
     The radial primitive normalization is applied separately, once per shell.
     """
-    order = cartesian_order(degree, wfn=True)
     matrix = np.zeros((2 * degree + 1, len(order)))
     for m in range(degree + 1):
         scale = sqrt((2 if m else 1) * factorial(degree - m) / factorial(degree + m))
@@ -59,11 +58,10 @@ def solid_harmonics(degree: int) -> np.ndarray:
 
 
 @cache
-def molden_cartesian_transform(degree: int) -> np.ndarray:
-    """Represent a pure shell on normalized Cartesian functions in Molden order."""
-    source = cartesian_order(degree, wfn=True)
-    target = cartesian_order(degree, wfn=False)
-    matrix = solid_harmonics(degree)[:, [source.index(xyz) for xyz in target]]
+def normalized_cartesian_transform(degree: int) -> np.ndarray:
+    """Represent a pure shell on normalized Cartesian functions."""
+    target = cartesian_order(degree)
+    matrix = solid_harmonics(degree, target)
     # At fixed degree, the ratio of angular norms is independent of alpha.
     unit = np.ones(1)
     norms = np.concatenate([primitive_norm(unit, xyz) for xyz in target])

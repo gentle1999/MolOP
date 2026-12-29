@@ -6,6 +6,7 @@ from typing import Literal
 import click
 
 from molop.cli.state_machine import OperationCall
+from molop.io.FileBatchModelDisk import FilterMode, FilterState
 
 app: click.Group
 parse: click.Group
@@ -38,9 +39,10 @@ def execute_parse_chain(
     sidecar: tuple[str, ...] = (),
 ) -> None: ...
 def filter_state(
-    state: Literal["ts", "error", "opt", "normal", "thermal", "no-img"],
+    state: FilterState,
     negate: bool = False,
     n_jobs: int = -1,
+    mode: FilterMode = "file",
 ) -> OperationCall: ...
 def filter_value(
     target: Literal["charge", "multiplicity", "format"],

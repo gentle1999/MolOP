@@ -125,9 +125,7 @@ def _link_targets(text: str) -> Counter[str]:
     targets.extend(re.findall(r"^\[[^]]+\]:\s*(\S+)", text, re.M))
     # README links select different locales of the same deployed page.
     targets = [
-        target.replace(
-            "https://gentle1999.github.io/MolOP/en/", "https://gentle1999.github.io/MolOP/"
-        )
+        re.sub(r"^(https://gentle1999\.github\.io/MolOP/(?:main|latest)/)en/", r"\1", target)
         for target in targets
     ]
     return Counter(targets)

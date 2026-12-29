@@ -38,9 +38,10 @@ class ORCAInpPatterns:
         content_repeat=0,
     )
     COORD_TOKEN = MolOPPattern(
-        content_pattern=r"(?P<token>\$?\{[^{}]+\}|\S+)",
+        content_pattern=r"""(?P<token>\$?\{[^{}]+\}|"[^"]*"|'[^']*'|\S+)""",
         content_repeat=0,
     )
+    NUMERIC_SEPARATOR = MolOPPattern(content_pattern=r"(?<!\w)\d[\d.]*_\d")
     SOLVATION_TOKEN = MolOPPattern(
         content_pattern=r"^(?P<model>[A-Za-z][A-Za-z0-9-]*)\((?P<solvent>[^()]+)\)$"
     )

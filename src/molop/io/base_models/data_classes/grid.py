@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -10,8 +11,10 @@ from pint.facets.plain import PlainQuantity, PlainUnit
 from pydantic import ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from typing_extensions import Self
 
+from molop.io.base_models._export_tracking import as_native_array
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.unit import atom_ureg
+from molop.utils.arrays import all_finite
 from molop.utils.types import Array, Integer, PintArray3, PintArray3x3
 
 
@@ -31,6 +34,16 @@ _UNITS = {
     "spin_density": "bohr**-3",
     "electrostatic_potential": "hartree / elementary_charge",
 }
+
+
+def atomic_grid_values(values: PlainQuantity, kind: str) -> np.ndarray:
+    """Convert a field to the atomic units associated with its declared kind."""
+    if kind not in _UNITS:
+        raise ValueError("Specify the grid kind for values with units")
+    try:
+        return as_native_array(values.m_as(_UNITS[kind]))
+    except DimensionalityError as exc:
+        raise ValueError(f"Incompatible units for {kind} values") from exc
 
 
 class ScalarGrid(BaseDataClassWithUnit):
@@ -75,28 +88,24 @@ class ScalarGrid(BaseDataClassWithUnit):
             values = value.m_as("bohr") if isinstance(value, PlainQuantity) else value
         except DimensionalityError as exc:
             raise ValueError("Grid origin and axes require length units") from exc
-        array = np.asarray(values)
-        if np.ma.is_masked(values) or array.dtype.kind not in "iuf" or not np.isfinite(array).all():
+        array = as_native_array(values)
+        if np.ma.is_masked(values) or array.dtype.kind not in "iuf" or not all_finite(array):
             raise ValueError("Grid lengths must be finite and real")
-        return array.astype(float, copy=False) * atom_ureg.bohr
+        return atom_ureg.Quantity(array.astype(float, copy=False), "bohr")
 
     @field_validator("values", mode="before")
     @classmethod
     def _values(cls, value: Any, info: ValidationInfo) -> Array:
         if isinstance(value, PlainQuantity):
-            kind = info.data.get("kind", "unknown")
-            if kind not in _UNITS:
-                raise ValueError("Specify the grid kind for values with units")
-            try:
-                value = value.m_as(_UNITS[kind])
-            except DimensionalityError as exc:
-                raise ValueError(f"Incompatible units for {kind} values") from exc
+            if np.ma.is_masked(value.magnitude):
+                raise ValueError("Grid values cannot be masked")
+            value = atomic_grid_values(value, info.data.get("kind", "unknown"))
         if np.ma.is_masked(value):
             raise ValueError("Grid values cannot be masked")
-        array = np.asarray(value)
+        array = as_native_array(value)
         if array.ndim not in (3, 4) or not all(array.shape):
             raise ValueError("Expected non-empty values with shape (nx, ny, nz[, channels])")
-        if array.dtype.kind not in "iuf" or not np.isfinite(array).all():
+        if array.dtype.kind not in "iuf" or not all_finite(array):
             raise ValueError("Grid values must be finite and real")
         return array[..., 0] if array.ndim == 4 and array.shape[3] == 1 else array
 
@@ -106,7 +115,7 @@ class ScalarGrid(BaseDataClassWithUnit):
             raise ValueError("Grid axes must be linearly independent")
         if self.channel_ids is not None and len(self.channel_ids) != self.n_channels:
             raise ValueError("Expected one dataset identifier per grid channel")
-        if self.nuclear_charges is not None and not np.isfinite(self.nuclear_charges).all():
+        if self.nuclear_charges is not None and not all(map(isfinite, self.nuclear_charges)):
             raise ValueError("Grid nuclear charges must be finite")
         return self
 

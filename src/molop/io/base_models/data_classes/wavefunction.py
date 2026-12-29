@@ -12,6 +12,7 @@ from typing_extensions import Self
 from molop.io.base_models.Bases import BaseDataClassWithUnit
 from molop.io.base_models.data_classes.orbitals import MolecularOrbitals
 from molop.unit import atom_ureg
+from molop.utils.arrays import all_finite, iter_array_chunks
 from molop.utils.types import Array, ArrayN, Integer, PintArrayN, PintArrayNx3, SquareArray
 
 
@@ -97,18 +98,20 @@ class GaussianBasis(BaseDataClassWithUnit):
 
     @model_validator(mode="after")
     def validate_primitives(self) -> Self:
-        if not np.isfinite(self.exponents.magnitude).all() or np.any(self.exponents.magnitude <= 0):
+        if any(
+            not all_finite(block) or np.any(block <= 0)
+            for block in iter_array_chunks(self.exponents.magnitude)
+        ):
             raise ValueError("Gaussian exponents must be finite and positive")
-        if (
-            len(self.contraction_coefficients) != self.n_primitives
-            or not np.isfinite(self.contraction_coefficients).all()
+        if len(self.contraction_coefficients) != self.n_primitives or not all_finite(
+            self.contraction_coefficients
         ):
             raise ValueError("Each exponent needs a finite contraction coefficient")
         if any(f.primitive_slice.stop > self.n_primitives for f in self.functions):
             raise ValueError("Gaussian primitive range is outside the basis")
         if self.shell_coordinates is not None and (
             len(self.shell_coordinates) != self.n_shells
-            or not np.isfinite(self.shell_coordinates.magnitude).all()
+            or not all_finite(self.shell_coordinates.magnitude)
         ):
             raise ValueError("Gaussian shell coordinates must include one finite row per shell")
         return self
@@ -172,7 +175,7 @@ class Wavefunction(BaseDataClassWithUnit):
 
     @model_validator(mode="after")
     def validate_axes(self) -> Self:
-        if not np.isfinite(self.nuclear_charges).all() or (
+        if not all_finite(self.nuclear_charges) or (
             self.basis is not None
             and any(f.center_index >= len(self.nuclear_charges) for f in self.basis.functions)
         ):
@@ -197,28 +200,27 @@ class Wavefunction(BaseDataClassWithUnit):
                 raise ValueError("AO center does not match the basis or frame")
         for matrix in (*self.density_matrices.values(), self.overlap_matrix):
             if matrix is not None and (
-                matrix.shape != (self.n_functions, self.n_functions)
-                or not np.isfinite(matrix).all()
+                matrix.shape != (self.n_functions, self.n_functions) or not all_finite(matrix)
             ):
                 raise ValueError("AO matrices must be finite and match the basis dimensions")
         if self.orthonormal_basis is not None and (
             self.orthonormal_basis.ndim != 2
             or not 0 < self.orthonormal_basis.shape[0] <= self.n_functions
             or self.orthonormal_basis.shape[1] != self.n_functions
-            or not np.isfinite(self.orthonormal_basis).all()
+            or not all_finite(self.orthonormal_basis)
         ):
             raise ValueError("Orthonormal basis rows must be finite and match the AO axis")
-        if not np.isfinite(self.coefficients).all():
+        if not all_finite(self.coefficients):
             raise ValueError("Wavefunction coefficients must be finite")
         for name in ("spins", "symmetries", "source_indices"):
             if len(getattr(self, name)) not in (0, self.n_orbitals):
                 raise ValueError(f"{name} must match the orbital count")
         if self.energies is not None and (
-            len(self.energies) != self.n_orbitals or not np.isfinite(self.energies.magnitude).all()
+            len(self.energies) != self.n_orbitals or not all_finite(self.energies.magnitude)
         ):
             raise ValueError("Orbital energies must be finite and match the orbital count")
         if self.occupations is not None and (
-            len(self.occupations) != self.n_orbitals or not np.isfinite(self.occupations).all()
+            len(self.occupations) != self.n_orbitals or not all_finite(self.occupations)
         ):
             raise ValueError("Occupations must be finite and match the orbital count")
         if self.spin_resolved and (not self.spins or "unknown" in self.spins):

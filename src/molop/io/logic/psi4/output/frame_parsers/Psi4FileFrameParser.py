@@ -28,8 +28,13 @@ from molop.io.logic.psi4.output.frame_parsers._properties import properties
 from molop.io.logic.psi4.output.frame_parsers._sections import Psi4Sections
 from molop.io.logic.psi4.output.frame_parsers._vibrations import thermochemistry, vibrations
 from molop.io.logic.psi4.output.locators import principal_output
-from molop.io.logic.psi4.output.parsers._checkpoint import PSI4_CHECKPOINT
+from molop.io.logic.psi4.output.parsers._checkpoint import (
+    PSI4_CHECKPOINT,
+    prefer_checkpoint_orbitals,
+)
+from molop.io.logic.qm.sidecars import QMSidecars
 from molop.io.logic.wavefunction.parsers._tables import attach_wavefunction
+from molop.io.logic.wavefunction.parsers.WavefunctionFileParser import CUBE, MOLDEN, WFN
 
 
 class Psi4ParsePhase(Enum):
@@ -61,7 +66,13 @@ _TABLE_PHASES = (
 
 
 class Psi4FileFrameParserMixin:
-    sidecar_handler: ClassVar[SidecarHandler | None] = PSI4_CHECKPOINT.sidecars
+    sidecar_handler: ClassVar[SidecarHandler | None] = QMSidecars(
+        (
+            (PSI4_CHECKPOINT.companion(prefer_orbitals=prefer_checkpoint_orbitals), MOLDEN, WFN),
+            (CUBE,),
+        ),
+        compare_spin=True,
+    )
 
     def _run_geometry_phase(self, state: Psi4Sections, result: ModelParseResult) -> Psi4ParsePhase:
         parser = cast(_HasParseMethod, self)
@@ -123,7 +134,9 @@ class Psi4FileFrameParserMixin:
                 if (orbitals := orbital_levels(state)) is not None:
                     result.set("molecular_orbitals", orbitals)
                     if "printed" in state.spans:
-                        attach_wavefunction(result.fields, printed_orbitals(state, atoms, orbitals))
+                        attach_wavefunction(
+                            result.fields, printed_orbitals(state, atoms, orbitals), index_base=1
+                        )
             elif phase is Psi4ParsePhase.EXCITATIONS:
                 states = electronic_states(state, model, result.fields.get("molecular_orbitals"))
                 if states is not None:
@@ -160,3 +173,11 @@ class Psi4FileFrameParserMemory(Psi4FileFrameParserMixin, BaseFrameParser[Psi4Fi
 
 class Psi4FileFrameParserDisk(Psi4FileFrameParserMixin, BaseFrameParser[Psi4FileFrameDisk]):
     _file_frame_class_ = Psi4FileFrameDisk
+
+
+class Psi4FchkFileFrameParserMemory(Psi4FileFrameParserMemory):
+    sidecar_handler: ClassVar[SidecarHandler | None] = None
+
+
+class Psi4FchkFileFrameParserDisk(Psi4FileFrameParserDisk):
+    sidecar_handler: ClassVar[SidecarHandler | None] = None

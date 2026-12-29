@@ -4,20 +4,31 @@ template: docs-version.html
 
 # Documentation and MolOP versions
 
-This site is built from the current MolOP source tree and keeps snapshots for stable release tags. Use the version selector to switch among the latest stable release, previous releases, and the `main` development build. This page lists the source version, Git ref, commit, and latest release represented by the current snapshot. Include those values when reporting a documentation or API mismatch.
+Use the version selector to match this site to your MolOP installation. The version details on
+this page show the source version, Git ref and commit. Development builds also show the stable
+release for comparison. Include these details when reporting an API mismatch.
 
 ## Documentation states
 
 | State | Meaning |
 | --- | --- |
-| Development documentation | The source is a snapshot of `main` or a local checkout. Its commit can also carry a release tag. It may describe APIs that the latest PyPI release does not provide. |
-| Release documentation | The source exactly matches a stable release tag and contains no additional working-tree changes. |
+| Development documentation | A build of `main` or a local development checkout. It may describe APIs newer than the installed PyPI package. |
+| Release documentation | A numbered snapshot of a release tag. This includes prerelease snapshots. |
 
-Stable snapshots use `/<version>/` paths, `latest` points to the newest stable release, and `main`/`dev` point to the current development build. The site root defaults to `latest`, so old unversioned root links resolve to the newest stable documentation while versioned links remain stable.
+The deployment workflow publishes `main` with the alias `dev` and each accepted release tag
+under `/<version>/`. The site root opens `latest`. A new stable release can advance this alias.
+Prereleases and tags older than the published stable version keep their own snapshots.
+When `latest` changes, the workflow also rebuilds `main` and `dev` so their version details
+show the new stable release.
 
-Release tags get numbered snapshots. Promoting a stable release also rebuilds `main` and `dev` from the main branch, so their version details show the current stable version even when the tag was created after the main build. Pre-release tags and older stable tags keep their own snapshots and leave `latest` in place. Tags created before this versioning workflow was enabled do not have snapshots automatically; use the documentation deployment workflow's `workflow_dispatch` to backfill a selected stable tag.
+For a manual backfill, set `source_ref` to the tag in the documentation workflow's
+`workflow_dispatch`. Leave `update_latest` false for historical snapshots.
+`scripts/resolve_docs_version.py` checks the requested tag against the published alias
+before promotion.
 
-For a backfill, set `source_ref` to the target stable tag, such as `v0.2.2`. Set `update_latest` to `true` only when that tag is the newest stable release; leave it `false` for older tags so they cannot move `latest` backwards.
+Local builds infer the channel from Git unless deployment metadata overrides it.
+A clean checkout exactly at the latest reachable stable tag is labeled as release
+documentation. Other local checkouts default to development documentation.
 
 ## Check an installed version
 
@@ -25,19 +36,19 @@ For a backfill, set `source_ref` to the target stable tag, such as `v0.2.2`. Set
 python -c "import molop; print(molop.__version__)"
 ```
 
-If that output differs from the source version in the version details, check the latest release shown there:
+Compare the output with the source version on this page.
 
-- For a PyPI installation, use the API contract from the corresponding release tag.
-- To verify a new mainline API, install the commit shown in the version details instead of assuming the latest PyPI package already contains it.
+- For a PyPI installation, select the snapshot for the installed release.
+- To try a development API, install the commit shown on its documentation page.
 
 ```bash
 uv add "molop @ git+https://github.com/gentle1999/MolOP.git@COMMIT"
 ```
 
-Replace `COMMIT` with the commit from the version details. Pin a release version or full commit for production and reproducible research; do not depend on a moving `main` branch.
+Replace `COMMIT` with the commit from the version details. Pin a release version or full commit for production and reproducible research.
 
 ## Plugin compatibility
 
 Third-party reader/writer plugins should declare the tested MolOP version range in `pyproject.toml`. If a plugin depends on a new interface described only by development documentation, pin the mainline commit while developing. Before publishing the plugin, wait for that interface to enter a MolOP release and update the dependency lower bound.
 
-See [Reader/writer plugin development](../extensions/plugins.md) for the registration contract.
+See [Format development and plugin registration](../extensions/plugins.md) for the registration contract.

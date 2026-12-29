@@ -6,6 +6,8 @@ The `wfn` reader accepts Gaussian-type `.wfn` text. `AutoMemoryParser` also
 accepts strings and bytes. The writer produces fixed-width Gaussian WFN files.
 The XML-based WFX format is unsupported.
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `wavefunction/`.
+
 ```python
 from molop import AutoFileParser
 
@@ -47,8 +49,11 @@ is tagged `orbital_indices`. Other ambiguous assignments stay `unknown`.
 
 The default includes all available orbitals, including virtuals. The example uses
 `occupied_only=True` to keep positive occupations, including fractional ones.
-Supply complete Gaussian shells, MO coefficients and occupations. Prefer a
-Gaussian FCHK when available because logs print fewer digits.
+Supply elements and Cartesian positions in the wavefunction orientation
+(`standard_coords` for `"standard"`, otherwise `coords`). The `wavefunction` must
+provide a Gaussian `basis`, real MO `coefficients`, `occupations` and one effective
+nuclear charge per center in `nuclear_charges`. Prefer a Gaussian FCHK when
+available because logs print fewer digits.
 
 ```python
 from molop import AutoFileParser, AutoMemoryParser
@@ -84,7 +89,10 @@ Other programs may interpret these as actual zeros. The writer appends a
 
 <!-- parsing-basis:start -->
 
-See the [common data model](../data_model.md) for fields and units. See the [XAIM manual](https://www.quimica.urv.es/XAIM/Xaim-1.0.pdf#page=12) for the records and [PySCF](https://pyscf.org/_modules/pyscf/tools/wfn_format.html) and [IOData](https://iodata.readthedocs.io/en/latest/_modules/iodata/formats/wfn.html) for variants.
+See the [common data model](../data_model.md) for fields and units.
+The [IOData reader](https://iodata.qcdevs.org/_modules/iodata/formats/wfn.html)
+shows the record order. The [PySCF writer](https://pyscf.org/_modules/pyscf/tools/wfn_format.html)
+illustrates the orbital records and final energy placeholders.
 
 | Data | Source records | Interpretation |
 | --- | --- | --- |

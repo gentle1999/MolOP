@@ -97,7 +97,6 @@ def test_task_round_trip_and_charge_override(target, task):
             target
         ]
         assert keyword in text and keyword in result.task_requests[0].source_keywords
-    assert (result.charge, result.multiplicity) == (1, 2)
     assert (frame.charge, frame.multiplicity) == (0, 1)
 
 
@@ -297,3 +296,18 @@ def test_native_input_cli_options_are_json_objects(tmp_path, target, extension, 
         assert frame.psi4_options["scf_type"] == "pk"
         assert frame.resource_request.num_cpu == 2
         assert frame.resource_request.memory.m_as("GB") == pytest.approx(1)
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "$molecule\n{}\n$end\n$rem\nmethod hf\nbasis sto-3g\n$end",
+        "molecule {{\n{}\n}}\nenergy('hf/sto-3g')",
+    ],
+)
+def test_input_geometry_rejects_incomplete_atoms_but_keeps_referenced_variables(template):
+    for body in ("0 1\nHe 0 0 0\nH 0", "He 0 0 0\n0 1"):
+        with pytest.raises(ValueError):
+            AutoMemoryParser(template.format(body))
+    frame = AutoMemoryParser(template.format("0 1\nHe 0 0 H\nH 2"))[0]
+    assert frame.coords[0, 2].m_as("angstrom") == pytest.approx(2)

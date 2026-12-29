@@ -9,25 +9,46 @@
 | Read | Yes |
 | Write | Yes |
 | Registry role | Reader, file writer, frame writer |
-| Data level | Coordinates on read; graph required on write |
+| Data level | Molecular graph and coordinates |
 
-SDF/MOL structure IO backed by RDKit graph extraction and strict graph writer semantics.
+MolOP reads the atom and bond tables directly. `M  CHG`, `M  RAD` and the
+corresponding V3000 fields supply formal charges and local spins. A singlet
+(`RAD=1`) and a triplet (`RAD=3`) retain different multiplicities.
+An explicit zero valence prevents addition of implicit hydrogens.
 
-MolOP stores explicit hydrogen counts such as those in `[nH]` and `[13CH3]` in
-`MolOP_EXPLICIT_H_COUNT` data groups. Atom indices stay unchanged. The reader checks
-the element, isotope, formal charge and neighbor indices before restoring the count
-and the implicit hydrogen setting. Other readers may ignore this annotation.
+Additional records preserve assigned tetrahedral and alkene configurations
+when atoms are collinear or coincident. Atom maps that exceed the V2000
+column width raise an error. Use V3000 for longer indices.
+
+`MolOP_AROMATIC_BONDS` records aromatic endpoints as one-based atom pairs.
+The connection table can use alternating single and double bonds so other
+readers can locate the hydrogen on a pyrrolic nitrogen. MolOP restores
+aromatic flags only where the current ring still supports them.
+A plain connection table retains its explicit single and double bonds.
+
+`MolOP_EXPLICIT_H_COUNT` stores bracket hydrogen counts such as those in `[nH]`
+and `[13CH3]` without changing atom indices. RDKit writes CTAB data groups.
+Open Babel uses the same name for an SD field with one-based atom indices.
+MolOP checks the element, isotope, formal charge, neighbors and current valence
+before restoring the count and the implicit hydrogen setting. Other readers may
+ignore this annotation.
+
+Use `AutoFileParser("molecule.sdf")[0]` for the first record of a file. This
+example creates an SDF record in memory and checks the graph after reading it.
 
 ```python
-from molop import AutoParser
+from molop import AutoTextParser
 
-frame = AutoParser("molecule.sdf")[0][0]
+ethanol = AutoTextParser("CCO ethanol\n", parser_detection="smi")[0]
+frame = AutoTextParser(ethanol.format_transform("sdf"))[0]
 print(frame.rdmol.GetNumAtoms(), frame.rdmol.GetNumBonds())
 ```
 
-??? example "Output"
+??? example "Example output"
 
-    Output is atom and bond counts, for example `3 2` for water.
+    ```text
+    3 2
+    ```
 
 Direct conversions retain the input RDKit graph, including isotopes and stereochemistry.
 The RDKit writer carries over the molecule title and ordinary SD data fields. Check these
@@ -36,8 +57,30 @@ Each SDF record ends with one `$$$$` delimiter.
 The reader also accepts a single MOL block without the delimiter. Joining multiple
 MOL blocks without a separator raises a format error to prevent loss of later structures.
 
-When embedding populations, bond orders or NMR shielding data,
-`frame.to_population_embedded_SDF_block()` raises `ValueError` if MolOP cannot verify
+V2000 and V3000 bond types and atom indices must be complete integers. A bond
+type of `+2` denotes a double bond. A value such as `2x` raises a format error.
+RDKit writes hydrogen bonds in V3000. If SDF cannot preserve a bond type, such
+as the quadruple bond in `[Mo]$[Mo]`, `check_export("sdf")` reports the bond
+number and type, and the writer rejects the export.
+
+## Write the graph and selected properties
+
+The [graph input requirements](cml.md#graph-inputs) allow a supplied graph without
+coordinates. For inference, the frame needs elements, Cartesian coordinates, charge
+and multiplicity.
+
+`frame.format_transform("sdf")` writes the molecular graph and its existing SD properties.
+With RDKit, pass `embed_populations=True`, `embed_bond_orders=True` or `embed_nmr=True`
+to include populations, bond orders or NMR shielding data. Missing datasets are skipped.
+`to_population_embedded_SDF_block()` and `to_population_embedded_SDF_file()` still enable
+all three by default.
+
+When stored bonds cross cell boundaries and the cell lacks a complete finite molecular graph,
+`check_export("sdf")` reports a missing `graph`. With only positions and a cell,
+`format_transform(check, return_report=True)` searches for periodic contacts and reports graph failures.
+In this case `to_population_embedded_SDF_block()` returns an empty string and `to_population_embedded_SDF_file()` raises `ValueError`, leaving any existing file intact.
+
+Embedding raises `ValueError` if `source_to_topology_atom_permutation` does not confirm
 the original atom order. The `bond.dprop.*` fields follow the order of existing bonds in
 the graph. They use `0` for a measured zero and `n/a` for a missing value. After reading
 the file, use RDKit's `bond.HasProp(name)` to check whether the bond has an observation.
@@ -69,11 +112,15 @@ unpaired electron counts from the current graph.
 `atom.prop.MolOP_ATOM_STEREO` records the stereochemical assignment and ligand order for
 reconstructed centers, supplied coordination centers and explicitly tagged tetrahedral
 centers in 3D graphs. MolOP restores the assignment only if the ligand order matches.
-For 3D graphs, `MolOP_DOUBLE_BOND_STEREO` records explicit alkene assignments and
-their reference atoms. For relative cis/trans labels, SDF and V3000 topology exports
+`MolOP_DOUBLE_BOND_STEREO` records alkene configurations and their reference
+atoms. A crossed bond prevents a drawing from suggesting a configuration for an
+unassigned stereogenic double bond. The SD field distinguishes an unspecified
+bond (`NONE`) from one explicitly marked unknown (`ANY`). For example, only
+the second double bond of `CC=C/C=C/C` has a specified configuration.
+For relative cis/trans labels, SDF and V3000 topology exports
 retain the chosen pair of reference atoms even without 3D coordinates.
-The reader checks both ends of each bond and the local ligand
-lists before applying the record. If a 3D conformation conflicts with an explicit
+The reader checks both endpoints and their ligands even if a writer
+has reordered the bond table. If a 3D conformation conflicts with an explicit
 assignment, MolOP preserves the assignment and the coordinates. Other readers may
 ignore the SD fields and infer stereochemistry from the coordinates alone.
 
@@ -87,25 +134,18 @@ and that `M` is positive and has the same parity as `N + 1`. Standalone V3000 to
 blocks use a data SGroup of the same name. Removing these properties can change
 stereochemistry or multiplicity on the next read.
 
-| Feature | Support | Scope | Limits |
-| ------- | ------- | ----- | ------ |
-| <!-- feature-area:Reader -->Reading | Supported | SDF/MOL blocks parsed into atom, coordinate, bond, formal charge, radical, total charge, and multiplicity fields. | Arbitrary SD properties are not guaranteed to survive a round trip. |
-| <!-- feature-area:Writer graph policy -->Molecular graph and writing | Supported | SDF file/frame writer requires graph-capable input, defaults to strict graph semantics, and supports RDKit/OpenBabel rendering engines. | Coords-only override is rejected when no coords-only SDF writer exists. |
-| <!-- feature-area:Registry conversion -->Format conversion | Supported | Parsed structures can be converted to SDF through the codec registry. | Conversion quality depends on recovered or transformed graph data. |
-
 ## Property sources and reading conventions
 
 <!-- parsing-basis:start -->
 
-The table maps file contents to MolOP data. See [data containers and cross-QM
-semantics](../data_model.md) for shared units, indices and missing values.
-
-References: [RDKit file API](https://www.rdkit.org/docs/source/rdkit.Chem.rdmolfiles.html).
+See the [shared data model](../data_model.md) for units and indexing and the
+[RDKit file API](https://www.rdkit.org/docs/source/rdkit.Chem.rdmolfiles.html)
+for the molecular file interfaces.
 
 | Property | File marker or data source | Reading or writing convention |
 | -------- | -------------------------- | ----------------------------- |
-| <!-- parsing-basis:Reader -->Reading | `MOL counts/atom/bond blocks`; `M CHG/M RAD`; `$$$$`; `RDKit SDMolSupplier` | `atoms`, Å `coords`, bonds, formal charges/radicals and title. Charge is summed; multiplicity = radical count + 1 is a MolOP projection, not a measured spin state. Arbitrary SD properties are not mapped. |
-| <!-- parsing-basis:Writer graph policy -->Molecular graph and writing | `RDKit SDWriter.GetText / Open Babel sdf writer`; `recovered graph` | Serialize a graph-capable molecule; RDKit/Open Babel backends determine atom/bond encoding. A coordinates-only graph reconstruction is a separate MolOP operation. |
-| <!-- parsing-basis:Registry conversion -->Format conversion | `Registry graph-level requirements and selected-frame writer` | Conversion reads existing graph/coordinate fields and writer parameters; it does not constitute new source evidence for QM properties. |
+| <!-- feature-area:Reader --><!-- parsing-basis:Reader -->Reading | Atom and bond tables, `M  CHG`, `M  RAD`, SD fields | The reader sums formal charges and uses spin records where available. Ordinary SD fields are accessible with `frame.rdmol.GetProp(name)`. |
+| <!-- feature-area:Writer graph policy --><!-- parsing-basis:Writer graph policy -->Writing | RDKit or Open Babel | Each molecule has a connection table and one `$$$$` delimiter. Use RDKit to embed populations, bond orders or NMR data. |
+| <!-- feature-area:Registry conversion --><!-- parsing-basis:Registry conversion -->Conversion | Supplied graph or frame geometry and electronic state | `check_export` selects `graph` or `infer`. If the graph needs reconstruction, inspect the result of `format_transform(check, return_report=True)`. |
 
 <!-- parsing-basis:end -->

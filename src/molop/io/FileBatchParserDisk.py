@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import os
 import pathlib
+import weakref
 from collections.abc import Iterable, Iterator, Sequence, Sized
 from contextlib import suppress
 from typing import Any, Literal, Protocol, cast, overload
 
-from joblib import Parallel, delayed
+from joblib import delayed
 from typing_extensions import Unpack
 
 from molop.config import molopconfig, moloplogger
@@ -27,11 +28,14 @@ from molop.io.parse_outcomes import (
     FileParseOutcome,
     ParseFailure,
 )
+from molop.utils._worker_memory import WorkerCall, on_worker_release
 from molop.utils.execution import DEFAULT_JOBLIB_BACKEND, managed_parallel_results
+from molop.utils.execution import BatchParallel as Parallel
 from molop.utils.progressbar import AdaptiveProgress
 
 from . import codec_registry
 from .codec_types import (
+    PROBE_CHARS,
     ParseOptions,
     ParseResult,
     ParseSettings,
@@ -151,8 +155,13 @@ def _single_file_parse_outcome(
         release_file_content=release_file_content,
         **settings,
     )
+    deferred: FileParseOutcome[FileDiskObj] | None = None
+    mismatches: list[str] = []
     for idx, reader in enumerate(possible_readers):
         reader_name = getattr(reader, "format_id", reader.__class__.__name__)
+        detection = codec_registry.reader_detection(reader)
+        if deferred is not None and deferred.succeeded and detection.fallback_only:
+            continue
         try:
             result = reader.read(
                 file_path,
@@ -179,7 +188,11 @@ def _single_file_parse_outcome(
             detected = result.detected_format
             normalized_detected = detected.strip().lower() if detected else None
             if len(disk_file) == 0:
-                return FileParseOutcome(
+                # A banner in a comment is enough for some output probes.
+                # Retain the first empty outcome if all other readers miss.
+                if deferred is not None:
+                    continue
+                deferred = FileParseOutcome(
                     file_path=file_path,
                     status="empty",
                     value=disk_file,
@@ -192,7 +205,8 @@ def _single_file_parse_outcome(
                     ),
                     input_index=input_index,
                 )
-            return FileParseOutcome(
+                continue
+            accepted: FileParseOutcome[FileDiskObj] = FileParseOutcome(
                 file_path=file_path,
                 status="ok",
                 value=disk_file,
@@ -200,15 +214,32 @@ def _single_file_parse_outcome(
                 detected_format=normalized_detected,
                 input_index=input_index,
             )
+            if (
+                idx + 1 < len(possible_readers)
+                and detection.defer_result is not None
+                and detection.defer_result(disk_file)
+            ):
+                if deferred is None or not deferred.succeeded:
+                    deferred = accepted
+                continue
+            return accepted
         except FormatMismatchError as e:
+            mismatches.append(f"{reader_name}: {e}")
             if idx == len(possible_readers) - 1:
-                moloplogger.error(f"Failed to parse file {file_path} with {reader_name}. {e}")
+                if deferred is not None:
+                    return deferred
+                # A shared suffix can match several readers. Keep the final
+                # attempt's metadata but don't lose the other diagnostics.
+                message = str(e)
+                if len(mismatches) > 1:
+                    message = "No reader accepted the file format. " + "; ".join(mismatches)
+                moloplogger.error(f"Failed to parse file {file_path}. {message}")
                 return FileParseOutcome(
                     file_path=file_path,
                     status="mismatch",
                     failure=ParseFailure(
                         kind="format_mismatch",
-                        message=str(e),
+                        message=message,
                         reader_format=reader_name,
                         exception_type=type(e).__name__,
                     ),
@@ -233,6 +264,8 @@ def _single_file_parse_outcome(
                 ),
                 input_index=input_index,
             )
+    if deferred is not None:
+        return deferred
     return FileParseOutcome(
         file_path=file_path,
         status="unsupported",
@@ -270,6 +303,17 @@ def _run_single_file_task(**task: Any) -> FileParseOutcome[FileDiskObj]:
         ),
         input_index=input_index,
     )
+
+
+def _prepare_for_transfer(outcome: FileParseOutcome[FileDiskObj]) -> None:
+    """Only our file models rebuild navigation when deserialized in the parent."""
+    from molop.io.base_models.ChemFile import BaseChemFile
+
+    model = outcome.value
+    # A plugin can return its cached file repeatedly. Keep its links intact
+    # until disposal and skip models that are already being observed.
+    if isinstance(model, BaseChemFile) and len(model) > 1 and not weakref.getweakrefcount(model):
+        on_worker_release(model, BaseChemFile._release_frame_links, weakref.ref(model[0]))
 
 
 def _length_or_none(value: object) -> int | None:
@@ -348,8 +392,12 @@ def _filter_readers_by_probe(
     return probed or readers
 
 
-def _select_disk_readers(file_path: str, parser_detection: str) -> tuple[_FileReaderCodec, ...]:
+def _select_disk_readers(
+    file_path: str, parser_detection: str, *, source_encoding: str = "utf-8"
+) -> tuple[_FileReaderCodec, ...]:
     """A caller-specified parser is a requirement, not a registry hint."""
+    if not isinstance(source_encoding, str):
+        raise TypeError("source_encoding must be a string")
     requested = parser_detection.strip().lower()
     hint = None if requested == "auto" else requested
     readers = cast(
@@ -357,7 +405,18 @@ def _select_disk_readers(file_path: str, parser_detection: str) -> tuple[_FileRe
         codec_registry.select_reader(file_path, hint_format=hint),
     )
     if hint is None:
-        return _filter_readers_by_probe(file_path, readers)
+        # Disk probes assume UTF-8. For other encodings let the full readers
+        # check the decoded text in registry order (notably shared .fchk files).
+        if source_encoding.lower().replace("_", "-") in ("utf-8", "utf8", "utf-8-sig"):
+            readers = _filter_readers_by_probe(file_path, readers)
+
+        def read_prefix() -> str:
+            with open(file_path, encoding=source_encoding, errors="ignore") as source:
+                return source.read(PROBE_CHARS).removeprefix("\ufeff")
+
+        if preferred := codec_registry.confirmed_format(readers, read_prefix):
+            return tuple(r for r in readers if r.format_id == preferred)
+        return readers
     selected = tuple(r for r in readers if r.format_id == requested)
     if not selected:
         raise codec_registry.UnsupportedFormatError(
@@ -518,7 +577,7 @@ class FileBatchParserDisk:
         they are discovered.  Closing the iterator closes joblib's result
         generator and the progress bar, which makes early consumer exit safe.
 
-        Set ``fail_fast=True`` to raise :class:`BatchParseError` at the first
+        Set ``fail_fast=True`` to raise `BatchParseError` at the first
         unsuccessful input and cancel the remaining work by closing the
         active result generator.
         """
@@ -565,7 +624,9 @@ class FileBatchParserDisk:
                     input_index=input_index,
                 )
             try:
-                possible_readers = _select_disk_readers(abs_path, parser_detection)
+                possible_readers = _select_disk_readers(
+                    abs_path, parser_detection, source_encoding=resolved_options.source_encoding
+                )
             except codec_registry.UnsupportedFormatError:
                 if parser_detection == "auto":
                     moloplogger.warning(f"Unsupported input file format: {abs_path}")
@@ -649,9 +710,12 @@ class FileBatchParserDisk:
                 raise BatchParseError(outcome)
             return outcome
 
+        pool_size = 0
+
         def parse_task_batch(
             tasks: list[dict[str, Any]],
         ) -> Iterator[FileParseOutcome[FileDiskObj]]:
+            nonlocal pool_size
             # A streamed input or a final partial buffer can contain just one
             # file. Let the caller inspect its graph immediately, as on the
             # ordinary sequential path, without a spurious active pool.
@@ -659,14 +723,20 @@ class FileBatchParserDisk:
                 yield consume_outcome(_run_single_file_task(**tasks[0]))
                 return
             ordered_tasks = sorted(tasks, key=_task_sort_size, reverse=True)
+            # Size the pool to the first window. Shrinking it for a short
+            # final window would discard warm workers just before rendering.
+            if not pool_size:
+                pool_size = min(effective_jobs, len(ordered_tasks))
+            # Loky compares all backend arguments when reusing a pool, even
+            # unused ones. Keep these in sync with batch rendering.
             parallel = Parallel(
-                n_jobs=min(effective_jobs, len(ordered_tasks)),
+                n_jobs=pool_size,
                 backend=DEFAULT_JOBLIB_BACKEND,
-                maxtasks_per_child=50,
                 return_as="generator_unordered",
                 max_nbytes=molopconfig.parallel_max_size,
             )
-            work = (delayed(_run_single_file_task)(**task) for task in ordered_tasks)
+            run = WorkerCall(_run_single_file_task, _prepare_for_transfer)
+            work = (delayed(run)(**task) for task in ordered_tasks)
             with managed_parallel_results(parallel, work) as result_stream:
                 for outcome in cast(Iterable[FileParseOutcome[FileDiskObj]], result_stream):
                     yield consume_outcome(outcome)

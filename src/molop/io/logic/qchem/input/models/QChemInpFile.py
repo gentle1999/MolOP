@@ -35,54 +35,12 @@ class QChemInpFileDisk(
 
 
 def register(registry: Registry) -> None:
-    """Register Q-Chem input file and frame writer codecs."""
+    from molop.io.codecs._shared.writer_helpers import register_writer
 
-    from typing import cast
-
-    from molop.io.codecs._shared.writer_helpers import (
-        FileRendererWriter,
-        FrameRendererWriter,
-        StructureLevel,
-        WriterCodec,
+    register_writer(
+        registry,
+        "qcheminp",
+        file_cls=QChemInpFileDisk,
+        frame_cls=QChemInpFileFrameDisk,
+        output_extension="in",
     )
-
-    priority = 100
-
-    @registry.writer_factory(
-        format_id="qcheminp",
-        required_level=StructureLevel.COORDS,
-        domain="file",
-        default_graph_policy="coords",
-        priority=priority,
-    )
-    def _factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FileRendererWriter(
-                format_id="qcheminp",
-                output_extension="in",
-                required_level=StructureLevel.COORDS,
-                file_cls=QChemInpFileDisk,
-                frame_cls=QChemInpFileFrameDisk,
-                priority=priority,
-            ),
-        )
-
-    @registry.writer_factory(
-        format_id="qcheminp",
-        required_level=StructureLevel.COORDS,
-        domain="frame",
-        default_graph_policy="coords",
-        priority=priority,
-    )
-    def _frame_factory() -> WriterCodec:
-        return cast(
-            WriterCodec,
-            FrameRendererWriter(
-                format_id="qcheminp",
-                output_extension="in",
-                required_level=StructureLevel.COORDS,
-                frame_cls=QChemInpFileFrameDisk,
-                priority=priority,
-            ),
-        )

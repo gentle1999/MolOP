@@ -14,23 +14,31 @@ def _line_start(text: str, position: int) -> int:
 
 
 def _job_starts(file_content: str) -> list[int]:
-    numbered_starts = [
-        _line_start(file_content, matched.start())
+    numbered = {
+        _line_start(file_content, matched.start()): int(matched.group("number"))
         for matched in orca_log_patterns.JOB_NUMBER_LINE.find_matches(file_content)
-        if int(matched.group("number")) > 1
-    ]
-    if numbered_starts:
-        return [0, *numbered_starts]
-
-    banner_matches = orca_log_patterns.BANNER.find_matches(file_content)
-    return [
-        0,
-        *(
-            _line_start(file_content, matched.start())
-            for matched in banner_matches[1:]
-            if matched.start() > 0
-        ),
-    ]
+    }
+    banners = {
+        _line_start(file_content, match.start())
+        for match in orca_log_patterns.BANNER.find_matches(file_content)
+    }
+    starts = [0]
+    seen_banner = False
+    for start in sorted(numbered.keys() | banners):
+        # The first banner and JOB NUMBER 1 normally belong to the preamble.
+        # A prior coordinate table or termination identifies a preceding run
+        # even if that run's banner was omitted from a concatenated file.
+        if start > 0 and (
+            numbered.get(start, 0) > 1
+            or (start in banners and seen_banner)
+            or orca_log_patterns.COORD_HEADER.search(file_content, starts[-1], start)
+            or orca_log_patterns.TERMINATION.search(file_content, starts[-1], start)
+        ):
+            starts.append(start)
+            seen_banner = False
+        if start in banners:
+            seen_banner = True
+    return starts
 
 
 def locate_orca_jobs(file_content: str) -> tuple[LocatedTextBlock, ...]:
@@ -38,7 +46,7 @@ def locate_orca_jobs(file_content: str) -> tuple[LocatedTextBlock, ...]:
 
     if not file_content:
         return ()
-    starts = list(dict.fromkeys(_job_starts(file_content)))
+    starts = _job_starts(file_content)
     return tuple(
         LocatedTextBlock(start, starts[index + 1] if index + 1 < len(starts) else len(file_content))
         for index, start in enumerate(starts)

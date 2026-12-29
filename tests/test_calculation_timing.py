@@ -44,6 +44,9 @@ def test_gaussian_job_totals_and_link_rows_are_alternative_scopes():
     assert file_times["wall_time"].m_as("second") == 10
     assert frame_times["cpu_time"].m_as("second") == 50
     assert frame_times["wall_time"].m_as("second") == 5
+    partial = extract_g16_timings(LINK_TIMES + JOB_TIMES.splitlines()[0])
+    assert partial["cpu_time"].m_as("second") == 100
+    assert partial["wall_time"].m_as("second") == 5
 
 
 @pytest.mark.parametrize("kind", ["Job cpu time", "Elapsed time"])

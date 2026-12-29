@@ -6,8 +6,9 @@ import codecs
 import json
 import re
 import sys
+from array import array
 from bisect import bisect_right
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from hashlib import sha256
@@ -233,7 +234,8 @@ class DecodedSource:
     content_start_byte: int
     byte_offsets: dict[int, int] = field(default_factory=dict)
     decode_errors: Literal["strict", "surrogateescape"] = "strict"
-    _line_starts_cache: tuple[int, ...] | None = field(default=None, init=False, repr=False)
+    _line_starts_cache: Sequence[int] | None = field(default=None, init=False, repr=False)
+    _ascii_offsets: bool = field(default=False, init=False, repr=False, compare=False)
 
     @staticmethod
     def _offset_codec(raw_bytes: bytes, encoding: str) -> tuple[str, int]:
@@ -259,10 +261,12 @@ class DecodedSource:
         return encoding, 0
 
     @staticmethod
-    def _line_starts(text: str) -> tuple[int, ...]:
-        # Scan newlines in native code, with a literal fast path for LF logs.
+    def _line_starts(text: str) -> Sequence[int]:
+        # Store 64-bit offsets directly, avoiding a Python integer per line.
         pattern = r"\r\n?|\n" if "\r" in text else "\n"
-        return (0, *(match.end() for match in re.finditer(pattern, text)))
+        starts = array("Q", [0])
+        starts.extend(match.end() for match in re.finditer(pattern, text))
+        return starts
 
     @classmethod
     def from_bytes(
@@ -283,13 +287,30 @@ class DecodedSource:
             raw_bytes,
             canonical_encoding,
         )
-        if errors == "surrogateescape":
+        # Endian-specific Python codecs retain a matching signature as U+FEFF.
+        # Exclude only that first marker, keeping offsets in the original file.
+        if text.startswith("\ufeff") and canonical_encoding in (
+            "utf-16-le",
+            "utf-16-be",
+            "utf-32-le",
+            "utf-32-be",
+        ):
+            content_start_byte = len("\ufeff".encode(canonical_encoding))
+            text = text[1:]
+        # For ASCII decoded as UTF-8 each character corresponds to its original
+        # byte after the optional BOM. Other codecs can consume shift sequences
+        # even when the decoded string contains only ASCII.
+        ascii_offsets = offset_encoding in ("utf-8", "ascii") and text.isascii()
+        if errors == "surrogateescape" and not ascii_offsets:
             encoder = codecs.getincrementalencoder(offset_encoding)(errors=errors)
-            if encoder.encode(text, final=True) != raw_bytes[content_start_byte:]:
+            encoded = encoder.encode(text, final=True)
+            if len(encoded) + content_start_byte != len(raw_bytes) or not raw_bytes.startswith(
+                encoded, content_start_byte
+            ):
                 raise ValueError(
                     f"surrogateescape cannot preserve exact source bytes for {encoding!r}"
                 )
-        return cls(
+        source = cls(
             raw_bytes=raw_bytes,
             text=text,
             encoding=canonical_encoding,
@@ -298,6 +319,8 @@ class DecodedSource:
             decode_errors=errors,
             byte_offsets={0: content_start_byte},
         )
+        source._ascii_offsets = ascii_offsets
+        return source
 
     @classmethod
     def from_text(
@@ -326,16 +349,20 @@ class DecodedSource:
         )
         if not positions:
             return
+        if positions[0] < 0 or positions[-1] > len(self.text):
+            raise ValueError("source block boundary is outside the decoded artifact")
+        if self._ascii_offsets:
+            for position in positions:
+                self.byte_offsets[position] = self.content_start_byte + position
+            return
 
         encoder = codecs.getincrementalencoder(self.offset_encoding)(errors=self.decode_errors)
         previous_char = 0
         previous_byte = self.content_start_byte
         for position in positions:
-            if not 0 <= position <= len(self.text):
-                raise ValueError("source block boundary is outside the decoded artifact")
             encoded_chunk = encoder.encode(self.text[previous_char:position], final=False)
             end_byte = previous_byte + len(encoded_chunk)
-            if self.raw_bytes[previous_byte:end_byte] != encoded_chunk:
+            if not self.raw_bytes.startswith(encoded_chunk, previous_byte):
                 raise ValueError(
                     f"encoding {self.encoding!r} cannot reproduce exact source byte offsets"
                 )
@@ -384,7 +411,7 @@ class DecodedSource:
         )
 
     def block_sha256(self, span: SourceSpan) -> str:
-        return sha256(self.raw_bytes[span.start_byte : span.end_byte]).hexdigest()
+        return sha256(memoryview(self.raw_bytes)[span.start_byte : span.end_byte]).hexdigest()
 
 
 __all__ = [

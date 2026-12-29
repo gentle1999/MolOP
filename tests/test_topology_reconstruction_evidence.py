@@ -32,6 +32,7 @@ from molop.io.logic.orca.log.parsers.ORCALogFileParser import ORCALogFileParserM
 from molop.utils.progressbar import loky_parallel_guard, parallel_map
 
 
+MOLECULE_MODULE = importlib.import_module("molop.io.base_models.Molecule")
 FIXTURE_ROOT = Path(__file__).resolve().parent / "test_files"
 CALCULATION_CASES = (
     (G16LogFileParserMemory, FIXTURE_ROOT / "g16log" / "H2O.log"),
@@ -54,6 +55,10 @@ def test_batch_reconstruction_checks_counts_before_consuming_inputs(name, invali
     with pytest.raises(TypeError, match=name):
         reconstruct_topologies_batch(inputs(), **{name: invalid})
     assert seen == []
+
+
+@pytest.mark.parametrize("name", ["max_workers", "queue_size", "batch_size"])
+def test_batch_reconstruction_accepts_numpy_counts(name):
     assert reconstruct_topologies_batch([], **{name: np.int32(1)}) == []
 
 
@@ -67,13 +72,17 @@ WATER_COORDS = np.asarray(
 )
 
 
+def _water() -> Molecule:
+    return Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+
+
 def _fresh_worker_rdmol(_value: int) -> bool:
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     return molecule.rdmol is not None
 
 
 def test_molecule_dictionary_key_stays_lazy_and_survives_geometry_edits():
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     keys = {molecule: "water"}
     assert molecule.topology_reconstruction_status is None
     assert keys[molecule.model_copy()] == "water"
@@ -86,7 +95,7 @@ def test_molecule_dictionary_key_stays_lazy_and_survives_geometry_edits():
 
 
 def test_shallow_molecule_copy_compares_coordinate_arrays_without_reconstruction():
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     clone = molecule.model_copy()
     clone.coords = molecule.coords.copy()
     assert molecule == clone and clone == molecule
@@ -183,7 +192,7 @@ def test_molgr_backends_preserve_source_atom_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(molopconfig, "graph_reconstruction_backend", backend)
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
 
     rdmol = molecule.rdmol
 
@@ -228,7 +237,7 @@ def test_molop_reconstruction_failure_policy_controls_fallback_retention(
     monkeypatch.setattr(MOLGR_CONFIG.interface, "reconstruction_failure_policy", "raise")
     monkeypatch.setattr("molgr.interface.xyz2omol", lambda *args, **kwargs: None)
 
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     rdmol = molecule.rdmol
 
     assert (rdmol is not None) is expected_rdmol
@@ -239,35 +248,24 @@ def test_molop_reconstruction_failure_policy_controls_fallback_retention(
         assert molecule.topology_reconstruction_failure_policy == policy
 
 
-def test_molecule_reads_global_topology_config_at_reconstruction_time(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    captured: dict[str, Any] = {}
+@pytest.fixture
+def reconstruction_options(monkeypatch):
+    options = {}
 
-    def capture_config(
-        xyz_block: str,
-        _charge: int,
-        _multiplicity: int,
-        *,
-        backend: str,
-        make_dative_bonds: bool,
-        make_stereochemistry: bool,
-        kekulize: bool,
-        config: Any,
-    ) -> Chem.Mol:
-        captured.update(
-            backend=backend,
-            make_dative_bonds=make_dative_bonds,
-            make_stereochemistry=make_stereochemistry,
-            kekulize=kekulize,
-            config=config,
-        )
+    def capture_config(xyz_block, _charge, _multiplicity, **kwargs):
+        options.update(kwargs)
         rdmol = Chem.MolFromXYZBlock(xyz_block)
         assert rdmol is not None
         return rdmol
 
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    monkeypatch.setattr(MOLECULE_MODULE, "xyz_to_rdmol", capture_config)
+    return options
+
+
+def test_molecule_reads_global_topology_config_at_reconstruction_time(
+    monkeypatch, reconstruction_options
+):
+    molecule = _water()
     monkeypatch.setattr(molopconfig, "graph_reconstruction_backend", "python")
     monkeypatch.setattr(molopconfig, "make_dative_bonds", False)
     monkeypatch.setattr(molopconfig, "make_stereochemistry", False)
@@ -276,10 +274,9 @@ def test_molecule_reads_global_topology_config_at_reconstruction_time(
         "max_depth",
         MOLGR_CONFIG.resonance.max_depth + 1,
     )
-    monkeypatch.setattr(molecule_module, "xyz_to_rdmol", capture_config)
 
     assert molecule.rdmol is not None
-    assert captured == {
+    assert reconstruction_options == {
         "backend": "python",
         "make_dative_bonds": False,
         "make_stereochemistry": False,
@@ -291,34 +288,7 @@ def test_molecule_reads_global_topology_config_at_reconstruction_time(
     assert molecule.topology_make_stereochemistry is False
 
 
-def test_parser_options_freeze_lazy_topology_settings(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    captured: dict[str, Any] = {}
-
-    def capture_config(
-        xyz_block: str,
-        _charge: int,
-        _multiplicity: int,
-        *,
-        backend: str,
-        make_dative_bonds: bool,
-        make_stereochemistry: bool,
-        kekulize: bool,
-        config: Any,
-    ) -> Chem.Mol:
-        captured.update(
-            backend=backend,
-            make_dative_bonds=make_dative_bonds,
-            make_stereochemistry=make_stereochemistry,
-            kekulize=kekulize,
-            config=config,
-        )
-        rdmol = Chem.MolFromXYZBlock(xyz_block)
-        assert rdmol is not None
-        return rdmol
-
+def test_parser_options_freeze_lazy_topology_settings(monkeypatch, reconstruction_options):
     parsed = XYZFileParserMemory(
         parse_options=ParseOptions(
             graph_reconstruction_backend="python",
@@ -332,10 +302,9 @@ def test_parser_options_freeze_lazy_topology_settings(
     monkeypatch.setattr(molopconfig, "reconstruction_failure_policy", "raise")
     monkeypatch.setattr(MOLGR_CONFIG.interface, "reconstruction_failure_policy", "raise")
     monkeypatch.setattr(molopconfig, "make_dative_bonds", True)
-    monkeypatch.setattr(molecule_module, "xyz_to_rdmol", capture_config)
 
     assert frame.rdmol is not None
-    assert captured == {
+    assert reconstruction_options == {
         "backend": "python",
         "make_dative_bonds": False,
         "make_stereochemistry": False,
@@ -351,121 +320,98 @@ def test_parser_options_freeze_lazy_topology_settings(
     assert MOLGR_CONFIG.interface.reconstruction_failure_policy == "raise"
 
 
-def test_batch_reconstruction_uses_native_iterator_and_restores_input_order(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecules = [
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-    ]
+def _batch_result(request):
+    rdmol = Chem.MolFromXYZBlock(request.xyz_block)
+    assert rdmol is not None
+    return ReconstructionBatchResult(request, rdmol)
+
+
+@pytest.fixture
+def batch_calls(monkeypatch):
+    calls = []
+
+    def fake_batch_iterator(requests, **kwargs):
+        batch = list(requests)
+        calls.append({"count": len(batch), **kwargs})
+        if not kwargs["ordered"]:
+            batch.reverse()
+        yield from map(_batch_result, batch)
+
+    monkeypatch.setattr(MOLECULE_MODULE, "iter_xyz_to_rdmol_batch", fake_batch_iterator)
+    return calls
+
+
+def test_batch_reconstruction_uses_native_iterator_and_restores_input_order(batch_calls):
+    molecules = [_water() for _ in range(3)]
     molecules[2].topology_reconstruction_backend = "python"
-    calls: list[dict[str, Any]] = []
-
-    def fake_batch_iterator(requests: Any, **kwargs: Any) -> Any:
-        request_list = list(requests)
-        calls.append({"count": len(request_list), **kwargs})
-        for request in reversed(request_list):
-            rdmol = Chem.MolFromXYZBlock(request.xyz_block)
-            assert rdmol is not None
-            yield ReconstructionBatchResult(request, rdmol)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", fake_batch_iterator)
 
     results = reconstruct_topologies_batch(molecules, max_workers=2, ordered=False)
 
     assert len(results) == 3
-    assert len(calls) == 2
-    assert [call["backend"] for call in calls] == ["cpp", "python"]
-    assert all(call["max_workers"] == 1 for call in calls if call["backend"] == "python")
-    assert all(call["kekulize"] is False for call in calls)
-    assert all(call["make_stereochemistry"] is True for call in calls)
+    assert len(batch_calls) == 2
+    assert [call["backend"] for call in batch_calls] == ["cpp", "python"]
+    assert all(call["max_workers"] == 1 for call in batch_calls if call["backend"] == "python")
+    assert all(call["kekulize"] is False for call in batch_calls)
+    assert all(call["make_stereochemistry"] is True for call in batch_calls)
     assert all(molecule.topology_reconstruction_status == "succeeded" for molecule in molecules)
     assert all(molecule.rdmol is not None for molecule in molecules)
 
 
-def test_batch_reconstruction_skips_existing_and_attempted_topologies(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    existing = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+def test_batch_reconstruction_skips_existing_and_attempted_topologies(batch_calls):
+    existing = _water()
     existing._rdmol = Chem.MolFromSmiles("O")
-    attempted = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    attempted = _water()
     attempted.topology_reconstruction_status = "failed"
-    fresh = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
-    calls: list[int] = []
-
-    def fake_batch_iterator(requests: Any, **_kwargs: Any) -> Any:
-        request_list = list(requests)
-        calls.append(len(request_list))
-        for request in request_list:
-            rdmol = Chem.MolFromXYZBlock(request.xyz_block)
-            assert rdmol is not None
-            yield ReconstructionBatchResult(request, rdmol)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", fake_batch_iterator)
+    fresh = _water()
 
     results = reconstruct_topologies_batch([existing, attempted, fresh], max_workers=1)
 
-    assert calls == [1]
+    assert [call["count"] for call in batch_calls] == [1]
     assert len(results) == 1
     assert fresh.topology_reconstruction_status == "succeeded"
     assert attempted.topology_reconstruction_status == "failed"
 
 
-def test_batch_reconstruction_marks_missing_iterator_results_failed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecules = [
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-    ]
+@pytest.mark.parametrize(
+    "error", [None, RuntimeError, GeneratorExit], ids=["truncated", "failed", "cancelled"]
+)
+def test_batch_reconstruction_fails_only_the_pending_requests(monkeypatch, error):
+    molecules = [_water(), _water()]
 
-    def truncated_batch_iterator(requests: Any, **_kwargs: Any) -> Any:
-        request_list = list(requests)
-        rdmol = Chem.MolFromXYZBlock(request_list[0].xyz_block)
-        assert rdmol is not None
-        yield ReconstructionBatchResult(request_list[0], rdmol)
+    def interrupted(requests, **kwargs):
+        yield _batch_result(next(iter(requests)))
+        if error is not None:
+            raise error("synthetic iterator failure")
 
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", truncated_batch_iterator)
+    monkeypatch.setattr(MOLECULE_MODULE, "iter_xyz_to_rdmol_batch", interrupted)
+    if error is None:
+        assert len(reconstruct_topologies_batch(molecules, max_workers=1)) == 1
+    else:
+        with pytest.raises(error, match="synthetic iterator failure"):
+            reconstruct_topologies_batch(molecules, max_workers=1)
 
-    results = reconstruct_topologies_batch(molecules, max_workers=1)
-
-    assert len(results) == 1
     assert molecules[0].topology_reconstruction_status == "succeeded"
     assert molecules[1].topology_reconstruction_status == "failed"
 
 
-def test_batch_reconstruction_rejects_duplicate_iterator_results(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecules = [
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-    ]
+def test_batch_reconstruction_rejects_duplicate_iterator_results(monkeypatch):
+    molecules = [_water(), _water()]
 
-    def duplicate_batch_iterator(requests: Any, **_kwargs: Any) -> Any:
-        request_list = list(requests)
-        rdmol = Chem.MolFromXYZBlock(request_list[0].xyz_block)
-        assert rdmol is not None
-        yield ReconstructionBatchResult(request_list[0], rdmol)
-        yield ReconstructionBatchResult(request_list[0], rdmol)
+    def duplicate(requests, **kwargs):
+        result = _batch_result(next(iter(requests)))
+        yield result
+        yield result
 
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", duplicate_batch_iterator)
-
+    monkeypatch.setattr(MOLECULE_MODULE, "iter_xyz_to_rdmol_batch", duplicate)
     with pytest.raises(RuntimeError, match="duplicate result"):
         reconstruct_topologies_batch(molecules, max_workers=1)
-
     assert molecules[1].topology_reconstruction_status == "failed"
 
 
 def test_batch_reconstruction_marks_request_build_failures_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
 
     def invalid_xyz(_self: Molecule) -> str:
         raise ValueError("synthetic XYZ serialization failure")
@@ -478,62 +424,11 @@ def test_batch_reconstruction_marks_request_build_failures_failed(
     assert molecule.topology_reconstruction_status == "failed"
 
 
-def test_batch_reconstruction_marks_pending_items_when_iterator_raises(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecules = [
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-    ]
-
-    def failing_batch_iterator(requests: Any, **_kwargs: Any) -> Any:
-        request_list = list(requests)
-        rdmol = Chem.MolFromXYZBlock(request_list[0].xyz_block)
-        assert rdmol is not None
-        yield ReconstructionBatchResult(request_list[0], rdmol)
-        raise RuntimeError("synthetic iterator failure")
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", failing_batch_iterator)
-
-    with pytest.raises(RuntimeError, match="synthetic iterator failure"):
-        reconstruct_topologies_batch(molecules, max_workers=1)
-
-    assert molecules[0].topology_reconstruction_status == "succeeded"
-    assert molecules[1].topology_reconstruction_status == "failed"
-
-
-def test_batch_reconstruction_marks_pending_items_after_iterator_cancelled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecules = [
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-        Molecule.from_coords(WATER_ATOMS, WATER_COORDS),
-    ]
-
-    def cancelled_batch_iterator(requests: Any, **_kwargs: Any) -> Any:
-        request_list = list(requests)
-        rdmol = Chem.MolFromXYZBlock(request_list[0].xyz_block)
-        assert rdmol is not None
-        yield ReconstructionBatchResult(request_list[0], rdmol)
-        raise GeneratorExit
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", cancelled_batch_iterator)
-
-    with pytest.raises(GeneratorExit):
-        reconstruct_topologies_batch(molecules, max_workers=1)
-
-    assert molecules[0].topology_reconstruction_status == "succeeded"
-    assert molecules[1].topology_reconstruction_status == "failed"
-
-
 def test_batch_reconstruction_rejects_loky_worker_before_mutating_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
-    monkeypatch.setattr(molecule_module, "is_loky_worker", lambda: True)
+    molecule = _water()
+    monkeypatch.setattr(MOLECULE_MODULE, "is_loky_worker", lambda: True)
 
     with pytest.raises(RuntimeError, match="forbidden in a loky worker"):
         reconstruct_topologies_batch([molecule], max_workers=1)
@@ -542,7 +437,7 @@ def test_batch_reconstruction_rejects_loky_worker_before_mutating_models(
 
 
 def test_batch_reconstruction_contention_leaves_models_retryable() -> None:
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
 
     with (
         loky_parallel_guard(),
@@ -559,7 +454,7 @@ def test_unmanaged_child_conflict_leaves_lazy_molecule_retryable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     progressbar_module = importlib.import_module("molop.utils.progressbar")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     monkeypatch.setattr(
         progressbar_module.multiprocessing,
         "active_children",
@@ -575,7 +470,7 @@ def test_unmanaged_child_conflict_leaves_lazy_molecule_retryable(
 
 
 def test_prewarmed_graph_cache_is_available_in_loky_worker() -> None:
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     reconstruct_topologies_batch([molecule], max_workers=1)
 
     results = parallel_map(
@@ -592,8 +487,7 @@ def test_prewarmed_graph_cache_is_available_in_loky_worker() -> None:
 def test_lost_suspicious_private_graph_fails_closed_without_inventing_bonds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
 
     def suspicious_batch_iterator(requests: Any, **_kwargs: Any) -> Any:
         request = list(requests)[0]
@@ -602,7 +496,7 @@ def test_lost_suspicious_private_graph_fails_closed_without_inventing_bonds(
         rdmol.SetProp("_MolGRReconstructionStatus", "suspicious_fallback")
         yield ReconstructionBatchResult(request, rdmol)
 
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", suspicious_batch_iterator)
+    monkeypatch.setattr(MOLECULE_MODULE, "iter_xyz_to_rdmol_batch", suspicious_batch_iterator)
     reconstruct_topologies_batch([molecule], max_workers=1, retain_results=False)
 
     assert molecule.topology_reconstruction_status == "suspicious_fallback"
@@ -615,8 +509,7 @@ def test_lost_suspicious_private_graph_fails_closed_without_inventing_bonds(
 def test_batch_failure_diagnostics_survive_loky_serialization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     diagnostic = ReconstructionDiagnostics(
         code=ReconstructionFailureCode.RDKIT_POSTPROCESS_FAILED,
         stage="rdkit.conversion",
@@ -629,7 +522,7 @@ def test_batch_failure_diagnostics_survive_loky_serialization(
         request = list(requests)[0]
         yield ReconstructionBatchResult(request, None, diagnostic)
 
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", failed_batch_iterator)
+    monkeypatch.setattr(MOLECULE_MODULE, "iter_xyz_to_rdmol_batch", failed_batch_iterator)
     reconstruct_topologies_batch([molecule], max_workers=1, retain_results=False)
 
     serialized = parallel_map(
@@ -657,22 +550,8 @@ def test_unprewarmed_graph_is_reconstructed_in_fresh_loky_worker() -> None:
     assert results == [True]
 
 
-def test_batch_reconstruction_is_chunked_and_can_discard_results(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecules = [Molecule.from_coords(WATER_ATOMS, WATER_COORDS) for _ in range(5)]
-    calls: list[int] = []
-
-    def fake_batch_iterator(requests: Any, **_kwargs: Any) -> Any:
-        request_list = list(requests)
-        calls.append(len(request_list))
-        for request in request_list:
-            rdmol = Chem.MolFromXYZBlock(request.xyz_block)
-            assert rdmol is not None
-            yield ReconstructionBatchResult(request, rdmol)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", fake_batch_iterator)
+def test_batch_reconstruction_is_chunked_and_can_discard_results(batch_calls):
+    molecules = [_water() for _ in range(5)]
 
     assert (
         reconstruct_topologies_batch(
@@ -683,71 +562,43 @@ def test_batch_reconstruction_is_chunked_and_can_discard_results(
         )
         == []
     )
-    assert calls == [2, 2, 1]
+    assert [call["count"] for call in batch_calls] == [2, 2, 1]
     assert all(molecule.rdmol is not None for molecule in molecules)
 
 
-def test_batch_worker_limit_respects_windows_single_thread_default(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
-    calls: list[dict[str, Any]] = []
-
-    def fake_batch_iterator(requests: Any, **kwargs: Any) -> Any:
-        request_list = list(requests)
-        calls.append(kwargs)
-        for request in request_list:
-            rdmol = Chem.MolFromXYZBlock(request.xyz_block)
-            assert rdmol is not None
-            yield ReconstructionBatchResult(request, rdmol)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", fake_batch_iterator)
-    monkeypatch.setattr(molecule_module.sys, "platform", "win32")
+def test_batch_worker_limit_respects_windows_single_thread_default(monkeypatch, batch_calls):
+    molecule = _water()
+    monkeypatch.setattr(MOLECULE_MODULE.sys, "platform", "win32")
     monkeypatch.setattr(MOLGR_CONFIG.cpp_backend, "max_threads", 1)
 
     reconstruct_topologies_batch([molecule], max_workers=8, retain_results=False)
 
-    assert calls[0]["max_workers"] == 1
+    assert batch_calls[0]["max_workers"] == 1
 
 
-def test_batch_worker_limit_uses_molgr_cpu_budget_for_automatic_workers(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
-    calls: list[dict[str, Any]] = []
-
-    def fake_batch_iterator(requests: Any, **kwargs: Any) -> Any:
-        calls.append(kwargs)
-        request = next(iter(requests))
-        rdmol = Chem.MolFromXYZBlock(request.xyz_block)
-        assert rdmol is not None
-        yield ReconstructionBatchResult(request, rdmol)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", fake_batch_iterator)
+def test_batch_worker_limit_uses_molgr_cpu_budget_for_automatic_workers(monkeypatch, batch_calls):
+    molecule = _water()
     monkeypatch.setattr("molop.config.available_cpu_count", lambda: 12)
     monkeypatch.setattr(MOLGR_CONFIG.cpp_backend, "max_threads", None)
 
     reconstruct_topologies_batch([molecule], max_workers=None, retain_results=False)
 
-    assert calls[0]["max_workers"] == 8
+    assert batch_calls[0]["max_workers"] == 8
 
 
 def test_lazy_topology_reader_waits_for_concurrent_reconstruction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     entered = threading.Event()
-    original_reconstruction = molecule_module.xyz_to_rdmol
+    original_reconstruction = MOLECULE_MODULE.xyz_to_rdmol
 
     def slow_reconstruction(*args: Any, **kwargs: Any) -> Any:
         entered.set()
         time.sleep(0.1)
         return original_reconstruction(*args, **kwargs)
 
-    monkeypatch.setattr(molecule_module, "xyz_to_rdmol", slow_reconstruction)
+    monkeypatch.setattr(MOLECULE_MODULE, "xyz_to_rdmol", slow_reconstruction)
     with ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(lambda: molecule.rdmol)
         assert entered.wait(2)
@@ -759,7 +610,7 @@ def test_lazy_topology_reader_waits_for_concurrent_reconstruction(
 
 
 def test_lazy_topology_reader_fails_fast_inside_thread_parallel_region() -> None:
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
 
     def read_graph() -> bool:
         return molecule.rdmol is not None
@@ -775,13 +626,12 @@ def test_lazy_topology_reader_fails_fast_inside_thread_parallel_region() -> None
 def test_lazy_topology_reader_records_failure_after_base_exception(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
 
     def cancel_reconstruction(*_args: Any, **_kwargs: Any) -> Any:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(molecule_module, "xyz_to_rdmol", cancel_reconstruction)
+    monkeypatch.setattr(MOLECULE_MODULE, "xyz_to_rdmol", cancel_reconstruction)
 
     with pytest.raises(KeyboardInterrupt):
         _ = molecule.rdmol
@@ -789,37 +639,23 @@ def test_lazy_topology_reader_records_failure_after_base_exception(
     assert molecule.topology_reconstruction_status == "failed"
 
 
-def test_chem_file_summary_implicitly_uses_native_batch_reconstruction(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_chem_file_summary_implicitly_uses_native_batch_reconstruction(monkeypatch, batch_calls):
     monkeypatch.setattr(molopconfig, "prewarm_topologies", True)
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
     parsed = XYZFileParserMemory().parse(
         "3\nwater\nO 0.0 0.0 0.0\nH 0.9572 0.0 0.0\nH -0.2399872 0.927297 0.0\n"
     )
-    calls: list[dict[str, Any]] = []
-
-    def fake_batch_iterator(requests: Any, **kwargs: Any) -> Any:
-        request_list = list(requests)
-        calls.append({"count": len(request_list), **kwargs})
-        for request in request_list:
-            rdmol = Chem.MolFromXYZBlock(request.xyz_block)
-            assert rdmol is not None
-            yield ReconstructionBatchResult(request, rdmol)
-
-    monkeypatch.setattr(molecule_module, "iter_xyz_to_rdmol_batch", fake_batch_iterator)
 
     summary = parsed.to_summary_df(frame="all")
 
     assert len(summary) == 1
-    assert len(calls) == 1
-    assert calls[0]["backend"] == "cpp"
+    assert len(batch_calls) == 1
+    assert batch_calls[0]["backend"] == "cpp"
     assert parsed[0].rdmol is not None
     assert parsed[0].topology_reconstruction_status == "succeeded"
 
 
 def test_topology_v3000_molblock_is_map_free_and_does_not_mutate_cached_rdmol() -> None:
-    molecule = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    molecule = _water()
     rdmol = molecule.rdmol
     assert rdmol is not None
     for atom_index, atom in enumerate(rdmol.GetAtoms(), start=1):
@@ -943,7 +779,7 @@ def test_legacy_topology_fields_preserve_localized_bonds_and_unassigned_stereo()
 
 
 def test_legacy_pickled_graph_refreshes_without_reperception() -> None:
-    original = Molecule.from_coords(WATER_ATOMS, WATER_COORDS)
+    original = _water()
     state = original.__getstate__()
     private = state["__pydantic_private__"]
     assert "_topology_binary" not in private and original._rdmol is None
@@ -966,12 +802,11 @@ def test_legacy_pickled_graph_refreshes_without_reperception() -> None:
 def test_calc_frame_topology_reconstruction_failure_is_structured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
 
     def fail_reconstruction(*_args: Any, **_kwargs: Any) -> Any:
         raise ValueError("synthetic reconstruction failure")
 
-    monkeypatch.setattr(molecule_module, "xyz_to_rdmol", fail_reconstruction)
+    monkeypatch.setattr(MOLECULE_MODULE, "xyz_to_rdmol", fail_reconstruction)
     fixture = FIXTURE_ROOT / "g16log" / "H2O.log"
     parsed = G16LogFileParserMemory(
         capture_source_evidence=True,
@@ -998,14 +833,13 @@ def test_calc_frame_topology_reconstruction_failure_is_structured(
 def test_ambiguous_same_element_reordering_does_not_guess_permutation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    molecule_module = importlib.import_module("molop.io.base_models.Molecule")
 
     def reorder_equivalent_atoms(xyz_block: str, *_args: Any, **_kwargs: Any) -> Chem.Mol:
         rdmol = Chem.MolFromXYZBlock(xyz_block)
         assert rdmol is not None
         return Chem.RenumberAtoms(rdmol, [0, 2, 1])
 
-    monkeypatch.setattr(molecule_module, "xyz_to_rdmol", reorder_equivalent_atoms)
+    monkeypatch.setattr(MOLECULE_MODULE, "xyz_to_rdmol", reorder_equivalent_atoms)
     fixture = FIXTURE_ROOT / "g16log" / "H2O.log"
     parsed = G16LogFileParserMemory(
         capture_source_evidence=True,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import textwrap
 from collections.abc import Iterable, Sequence
 
@@ -17,30 +18,51 @@ from rdkit import Chem
 from molop.structure.contracts import BondRecord
 from molop.structure.topology import (
     COUPLED_SPIN_FIELD,
+    coupled_multiplicity,
     get_bond_pairs,
     get_formal_charges,
     get_formal_num_radicals,
+    record_coupled_spin,
 )
 from molop.utils.consts import NON_METAL_DICT
 from molop.utils.types import RdMol
 
 
 _STEREO_PROPERTY = "MolOP_ATOM_STEREO"
+_MDL_SINGLET = "_MolOP_MDLSinglet"
+_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+_BLANK_OR_DELIMITER = re.compile(r"\s*(?:[$]{4}\s*)?")
+_SDF_BOND_TYPES = {
+    Chem.BondType.UNSPECIFIED,
+    Chem.BondType.SINGLE,
+    Chem.BondType.DOUBLE,
+    Chem.BondType.TRIPLE,
+    Chem.BondType.AROMATIC,
+    Chem.BondType.DATIVE,
+    Chem.BondType.HYDROGEN,
+    Chem.BondType.ZERO,
+}
+_AROMATIC_PROPERTY = "MolOP_AROMATIC_BONDS"
 _ALKENE_PROPERTY = "MolOP_DOUBLE_BOND_STEREO"
+_UNASSIGNED_ALKENES = {
+    "NONE": Chem.BondStereo.STEREONONE,
+    "ANY": Chem.BondStereo.STEREOANY,
+}
 _ALKENE_TAGS = {
     "E": Chem.BondStereo.STEREOE,
     "Z": Chem.BondStereo.STEREOZ,
     "CIS": Chem.BondStereo.STEREOCIS,
     "TRANS": Chem.BondStereo.STEREOTRANS,
 }
-_COORDINATION_FIELD = "MolOP_COORDINATION_STEREO"
-_EXPLICIT_H_FIELD = "MolOP_EXPLICIT_H_COUNT"
+COORDINATION_STEREO_FIELD = "MolOP_COORDINATION_STEREO"
+EXPLICIT_H_FIELD = "MolOP_EXPLICIT_H_COUNT"
 _UNPAIRED_FIELD = "MOLGR_UNPAIRED_ELECTRON_COUNT"
 _TOPOLOGY_FIELDS = {
     COUPLED_SPIN_FIELD,
+    _MDL_SINGLET,
     _ALKENE_PROPERTY,
-    _COORDINATION_FIELD,
-    _EXPLICIT_H_FIELD,
+    COORDINATION_STEREO_FIELD,
+    EXPLICIT_H_FIELD,
     METAL_UNPAIRED_ELECTRONS_PROP,
     _UNPAIRED_FIELD,
 }
@@ -56,6 +78,12 @@ _COORDINATION_TAGS = {
 
 
 def _atom_data(mol: RdMol) -> Iterable[tuple[int, str, str]]:
+    # Open Babel can write SD data but may discard CTAB data groups.
+    if mol.HasProp(EXPLICIT_H_FIELD):
+        for row in mol.GetProp(EXPLICIT_H_FIELD).splitlines():
+            index, _, data = row.partition(" ")
+            if index.isdecimal() and len(index) <= 9 and 0 < int(index) <= mol.GetNumAtoms():
+                yield int(index) - 1, EXPLICIT_H_FIELD, data
     for group in Chem.GetMolSubstanceGroups(mol):
         if not group.HasProp("FIELDNAME") or not group.HasProp("DATAFIELDS"):
             continue
@@ -68,7 +96,7 @@ def _atom_data(mol: RdMol) -> Iterable[tuple[int, str, str]]:
             yield indices[0], name, values[0]
 
 
-def _stereo_record(atom: Chem.Atom) -> str | None:
+def stereo_record(atom: Chem.Atom) -> str | None:
     """Encode the local permutation in the original one-based ligand order."""
     tag = atom.GetChiralTag()
     if tag in _TETRAHEDRAL:
@@ -83,7 +111,7 @@ def _stereo_record(atom: Chem.Atom) -> str | None:
     return " ".join([label, *(str(a.GetIdx() + 1) for a in atom.GetNeighbors())])
 
 
-def _restore_stereo_record(atom: Chem.Atom, record: str) -> None:
+def restore_stereo_record(atom: Chem.Atom, record: str) -> None:
     fields = record.split()
     if not fields or fields[1:] != [str(a.GetIdx() + 1) for a in atom.GetNeighbors()]:
         return
@@ -118,31 +146,116 @@ def _alkene_site(atom: Chem.Atom) -> str:
     )
 
 
+def _record_aromatic_bonds(mol: RdMol) -> None:
+    """Keep a portable Kekulé CTAB and the original aromatic edge set."""
+    if mol.HasProp(_AROMATIC_PROPERTY):
+        mol.ClearProp(_AROMATIC_PROPERTY)
+    pairs = [
+        f"{bond.GetBeginAtomIdx() + 1} {bond.GetEndAtomIdx() + 1}"
+        for bond in mol.GetBonds()
+        if bond.GetBondType() == Chem.BondType.AROMATIC
+    ]
+    if pairs:
+        mol.SetProp(_AROMATIC_PROPERTY, "\n".join(pairs))
+
+
+def _restore_aromatic_bonds(mol: RdMol) -> None:
+    """Honor only complete aromatic components still supported by the CTAB."""
+    if not mol.HasProp(_AROMATIC_PROPERTY):
+        return
+    lines = mol.GetProp(_AROMATIC_PROPERTY).splitlines()
+    mol.ClearProp(_AROMATIC_PROPERTY)
+    if not lines or len(lines) > mol.GetNumBonds():
+        return
+    marked: set[int] = set()
+    sites: set[int] = set()
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 2 or not all(v.isdecimal() and len(v) <= 9 for v in parts):
+            return
+        a, b = (int(v) - 1 for v in parts)
+        if not (0 <= a < mol.GetNumAtoms() and 0 <= b < mol.GetNumAtoms() and a != b):
+            return
+        edge = mol.GetBondBetweenAtoms(a, b)
+        if edge is None or not edge.IsInRing() or edge.GetIdx() in marked:
+            return
+        sites.update((a, b))
+        marked.add(edge.GetIdx())
+    # External edits may have saturated a ring or changed its charge.
+    # Perceive on a copy so unrelated explicit single/double bonds stay literal.
+    checked = Chem.Mol(mol)
+    try:
+        Chem.SetAromaticity(checked)
+    except (ValueError, RuntimeError):
+        return
+    actual = {
+        bond.GetIdx()
+        for bond in checked.GetBonds()
+        if bond.GetIsAromatic()
+        and (bond.GetBeginAtomIdx() in sites or bond.GetEndAtomIdx() in sites)
+    }
+    if marked != actual:
+        return
+    counts = {i: mol.GetAtomWithIdx(i).GetTotalNumHs() for i in sites}
+    for idx in marked:
+        bond = mol.GetBondWithIdx(idx)
+        bond.SetBondType(Chem.BondType.AROMATIC)
+        bond.SetIsAromatic(True)
+    for i, count in counts.items():
+        atom = mol.GetAtomWithIdx(i)
+        atom.SetIsAromatic(True)
+        atom.UpdatePropertyCache(strict=False)
+        if atom.GetTotalNumHs() != count:
+            atom.SetNumExplicitHs(count)
+            atom.SetNoImplicit(True)
+            atom.UpdatePropertyCache(strict=False)
+
+
 def _record_alkene_stereo(mol: RdMol, *, portable: bool = False) -> None:
     """Keep the assignment and both selected ligands when CTAB cannot encode them."""
     if mol.HasProp(_ALKENE_PROPERTY):
         mol.ClearProp(_ALKENE_PROPERTY)
-    is_3d = mol.GetNumConformers() and mol.GetConformer().Is3D()
     rows = []
+    potential: set[int] | None = None
     for bond in mol.GetBonds():
-        if (
-            bond.GetBondType() != Chem.BondType.DOUBLE
-            or bond.GetStereo() not in _ALKENE_TAGS.values()
-        ):
+        if bond.GetBondType() != Chem.BondType.DOUBLE:
             continue
-        # 3D readers may infer E/Z from rounded coordinates. Even a 2D
-        # drawing cannot identify which ligand pair a cis/trans label used.
-        if not is_3d and bond.GetStereo() not in (
-            Chem.BondStereo.STEREOCIS,
-            Chem.BondStereo.STEREOTRANS,
-        ):
+        stereo = bond.GetStereo()
+        if stereo in _UNASSIGNED_ALKENES.values():
+            if stereo == Chem.BondStereo.STEREONONE:
+                if min(bond.GetBeginAtom().GetDegree(), bond.GetEndAtom().GetDegree()) < 2:
+                    continue
+                if potential is None:
+                    potential = {
+                        item.centeredOn
+                        for item in Chem.FindPotentialStereo(Chem.Mol(mol))
+                        if item.type == Chem.StereoType.Bond_Double
+                    }
+                # An adjacent E/Z assignment can make a plain double bond
+                # appear stereospecific in the drawing. Cross only potential
+                # stereo bonds and retain the original state in the SD field.
+                if bond.GetIdx() in potential:
+                    bond.SetStereo(Chem.BondStereo.STEREOANY)
+                    bond.SetBondDir(Chem.BondDir.EITHERDOUBLE)
+            if portable:
+                # The model already stores the original state in its bond tuples.
+                continue
+            tag = "NONE" if stereo == Chem.BondStereo.STEREONONE else "ANY"
+            first = last = 0
+        elif stereo in _ALKENE_TAGS.values():
+            # The portable topology regenerates its drawing without the
+            # supplied coordinates and needs only relative ligand labels.
+            if portable and stereo in (Chem.BondStereo.STEREOE, Chem.BondStereo.STEREOZ):
+                continue
+            refs = bond.GetStereoAtoms()
+            if len(refs) != 2:
+                continue
+            tag = next(name for name, value in _ALKENE_TAGS.items() if value == stereo)
+            first, last = refs[0] + 1, refs[1] + 1
+        else:
             continue
-        refs = bond.GetStereoAtoms()
-        if len(refs) != 2:
-            continue
-        tag = next(name for name, value in _ALKENE_TAGS.items() if value == bond.GetStereo())
         record = (
-            f"{bond.GetIdx() + 1} {tag} {refs[0] + 1} {refs[1] + 1} "
+            f"{bond.GetIdx() + 1} {tag} {first} {last} "
             f"{_alkene_site(bond.GetBeginAtom())} {_alkene_site(bond.GetEndAtom())}"
         )
         if portable:
@@ -154,26 +267,51 @@ def _record_alkene_stereo(mol: RdMol, *, portable: bool = False) -> None:
         mol.SetProp(_ALKENE_PROPERTY, "\n".join(rows))
 
 
+def _alkene_atom(mol: RdMol, record: str) -> Chem.Atom | None:
+    """Match the annotated site even if a writer sorted the connection table."""
+    index = record.partition(":")[0]
+    if not index.isdecimal() or len(index) > 9 or not 1 <= int(index) <= mol.GetNumAtoms():
+        return None
+    atom = mol.GetAtomWithIdx(int(index) - 1)
+    site, *neighbors = record.split(".")
+    actual, *ligands = _alkene_site(atom).split(".")
+    if site != actual or sorted(neighbors) != sorted(ligands):
+        return None
+    return atom
+
+
 def _restore_alkene_stereo(mol: RdMol, records: list[tuple[int | None, str]]) -> None:
     if mol.HasProp(_ALKENE_PROPERTY):
         records.extend((None, line) for line in mol.GetProp(_ALKENE_PROPERTY).splitlines())
     changed = False
     for site, row in records:
         fields = row.split()
-        if len(fields) != 6 or fields[1] not in _ALKENE_TAGS:
+        if len(fields) != 6:
             continue
         index, tag, first, last, left, right = fields
         if not all(v.isdecimal() and len(v) <= 9 for v in (index, first, last)):
             continue
         if not 1 <= int(index) <= mol.GetNumBonds():
             continue
-        bond = mol.GetBondWithIdx(int(index) - 1)
-        begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
+        # Open Babel can reorder bonds by endpoint. An index alone may now
+        # refer to another bond (e.g. the edge closing an earlier ring).
+        begin, end = _alkene_atom(mol, left), _alkene_atom(mol, right)
+        if begin is None or end is None or (site is not None and site != begin.GetIdx()):
+            continue
+        bond = mol.GetBondBetweenAtoms(begin.GetIdx(), end.GetIdx())
+        if bond is None or bond.GetBondType() != Chem.BondType.DOUBLE:
+            continue
+        if bond.GetBeginAtomIdx() != begin.GetIdx():
+            begin, end = end, begin
+            first, last = last, first
+        if tag in _UNASSIGNED_ALKENES:
+            # An external edit may have assigned a formerly unknown bond.
+            if first == last == "0" and bond.GetStereo() in _UNASSIGNED_ALKENES.values():
+                bond.SetStereo(_UNASSIGNED_ALKENES[tag])
+                bond.SetBondDir(Chem.BondDir.NONE if tag == "NONE" else Chem.BondDir.EITHERDOUBLE)
+            continue
         if (
-            bond.GetBondType() != Chem.BondType.DOUBLE
-            or (site is not None and site != begin.GetIdx())
-            or _alkene_site(begin) != left
-            or _alkene_site(end) != right
+            tag not in _ALKENE_TAGS
             or int(first) - 1
             not in {a.GetIdx() for a in begin.GetNeighbors() if a.GetIdx() != end.GetIdx()}
             or int(last) - 1
@@ -221,13 +359,19 @@ def _prepare_topology_groups(mol: RdMol) -> None:
     # CTAB may discard the H in [nH] or turn [13CH3] into an implicitly
     # hydrogenated carbon. Extra atom nodes would change all source indices.
     for atom in mol.GetAtoms():
-        if count := atom.GetNumExplicitHs():
-            record = f"{count} {int(atom.GetNoImplicit())} {_hydrogen_site(atom)}"
-            group = Chem.CreateMolDataSubstanceGroup(mol, _EXPLICIT_H_FIELD, record)
+        if record := explicit_hydrogen_record(atom):
+            group = Chem.CreateMolDataSubstanceGroup(mol, EXPLICIT_H_FIELD, record)
             group.AddAtomWithIdx(atom.GetIdx())
 
 
-def _restore_explicit_hydrogens(atom: Chem.Atom, record: str) -> None:
+def explicit_hydrogen_record(atom: Chem.Atom) -> str | None:
+    """Keep bracket hydrogens distinct from implicit H and graph vertices."""
+    if count := atom.GetNumExplicitHs():
+        return f"{count} {int(atom.GetNoImplicit())} {_hydrogen_site(atom)}"
+    return None
+
+
+def restore_explicit_hydrogens(atom: Chem.Atom, record: str) -> None:
     count, _, remainder = record.partition(" ")
     fixed, _, site = remainder.partition(" ")
     if not (
@@ -320,6 +464,35 @@ def _restore_sd_property_lists(mol: RdMol) -> None:
                 getattr(site, setter)(name, value)
 
 
+def _needs_smiles_symbol(atom: Chem.Atom) -> bool:
+    # For a neutral, under-valent organic-subset atom, NoImplicit alone
+    # does not force brackets. A bare oxygen would read back as water.
+    return (
+        atom.GetNoImplicit()
+        and atom.GetAtomicNum() in (5, 6, 7, 8, 9, 15, 16, 17, 35, 53)
+        and not atom.HasProp("smilesSymbol")
+        and not atom.GetIsAromatic()
+        and not atom.GetFormalCharge()
+        and not atom.GetNumExplicitHs()
+        and not atom.GetNumRadicalElectrons()
+        and atom.GetTotalValence() < Chem.GetPeriodicTable().GetDefaultValence(atom.GetAtomicNum())
+    )
+
+
+def smiles_graph(mol: RdMol) -> RdMol:
+    """Preserve explicit H exclusions without mutating a caller's chemical graph."""
+    graph = mol
+    if mol.NeedsUpdatePropertyCache():
+        graph = Chem.Mol(mol)
+        graph.UpdatePropertyCache(strict=False)
+    for atom in graph.GetAtoms():
+        if _needs_smiles_symbol(atom):
+            if graph is mol:
+                graph = Chem.Mol(mol)
+            graph.GetAtomWithIdx(atom.GetIdx()).SetProp("smilesSymbol", atom.GetSymbol())
+    return graph
+
+
 def restore_topology_annotations(mol: RdMol, *, clean_stereo: bool = False) -> None:
     """Resolve directional bonds and read atom data without sanitizing the graph."""
     _restore_sd_property_lists(mol)
@@ -330,11 +503,14 @@ def restore_topology_annotations(mol: RdMol, *, clean_stereo: bool = False) -> N
             bond.GetBeginAtom().SetIsAromatic(True)
             bond.GetEndAtom().SetIsAromatic(True)
     records = list(_atom_data(mol))
+    if mol.HasProp(EXPLICIT_H_FIELD):
+        mol.ClearProp(EXPLICIT_H_FIELD)
     for idx, name, record in records:
-        if name == _EXPLICIT_H_FIELD:
-            _restore_explicit_hydrogens(mol.GetAtomWithIdx(idx), record)
+        if name == EXPLICIT_H_FIELD:
+            restore_explicit_hydrogens(mol.GetAtomWithIdx(idx), record)
     mol.UpdatePropertyCache(strict=False)
     Chem.GetSymmSSSR(mol)
+    _restore_aromatic_bonds(mol)
     # With sanitize=False the reader keeps the bond directions, but leaves
     # E/Z unset until stereo assignment. Restore explicit atom tags last.
     Chem.AssignStereochemistry(mol, cleanIt=clean_stereo, force=True)
@@ -346,7 +522,11 @@ def restore_topology_annotations(mol: RdMol, *, clean_stereo: bool = False) -> N
             if not mol.HasProp(name):
                 mol.SetProp(name, value)
             continue
-        if name == _EXPLICIT_H_FIELD:
+        if name == EXPLICIT_H_FIELD:
+            continue
+        if name == _MDL_SINGLET:
+            if value == "1":
+                atom.SetBoolProp(_MDL_SINGLET, True)
             continue
         if name == _ALKENE_PROPERTY:
             alkenes.append((idx, value))
@@ -372,28 +552,20 @@ def restore_topology_annotations(mol: RdMol, *, clean_stereo: bool = False) -> N
                 atom.SetIntProp(name, int(value))
                 spin_restored = True
             continue
-        _restore_stereo_record(atom, value)
+        restore_stereo_record(atom, value)
     if spin_restored:
         refresh_atom_electron_property_lists(mol)
     for atom in mol.GetAtoms():
         if atom.HasProp(_STEREO_PROPERTY):
-            _restore_stereo_record(atom, atom.GetProp(_STEREO_PROPERTY).replace(".", " "))
+            restore_stereo_record(atom, atom.GetProp(_STEREO_PROPERTY).replace(".", " "))
         if atom.HasProp(_UNPAIRED_FIELD):
             value = atom.GetProp(_UNPAIRED_FIELD)
             if value.isdecimal() and len(value) <= 3 and _needs_radical_record(atom, int(value)):
                 atom.SetNumRadicalElectrons(int(value))
-        # RDKit can otherwise write bare C for a carbon with valence two,
-        # causing the next SMILES reader to add two implicit hydrogens.
-        if (
-            atom.GetAtomicNum() == 6
-            and atom.GetNoImplicit()
-            and not atom.GetNumExplicitHs()
-            and atom.GetTotalValence() < 4
-            and not atom.GetNumRadicalElectrons()
-        ):
+        if _needs_smiles_symbol(atom):
             atom.SetProp("smilesSymbol", atom.GetSymbol())
     if mol.HasProp(f"atom.prop.{_STEREO_PROPERTY}") or any(
-        name == _COORDINATION_FIELD for _, name, _ in records
+        name == COORDINATION_STEREO_FIELD for _, name, _ in records
     ):
         Chem.AssignStereochemistry(mol, cleanIt=False, force=True)
     _restore_alkene_stereo(mol, alkenes)
@@ -429,23 +601,145 @@ def read_sdf_graph(block: str) -> RdMol | None:
     supplier.SetProcessPropertyLists(False)
     graph = next(supplier, None)
     if graph is not None:
-        restore_topology_annotations(graph)
+        # An unsanitized 3D CTAB can carry tentative tags even on methyl
+        # carbons and directional bonds beside a symmetric imine. Remove
+        # these before restoring any explicit MolOP stereo assignments.
+        is_3d = bool(graph.GetNumConformers() and graph.GetConformer().Is3D())
+        restore_topology_annotations(graph, clean_stereo=is_3d)
     return graph
+
+
+def restore_mdl_singlets(mol: RdMol, sites: set[int]) -> None:
+    """Preserve the distinction between MDL RAD=1 and RAD=3 lost by RDKit."""
+    radicals = get_formal_num_radicals(mol)
+    if any(index >= len(radicals) or radicals[index] != 2 for index in sites):
+        raise ValueError("SDF RAD=1 conflicts with the local electron count.")
+    # Both codes give RDKit two local electrons. A singlet contributes no
+    # net spin, while other sites follow the usual parallel-spin default.
+    unpaired = sum(radicals)
+    maximum = unpaired + 1 - 2 * len(sites)
+    declared = coupled_multiplicity(mol, unpaired)
+    if declared is not None and declared > maximum:
+        raise ValueError("SDF RAD=1 conflicts with the declared spin multiplicity.")
+    record_coupled_spin(mol, declared or maximum, unpaired)
+    for index in sites:
+        mol.GetAtomWithIdx(index).SetBoolProp(_MDL_SINGLET, True)
+
+
+def _mdl_singlets(mol: RdMol) -> set[int]:
+    """Ignore stale local markers when a graph no longer has the same coupling."""
+    if not mol.HasProp(COUPLED_SPIN_FIELD):
+        return set()
+    sites = {
+        atom.GetIdx()
+        for atom in mol.GetAtoms()
+        if atom.HasProp(_MDL_SINGLET) and atom.GetNumRadicalElectrons() == 2
+    }
+    if sites:
+        unpaired = sum(get_formal_num_radicals(mol))
+        spin = coupled_multiplicity(mol, unpaired)
+        if spin is None or spin > unpaired + 1 - 2 * len(sites):
+            return set()
+    return sites
+
+
+def _write_mdl_singlets(block: str, sites: set[int]) -> str:
+    """Repair only explicitly supplied singlets in RDKit-generated V3000 rows."""
+    if not sites:
+        return block
+    # RDKit emits RAD=3 for both local spin states, or omits it altogether
+    # on an isolated atom. V3000 allows an unambiguous per-atom override.
+    lines = block.split("\n")
+    i = lines.index("M  V30 BEGIN ATOM", 4) + 1
+    for index in range(max(sites) + 1):
+        start = i
+        while lines[i].endswith("-"):
+            i += 1
+        i += 1
+        if index not in sites:
+            continue
+        row = "".join(line[7:-1] for line in lines[start : i - 1]) + lines[i - 1][7:]
+        row = row.replace(" RAD=3", " RAD=1", 1) if " RAD=3" in row else row + " RAD=1"
+        # A V3000 physical line has seven prefix characters and room for
+        # 72 data characters plus a continuation mark.
+        rows = [row[p : p + 72] for p in range(0, len(row), 72)]
+        lines[start:i] = ["M  V30 " + part + "-" for part in rows[:-1]] + ["M  V30 " + rows[-1]]
+        i = start + len(rows)
+    return "\n".join(lines)
+
+
+def _check_sdf_bond(kind: Chem.BondType, index: int) -> None:
+    if kind not in _SDF_BOND_TYPES:
+        raise ValueError(f"SDF cannot preserve bond type {kind} at bond {index + 1}")
+
+
+def _invalid_sdf_row(value: str) -> bool:
+    """Check property-list lines in place, including a single optional final newline."""
+    start = 0
+    for br in _LINE_BREAK.finditer(value):
+        if _BLANK_OR_DELIMITER.fullmatch(value, start, br.start()):
+            return True
+        start = br.end()
+    return start < len(value) and _BLANK_OR_DELIMITER.fullmatch(value, start) is not None
+
+
+def validate_sdf_fields(graph: RdMol) -> None:
+    """Reject fields that a CTAB writer would drop, narrow or split."""
+    for bond in graph.GetBonds():
+        _check_sdf_bond(bond.GetBondType(), bond.GetIdx())
+    if graph.HasProp("_Name"):
+        title = graph.GetProp("_Name")
+        if "\0" in title or _LINE_BREAK.search(title) or title.strip() == "$$$$":
+            raise ValueError("An SDF title must fit on one line and cannot be a delimiter.")
+    for key in graph.GetPropNames():
+        if not key.strip() or _LINE_BREAK.search(key) or any(c in key for c in "<>\0"):
+            raise ValueError(f"Invalid SDF data field name {key!r}.")
+        value = graph.GetProp(key)
+        if "\0" in value:
+            raise ValueError(f"SDF data field {key!r} contains a null character.")
+        if _invalid_sdf_row(value):
+            raise ValueError(f"SDF data field {key!r} contains a blank line or record delimiter.")
+
+
+def _requires_v3000(mol: RdMol) -> bool:
+    """Use V3000 when V2000 would lose digits or a hydrogen bond."""
+    if mol.GetNumAtoms() > 999 or mol.GetNumBonds() > 999:
+        return True
+    if any(b.GetBondType() == Chem.BondType.HYDROGEN for b in mol.GetBonds()):
+        return True
+    if any(
+        atom.GetAtomMapNum() > 999 or atom.GetIsotope() > 999 or atom.GetFormalCharge() < -99
+        for atom in mol.GetAtoms()
+    ):
+        return True
+    if not mol.GetNumConformers() or not mol.GetNumAtoms():
+        return False
+    coords = mol.GetConformer().GetPositions()
+    # RDKit checks the unrounded range. A value just inside the limit can
+    # still spill into the adjacent column after rounding to four decimals.
+    return len(f"{coords.min():.4f}") > 10 or len(f"{coords.max():.4f}") > 10
 
 
 def sdf_block(mol: RdMol, *, reconstructed: bool) -> str:
     """Preserve stereo and radical assignments that CTAB alone can lose."""
+    validate_sdf_fields(mol)
+    return _validated_sdf_block(mol, reconstructed=reconstructed)
+
+
+def _validated_sdf_block(mol: RdMol, *, reconstructed: bool) -> str:
+    """Serialize an isolated graph whose SD fields have already been checked."""
     preserve_all_stereo = (
         reconstructed
         or mol.HasProp(f"atom.prop.{_STEREO_PROPERTY}")
-        or any(name == _COORDINATION_FIELD for _, name, _ in _atom_data(mol))
+        or any(name == COORDINATION_STEREO_FIELD for _, name, _ in _atom_data(mol))
     )
     graph = Chem.Mol(mol)
     _prepare_topology_groups(graph)
+    _record_aromatic_bonds(graph)
     _record_alkene_stereo(graph)
-    is_3d = graph.GetNumConformers() and graph.GetConformer().Is3D()
-    # RDKit perceives stereo again from rounded 3D coordinates on input. Retain
-    # the original ligand order so edits to the connectivity invalidate the tag.
+    # A CTAB wedge may be absent or ambiguous when supplied 2D coordinates
+    # are collinear. Retain the original ligand order for those drawings
+    # and for 3D readers that perceive stereo again from rounded positions.
     annotated = False
     for atom in graph.GetAtoms():
         count = atom.GetNumRadicalElectrons()
@@ -454,10 +748,10 @@ def sdf_block(mol: RdMol, *, reconstructed: bool) -> str:
         if (
             not preserve_all_stereo
             and atom.GetChiralTag() not in _COORDINATION_TAGS
-            and not (is_3d and atom.GetChiralTag() in _TETRAHEDRAL)
+            and atom.GetChiralTag() not in _TETRAHEDRAL
         ):
             continue
-        if record := _stereo_record(atom):
+        if record := stereo_record(atom):
             atom.SetProp(_STEREO_PROPERTY, record.replace(" ", "."))
             annotated = True
         elif atom.HasProp(_STEREO_PROPERTY):
@@ -467,7 +761,13 @@ def sdf_block(mol: RdMol, *, reconstructed: bool) -> str:
         Chem.CreateAtomStringPropertyList(graph, _STEREO_PROPERTY)
     elif graph.HasProp(f"atom.prop.{_STEREO_PROPERTY}"):
         graph.ClearProp(f"atom.prop.{_STEREO_PROPERTY}")
-    return Chem.SDWriter.GetText(graph, kekulize=not preserve_all_stereo)
+    singlets = _mdl_singlets(graph)
+    block = Chem.SDWriter.GetText(
+        graph,
+        kekulize=not preserve_all_stereo,
+        force_v3000=bool(singlets) or _requires_v3000(graph),
+    )
+    return _write_mdl_singlets(block, singlets)
 
 
 def topology_v3000_block(mol: RdMol) -> str:
@@ -476,6 +776,12 @@ def topology_v3000_block(mol: RdMol) -> str:
     topology.RemoveAllConformers()
     _prepare_topology_groups(topology)
     _record_alkene_stereo(topology, portable=True)
+    singlets = _mdl_singlets(topology)
+    # The model's portable topology is read directly by RDKit, which
+    # otherwise conflates the two local MDL codes a second time.
+    for index in sorted(singlets):
+        group = Chem.CreateMolDataSubstanceGroup(topology, _MDL_SINGLET, "1")
+        group.AddAtomWithIdx(index)
     if topology.HasProp(COUPLED_SPIN_FIELD) and topology.GetNumAtoms():
         # V3000 mol blocks lack the SD data section, so use a data SGroup.
         group = Chem.CreateMolDataSubstanceGroup(
@@ -500,11 +806,14 @@ def topology_v3000_block(mol: RdMol) -> str:
         # Wedges can be absent on dative bonds or ambiguous on an inorganic
         # center. Ordinary carbon stereocenters use the native CTAB wedge.
         if tag in _COORDINATION_TAGS or (tag in _TETRAHEDRAL and atom.GetAtomicNum() != 6):
-            record = _stereo_record(atom)
+            record = stereo_record(atom)
             if record:
-                group = Chem.CreateMolDataSubstanceGroup(topology, _COORDINATION_FIELD, record)
+                group = Chem.CreateMolDataSubstanceGroup(
+                    topology, COORDINATION_STEREO_FIELD, record
+                )
                 group.AddAtomWithIdx(atom.GetIdx())
-    return Chem.MolToMolBlock(topology, includeStereo=True, kekulize=False, forceV3000=True)
+    block = Chem.MolToMolBlock(topology, includeStereo=True, kekulize=False, forceV3000=True)
+    return _write_mdl_singlets(block, singlets)
 
 
 def topology_from_v3000_block(
@@ -567,12 +876,21 @@ def topology_from_v3000_block(
 
 
 __all__ = [
+    "COORDINATION_STEREO_FIELD",
+    "EXPLICIT_H_FIELD",
     "create_bond_double_property_list",
+    "explicit_hydrogen_record",
     "rdmol_to_xyz",
     "read_sdf_graph",
+    "restore_explicit_hydrogens",
+    "restore_mdl_singlets",
+    "restore_stereo_record",
     "restore_topology_annotations",
     "sdf_block",
+    "smiles_graph",
+    "stereo_record",
     "topology_from_v3000_block",
     "topology_v3000_block",
+    "validate_sdf_fields",
     "xyz_block",
 ]

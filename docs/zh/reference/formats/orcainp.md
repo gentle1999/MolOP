@@ -8,14 +8,20 @@
 | 扩展名 | `.inp` |
 | 读取 | 是 |
 | 写入 | 是 |
-| Registry 角色 | Reader、file writer、frame writer |
-| 数据层级 | 坐标和 QM 输入语义 |
+| 注册角色 | 读取、文件写出、单帧写出 |
+| 数据层级 | 坐标和计算设置 |
 
-读取 ORCA 坐标、多步骤任务、计算方法及结构化输入请求。
+顶层 `$new_job` 将输入分成多个任务，每个任务对应一帧。读取时可以从 `frame.keyword_lines`
+查看 `!` 关键词，从 `frame.blocks` 查看 `%` 块，从 `frame.geometry` 查看坐标声明。
+内联几何可直接使用 `frame.atoms` 和 `frame.coords`。对于外部几何引用，
+`frame.geometry.external_path` 只记录路径，解析器不会打开外部文件。
 
-带坐标的 frame 可以通过显式 ORCA 计算设置生成输入文件：
+从笛卡尔坐标创建 ORCA 输入时，需要元素、坐标、电荷、多重度和计算设置。
+可用 `charge=` 和 `multiplicity=` 补充或覆盖电子态。
+帧中没有可复用的 ORCA 设置时，请传入 `keywords=`，或同时传入 `method` 和 `basis_set`。
+用后一种方式新建任务时，`task` 默认为 `"sp"`。
 
-下载[共享 ORCA 样例](../../../assets/examples/water_mp2.out)后运行：
+下载 [ORCA 水分子示例](../../../assets/examples/water_mp2.out)，在同一目录运行以下代码。
 
 ```python
 from molop import AutoParser
@@ -28,9 +34,8 @@ rendered = frame.format_transform(
     maxcore=4000,
     blocks={"scf": {"MaxIter": 300, "STABPerform": True}},
 )
+print(rendered)
 ```
-
-`rendered` 是包含 ORCA simple input line、`%pal/%maxcore/%scf` 和 `* xyz` 坐标块的字符串。
 
 ??? example "输出"
     ```text
@@ -78,7 +83,7 @@ MolOP 会沿用回显的 `%pal` 和 `%maxcore`。
 | <!-- feature-area:ORCA 6 manual fixture families -->ORCA 6 输入语法 | 部分支持 | ORCA 6 手册中的单点、SCF stability、优化、频率、激发态、MRCI 和 Solvator 输入示例。 | 完整坐标需要内联几何声明；外部几何保持路径引用。 |
 | <!-- feature-area:Excited-state and multireference requests -->激发态与多参考请求 | 部分支持 | 结构化激发态和多参考任务语义，包括 MRCI 多步骤任务。 | 覆盖示例之外的 ORCA 激发态和多参考关键字族可能仍为 raw。 |
 | <!-- feature-area:Optimization, coordinates, frequency, and Solvator structures -->优化、频率与 Solvator 设置 | 部分支持 | 优化约束、内坐标、fragments、NEB、频率 restart 和 Solvator 示例。 | 只解析下表列出的语法与选项，未识别的内容保留原文。 |
-| <!-- feature-area:Writer availability -->输入文件写出 | 部分支持 | 写出笛卡尔坐标、内坐标、资源设置、原始输入块和外部文件引用。 | 跨格式转换需指定方法和基组，或传入 ORCA 关键词。语句顺序和空白可能改变。 |
+| <!-- feature-area:Writer availability -->输入文件写出 | 部分支持 | 写出笛卡尔坐标、内坐标、资源设置、原始输入块和外部文件引用。 | 可复用已有的控制信息，或提供方法与基组、ORCA 关键词等设置。语句顺序和空白可能改变。 |
 
 ## ORCA 6.1 能力覆盖矩阵
 
@@ -115,11 +120,9 @@ MolOP 会沿用回显的 `%pal` 和 `%maxcore`。
 | QMMM、MD、GOAT、DOCKER、RESP、Raman 等 ORCA 6.1 功能 | 部分 | 不支持 | Raw | 部分 | 非嵌套 raw block 可以传递；不承诺嵌套语法、任务兼容性或字段级构建。 |
 | ORCA 版本和兼容性校验 | 不支持 | 不支持 | 不支持 | 不适用 | 当前版本记为 `Any`，不检查关键词、方法、基组和 ORCA 版本之间的兼容性。 |
 
-当前 writer 是 **canonical writer**，适合从坐标和显式计算设置构建新输入；它不是
-**source-preserving writer**。需要读取现有复杂输入、只修改一个字段并保持其他文本不变时，
-不应依赖当前 round-trip 行为。
+写出时会重新排版，语句顺序也可能改变。编辑复杂输入后，建议对照原文件核对再提交计算。
 
-参考：[ORCA 6.1 输入结构](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/input.html)、
+有关语法和示例，请参阅 [ORCA 6.1 输入结构](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/input.html)、
 [坐标](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/coordinates.html)、
 [基组](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/basisset.html)和
 [Compound](https://www.faccts.de/docs/orca/6.1/manual/contents/workflowsautomatization/compound.html)。
@@ -139,9 +142,9 @@ MolOP 会沿用回显的 `%pal` 和 `%maxcore`。
 | <!-- parsing-basis:Geometry and job splitting --><!-- source:ORCA-COORD --><!-- source:ORCA-INPUT --><!-- source:ORCA-UNITS -->几何与多任务（[坐标][coordinates]、[输入结构][input]、[单位][units]） | `* xyz/internal/xyzfile`; `%coords`; `$new_job`; `charge/multiplicity`; `unit declarations` | 可解的内联几何映射为原子/Å 坐标；内坐标与参数保留类型化输入语义；外部路径保持引用，任务分隔符确定来源区间。 |
 | <!-- parsing-basis:Model chemistry and options --><!-- source:ORCA-METHOD --><!-- source:ORCA-RESOURCE --><!-- source:ORCA-OUTPUT --><!-- source:ORCA-SOLVENT -->计算方法与选项（[波函数类型][hftype]、[并行与内存][parallel]、[输出控制][output]、[溶剂化][solvation]） | `! keyword lines`; `%scf/%basis/%pal`; `%maxcore`; `%output`; `PARAS variables` | 按有限语义映射方法、自旋、基组/辅助基、色散、溶剂、资源和打印请求；maxcore 为每进程内存，未知块选项保留原文，不补造结果字段。 |
 | <!-- parsing-basis:ORCA 6 manual fixture families -->ORCA 6 输入语法（[输入结构][input]） | `!` 关键字、`%...end` 输入块与坐标声明 | 读取已支持的关键字、输入块和几何语法；输入文件仅描述计算请求，能量、光谱和收敛状态需从输出文件读取。 |
-| <!-- parsing-basis:Excited-state and multireference requests --><!-- source:ORCA-EXCITED -->激发态与多参考请求（[激发态][excited]、[多参考输入][mrci]） | `%tddft/%cis/%rocis/%casscf/%mrci and covered method keywords` | 在已映射范围内保存激发态/多参考请求的根数、态、参考及活性空间；根号属于请求标签，不是已观测本征态。 |
+| <!-- parsing-basis:Excited-state and multireference requests --><!-- source:ORCA-EXCITED -->激发态与多参考请求（[激发态][excited]、[多参考输入][mrci]） | `%tddft/%cis/%rocis/%casscf/%mrci and covered method keywords` | `excited_state_requests` 和 `multireference_requests` 保存可识别的根数、态、参考及活性空间。根编号表示请求计算的态。 |
 | <!-- parsing-basis:Optimization, coordinates, frequency, and Solvator structures --><!-- source:ORCA-OPT --><!-- source:ORCA-VIB -->优化、频率与 Solvator 设置（[几何优化][optimization]、[数值梯度][gradient]、[IR 与 Raman][vibrations]） | `%geom Constraints/Scan/Fragments`; `NEB`; `%freq restart`; `%solvator` | 保留支持的任务、约束、扫描和环境输入及嵌套块边界；原始坐标与请求位移区分，未识别的选项保留原文。 |
-| <!-- parsing-basis:Writer availability -->输入文件写出（[输入结构][input]、[坐标][coordinates]、[并行与内存][parallel]） | `Common geometry/model fields`; `explicit ! keywords`; `PAL/maxcore and %blocks` | 可写出笛卡尔坐标和内坐标。跨格式转换时需显式指定 ORCA 关键词，语句顺序可能改变。 |
+| <!-- parsing-basis:Writer availability -->输入文件写出（[输入结构][input]、[坐标][coordinates]、[并行与内存][parallel]） | 几何结构、`keywords`、`blocks`、`method` 和 `basis_set` | 可沿用帧中的 ORCA 设置，也可指定新的计算设置。支持写出笛卡尔坐标或内坐标。 |
 
 <!-- parsing-basis:end -->
 

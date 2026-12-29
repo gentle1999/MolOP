@@ -1,10 +1,11 @@
 # Contributing to MolOP
 
-Choose the developer guide that matches the task:
+Choose a guide for your change.
 
 - [Developer overview](../index.md)
-- [Reader/writer plugin development](../extensions/plugins.md)
-- [Complete parser contract](../contracts/parser.md)
+- [Format development and plugin registration](../extensions/plugins.md)
+- [Parser contract](../contracts/parser.md)
+- [Model and export contract](../contracts/model.md)
 - [Documentation contributions](documentation.md)
 - [Development environment and quality gates](quality.md)
 
@@ -15,10 +16,7 @@ behavior.
 ## Before opening a pull request
 
 1. Run the focused test for the changed behavior.
-2. Run the relevant format-coverage or documentation checks.
-3. Run `make check` when source changes cross module boundaries.
-4. Review `git diff --check` and confirm that generated files, local logs, and unrelated work are not included.
-
-For a new reader or writer, start with [the complete parser contract](../contracts/parser.md)
-and [the plugin guide](../extensions/plugins.md). For a documentation change, maintain the Chinese and
-English pages together and follow [the documentation contribution rules](documentation.md).
+2. Run `make check-docs` after format or documentation changes.
+3. Run `make check` for static and generated stub checks after source changes.
+4. Review `git diff --check` and `git status --short`. Include intentional updates to generated
+   stubs or matrix snapshots and exclude local logs, build directories and unrelated changes.

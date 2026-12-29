@@ -30,6 +30,13 @@ MANUAL_INPUT_INVENTORY = {
 }
 
 
+def _manual_frame(path: Path) -> ORCAInpFileFrameDisk:
+    frame = AutoParser(str(path), parser_detection="orcainp")[0][-1]
+    assert isinstance(frame, ORCAInpFileFrameDisk)
+    assert frame.geometry is not None
+    return frame
+
+
 def test_counterpoise_fixture_preserves_spaced_ghost_centers() -> None:
     path = next(ORCA_SINGLE_POINT_INPUT_DIR.glob("orca6_energygradients_083_*.inp"))
     parsed = ORCAInpFileParserMemory().parse(path.read_text(encoding="utf-8"))
@@ -351,8 +358,7 @@ def test_orcainp_excited_state_manual_fixtures_are_structured(
     fixture_name: str, expected: dict[str, object]
 ) -> None:
     fixture_path = ORCA_EXCITED_STATE_INPUT_DIR / fixture_name
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
+    frame = _manual_frame(fixture_path)
 
     dump = frame.excited_state_semantic.model_dump()
     assert dump["enabled"] is True
@@ -484,8 +490,7 @@ def test_orcainp_mrci_manual_fixtures_are_structured(
     fixture_name: str, expected: dict[str, object]
 ) -> None:
     fixture_path = ORCA_MRCI_INPUT_DIR / fixture_name
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
+    frame = _manual_frame(fixture_path)
 
     dump = frame.multi_reference_semantic.model_dump()
     assert dump["enabled"] is True
@@ -554,9 +559,7 @@ def test_orcainp_mrci_multijob_manual_fixture_splits_frames_and_structures_last_
 
 def test_orcainp_mrci_manual_scan_fixture_keeps_coordinate_parameters() -> None:
     fixture_path = ORCA_MRCI_INPUT_DIR / "ri_mrmp2_stilbene_scan_int.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.coordinate_parameters is not None
     dump = frame.geometry.coordinate_parameters.model_dump()
     assert dump["items"] == [
@@ -572,9 +575,7 @@ def test_orcainp_mrci_manual_scan_fixture_keeps_coordinate_parameters() -> None:
 
 def test_orcainp_mrci_manual_xyz_scan_fixture_uses_first_parameter_value_for_frame_coords() -> None:
     fixture_path = ORCA_MRCI_INPUT_DIR / "mrciq_hf_scan_xyz.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.coordinate_parameters is not None
     assert frame.geometry.coordinate_parameters[0].name == "R"
     assert frame.geometry.coordinate_parameters[0].start == 0.85
@@ -586,9 +587,7 @@ def test_orcainp_orca6_manual_internal_coords_fill_frame_atoms_and_coords() -> N
     fixture_path = (
         ORCA_SINGLE_POINT_INPUT_DIR / "orca6_energygradients_017_mp2_def2_tzvp_tightscf.inp"
     )
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "int"
     assert frame.geometry.internal_coords is not None
     assert frame.atoms == [6, 8, 1, 1]
@@ -599,48 +598,35 @@ def test_orcainp_orca6_manual_internal_coords_fill_frame_atoms_and_coords() -> N
 
 def test_orcainp_orca6_manual_output_print_without_equals_is_structured() -> None:
     fixture_path = ORCA_SINGLE_POINT_INPUT_DIR / "orca6_energygradients_090_rhf_sv_p.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
+    frame = _manual_frame(fixture_path)
     assert frame.output_print_settings[0].target == "P_ReducedOrbPopMO_L"
     assert frame.output_print_settings[0].value == "1"
     assert frame.method == "RHF"
     assert frame.basis_set == "SV(P)"
 
 
-def test_orcainp_orca6_manual_dispersion_is_functional_suffix() -> None:
-    fixture_path = (
-        ORCA_SINGLE_POINT_INPUT_DIR / "orca6_energygradients_078_blyp_d3_def2_qzvpp_opt.inp"
-    )
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
+@pytest.mark.parametrize(
+    "filename,functional,basis",
+    [
+        ("orca6_energygradients_078_blyp_d3_def2_qzvpp_opt.inp", "BLYP-D3", "def2-QZVPP"),
+        (
+            "orca6_energygradients_034_dlpno_b2plyp_d3_normalpno_def2_tzvp_def2_tzvp_c_.inp",
+            "DLPNO-B2PLYP-D3",
+            "def2-TZVP",
+        ),
+    ],
+)
+def test_orcainp_orca6_manual_dispersion_is_functional_suffix(filename, functional, basis):
+    frame = _manual_frame(ORCA_SINGLE_POINT_INPUT_DIR / filename)
     assert frame.method == "DFT"
-    assert frame.functional == "BLYP-D3"
-    assert frame.dispersion_correction == "D3"
-    assert frame.basis_set == "def2-QZVPP"
-    assert frame.model_chemistry.functional == "BLYP-D3"
-    assert frame.model_chemistry.dispersion_correction == "D3"
-    assert frame.model_chemistry.basis_set == "def2-QZVPP"
-
-
-def test_orcainp_orca6_manual_dlpno_double_hybrid_dispersion_is_functional_suffix() -> None:
-    fixture_path = (
-        ORCA_SINGLE_POINT_INPUT_DIR
-        / "orca6_energygradients_034_dlpno_b2plyp_d3_normalpno_def2_tzvp_def2_tzvp_c_.inp"
-    )
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.method == "DFT"
-    assert frame.functional == "DLPNO-B2PLYP-D3"
-    assert frame.dispersion_correction == "D3"
-    assert frame.basis_set == "def2-TZVP"
-    assert frame.model_chemistry.functional == "DLPNO-B2PLYP-D3"
-    assert frame.model_chemistry.dispersion_correction == "D3"
+    assert frame.functional == frame.model_chemistry.functional == functional
+    assert frame.dispersion_correction == frame.model_chemistry.dispersion_correction == "D3"
+    assert frame.basis_set == frame.model_chemistry.basis_set == basis
 
 
 def test_orcainp_orca6_scf_stability_block_is_structured() -> None:
     fixture_path = ORCA_SCF_STABILITY_INPUT_DIR / "orca6_scfstability_000_bhlyp_def2_svp_nori.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
+    frame = _manual_frame(fixture_path)
     assert frame.method == "DFT"
     assert frame.functional == "BHLYP"
     assert frame.basis_set == "def2-SVP"
@@ -659,9 +645,7 @@ def test_orcainp_orca6_scf_stability_block_is_structured() -> None:
 
 def test_orcainp_orca6_optimization_constraints_block_is_not_truncated() -> None:
     fixture_path = ORCA_OPTIMIZATION_INPUT_DIR / "orca6_optimizations_010_rks_b3lyp_g_sv_p_opt.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "int"
     assert [block.name for block in frame.blocks] == ["geom"]
     assert "{ B 0 1 1.25 C }" in frame.resources_raw
@@ -673,9 +657,7 @@ def test_orcainp_orca6_optimization_hess_internal_block_is_not_truncated() -> No
     fixture_path = (
         ORCA_OPTIMIZATION_INPUT_DIR / "orca6_optimizations_020_geomopt_hess_internal_scanname.inp"
     )
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "xyz"
     assert [block.name for block in frame.blocks] == ["geom"]
     assert 'XYZ1 "scanName.003.xyz"' in frame.resources_raw
@@ -686,9 +668,7 @@ def test_orcainp_orca6_optimization_hess_internal_block_is_not_truncated() -> No
 
 def test_orcainp_orca6_optimization_compound_block_keeps_nested_steps() -> None:
     fixture_path = ORCA_OPTIMIZATION_INPUT_DIR / "orca6_optimizations_007_compound_two_step_opt.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "int"
     assert frame.keyword_lines == []
     assert [block.name for block in frame.blocks] == ["compound"]
@@ -701,9 +681,7 @@ def test_orcainp_orca6_optimization_compound_block_keeps_nested_steps() -> None:
 
 def test_orcainp_orca6_optimization_scan_block_keeps_all_scan_lines() -> None:
     fixture_path = ORCA_OPTIMIZATION_INPUT_DIR / "orca6_optimizations_027_b3lyp_g_sv_p_opt.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "int"
     assert frame.resources_raw.count("will be scanned") == 3
     assert "B 0 1 = 1.35, 1.10, 12" in frame.resources_raw
@@ -713,9 +691,7 @@ def test_orcainp_orca6_optimization_scan_block_keeps_all_scan_lines() -> None:
 
 def test_orcainp_orca6_optimization_pdbfile_geometry_is_structured() -> None:
     fixture_path = ORCA_OPTIMIZATION_INPUT_DIR / "orca6_optimizations_055_l_opt.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "pdbfile"
     assert frame.geometry.external_path == "CHMH.pdb"
     assert frame.charge == 0
@@ -727,9 +703,7 @@ def test_orcainp_orca6_optimization_fragment_mixed_basis_is_structured() -> None
     fixture_path = (
         ORCA_OPTIMIZATION_INPUT_DIR / "orca6_optimizations_016_fragment_constraints_bp86.inp"
     )
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "xyz"
     assert frame.charge == 1
     assert frame.multiplicity == 2
@@ -754,9 +728,7 @@ def test_orcainp_orca6_optimization_fragment_mixed_basis_is_structured() -> None
 
 def test_orcainp_orca6_optimization_neb_block_and_xtb_geometry_are_structured() -> None:
     fixture_path = ORCA_OPTIMIZATION_INPUT_DIR / "orca6_optimizations_061_xtb_neb_ts.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
+    frame = _manual_frame(fixture_path)
     assert frame.geometry.ctype == "xyz"
     assert [block.name for block in frame.blocks] == ["neb"]
     assert 'neb_end_xyzfile "final.xyz"' in frame.resources_raw
@@ -764,46 +736,45 @@ def test_orcainp_orca6_optimization_neb_block_and_xtb_geometry_are_structured() 
     assert tuple(frame.coords.shape) == (8, 3)
 
 
-def test_orcainp_orca6_frequency_opt_then_freq_example_is_structured() -> None:
-    fixture_path = (
-        ORCA_FREQUENCY_INPUT_DIR / "orca6_frequencies_000_bp_def2_tzvp_opt_anfreq_numfreq.inp"
-    )
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
-    assert frame.geometry.ctype == "xyz"
-    assert frame.method == "DFT"
-    assert frame.functional == "BP"
-    assert frame.basis_set == "def2-TZVP"
-    assert "AnFreq" in frame.keywords
+@pytest.mark.parametrize(
+    "filename,ctype,method,functional,basis,settings",
+    [
+        (
+            "orca6_frequencies_000_bp_def2_tzvp_opt_anfreq_numfreq.inp",
+            "xyz",
+            "DFT",
+            "BP",
+            "def2-TZVP",
+            ("CentralDiff true", "Increment   0.005"),
+        ),
+        (
+            "orca6_frequencies_002_sto_3g_numfreq_restart.inp",
+            "int",
+            "",
+            "",
+            "STO-3G",
+            ("Restart true",),
+        ),
+    ],
+    ids=["opt-then-freq", "restart"],
+)
+def test_orcainp_frequency_block(filename, ctype, method, functional, basis, settings):
+    frame = _manual_frame(ORCA_FREQUENCY_INPUT_DIR / filename)
+    assert frame.geometry.ctype == ctype
+    assert (frame.method, frame.functional, frame.basis_set) == (method, functional, basis)
     assert "NumFreq" in frame.keywords
+    if ctype == "xyz":
+        assert "AnFreq" in frame.keywords
     assert [block.name for block in frame.blocks] == ["freq"]
-    assert "CentralDiff true" in frame.resources_raw
-    assert "Increment   0.005" in frame.resources_raw
+    for item in settings:
+        assert item in frame.resources_raw
     assert len(frame.atoms) == 4
-    assert tuple(frame.coords.shape) == (4, 3)
-
-
-def test_orcainp_orca6_frequency_restart_example_is_structured() -> None:
-    fixture_path = ORCA_FREQUENCY_INPUT_DIR / "orca6_frequencies_002_sto_3g_numfreq_restart.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
-    assert frame.geometry is not None
-    assert frame.geometry.ctype == "int"
-    assert frame.method == ""
-    assert frame.functional == ""
-    assert frame.basis_set == "STO-3G"
-    assert "NumFreq" in frame.keywords
-    assert [block.name for block in frame.blocks] == ["freq"]
-    assert "Restart true" in frame.resources_raw
-    assert len(frame.atoms) == 4
-    assert tuple(frame.coords.shape) == (4, 3)
+    assert frame.coords.shape == (4, 3)
 
 
 def test_orcainp_orca6_solvator_fixture_is_structured() -> None:
     fixture_path = ORCA_SOLVATOR_INPUT_DIR / "orca6_solvator_basic.inp"
-    frame = AutoParser(str(fixture_path), parser_detection="orcainp")[0][-1]
-    assert isinstance(frame, ORCAInpFileFrameDisk)
+    frame = _manual_frame(fixture_path)
     assert frame.model_chemistry.solvation_model == "CPCM"
     assert frame.model_chemistry.solvent == "water"
     assert frame.explicit_solvent_requests

@@ -119,6 +119,13 @@ class FileMixin:
         embed_in_one_file: Literal[False],
         **kwargs,
     ) -> list[str]: ...
+    @overload
+    def _render(
+        self,
+        frame: FrameSelector = -1,
+        embed_in_one_file: bool = True,
+        **kwargs,
+    ) -> str | list[str]: ...
     def _render(
         self,
         frame: FrameSelector = -1,

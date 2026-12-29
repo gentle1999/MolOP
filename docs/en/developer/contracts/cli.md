@@ -1,8 +1,8 @@
 # CLI Chain Contract
 
-This page explains the `molop parse` chain rules and terminal-operation boundary. Start with [CLI
-first steps](../../getting_started/cli.md) for normal use; see the [CLI command reference](../../reference/cli.md)
-for the complete option surface.
+A `molop parse` chain runs on a batch. You can filter the batch repeatedly, then finish with one
+operation that produces a result. See [CLI first steps](../../getting_started/cli.md) for a walkthrough
+and the [CLI command reference](../../reference/cli.md) for option details.
 
 ## Command shape
 
@@ -11,10 +11,8 @@ molop parse PATTERN [parse options] OPERATION [operation options] ...
                                                      -> terminal operation
 ```
 
-`PATTERN` is a path or glob; repeat `--input PATH_OR_GLOB` for additional input groups. After parsing,
-operations that return a batch can be followed by more operations. Operations that return a summary,
-rendered text, or path mapping must be last. The CLI checks this rule before reading files. The
-`--report` parse mode is also terminal and cannot be combined with operations.
+Use a path or glob for `PATTERN` and repeat `--input PATH_OR_GLOB` for additional input groups.
+The CLI validates the order of operations before reading any files.
 
 The examples below use the bundled [water_mp2.out](../../../assets/examples/water_mp2.out).
 
@@ -46,11 +44,10 @@ The examples below use the bundled [water_mp2.out](../../../assets/examples/wate
       to-summary-df --full --out summary.csv
     ```
 
-    ??? example "Terminal output and created file"
+    ??? example "Terminal output"
 
         ```text
         Summary written to summary.csv
-        summary.csv
         ```
 
 === "Conversion"
@@ -70,14 +67,15 @@ The examples below use the bundled [water_mp2.out](../../../assets/examples/wate
 
 | Class | Operations | Returned state |
 | --- | --- | --- |
-| Chainable | `filter-state`, `filter-value`, `filter-by-codec`, `sample` | New batch |
+| Chainable | `filter-state` (default `--mode file`), `filter-value`, `filter-by-codec`, `sample` | New batch |
+| Terminal | `filter-state --mode frame` | Paths and frame IDs of matches |
 | Terminal | `to-summary-df` | CSV, JSON, or table result |
-| Terminal | `format-transform` | Rendered text or generated files |
+| Terminal | `format-transform` | Rendered text, generated files or a conversion report |
 | Terminal | `draw-grid-image` | SVG/PNG image |
 | Terminal | `groupby`, `copy-to`, `move-to` | Grouped paths or file-operation result |
 
-A terminal operation cannot be followed by another operation. The following chain is rejected before
-parsing:
+This chain fails before parsing because `to-summary-df` returns a summary and `filter-state` expects
+a batch.
 
 ```bash
 molop parse "water_mp2.out" \
@@ -91,12 +89,27 @@ molop parse "water_mp2.out" \
     Error: to-summary-df returns non-FileBatchModelDisk and must be the last operation.
     ```
 
-The exact error depends on the validation branch; move the filter before `to-summary-df` to correct it.
+Move the filter before `to-summary-df` to correct the chain.
+
+## Preflight and reports
+
+| Command | Work performed |
+| --- | --- |
+| `parse PATTERN --report` | Report the result for each input and stop. No operations can follow. |
+| `format-transform --format xyz --check` | Check selected frames, options and applicable paths. Skip rendering, directory creation and file writes. |
+| `format-transform --format xyz --report` | Run the conversion and report outcomes, warnings and paths in place of the file contents. |
+
+Both conversion reports include inputs that failed to parse and exit with status 1 if any outcome
+failed. With both flags, `--check` takes precedence. A CLI check discards the plan after reporting.
+To reuse a plan in the same process, use the [Python API](api.md).
+
+By default, `format-transform` prints the rendered result. `--output-dir` enables writing and the
+CLI can create the directory. Use `--no-write` to disable writing, or `--write` without an output
+directory to write beside each source file.
 
 ## Writer-specific options
 
-`format-transform` accepts writer-specific options after its common options. The registered writer
-provides the option names:
+Append options declared by the selected writer after the common `format-transform` options.
 
 ```bash
 molop parse "water_mp2.out" --n-jobs 1 \
@@ -111,38 +124,48 @@ molop parse "water_mp2.out" --n-jobs 1 \
     gaussian_inputs/water_mp2.gjf
     ```
 
-Inspect the static and writer-specific options in the installed version:
+Use `--help` to inspect common options. Click captures writer options as `EXTRA_ARGS`.
 
 ```bash
 molop parse PATTERN format-transform --help
 ```
 
-??? example "Help output shape"
+??? example "Help excerpt"
 
     ```text
     Usage: molop parse PATTERN format-transform [OPTIONS] [EXTRA_ARGS]...
     --format TEXT           Target writer format id.  [required]
     --output-dir DIRECTORY  Directory for generated files.
-    --frame TEXT            Frame selection: all, int, or csv ints.
+    --frame TEXT            Frame selection: all, int, or csv ints.  [default:
+                            -1]
+    ```
+
+To inspect the writer options available for a specific target, query the installed registry.
+Shell completion uses these options after you select a format.
+
+```python
+from molop.io.codec_registry import get_writer_option_specs
+
+options = {spec.option for spec in get_writer_option_specs("gjf")}
+print("--route-section" in options, "--link0-commands" in options)
+```
+
+??? example "Result"
+
+    ```text
+    True True
     ```
 
 ## Shell completion
 
-Inspect the completion script without changing shell configuration:
+Inspect the completion script without changing shell configuration.
 
 ```bash
 molop completion show --shell bash
 ```
 
-??? example "Output shape"
-
-    ```text
-    # bash completion script
-    <script generated from the current Click command tree>
-    ```
-
 Install completion with `molop completion install --shell bash`, then reload the shell. Installation
-modifies the current user's shell configuration; automation should use `completion show` and manage
+modifies the current user's shell configuration. In automation, use `completion show` and manage
 the script explicitly.
 
 ## Related pages

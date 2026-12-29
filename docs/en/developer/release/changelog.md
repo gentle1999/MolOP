@@ -8,7 +8,7 @@ All important updates to MolOP are recorded in GitHub Releases.
 
 - [Open the latest release](https://github.com/gentle1999/MolOP/releases/latest)
 - [Browse all releases](https://github.com/gentle1999/MolOP/releases)
-- [Compare tags and commits](https://github.com/gentle1999/MolOP/commits/main/)
+- [Browse the main branch history](https://github.com/gentle1999/MolOP/commits/main/)
 
-When upgrading, read the release notes for the target version and verify the
-format pages for any reader or writer boundary that affects your workflow.
+When upgrading, select the [documentation version](versioning.md) for your installation
+and review the [format pages](../../reference/format_support.md) for any changes to your workflow.

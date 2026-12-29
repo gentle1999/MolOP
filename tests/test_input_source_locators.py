@@ -232,49 +232,21 @@ def test_orca_commented_geometry_end_separates_jobs_and_resources(geometry: str)
     assert last.request_memory.m_as("MB") == parsed.request_memory.m_as("MB") == 1000
 
 
-def test_orca_new_job_inside_geometry_is_not_a_delimiter() -> None:
-    source = (
-        "! SP\n* xyz 0 1\nH 0.0 0.0 0.0\n$new_job\n*\n$new_job\n! SP\n* xyz 0 1\nH 0.0 0.0 0.0\n*\n"
-    )
+@pytest.mark.parametrize(
+    "geometry",
+    [
+        "* xyz 0 1\nH 0.0 0.0 0.0\n$new_job\n*\n",
+        "%coords\n  CTyp xyz\n  Charge 0\n  Mult 1\n  coords\n"
+        "    H 0.0 0.0 0.0\n    $new_job\n  end\nend\n",
+    ],
+    ids=["star", "percent-coords"],
+)
+def test_orca_new_job_inside_geometry_is_not_a_delimiter(geometry):
+    first = "! SP\n" + geometry
+    second = "! SP\n* xyz 0 1\nH 0.0 0.0 0.0\n*\n"
+    source = first + "$new_job\n" + second
     blocks = locate_orca_input_frames(source)
-
-    assert len(blocks) == 2
-    assert "$new_job" in blocks[0].text(source)
-    assert "$new_job" not in blocks[1].text(source)
-    separator = source.rindex("$new_job\n")
-    assert [block.text(source) for block in blocks] == [
-        source[:separator],
-        source[separator + len("$new_job\n") :],
-    ]
-
-
-def test_orca_new_job_inside_percent_coords_is_not_a_delimiter() -> None:
-    source = (
-        "! SP\n"
-        "%coords\n"
-        "  CTyp xyz\n"
-        "  Charge 0\n"
-        "  Mult 1\n"
-        "  coords\n"
-        "    H 0.0 0.0 0.0\n"
-        "    $new_job\n"
-        "  end\n"
-        "end\n"
-        "$new_job\n"
-        "! SP\n"
-        "* xyz 0 1\n"
-        "H 0.0 0.0 0.0\n"
-        "*\n"
-    )
-    blocks = locate_orca_input_frames(source)
-
-    assert len(blocks) == 2
-    assert "$new_job" in blocks[0].text(source)
-    separator = source.rindex("$new_job\n")
-    assert [block.text(source) for block in blocks] == [
-        source[:separator],
-        source[separator + len("$new_job\n") :],
-    ]
+    assert [block.text(source) for block in blocks] == [first, second]
 
 
 def test_orca_external_geometry_does_not_hide_following_new_job() -> None:

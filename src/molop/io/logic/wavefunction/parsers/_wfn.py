@@ -20,20 +20,22 @@ from molop.io.base_models.DataClasses import (
 from molop.io.base_models.ParseContainers import TextParseContext
 from molop.io.base_models.SearchPattern import MolOPPattern
 from molop.io.codec_exceptions import FormatMismatchError
-from molop.io.logic.wavefunction.parsers._basis import WFN_COMPONENTS
 from molop.io.logic.wavefunction.parsers._common import (
     atomic_number,
     export_flags,
+    export_state,
+    integer,
     number,
     orbital_fields,
     powers,
 )
+from molop.io.logic.wavefunction.parsers._wfn_components import WFN_COMPONENTS
 from molop.unit import atom_ureg
 
 
 _HEADER = MolOPPattern(
     content_pattern=(
-        r"(?i)^[ \t]*GAUSSIAN\s+(?P<mo>\d+)\s+MOL\s+ORBITALS\s+"
+        r"(?i)^[ \t]*GAUSSIAN\s+(?P<mo>\d+)\s+MOL\s+ORBITALS(?:\s+|(?=[0-9]{7}\s))"
         r"(?P<prim>\d+)\s+PRIMITIVES\s+(?P<centers>\d+)\s+NUCLEI\b"
     )
 )
@@ -64,9 +66,9 @@ def wfn_header(text: str) -> tuple[int, int, int, int]:
     if header is None or prefix[: header.start()].strip().count("\n") > 0:
         raise FormatMismatchError("Missing WFN Gaussian orbital and primitive counts")
     return (
-        int(header.group("mo")),
-        int(header.group("prim")),
-        int(header.group("centers")),
+        integer(header.group("mo")),
+        integer(header.group("prim")),
+        integer(header.group("centers")),
         header.end() + len(text[:4096]) - len(prefix),
     )
 
@@ -101,7 +103,7 @@ def _assignments(lines: Iterator[str], count: int, label: str) -> list[int]:
             body = line[20:] if len(line) >= 20 and not line[len(label) : 20].strip() else body
             body = body.rjust(((len(body) + 2) // 3) * 3)
             tokens = [body[i : i + 3] for i in range(0, len(body), 3)]
-        values.extend(int(token) for token in tokens)
+        values.extend(integer(token) for token in tokens)
     if len(values) != count:
         raise ValueError(f"WFN {label} length disagrees with primitive count")
     return values
@@ -160,7 +162,7 @@ def _run_centers_phase(lines: Iterator[str], ncenters: int, fields: dict[str, An
     atoms, coords, charges = [], [], []
     for i in range(ncenters):
         center = _CENTER.match(_next(lines, "nuclear coordinates"))
-        if not center or int(center.group("id")) != i + 1:
+        if not center or integer(center.group("id")) != i + 1:
             raise ValueError(f"Invalid WFN center {i + 1}")
         xyz = _floats(center.group("xyz"), 12)
         if len(xyz) != 3:
@@ -194,7 +196,7 @@ def _coefficients(stream: TextParseContext, nprim: int) -> np.ndarray:
         raise ValueError("Missing WFN END DATA")
     block = stream.source[stream.cursor : marker.start()]
     stream.cursor = marker.start()
-    if "_" in block:
+    if "_" in block or not block.isascii():
         raise ValueError("Invalid WFN orbital coefficients")
     try:
         row = np.asarray(block.replace("D", "E").replace("d", "e").split(), dtype=float)
@@ -216,11 +218,11 @@ def _run_orbitals_phase(
         header = _next(lines, "orbital header")
         mo = _ORBITAL.match(header)
         if mo:
-            indices.append(int(mo.group("id")))
+            indices.append(integer(mo.group("id")))
             occupations.append(number(mo.group("occ")))
             energies.append(number(mo.group("energy")))
         elif header.upper().startswith("CANMO "):
-            indices.append(int(header.split()[1]))
+            indices.append(integer(header.split()[1]))
         else:
             raise ValueError(f"Expected WFN orbital {i + 1}")
         matrix[i] = _coefficients(stream, nprim)
@@ -244,16 +246,28 @@ def _run_footer_phase(
     spins: list[OrbitalSpin] = ["unknown"] * nmo
     virial = None
     pyscf = is_pyscf_wfn(text)
-    flags = export_flags(text[:128].lstrip("\ufeff \t\r\n").partition("\n")[0])
+    flags = _title_flags(text)
     if "no-mo-energy" in flags:
         energies.clear()
+    energy_seen = ratio_seen = spins_seen = False
     for line in lines:
-        if "no-total" not in flags and (energy := _ENERGY.match(line)):
+        if line.startswith(("#", "!")):
+            continue
+        if _HEADER.match(line):
+            raise ValueError("Multiple WFN wavefunctions in one file")
+        if _NEXT_RECORD.match(line) or line[0] in "+-.0123456789":
+            raise ValueError("Unexpected WFN orbital data after END DATA")
+        energy = _ENERGY.match(line)
+        ratio = _VIRIAL.search(line)
+        if (energy and energy_seen) or (ratio and ratio_seen):
+            raise ValueError("Duplicate WFN energy or virial ratio")
+        energy_seen |= energy is not None
+        ratio_seen |= ratio is not None
+        if "no-total" not in flags and energy:
             energy_hartree = number(energy.group("value"))
             label = energy.group("label").strip()
             # PySCF's WFN writer emits a literal zero/zero footer, even
             # when its caller supplied no total energy or virial ratio.
-            ratio = _VIRIAL.search(line)
             if (
                 pyscf
                 and label.upper() in {"RHF", "ALDET"}
@@ -280,12 +294,15 @@ def _run_footer_phase(
                 else []
             )
             fields["energies"] = Energies(electronic_energy=value, observations=observations)
-        if "no-virial" not in flags and (ratio := _VIRIAL.search(line)):
+        if "no-virial" not in flags and ratio:
             virial = number(ratio.group("value"))
         if line.upper().startswith("$MOSPIN"):
+            if spins_seen or line.upper().split() not in (["$MOSPIN"], ["$MOSPIN", "$END"]):
+                raise ValueError("Invalid or repeated WFN $MOSPIN header")
+            spins_seen = True
             codes: list[int] = []
             while len(codes) < nmo:
-                codes.extend(int(token) for token in _next(lines, "$MOSPIN").split())
+                codes.extend(integer(token) for token in _next(lines, "$MOSPIN").split())
             if len(codes) != nmo or not set(codes) <= _SPINS.keys():
                 raise ValueError("Invalid WFN $MOSPIN assignments")
             spins = [_SPINS[code] for code in codes]
@@ -337,6 +354,10 @@ def _assemble_wavefunction(
     )
 
 
+def _title_flags(text: str) -> set[str]:
+    return export_flags(text[:4096].lstrip("\ufeff \t\r\n").partition("\n")[0])
+
+
 def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str, Any]:
     nmo, nprim, ncenters, offset = wfn_header(text)
     if not ncenters or not nprim or not nmo:
@@ -353,6 +374,8 @@ def extract_wfn(text: str, *, structure_only: bool, evidence: bool) -> dict[str,
     while phase is not WFNParsePhase.DONE:
         if phase is WFNParsePhase.CENTERS:
             charges = _run_centers_phase(lines, ncenters, fields)
+            if structure_only:
+                fields.update(export_state(_title_flags(text)))
             phase = WFNParsePhase.DONE if structure_only else WFNParsePhase.PRIMITIVES
         elif phase is WFNParsePhase.PRIMITIVES:
             basis = _basis(lines, nprim, ncenters)

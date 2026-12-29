@@ -24,6 +24,8 @@ from molop.io.logic.psi4.output.frame_models.Psi4FileFrame import (
     Psi4FileFrameMemory,
 )
 from molop.io.logic.psi4.output.frame_parsers.Psi4FileFrameParser import (
+    Psi4FchkFileFrameParserDisk,
+    Psi4FchkFileFrameParserMemory,
     Psi4FileFrameParserDisk,
     Psi4FileFrameParserMemory,
 )
@@ -213,10 +215,12 @@ class Psi4FileParserDisk(Psi4FileParserMixin, _Psi4Disk):
     allowed_formats = (".out", ".log", ".dat", ".psi4out")
 
 
-class Psi4FchkFileParserMemory(_Psi4Checkpoint, _Psi4Memory): ...
+class Psi4FchkFileParserMemory(_Psi4Checkpoint, _Psi4Memory):
+    _frame_parser = Psi4FchkFileFrameParserMemory
 
 
-class Psi4FchkFileParserDisk(_Psi4Checkpoint, _Psi4Disk): ...
+class Psi4FchkFileParserDisk(_Psi4Checkpoint, _Psi4Disk):
+    _frame_parser = Psi4FchkFileFrameParserDisk
 
 
 def register(registry: Registry) -> None:

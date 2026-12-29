@@ -6,6 +6,8 @@ The `molden` reader recognizes `[Molden Format]` text in `.molden`, `.moldenin`,
 `.moldeninput`, `.mld`, `.molf`, `.molden.inp` and `.molden.input` files.
 The exact names `molden`, `molden.inp` and `molden.input` also work. The writer uses the `.molden` extension.
 
+Unpack the [example archive](../../../assets/examples/format-examples.zip) and run the code in `wavefunction/`.
+
 ```python
 from molop import AutoFileParser
 
@@ -42,10 +44,12 @@ when the electronic state is ambiguous.
 
 ## Write a Molden wavefunction
 
-A Gaussian FCHK or ORCA molecular JSON file can supply the basis and MO coefficients.
-For a log with only an energy listing, try `sidecars=True` to load a companion file.
-The writer requires complete Gaussian shells, MO coefficients and occupations.
-It raises an error for a frame with only coordinates or vibrations.
+Orbital export needs elements and Cartesian positions in the wavefunction orientation.
+Use `standard_coords` when `wavefunction.orientation` is `"standard"` and `coords`
+otherwise. The `wavefunction` must provide a Gaussian `basis`, real MO `coefficients`,
+`occupations` and one effective nuclear charge per center in `nuclear_charges`.
+If the log lists only energies, try `sidecars=True` with a matching Gaussian FCHK
+or ORCA molecular JSON file.
 
 ```python
 from molop import AutoFileParser, AutoMemoryParser
@@ -82,6 +86,19 @@ A frequency file can use `[FR-COORD]` as its only geometry. `frame.vibrations` k
 reported modes, including imaginary frequencies. A standalone `[GEOMETRIES] XYZ`
 sequence produces one frame per geometry. Slater `[STO]` functions and Z-matrix
 trajectories are unsupported.
+
+If the frame has a `wavefunction` or `molecular_orbitals.coefficients`, or you set
+`occupied_only=True`, the orbital writer reports any missing wavefunction data.
+Otherwise, the default writer can use elements, coordinates, frequencies and
+Cartesian displacements to export vibrations. MolOP writes `[FREQ]`, `[FR-COORD]` and `[FR-NORM-COORD]` and reports
+`vibrations_only`. When infrared intensities are available, `[INT]` can include Raman
+activities in a second column. Missing displacements, mass-weighted modes or missing
+coordinates in the required orientation prevent a complete vibrational export.
+
+Set `structure_only=True` for geometry alone. Single frames and split files use
+`[Atoms] Angs`. Combined trajectories use `[GEOMETRIES] XYZ`. These forms omit
+orbitals and vibrations. The boolean options `structure_only` and `occupied_only`
+both default to `False` and are mutually exclusive.
 
 ## Parsing basis
 

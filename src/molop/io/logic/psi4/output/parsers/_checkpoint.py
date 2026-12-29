@@ -75,3 +75,13 @@ def _spatial_orbitals(header: FCHKHeader, wf: Wavefunction) -> MolecularOrbitals
 
 
 PSI4_CHECKPOINT = CheckpointReader("Psi4", "psi4fchk", _describe, _spatial_orbitals)
+
+
+def prefer_checkpoint_orbitals(printed: Wavefunction, checkpoint: Wavefunction) -> bool:
+    # Psi4 reorders and rescales components in its normalized checkpoint
+    # basis. Prefer the complete set, never individual AO arrays.
+    return (
+        checkpoint.basis is not None
+        and printed.n_functions == checkpoint.n_functions
+        and printed.spin_resolved == checkpoint.spin_resolved
+    )

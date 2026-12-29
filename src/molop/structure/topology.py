@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 import numpy as np
 from molgr.utils.converter import (
@@ -45,25 +45,27 @@ def get_formal_charges(mol: RdMol) -> list[int]:
 
 def get_formal_num_radicals(mol: RdMol) -> list[int]:
     """Include MolGR's metal spins, which RDKit stores separately from radicals."""
-    counts = []
+    return list(_formal_radicals(mol))
+
+
+def _formal_radicals(mol: RdMol) -> Iterator[int]:
     for atom in mol.GetAtoms():
         count = get_atom_unpaired_electrons(atom)
         if atom.HasProp(METAL_UNPAIRED_ELECTRONS_PROP) and not (
             0 <= count <= atom.GetAtomicNum() - atom.GetFormalCharge()
         ):
             raise ValueError(f"Invalid metal spin count {count} on atom {atom.GetIdx()}")
-        counts.append(count)
-    return counts
+        yield count
 
 
 def get_total_charge(mol: RdMol) -> int:
     """Return the total formal charge."""
-    return sum(get_formal_charges(mol))
+    return sum(atom.GetFormalCharge() for atom in mol.GetAtoms())
 
 
 def get_total_num_radical(mol: RdMol) -> int:
     """Return the total number of radical electrons."""
-    return sum(get_formal_num_radicals(mol))
+    return sum(_formal_radicals(mol))
 
 
 def _valid_coupling(multiplicity: int, unpaired: int) -> bool:
@@ -101,22 +103,27 @@ def get_total_multiplicity(mol: RdMol) -> int:
 
 def checked_bond_records(bonds: Sequence[BondRecord], atom_count: int) -> list[BondRecord]:
     """Validate source pairs and RDKit enum indices before creating any bonds."""
-    result: list[BondRecord] = []
-    seen: set[tuple[int, int]] = set()
+    return list(_iter_checked_bond_records(bonds, atom_count))
+
+
+def _iter_checked_bond_records(
+    bonds: Sequence[BondRecord], atom_count: int
+) -> Iterator[BondRecord]:
+    """Stream normalized records when only validation is needed."""
+    seen: set[int] = set()
     for record in bonds:
         start, end, kind, stereo = (
             integer_index(value, message="Bond records require integer indices") for value in record
         )
         if not 0 <= start < atom_count or not 0 <= end < atom_count:
             raise ValueError("Bond atom index is out of range.")
-        pair = (min(start, end), max(start, end))
+        pair = min(start, end) * atom_count + max(start, end)
         if start == end or pair in seen:
             raise ValueError("Bond records must contain unique pairs of distinct atoms.")
         if not 0 <= kind < len(bond_list) or not 0 <= stereo < len(bond_stereo_list):
             raise ValueError("Bond type or stereo index is out of range.")
         seen.add(pair)
-        result.append((start, end, kind, stereo))
-    return result
+        yield start, end, kind, stereo
 
 
 _ALKENE_STEREO = frozenset(

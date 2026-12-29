@@ -33,7 +33,7 @@ class G16InputPatterns:
     ATOM_SPECIFICATION = MolOPPattern(
         content_pattern=r"^(?P<element_label>[A-Za-z][A-Za-z0-9]*|\d{1,3})"
         r"(?:-(?P<atom_type>[A-Za-z][A-Za-z0-9]*)"
-        r"(?:-(?P<charge>-?\d+(?:\.\d+)?))?)?"
+        r"(?:-(?P<charge>[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][-+]?\d+)?))?)?"
         r"(?:\((?P<params>[A-Za-z][A-Za-z0-9]*=\w+"
         r"(?:,[A-Za-z][A-Za-z0-9]*=\w+)*)\))?$",
     )
@@ -52,7 +52,7 @@ class G16InputPatterns:
         content_repeat=0,
     )
     LINK1_MARKER = MolOPPattern(
-        content_pattern=r"(?i)^[ \t]*--link1--[ \t]*(?=\r?$)",
+        content_pattern=r"(?i)^[ \t]*(?P<marker>--link1\b[^!\r\n]*)(?:![^\r\n]*)?(?=\r?$)",
         content_repeat=0,
     )
     GIC_FUNCTION_EXPRESSION = MolOPPattern(

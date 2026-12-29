@@ -1,6 +1,7 @@
 # 导出结构和下一步计算输入
 
-从正常结束的最终 frame 同时生成 XYZ、Gaussian input 和 ORCA input。
+将 [water_mp2.out](../../assets/examples/water_mp2.out) 下载到工作目录。
+筛选正常结束的文件，取各文件最后一帧，生成 XYZ、Gaussian 和 ORCA 输入。
 
 ## Python
 
@@ -62,4 +63,6 @@ molop -q parse "results/*" \
     xyz/<source stem>.xyz
     ```
 
-Gaussian/ORCA writer 的动态选项较多，批量科研工作流通常用 Python 明确传参更易审计。
+方法和基组的通用设置见[格式转换与导出](../guides/conversion.md)。
+指定计算盒子见 [CP2K 输入](../reference/formats/cp2kinp.md)，
+生成多文件计算目录见 [VASP 输入](../reference/formats/vaspinp.md)。

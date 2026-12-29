@@ -1,136 +1,154 @@
-# Core Concepts
+# Core concepts
 
-MolOP reads existing computational-chemistry files and exposes their contents through one object
-model. The central access pattern is:
+The [quickstart archive](../../assets/examples/quickstart.zip) contains eight files from seven programs
+with 32 frames in total. Start Python in the directory containing `jobs/` and run these blocks in order.
+You can also run `python concepts.py` in that directory.
+
+## Batch, file and frame
 
 ```text
-input path or glob
-        |
-   AutoParser
-        v
-      batch  ->  parsed file  ->  frame
-                  batch[0]       [-1]
+AutoParser("jobs/*")
+└── batch
+    ├── OUTCAR             → [0] [1]
+    ├── cp2k_water.out     → [0]
+    ├── cu_ts.log          → [0] [1] … [12]
+    ├── mn_complex_sp.log  → [0]
+    ├── psi4_water.out     → [0] [1] … [5]
+    ├── pyscf_water.out    → [0] [1] … [6]
+    ├── water_mp2.out      → [0]
+    └── xtb_opt.out        → [0]
 ```
-
-## Batch, file, and frame
-
-`AutoParser(...)` returns a batch. A batch is a collection of successfully parsed files and the
-place for collection-level operations such as summaries, filtering, grouping, and conversion.
 
 ```python
 from molop import AutoParser
 
-batch = AutoParser("water_mp2.out", n_jobs=1)
-parsed_file = batch[0]
-frame = parsed_file[-1]
+batch = AutoParser("jobs/*", n_jobs=1)
+job = batch["jobs/cu_ts.log"]
+frame = job[-1]
 
-print(len(batch), len(parsed_file), parsed_file.detected_format_id)
-print(frame.charge, frame.multiplicity)
-print(len(frame.atoms), frame.coords.shape)
+print(len(batch), sum(len(item) for item in batch))
+print(job.detected_format_id, len(job))
+print(frame.frame_id, frame.coords.shape)
 ```
 
 ??? example "Output"
 
     ```text
-    1 1 orcaout
-    0 1
-    3 (3, 3)
+    8 32
+    g16log 13
+    12 (46, 3)
     ```
 
-The levels have different meanings:
+- **Batch** holds the successfully parsed files. Look up a file by path or position. Filtering returns a new batch.
+- **File** represents a source file. `cu_ts.log` has 13 frames and `mn_complex_sp.log` has one.
+- **Frame** holds a structure and its results at one step. Each row of `frame.coords` gives three coordinates for one atom.
 
-- A **batch** contains files and supports operations across them. Filters return a new batch.
-- A **file** represents one source artifact. It may contain one frame, an optimization trajectory,
-  multiple calculation segments, or a combination of these.
-- A **frame** is one structure and result snapshot. `[-1]` selects the final retained frame; it does
-  not guarantee that the frame is the converged or scientifically preferred structure.
+`[-1]` selects the last retained frame. A calculation may contain multiple stages. For example,
+`psi4_water.out` runs an optimization followed by a frequency calculation. Inspect `job.calculation.stages`
+to choose the right frame. `AutoFileParser(path)` returns a file directly. To inspect files missing from
+a batch, use `AutoParser(..., return_report=True)` and read the [parse report](../guides/parsing.md#outcomes).
 
-MolOP parses files; it does not run Gaussian, ORCA, or xTB calculations.
+## File extensions and formats
 
-## Detection and source facts
-
-Automatic detection uses the extension as a candidate and then inspects file content. Extensions
-are not unique: `.out` can be ORCA or xTB, and `.log` can be Gaussian or another program. Use an
-explicit `parser_detection` when the source is ambiguous:
+MolOP uses filenames and content to identify formats. You can select files by suffix or detected format.
 
 ```python
-batch = AutoParser("calculation.out", parser_detection="orcaout")
-```
-
-The parsed model retains facts that are present in the source. It does not fill missing scientific
-properties with defaults. A field may be absent because the calculation did not request it, the
-program did not print it, or the selected format does not expose it.
-
-## Optional result containers
-
-Check a container before reading its fields:
-
-```python
-frame = AutoParser("water_mp2.out", n_jobs=1)[0][-1]
-
-if frame.energies and frame.energies.total_energy is not None:
-    print(frame.energies.total_energy.m_as("hartree"))
-
-if frame.vibrations:
-    print(frame.vibrations.num_imaginary)
+outputs = batch.filter_value("format", ".out", n_jobs=1)
+gaussian = batch.filter_by_codec_id("g16log", n_jobs=1)
+print([item.detected_format_id for item in outputs])
+print(gaussian.file_names)
 ```
 
 ??? example "Output"
 
     ```text
-    -74.999374598107
+    ['cp2kout', 'psi4out', 'pyscfout', 'orcaout', 'xtbout']
+    ['cu_ts.log', 'mn_complex_sp.log']
     ```
 
-The water sample has an energy section but no frequency section, so the second branch produces no
-line. `None` means that the source did not provide a structured value; it is not a numeric zero.
+Here, `.out` covers five formats. Pass `parser_detection` when all inputs in a selection have a known
+format. The [format overview](../reference/format_support.md) lists the fields each reader can extract.
 
-## Structure and topology
-
-Coordinates and elements are available independently of a molecular graph. Accessing `frame.rdmol`
-returns a provided graph when the source contains one; otherwise MolOP may reconstruct topology
-from coordinates. The reconstruction is lazy and its status is recorded on the frame:
+## Optional results and missing values
 
 ```python
-mol = frame.rdmol
-print(mol.GetNumAtoms(), mol.GetNumBonds())
-print(frame.topology_reconstruction_status)
+for item in batch:
+    modes = item[-1].vibrations
+    if modes is not None:
+        print(item.filename, modes.num_imaginary)
 ```
 
-??? example "Output"
+??? example "Final frames with frequency data"
 
     ```text
-    3 2
+    cu_ts.log 1
+    psi4_water.out 0
+    pyscf_water.out 0
+    ```
+
+Three final frames have frequency data. A count of `0` means no imaginary frequencies were found.
+For the other five final frames, `vibrations` is `None`. Check energies, orbitals and populations
+independently. See [Read calculation results](../guides/results.md).
+
+## Molecular graphs and periodic structures
+
+The manganese log provides coordinates. Accessing `rdmol` can trigger MolGR reconstruction.
+When the source already supplies a graph, MolOP can reuse it. A frame with a cell and coordinates
+also provides a separate `periodic_structure` snapshot.
+
+```python
+complex_frame = batch["jobs/mn_complex_sp.log"][-1]
+mol = complex_frame.rdmol
+if mol is not None:
+    print(mol.GetNumAtoms(), mol.GetNumBonds())
+    print(complex_frame.topology_reconstruction_status)
+
+for item in batch:
+    cell = getattr(item[-1], "periodic_cell", None)
+    if cell is not None:
+        print(item.filename, round(cell.volume.m_as("angstrom**3"), 1))
+```
+
+??? example "Graph and cell volumes in Å³"
+
+    ```text
+    32 36
     succeeded
+    OUTCAR 82.0
+    cp2k_water.out 504.0
     ```
 
-`failed` means that no RDKit molecule was built. `suspicious_fallback` is usable as a candidate but
-requires scientific review before high-confidence use, especially for metals, radicals, ion pairs,
-or distorted geometries. See [Structure recovery](../guides/structure-recovery.md).
+If reconstruction fails, `rdmol` may be `None`. The status `suspicious_fallback` calls for review.
+One cell of a [periodic structure](../reference/periodic.md) may contain only part of a molecule.
+Cross-cell bonds in `periodic_topology` include the cell offset of the target atom.
 
-## Summary and conversion are different operations
+## Summaries and format conversion
 
-Use `to_summary_df(...)` to make a tabular view of parsed results. Its default frame selector is
-`-1`; use `frame="all"` for every frame. Use `flatten_columns=True` when writing CSV or working with
-ordinary column names such as `Energy.total_energy.hartree`.
+`batch.to_summary_df()` selects the last frame of each file by default, giving eight rows.
+`frame="all"` gives 32 rows. During conversion, the [target writer](../reference/conversion_matrix.md)
+checks the selected frames and supplied options. Both frames below have coordinates. Only one
+has the cell needed for POSCAR.
 
-Use `format_transform(...)` to render a selected structure into a target file format. Python calls
-return rendered content by default; they write files only when `write_to_disk=True`. The target
-format defines the information boundary: XYZ cannot carry the full energy and vibration containers,
-and an SDF conversion is not a lossless serialization of every calculation result.
-
-## A typical workflow
-
-```text
-parse one or more source files
-        |
-select the frame or filter the batch
-        |
-read optional scientific containers
-        |
-review status and topology
-        |
-summarize, render, or export
+```python
+for name in ("jobs/OUTCAR", "jobs/mn_complex_sp.log"):
+    plan = batch[name][-1].check_export("poscar")
+    print(name, plan.ok, plan.missing)
 ```
 
-Start with [5-minute start](quickstart.md), then choose the [Python API](python-api.md),
-[CLI](cli.md), or a task tutorial.
+??? example "Preflight results"
+
+    ```text
+    jobs/OUTCAR True ()
+    jobs/mn_complex_sp.log False ('cell',)
+    ```
+
+`check_export` runs preflight only. Pass a successful plan to `format_transform(plan)` on the same
+frame to [reuse the result](../guides/conversion.md#reuse). Calling `format_transform("poscar")`
+directly performs preflight and rendering. Python returns the result in memory by default.
+Pass `write_to_disk=True` to save it.
+
+## Next steps
+
+- [Python API first steps](python-api.md)
+- [CLI first steps](cli.md)
+- [Workflow overview](../guides/index.md)

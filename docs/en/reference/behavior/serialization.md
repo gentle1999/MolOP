@@ -1,8 +1,8 @@
-# Source Evidence and Serialization
+# Source evidence and serialization
 
-Export file metadata, frame results, and source evidence to a database or audit system. For ordinary
-analysis, use `AutoParser`, `to_summary_df`, or frame fields; use this page when parsed facts must be
-preserved across systems.
+Use `to_unitless_dump_with_unit_keys` to export records with units in the field names.
+For a Python model round trip, use `model_dump(round_trip=True)`.
+The example reads [water_mp2.out](../../../assets/examples/water_mp2.out) from the current directory.
 
 ## Export payloads
 
@@ -33,8 +33,10 @@ print(len(frame_payloads), frame_payloads[0]["file_frame_index"])
     1 0
     ```
 
-Keep file and frame payloads separate. The file payload carries provenance and file-level metadata;
-the frame payload carries coordinates, topology, scientific results, and frame-level source locators.
+Store file and frame records separately. The file record describes the calculation source.
+Frame records contain coordinates, calculation results and, where available, source locations.
+For a [periodic structure](../periodic.md), keep `cell (angstrom)`, `pbc` and `periodic_bonds`
+together. Each periodic bond has an `image_shift` that identifies the other atom's cell.
 
 The `topology_v3000_molblock` field uses V3000 bond type 4 for aromatic bonds and type 9 for
 directed dative bonds. Tetrahedral and double-bond stereo use standard CTAB conventions.
@@ -85,7 +87,7 @@ unresolved graphs untouched and skips private caches and other computed fields s
 Passing `exclude_computed_fields=True` omits the V3000 field. Bond records alone may then
 be insufficient to restore the original graph.
 
-| Payload | Purpose | Stable fields |
+| Payload | Purpose | Example fields |
 | --- | --- | --- |
 | File payload | File identity, provenance, and file metadata | `schema_version`, `source_format`, `parser_provenance` |
 | Frame payload | Structure and calculation results | `file_frame_index`, `source_span`, `parse_presence` |
@@ -93,16 +95,18 @@ be insufficient to restore the original graph.
 
 ## Indexing and boundaries
 
-- Use `file_frame_index` for stable source-file frame order.
-- `frame_id` belongs to the retained frame collection; it can change after selection or reordering and
-  is not a global identity.
-- `capture_source_evidence=True` requests additional source locators and parser provenance.
-- Source-evidence capture does not read `frame.rdmol` or reconstruct a molecular graph; topology
-  remains lazy until a graph-dependent operation requests it.
-- MolOP supplies parsed facts; the receiving system owns database identity, payload validation, array
-  encoding, artifact verification, and admission/QC policy.
+- `frame_id` counts the retained frames from zero. With `only_last_frame=True` the retained
+  frame has `frame_id=0`, even if the source contains many frames.
+- Set `capture_source_evidence=True` to request source locations. When available,
+  `file_frame_index` counts from zero in the original file. For example, the last frame of
+  [water_opt_freq.log](../../../assets/examples/water_opt_freq.log) has `file_frame_index=4`
+  even when retained alone. Without capture, this field can be `None` and `exclude_none=True`
+  omits it.
+- Capturing evidence does not request graph reconstruction. Selecting a graph field during
+  export can trigger it. Assign database identifiers separately from these indices.
 
-See the [parser contract](../../developer/contracts/parser.md) for source spans and parser lifecycle rules.
+See the [parser and model contract](../../developer/contracts/parser.md) for source spans and
+the parser lifecycle.
 
 ## Related pages
 

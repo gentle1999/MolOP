@@ -8,7 +8,7 @@ from rdkit.Chem import AllChem, BondType
 
 from molop.structure import StructureTransformation as ST
 from molop.structure.substitution_models import ReplacementOptions
-from molop.structure.substitution_sites import explicit_site, find_sites
+from molop.structure.substitution_sites import explicit_site, find_sites, normalize_replacement
 from molop.structure.utils import bond_list, bond_stereo_list
 from molop.structure.validation import check_crowding
 from molop.utils.decorators import ExperimentalWarning
@@ -43,6 +43,11 @@ def test_bond_records_cannot_select_an_unrelated_type_or_stereo(bond):
 def test_graph_fields_cannot_wrap_or_contain_nonfinite_coordinates(kwargs):
     with pytest.raises(ValueError):
         ST.build_mol_from_atoms_and_bonds([6], [], **kwargs)
+
+
+def test_replacement_smiles_keeps_explicit_hydrogen_indices():
+    graph = normalize_replacement("[H]O[*]")
+    assert [atom.GetAtomicNum() for atom in graph.GetAtoms()] == [1, 8, 0]
 
 
 def test_explicit_replacement_indices_accept_numpy_integers_and_reject_booleans():

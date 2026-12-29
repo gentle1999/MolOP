@@ -52,10 +52,18 @@ def _sections(text: str, *, structure_only: bool) -> dict[str, list[str]]:
     records: dict[str, list[str]] = {}
     repeated_ir = False
     markers = iter(_SECTION.find_iter(text) or ())
+    next(markers, None)  # The required file header.
     marker = next(markers, None)
     while marker is not None:
         label = marker.group().strip().lower()
+        if label == "$orca_hessian_file":
+            raise ValueError("Multiple ORCA Hessian files in one source")
         if label == "$end":
+            if any(
+                line and not line.startswith("#")
+                for line in map(str.strip, text[marker.end() :].splitlines())
+            ):
+                raise ValueError("Unexpected ORCA Hessian data after $end")
             break
         start = marker.end()
         marker = next(markers, None)
@@ -79,10 +87,16 @@ def _sections(text: str, *, structure_only: bool) -> dict[str, list[str]]:
     return records
 
 
+def _integer(token: str) -> int:
+    if not token.isascii() or "_" in token:
+        raise ValueError(f"Invalid ORCA Hessian integer {token!r}")
+    return int(token)
+
+
 def _matrix(rows: list[str], label: str, size: int) -> np.ndarray:
     """Reassemble blocks by their zero-based indices without symmetrizing the data."""
     shape = [size, size] if label == "$normal_modes" else [size]
-    if not rows or [int(v) for v in rows[0].split()] != shape:
+    if not rows or [_integer(v) for v in rows[0].split()] != shape:
         raise ValueError(f"Missing or inconsistent ORCA {label} dimensions")
     if (len(rows) - 1) % (size + 1) or sum(map(len, rows)) < size * size:
         raise ValueError(f"Incomplete ORCA {label} matrix")
@@ -90,7 +104,7 @@ def _matrix(rows: list[str], label: str, size: int) -> np.ndarray:
     seen: set[int] = set()
     expected_rows = tuple(range(size))
     for start in range(1, len(rows), size + 1):
-        columns = [int(i) for i in rows[start].split()]
+        columns = [_integer(i) for i in rows[start].split()]
         if (
             len(set(columns)) != len(columns)
             or seen.intersection(columns)
@@ -109,7 +123,7 @@ def _matrix(rows: list[str], label: str, size: int) -> np.ndarray:
 
 
 def _spectrum(rows: list[str], frequencies: np.ndarray, name: str) -> np.ndarray:
-    if len(rows) != len(frequencies) + 1 or int(rows[0]) != len(frequencies):
+    if len(rows) != len(frequencies) + 1 or _integer(rows[0]) != len(frequencies):
         raise ValueError(f"Incomplete ORCA {name} spectrum")
     width = len(rows[1].split())
     if width not in ((5, 6) if name == "IR" else (3,)):
@@ -132,12 +146,12 @@ def _vibrations(records: dict[str, list[str]], count: int) -> Vibrations | None:
     }:
         return None
     rows = records.get("$vibrational_frequencies", [])
-    if len(rows) != size + 1 or int(rows[0]) != size:
+    if len(rows) != size + 1 or _integer(rows[0]) != size:
         raise ValueError("Incomplete ORCA $vibrational_frequencies")
     frequencies = np.empty(size)
     for i, line in enumerate(rows[1:]):
         index, value = line.split()
-        if int(index) != i:
+        if _integer(index) != i:
             raise ValueError("Invalid ORCA frequency index")
         frequencies[i] = finite_number(value)
     zeros = next((i for i, f in enumerate(frequencies) if f != 0), size)
@@ -171,7 +185,7 @@ def _vibrations(records: dict[str, list[str]], count: int) -> Vibrations | None:
 
 def _run_atoms_phase(records: dict[str, list[str]]) -> dict[str, Any]:
     rows = records.get("$atoms", [])
-    if len(rows) < 2 or int(rows[0]) != len(rows) - 1:
+    if len(rows) < 2 or _integer(rows[0]) != len(rows) - 1:
         raise ValueError("Missing or incomplete ORCA $atoms")
     atoms, masses, coords = [], [], []
     for line in rows[1:]:
@@ -191,7 +205,7 @@ def _run_atoms_phase(records: dict[str, list[str]]) -> dict[str, Any]:
     for name in ("charge", "multiplicity"):
         if "$" + name in records:
             (value,) = records["$" + name]
-            fields[name] = int(value)
+            fields[name] = _integer(value)
     return fields
 
 

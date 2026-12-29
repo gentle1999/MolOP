@@ -6,6 +6,8 @@
 要合并同次计算的[输出日志](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem6.0/water_hf_solvent_pcm_cpcm.out)和[检查点](https://github.com/cclib/cclib/blob/188089947029a71e51f9c423d84b91bf2d3b41bc/data/QChem/basicQChem6.0/water_hf_solvent_pcm_cpcm.fchk)，
 将两份文件放在同一目录下，读取日志时传入 `sidecars=True`。
 
+解压[格式样例包](../../../assets/examples/format-examples.zip)，进入 `qchem/` 目录运行示例。
+
 ```python
 from molop import AutoFileParser
 
@@ -31,6 +33,9 @@ Q-Chem 和 Gaussian 都使用 `.fchk`、`.fch` 和 `.fck` 扩展名。建议使�
 原先识别为 [Gaussian](g16fchk.md) 的检查点，现在可能显示为 `source_format="qchemfchk"`。
 缺少程序特有的记录时，`qm_software` 留空。检查点可能缺少能量和作业结束信息，
 这些字段可从 [Q-Chem 日志](qchemout.md)读取。
+
+文件含有 Gaussian 布局的 `NBond` 和 `IBond` 时，`frame.gaussian_connectivity`
+可保留邻接对和已有键级。直接使用和伴随文件合并遵循同一套[连接表规则](g16fchk.md#connectivity)。
 
 ## 解析依据
 

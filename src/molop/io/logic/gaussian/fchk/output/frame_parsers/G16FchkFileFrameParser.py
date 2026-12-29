@@ -12,6 +12,7 @@ from molop.io.logic.gaussian.fchk.output.frame_models.G16FchkFileFrame import (
 )
 from molop.io.logic.gaussian.fchk.output.parsers._fchk_extractors import (
     extract_fchk_atomic_masses,
+    extract_fchk_connectivity,
     extract_fchk_derivatives,
     extract_fchk_energies,
     extract_fchk_nmr,
@@ -55,6 +56,7 @@ class G16FchkFileFrameParserMixin:
         atoms, coords = extract_fchk_structure(records)
         result.set("atoms", atoms)
         result.set("coords", coords)
+        result.update(extract_fchk_connectivity(records, atoms, coords))
         if (atomic_masses := extract_fchk_atomic_masses(records, len(atoms))) is not None:
             result.set("atomic_masses", atomic_masses)
             result.set("atomic_masses_source", "gaussian_fchk_real_atomic_weights")

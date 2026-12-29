@@ -1,7 +1,7 @@
 # Quick Start
 
-This section covers only what is needed for a first MolOP session. Verify the installation first,
-run a real file through either Python or the CLI, then read the object model and common boundaries.
+After verifying your installation, download the [quickstart archive](../../assets/examples/quickstart.zip) once for all examples in this section.
+Python and the CLI use the same eight files so you can compare their output directly.
 
 <div class="grid cards" markdown>
 
@@ -13,19 +13,19 @@ run a real file through either Python or the CLI, then read the object model and
 
 -   :material-timer-outline: **5-minute start**
 
-    Build a summary and export a structure from one calculation output.
+    Process eight outputs from seven programs, filter by frequency and export structures.
 
     [Open the quick example](quickstart.md){ .md-button }
 
 -   :material-language-python: **Python API**
 
-    Learn `AutoParser`, batches, and result containers.
+    Compare optimized and final frames and export all nine frames of three converged jobs.
 
     [Open Python API first steps](python-api.md){ .md-button }
 
 -   :material-console: **CLI**
 
-    Chain parsing, filtering, and export from the shell.
+    Reproduce the Python table and export a 13-frame transition state candidate trajectory.
 
     [Open CLI first steps](cli.md){ .md-button }
 

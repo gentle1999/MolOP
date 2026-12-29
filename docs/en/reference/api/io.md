@@ -13,6 +13,10 @@ path, glob, or iterable of paths and returns a
 lower-level helpers for callers that need explicit batch parsing or
 path-pattern handling.
 
+The [conversion matrix](../conversion_matrix.md) describes the registered writers.
+Call `check_export` and `format_transform` on a file or a frame. The
+[transform reference](../behavior/transforms.md) lists the return types for each scope.
+
 ::: molop.io
     options:
       members:
@@ -20,5 +24,10 @@ path-pattern handling.
         - AutoMemoryParser
         - AutoTextParser
         - AutoBytesParser
-        - FileBatchParserDisk
         - split_path_pattern
+
+::: molop.io.FileBatchParserDisk.FileBatchParserDisk
+    options:
+      members: [parse, parse_with_report, iter_outcomes]
+      show_if_no_docstring: true
+      docstring_style: null
