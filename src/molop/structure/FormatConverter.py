@@ -1,3 +1,4 @@
+import warnings
 from typing import Any
 
 from molgr.utils.converter import (
@@ -16,6 +17,7 @@ from molop.structure.topology import (
     get_formal_num_radicals,
 )
 from molop.structure.utils import bond_type_mapping
+from molop.utils.arrays import all_finite
 from molop.utils.consts import NON_METAL_DICT
 
 
@@ -391,6 +393,15 @@ def rdmol_to_gjf_geom(rdmol: Chem.rdchem.Mol, total_radical=0) -> str:
     Returns:
         str: The gjf geometry block.
     """
+    positions = rdmol.GetConformer().GetPositions()
+    if not all_finite(positions):
+        raise ValueError("Gaussian geometry requires finite coordinates")
+    if any(_gjf_omits_hydrogens(atom) for atom in rdmol.GetAtoms()):
+        warnings.warn(
+            "Gaussian geometry omits hydrogen counts without separate atom coordinates.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     charge = sum(atom.GetFormalCharge() for atom in rdmol.GetAtoms())
     radical = _radical_count(rdmol, total_radical)
     spin_multiplicity = radical + 1
@@ -399,7 +410,7 @@ def rdmol_to_gjf_geom(rdmol: Chem.rdchem.Mol, total_radical=0) -> str:
             f"{atom:10s}{x:18.10f}{y:18.10f}{z:18.10f}"
             for atom, (x, y, z) in zip(
                 [atom.GetSymbol() for atom in rdmol.GetAtoms()],
-                rdmol.GetConformer().GetPositions(),
+                positions,
                 strict=True,
             )
         ]
@@ -415,7 +426,43 @@ def rdmol_to_gjf_connectivity(rdmol: Chem.rdchem.Mol) -> str:
     Returns:
         str: The gjf connectivity block.
     """
+    text, directional = _gjf_connectivity(rdmol)
+    if directional:
+        warnings.warn(
+            "Gaussian connectivity writes dative bonds as order 1.0 without their direction.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    if any(
+        atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED for atom in rdmol.GetAtoms()
+    ) or any(_gjf_omits_bond_stereo(bond) for bond in rdmol.GetBonds()):
+        warnings.warn(
+            "Gaussian connectivity cannot encode explicit stereochemistry.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return text
+
+
+def _gjf_omits_hydrogens(atom: Chem.Atom) -> bool:
+    return atom.GetNumExplicitHs() > 0 or (
+        not atom.NeedsUpdatePropertyCache() and atom.GetNumImplicitHs() > 0
+    )
+
+
+def _gjf_omits_bond_stereo(bond: Chem.Bond) -> bool:
+    return bond.GetStereo() != Chem.BondStereo.STEREONONE or bond.GetBondDir() != Chem.BondDir.NONE
+
+
+_GJF_DATIVE = frozenset(
+    (Chem.BondType.DATIVE, Chem.BondType.DATIVEONE, Chem.BondType.DATIVEL, Chem.BondType.DATIVER)
+)
+
+
+def _gjf_connectivity(rdmol: Chem.rdchem.Mol) -> tuple[str, bool]:
+    """Report directional bonds to both the standalone converter and the writer."""
     lines = []
+    directional = False
     for atom_idx in range(rdmol.GetNumAtoms()):
         atom = rdmol.GetAtomWithIdx(atom_idx)
         gjf_idx = atom_idx + 1
@@ -429,7 +476,13 @@ def rdmol_to_gjf_connectivity(rdmol: Chem.rdchem.Mol) -> str:
                 continue
             gjf_neighbor_idx = neighbor_idx + 1
             btype = bond.GetBondType()
-            order = bond_type_mapping.get(btype, "1.0")
+            if btype not in bond_type_mapping:
+                raise ValueError(
+                    f"Gaussian connectivity cannot represent {btype} bond "
+                    f"{gjf_idx}-{gjf_neighbor_idx}"
+                )
+            directional |= btype in _GJF_DATIVE
+            order = bond_type_mapping[btype]
             line_parts.append(f"{gjf_neighbor_idx} {order}")
         lines.append(" ".join(line_parts))
-    return "\n".join(lines)
+    return "\n".join(lines), directional

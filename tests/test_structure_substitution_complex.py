@@ -208,14 +208,32 @@ def test_replace_explicit_nickel_aryl_dative_site(ts_parent: Chem.Mol) -> None:
     _assert_sanitized_without_internal_marks(replaced)
 
 
-def test_experimental_multisite_replacement_freezes_fused_epoxide_parent() -> None:
-    source = Chem.AddHs(Chem.MolFromSmiles("C1CC2OC2C1"))
-    assert source is not None
-    assert AllChem.EmbedMolecule(source, randomSeed=7) == 0
+def _embedded_parent(smiles: str, seed: int) -> Chem.Mol:
+    source = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert AllChem.EmbedMolecule(source, randomSeed=seed) == 0
+    return source
+
+
+def _replace_and_check_parent(source: Chem.Mol, *, retained: int, **options) -> Chem.Mol:
     for atom in source.GetAtoms():
         atom.SetIntProp("_test_parent_atom_idx", atom.GetIdx())
-    source_positions = np.asarray(source.GetConformer().GetPositions())
+    before = source.GetConformer().GetPositions()
+    product = replace_multisite_substituent(source, **options)
+    pairs = [
+        (atom.GetIntProp("_test_parent_atom_idx"), atom.GetIdx())
+        for atom in product.GetAtoms()
+        if atom.HasProp("_test_parent_atom_idx")
+    ]
+    assert len(pairs) == retained
+    parent_ids, product_ids = np.asarray(pairs).T
+    after = product.GetConformer().GetPositions()
+    np.testing.assert_allclose(after[product_ids], before[parent_ids], atol=1e-6)
+    _assert_sanitized_without_internal_marks(product)
+    return product
 
+
+def test_experimental_multisite_replacement_freezes_fused_epoxide_parent() -> None:
+    source = _embedded_parent("C1CC2OC2C1", seed=7)
     sites = find_multisite_sites(source, normalize_query("C1CO1"), 2)
     assert len(sites) == 1
     assert {(anchor.scaffold_atom, anchor.substituent_atom) for anchor in sites[0].anchors} == {
@@ -223,70 +241,34 @@ def test_experimental_multisite_replacement_freezes_fused_epoxide_parent() -> No
         (5, 4),
     }
 
-    replaced = replace_multisite_substituent(
+    _replace_and_check_parent(
         source,
+        retained=9,
         query="C1CO1",
         replacement="[*]C1C([*])C2CCC2C1",
         attempt_num=2,
         angle_split=36,
     )
 
-    retained = [
-        (atom.GetIntProp("_test_parent_atom_idx"), atom.GetIdx())
-        for atom in replaced.GetAtoms()
-        if atom.HasProp("_test_parent_atom_idx")
-    ]
-    assert len(retained) == 9
-    result_positions = np.asarray(replaced.GetConformer().GetPositions())
-    np.testing.assert_allclose(
-        result_positions[[result_idx for _source_idx, result_idx in retained]],
-        source_positions[[source_idx for source_idx, _result_idx in retained]],
-        atol=1e-6,
-    )
-    _assert_sanitized_without_internal_marks(replaced)
-
 
 def test_experimental_multisite_replacement_works_on_real_ts_fixture(
     ts_parent: Chem.Mol,
 ) -> None:
     source = Chem.Mol(ts_parent)
-    for atom in source.GetAtoms():
-        atom.SetIntProp("_test_parent_atom_idx", atom.GetIdx())
-    source_positions = np.asarray(source.GetConformer().GetPositions())
-
-    replaced = replace_multisite_substituent(
+    replaced = _replace_and_check_parent(
         source,
+        retained=91,
         query="c1ccccc1",
         replacement="[*]C1CC([*])CCC1",
         attempt_num=2,
         crowding_threshold=0.6,
         angle_split=24,
     )
-
-    retained = [
-        (atom.GetIntProp("_test_parent_atom_idx"), atom.GetIdx())
-        for atom in replaced.GetAtoms()
-        if atom.HasProp("_test_parent_atom_idx")
-    ]
-    assert len(retained) == 91
     assert replaced.GetNumAtoms() == 107
-    result_positions = np.asarray(replaced.GetConformer().GetPositions())
-    np.testing.assert_allclose(
-        result_positions[[result_idx for _source_idx, result_idx in retained]],
-        source_positions[[source_idx for source_idx, _result_idx in retained]],
-        atol=1e-6,
-    )
-    _assert_sanitized_without_internal_marks(replaced)
 
 
 def test_experimental_multisite_replacement_accepts_disconnected_query_fragments() -> None:
-    source = Chem.AddHs(Chem.MolFromSmiles("OCCO"))
-    assert source is not None
-    assert AllChem.EmbedMolecule(source, randomSeed=31) == 0
-    for atom in source.GetAtoms():
-        atom.SetIntProp("_test_parent_atom_idx", atom.GetIdx())
-    source_positions = np.asarray(source.GetConformer().GetPositions())
-
+    source = _embedded_parent("OCCO", seed=31)
     sites = find_multisite_sites(
         source,
         normalize_query("O.O", require_connected=False),
@@ -296,63 +278,32 @@ def test_experimental_multisite_replacement_accepts_disconnected_query_fragments
     assert len(sites[0].anchors) == 2
     assert len(sites[0].query_match) == 2
 
-    replaced = replace_multisite_substituent(
+    replaced = _replace_and_check_parent(
         source,
+        retained=6,
         query="O.O",
         replacement="[*]CCCC[*]",
         attempt_num=2,
         crowding_threshold=0.1,
         anchor_tolerance=0.5,
     )
-
-    retained = [
-        (atom.GetIntProp("_test_parent_atom_idx"), atom.GetIdx())
-        for atom in replaced.GetAtoms()
-        if atom.HasProp("_test_parent_atom_idx")
-    ]
-    result_positions = np.asarray(replaced.GetConformer().GetPositions())
-    np.testing.assert_allclose(
-        result_positions[[result_idx for _source_idx, result_idx in retained]],
-        source_positions[[source_idx for source_idx, _result_idx in retained]],
-        atol=1e-6,
-    )
     assert len(Chem.GetMolFrags(replaced)) == 1
-    _assert_sanitized_without_internal_marks(replaced)
 
 
 def test_experimental_three_anchor_replacement_freezes_parent_coordinates() -> None:
-    source = Chem.AddHs(Chem.MolFromSmiles("C1(C)C(C)C1(C)"))
-    assert source is not None
-    assert AllChem.EmbedMolecule(source, randomSeed=17) == 0
-    for atom in source.GetAtoms():
-        atom.SetIntProp("_test_parent_atom_idx", atom.GetIdx())
-    source_positions = np.asarray(source.GetConformer().GetPositions())
-
+    source = _embedded_parent("C1(C)C(C)C1(C)", seed=17)
     sites = find_multisite_sites(source, normalize_query("C1CC1"), 3)
     assert len(sites) == 1
     assert len(sites[0].anchors) == 3
 
-    replaced = replace_multisite_substituent(
+    _replace_and_check_parent(
         source,
+        retained=12,
         query="C1CC1",
         replacement="[*]C1C([*])C1([*])C2CC2",
         attempt_num=2,
         crowding_threshold=0.3,
     )
-
-    retained = [
-        (atom.GetIntProp("_test_parent_atom_idx"), atom.GetIdx())
-        for atom in replaced.GetAtoms()
-        if atom.HasProp("_test_parent_atom_idx")
-    ]
-    assert len(retained) == 12
-    result_positions = np.asarray(replaced.GetConformer().GetPositions())
-    np.testing.assert_allclose(
-        result_positions[[result_idx for _source_idx, result_idx in retained]],
-        source_positions[[source_idx for source_idx, _result_idx in retained]],
-        atol=1e-6,
-    )
-    _assert_sanitized_without_internal_marks(replaced)
 
 
 def test_experimental_four_anchor_replacement_freezes_parent_coordinates() -> None:
@@ -363,31 +314,14 @@ def test_experimental_four_anchor_replacement_freezes_parent_coordinates() -> No
     )
     assert source is not None and replacement is not None
     assert source.GetConformer().Is3D() and replacement.GetConformer().Is3D()
-    for atom in source.GetAtoms():
-        atom.SetIntProp("_test_parent_atom_idx", atom.GetIdx())
-    source_positions = np.asarray(source.GetConformer().GetPositions())
-
     sites = find_multisite_sites(source, normalize_query("C1CCC1"), 4)
     assert len(sites) == 1
     assert len(sites[0].anchors) == 4
 
-    replaced = replace_multisite_substituent(
+    _replace_and_check_parent(
         source,
+        retained=16,
         query="C1CCC1",
         replacement=replacement,
         attempt_num=1,
     )
-
-    retained = [
-        (atom.GetIntProp("_test_parent_atom_idx"), atom.GetIdx())
-        for atom in replaced.GetAtoms()
-        if atom.HasProp("_test_parent_atom_idx")
-    ]
-    assert len(retained) == 16
-    result_positions = np.asarray(replaced.GetConformer().GetPositions())
-    np.testing.assert_allclose(
-        result_positions[[result_idx for _source_idx, result_idx in retained]],
-        source_positions[[source_idx for source_idx, _result_idx in retained]],
-        atol=1e-6,
-    )
-    _assert_sanitized_without_internal_marks(replaced)

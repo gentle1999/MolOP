@@ -15,6 +15,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from typing import Literal, NamedTuple, TypeAlias
 
+import numpy as np
 from molgr import (
     ReconstructionBatchRequest,
     ReconstructionBatchResult,
@@ -22,11 +23,15 @@ from molgr import (
     ReconstructionError,
     ReconstructionFailureCode,
     iter_xyz_to_rdmol_batch,
+    validate_smiles_roundtrip,
 )
 from molgr.config import MolGRConfig
 from molgr.interface import xyz_to_rdmol
+from rdkit import Chem
 
-from molop.structure.topology import build_mol_from_atoms_and_bonds
+from molop.structure.GeometryTransformation import set_conformer_position
+from molop.structure.topology import build_mol_from_atoms_and_bonds, get_total_multiplicity
+from molop.structure.utils import estimate_bond_length, pt, read_smiles_graph
 from molop.utils.progressbar import (
     NativeReconstructionConcurrencyError,
     is_loky_worker,
@@ -67,6 +72,66 @@ def is_suspicious_graph(graph: RdMol) -> bool:
         bool(graph.HasProp("_MolGRReconstructionStatus"))
         and graph.GetProp("_MolGRReconstructionStatus") == "suspicious_fallback"
     )
+
+
+def recover_hydride_radical_cation(
+    atoms: Sequence[int], coords: np.ndarray, total_charge: int, spin_multiplicity: int
+) -> RdMol | None:
+    """Check the unique single-bond graph of a one-center ionized hydride.
+
+    Limit this to saturated second-row hydrides with a lone pair on the
+    center before ionization. Each terminal H must have exactly one plausible
+    neighbor. Its single bond makes it neutral, fixing the charge on the
+    center. Let RDKit infer the radical count independently of the input spin.
+    """
+    if total_charge != 1 or spin_multiplicity != 2 or not 2 <= len(atoms) <= 4:
+        return None
+    if coords.shape != (len(atoms), 3) or not np.isfinite(coords).all():
+        return None
+    centers = [i for i, z in enumerate(atoms) if z != 1]
+    if len(centers) != 1:
+        return None
+    center = centers[0]
+    z = atoms[center]
+    if z not in (7, 8, 9) or pt.GetDefaultValence(z) != len(atoms) - 1:
+        return None
+
+    expected = estimate_bond_length(z, 1)
+    hh_contact = 1.5 * estimate_bond_length(1, 1)
+    hydrogens = [i for i in range(len(atoms)) if i != center]
+    for i in hydrogens:
+        distance = np.linalg.norm(coords[i] - coords[center])
+        # Require near-equilibrium X-H distances and exclude H2 contacts,
+        # overlaps and any competing nearest neighbor.
+        if not 0.85 * expected <= distance <= 1.15 * expected:
+            return None
+        for j in hydrogens:
+            if i != j and np.linalg.norm(coords[i] - coords[j]) <= max(distance, hh_contact):
+                return None
+
+    mol = Chem.RWMol()
+    for number in atoms:
+        atom = Chem.Atom(number)
+        atom.SetNoImplicit(True)
+        mol.AddAtom(atom)
+    mol.GetAtomWithIdx(center).SetFormalCharge(total_charge)
+    for i in hydrogens:
+        mol.AddBond(center, i, Chem.BondType.SINGLE)
+    set_conformer_position(mol, coords)
+    try:
+        Chem.SanitizeMol(mol)
+        if (
+            mol.GetAtomWithIdx(center).GetNumRadicalElectrons() != 1
+            or get_total_multiplicity(mol) != spin_multiplicity
+        ):
+            return None
+        # MolGR's label check deliberately excludes radical counts.
+        restored = read_smiles_graph(validate_smiles_roundtrip(mol))
+        if restored is None or get_total_multiplicity(restored) != spin_multiplicity:
+            return None
+    except (ValueError, RuntimeError):
+        return None
+    return mol.GetMol()
 
 
 def config_for_policy(
@@ -292,6 +357,7 @@ __all__ = [
     "materialize_topology_from_fields",
     "native_reconstruction_guard",
     "reconstruct_single_topology",
+    "recover_hydride_radical_cation",
     "resolve_reconstruction_worker_count",
     "xyz_to_rdmol",
 ]
